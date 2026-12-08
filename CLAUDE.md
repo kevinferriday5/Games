@@ -30,7 +30,15 @@ Push straight to `main`; there is no review step.
   from the game's section.
 - Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
   Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
-- `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests.
+- `shared/tracker.js` — anonymous play-time counter on every game page (random browser ID, no names). It is loaded
+  automatically by `shared/scoreboard.js`; a game page without the scoreboard needs
+  `<script src="/shared/tracker.js" defer></script>` in its `<head>` (a new game must have one or the other).
+  It posts active seconds to `/api/play` every 30 s; players can switch it off in the homepage footer (`kg-notrack`).
+- Homepage "Picked for you" row and Joy's "More like what I play" use `/api/me` (that browser's time per game and
+  scores) and the moods in `shared/guide.js` `TAGS`.
+- `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests, and the
+  admin page shows Insights from `/api/stats` (players, plays, time, returning players per game, by section and by
+  Joy mood, daily players, top requests, and a plain-English 'what to make next' summary).
 - `_server/` — the score service. Not served to the public.
 
 ## Games

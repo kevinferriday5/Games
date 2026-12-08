@@ -19,6 +19,11 @@ Game requests (public, anyone can vote once per request)
   POST   /api/requests/<id>/vote                       {"uid"}  toggles your vote
   DELETE /api/requests/<id>                            admin only
 
+Play time (anonymous; each browser has a random ID, no names or personal details)
+  POST   /api/play                                     {"uid", "game", "sid", "add"}  active seconds since last report
+  GET    /api/me?uid=<uid>                             that browser's time per game and best scores
+  GET    /api/stats                                    admin only: per-game players, sessions, time, returning players
+
 Admin: send header "X-Admin-Key: <key>". The key is created on first run in
 ~/game-data/admin_key (read it on the server with: cat ~/game-data/admin_key).
   GET    /api/admin/check
@@ -71,6 +76,9 @@ DB = os.environ.get("SCORES_DB", os.path.expanduser("~/game-data/scores.db"))
 PORT = int(os.environ.get("SCORES_PORT", "8081"))
 DATA_DIR = os.path.dirname(DB)
 KEY_FILE = os.path.join(DATA_DIR, "admin_key")
+SITE_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # the repo: one folder per game
+NOT_GAMES = {"admin", "shared", "brand", "thumbs", "_server"}
+SID = re.compile(r"^[a-f0-9]{8,32}$")
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 UID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 NUM = re.compile(r"^[0-9]{1,12}$")
@@ -96,6 +104,9 @@ CREATE INDEX IF NOT EXISTS reviews_game ON reviews(game, ts DESC);
 CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, name TEXT,
   text TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS votes(request INTEGER, uid TEXT, PRIMARY KEY(request, uid));
+CREATE TABLE IF NOT EXISTS plays(sid TEXT PRIMARY KEY, uid TEXT, game TEXT, started INTEGER, last INTEGER, seconds INTEGER);
+CREATE INDEX IF NOT EXISTS plays_uid ON plays(uid);
+CREATE INDEX IF NOT EXISTS plays_game ON plays(game, started);
 """)
 con.commit()
 
@@ -110,6 +121,20 @@ def too_many(ip):
     if len(hits) > 5000:
         hits.clear()
     return len(recent) > MAX_POSTS_PER_MIN
+
+
+play_hits = {}
+PLAY_MAX_PER_MIN = 240   # a household on one address, several players, a ping every 30 s each
+
+
+def play_too_many(ip):
+    now = time.time()
+    recent = [t for t in play_hits.get(ip, []) if now - t < 60]
+    recent.append(now)
+    play_hits[ip] = recent
+    if len(play_hits) > 5000:
+        play_hits.clear()
+    return len(recent) > PLAY_MAX_PER_MIN
 
 
 def clean_name(s):
@@ -566,6 +591,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.get_reviews(p[2], q)
             if p == ["api", "requests"]:
                 return self.get_requests(q)
+            if p == ["api", "me"]:
+                return self.get_me(q)
+            if p == ["api", "stats"]:
+                return self.get_stats() if self.is_admin() else self.reply(403, {"error": "admin only"})
             if p == ["api", "admin", "check"]:
                 return self.reply(200, {"admin": self.is_admin()})
         except Bad:
@@ -576,6 +605,14 @@ class Handler(BaseHTTPRequestHandler):
         if self.live():
             return
         p, _ = self.parts()
+        if p == ["api", "play"]:   # play-time pings have their own allowance, so they never block scores
+            ip = self.headers.get("X-Real-IP") or self.client_address[0]
+            if play_too_many(ip):
+                return self.reply(429, {"error": "slow down"})
+            try:
+                return self.post_play()
+            except (Bad, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                return self.reply(400, {"error": "bad request"})
         if self.limited():
             return
         try:
@@ -730,6 +767,71 @@ class Handler(BaseHTTPRequestHandler):
             {"id": i, "name": n, "text": t, "ts": ts, "votes": v, "voted": bool(mv), "me": bool(me) and u == me}
             for i, u, n, t, ts, v, mv in rows
         ]})
+
+    # ------------------------------------------------------------ play time (anonymous, per browser ID)
+    def post_play(self):
+        """A game page reports active play time: {"uid", "game", "sid", "add": seconds since its last report}."""
+        data = self.body()
+        uid = self.uid_of(data)
+        game, sid = str(data.get("game", "")), str(data.get("sid", ""))
+        if not ID.match(game) or game in NOT_GAMES or not SID.match(sid) or not os.path.isdir(os.path.join(SITE_ROOT, game)):
+            raise Bad("game")
+        add = max(0, min(60, int(float(data.get("add", 0)))))
+        now = int(time.time() * 1000)
+        with lock:
+            cur = con.execute("SELECT uid FROM plays WHERE sid=?", (sid,)).fetchone()
+            if cur is None:
+                con.execute("INSERT INTO plays VALUES (?,?,?,?,?,?)", (sid, uid, game, now, now, add))
+            elif cur[0] == uid:
+                con.execute("UPDATE plays SET last=?, seconds=seconds+? WHERE sid=?", (now, add, sid))
+            con.commit()
+        self.reply(200, {"ok": True})
+
+    def get_me(self, q):
+        """One browser's own history: time per game and best scores. Used for 'Picked for you'."""
+        uid = q.get("uid", [""])[0]
+        if not UID.match(uid):
+            raise Bad("uid")
+        with lock:
+            games = con.execute("SELECT game, COUNT(*), SUM(seconds), MAX(last) FROM plays WHERE uid=? GROUP BY game", (uid,)).fetchall()
+            sc = con.execute("SELECT game, board, score, ts FROM scores WHERE uid=? AND board NOT LIKE 'daily-%'", (uid,)).fetchall()
+        self.reply(200, {
+            "games": {g: {"sessions": n, "seconds": s or 0, "last": l} for g, n, s, l in games},
+            "scores": [{"game": g, "board": b, "score": v, "ts": t} for g, b, v, t in sc],
+        })
+
+    def get_stats(self):
+        """Admin only: how each game is played, for deciding what to make next."""
+        now = int(time.time() * 1000)
+        week, day = now - 7 * 86400000, 86400000
+        with lock:
+            per = con.execute(
+                "SELECT game, COUNT(DISTINCT uid), COUNT(*), SUM(seconds), MAX(last),"
+                " COUNT(DISTINCT CASE WHEN started>=? THEN uid END), SUM(CASE WHEN started>=? THEN 1 ELSE 0 END),"
+                " SUM(CASE WHEN started>=? THEN seconds ELSE 0 END)"
+                " FROM plays WHERE seconds>=10 GROUP BY game", (week, week, week)).fetchall()
+            back = dict(con.execute(
+                "SELECT game, COUNT(*) FROM (SELECT game, uid FROM plays WHERE seconds>=10 GROUP BY game, uid"
+                " HAVING COUNT(*)>=2 AND MAX(started)-MIN(started)>3600000) GROUP BY game").fetchall())
+            scorers = dict(con.execute("SELECT game, COUNT(DISTINCT uid) FROM scores WHERE board NOT LIKE 'daily-%' GROUP BY game").fetchall())
+            revs = {g: (a, c) for g, a, c in con.execute("SELECT game, AVG(stars), COUNT(*) FROM reviews GROUP BY game").fetchall()}
+            daily = con.execute(
+                "SELECT (started/?)*?, COUNT(DISTINCT uid), COUNT(*), SUM(seconds) FROM plays"
+                " WHERE started>=? AND seconds>=10 GROUP BY started/? ORDER BY 1", (day, day, now - 14 * day, day)).fetchall()
+            tot = con.execute(
+                "SELECT COUNT(DISTINCT uid), COUNT(*), SUM(seconds), COUNT(DISTINCT CASE WHEN started>=? THEN uid END)"
+                " FROM plays WHERE seconds>=10", (week,)).fetchone()
+        games = []
+        for g, players, sessions, secs, last, p7, s7, secs7 in per:
+            r = revs.get(g)
+            games.append({"game": g, "players": players, "sessions": sessions, "seconds": secs or 0, "last": last,
+                          "players7": p7, "sessions7": s7 or 0, "seconds7": secs7 or 0, "returning": back.get(g, 0),
+                          "scorers": scorers.get(g, 0), "rating": round(r[0], 2) if r else None, "reviews": r[1] if r else 0})
+        self.reply(200, {
+            "totals": {"players": tot[0] or 0, "sessions": tot[1] or 0, "seconds": tot[2] or 0, "players7": tot[3] or 0},
+            "games": sorted(games, key=lambda x: -x["seconds"]),
+            "daily": [{"day": d, "players": p, "sessions": n, "seconds": s or 0} for d, p, n, s in daily],
+        })
 
     def post_request(self):
         data = self.body()

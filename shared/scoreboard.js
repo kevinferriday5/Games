@@ -7,6 +7,10 @@
  * Scores are stored by the score service on the server (/api/scores/...).
  */
 (function () {
+  // Count play time on game pages (anonymous; see /shared/tracker.js)
+  if (!window.KGTrack && !document.querySelector('script[src="/shared/tracker.js"]')) {
+    const t = document.createElement('script'); t.src = '/shared/tracker.js'; t.defer = true; (document.head || document.documentElement).appendChild(t);
+  }
   const API = '/api/scores/';
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },

@@ -2,6 +2,8 @@
  *
  *   KGGuide.init(SECTIONS, { newest })   call once on the homepage, after SECTIONS exists
  *   KGGuide.open()                       open the chat (also opened by the floating Joy button)
+ *   KGGuide.loadMe()                     this browser's play history (from /api/me), then KGGuide.forYou(me)
+ *   KGGuide.forYou(me, n)                personal picks: { recs: [{ g, because }], favourites, last } or null
  *
  * Each game can be tagged in TAGS below:
  *   mood:    what it feels like: puzzle, build, conquer, action, trade, sport (first one is the main one)
@@ -71,7 +73,7 @@
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 
-  let GAMES = [], NEWEST = null, RATINGS = {}, answers = {}, picks = [], shown = 0;
+  let GAMES = [], NEWEST = null, RATINGS = {}, ME = null, answers = {}, picks = [], shown = 0;
   let root, log, opts, panel, launcher, bubble;
 
   // ------------------------------------------------------------ Joy's face (the logo joystick with eyes)
@@ -161,6 +163,55 @@
     return 'Why: ' + list.charAt(0).toUpperCase() + list.slice(1) + '.';
   }
 
+  // ------------------------------------------------------------ personal picks from play history
+  const byId = id => GAMES.find(g => g.id === id);
+  function uid() { try { return localStorage.getItem('kg-uid') || ''; } catch (e) { return ''; } }
+  async function loadMe() {
+    const u = uid(); if (!u) return null;
+    try { const r = await fetch('/api/me?uid=' + encodeURIComponent(u), { cache: 'no-store' }); ME = r.ok ? await r.json() : null; } catch (e) { ME = null; }
+    return ME;
+  }
+  async function loadRatings() {
+    try { const r = await fetch('/api/reviews', { cache: 'no-store' }); RATINGS = r.ok ? await r.json() : {}; } catch (e) { }
+    return RATINGS;
+  }
+  function forYou(me, n) {
+    const played = (me && me.games) || {};
+    const ids = Object.keys(played).filter(id => byId(id) && (played[id].seconds >= 60 || played[id].sessions >= 2));
+    if (!ids.length) return null;
+    const scored = new Set(((me && me.scores) || []).map(x => x.game));
+    const w = {}; let L = 0, D = 0, W = 0;
+    ids.forEach(id => {
+      const t = tagsOf(byId(id)), k = Math.log2(2 + played[id].seconds / 60) * (scored.has(id) ? 1.3 : 1);
+      t.mood.forEach((m, i) => { w[m] = (w[m] || 0) + k * (i ? 0.5 : 1); });
+      L += LEN_I[t.len] * k; D += t.depth * k; W += k;
+    });
+    L /= W; D /= W;
+    const recs = GAMES.filter(g => !(played[g.id] && played[g.id].seconds >= 120)).map(g => {
+      const t = tagsOf(g); let sc = 0;
+      t.mood.forEach((m, i) => { sc += (w[m] || 0) * (i ? 0.5 : 1); });
+      sc -= (Math.abs(LEN_I[t.len] - L) + Math.abs(t.depth - D)) * 0.6;
+      const r = RATINGS[g.id]; if (r && r.count) sc += (r.avg - 3) * 0.4;
+      return { g, t, sc: sc + Math.random() * 0.3 };
+    }).sort((a, b) => b.sc - a.sc).slice(0, n || 6);
+    const most = ids.slice().sort((a, b) => played[b].seconds - played[a].seconds);
+    recs.forEach(x => { const b = most.find(id => tagsOf(byId(id)).mood[0] === x.t.mood[0]) || most.find(id => tagsOf(byId(id)).mood.some(m => x.t.mood.includes(m))); x.because = b ? byId(b) : null; });
+    const last = ids.slice().sort((a, b) => (played[b].last || 0) - (played[a].last || 0))[0];
+    return { recs, favourites: most.slice(0, 3).map(byId), last: byId(last) };
+  }
+  async function mine(label) {
+    add(esc(label), 'me');
+    const fy = forYou(ME, 6);
+    if (!fy) { await say('I haven’t seen you play anything yet! Play a game or two and I’ll learn what you like. 😉'); return choices([['🎯 Find me a game', start, true], ['🏠 Back', () => menu()]]); }
+    const fav = fy.favourites.map(g => g.title).slice(0, 2).join(' and ');
+    let i = 0;
+    await say(`You’ve been playing a lot of <b>${esc(fav)}</b>. Based on that, try this:`);
+    const show = x => showGame(x.g, x.because ? `Because you play ${x.because.title}.` : '');
+    show(fy.recs[0]);
+    const more = () => choices([['👉 Show me another', async l => { add(esc(l), 'me'); i = (i + 1) % fy.recs.length; await say('Or this one:'); show(fy.recs[i]); more(); }, true], ['🎯 Ask me questions instead', start], ['🏠 Back', () => menu()]]);
+    more();
+  }
+
   // ------------------------------------------------------------ chat
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   function add(html, who) { const d = document.createElement('div'); d.className = 'joy-msg ' + (who || 'bot'); d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
@@ -180,7 +231,8 @@
   }
   async function menu(first) {
     await say(first ? 'Alright! I’m <b>Joy</b>, Kev’s joystick. 🕹️ Can’t decide what to play? Answer four quick questions and I’ll pick something for you.' : 'What next?');
-    choices([['🎯 Find me a game', start, true], ['🎲 Surprise me!', surprise], ['🆕 What’s new?', whatsNew], ['⭐ Players’ favourite', favourite]]);
+    const hasMe = !!forYou(ME, 1);
+    choices([['🎯 Find me a game', start, true]].concat(hasMe ? [['❤️ More like what I play', mine]] : []).concat([['🎲 Surprise me!', surprise], ['🆕 What’s new?', whatsNew], ['⭐ Players’ favourite', favourite]]));
   }
   async function start(label) {
     if (label) add(esc(label), 'me');
@@ -235,7 +287,7 @@
     log = panel.querySelector('.joy-log'); opts = panel.querySelector('.joy-opts');
     panel.querySelector('.joy-x').onclick = close;
     panel.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-    fetch('/api/reviews', { cache: 'no-store' }).then(r => r.ok ? r.json() : {}).then(j => { RATINGS = j || {}; }).catch(() => { });
+    loadRatings(); loadMe();
     menu(true);
   }
   function close() { if (panel) { panel.remove(); panel = null; } launcher.querySelector('.joy-btn').focus(); }
@@ -255,5 +307,5 @@
       setTimeout(() => { if (bubble) { bubble.remove(); bubble = null; } }, 9000);
     }, 2500);
   }
-  window.KGGuide = { init, open };
+  window.KGGuide = { init, open, loadMe, loadRatings, forYou, TAGS, tagsOf };
 })();
