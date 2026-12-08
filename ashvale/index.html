@@ -5141,6 +5141,7 @@ class Game {
     if (this.saved && this.saved.def) b.push(`<button class="btn" data-go="continue">Continue: ${esc(this.saved.def.name)} (day ${Math.floor(this.saved.time / DAY) + 1})</button>`);
     b.push(`<button class="btn${this.saved ? " ghost" : ""}" data-go="campaign">Campaign</button>`, `<button class="btn ghost" data-go="free">Freeplay</button>`, `<button class="btn ghost" data-go="legends">Hall of Legends (${this.progress.hall.length})</button>`, this.progress.warden ? `<button class="btn ghost" data-go="warden">Your Warden: ${esc(this.progress.warden.name)}, level ${this.progress.warden.level}${this.wardenPtsOf(this.progress.warden) ? " ★" : ""}</button>` : `<button class="btn ghost" data-go="warden">Choose your Warden</button>`);
     if (window.KGScores) b.push(`<button class="btn ghost" data-go="scores">High scores</button>`);
+    b.push(`<button class="btn ghost" data-go="transfer">${window.KGScores ? "Bring progress from the Claude page" : "Move progress to Kevarcade"}</button>`);
     $("titleBtns").innerHTML = b.join("");
   }
   show(id) { $("modBody").classList.remove("wide2"); for (const s of ["title", "quests", "brief", "free", "endscreen", "legends", "modal", "pause"]) $(s).classList.toggle("hidden", s !== id); }
@@ -5152,6 +5153,49 @@ class Game {
     const c = this.campaignScore(); if (!c.hi) return;
     const name = K.getName(); if (!ask && !name) return;
     try { K.submit("ashvale", "level", c.score, { level: c.hi, stars: c.st, warden: this.progress.warden ? this.progress.warden.level : 0 }, name || undefined); } catch (e) { }
+  }
+  // ---------------------------------------------------------------- moving progress between copies of the game (the Claude page and Kevarcade)
+  async progressCode() {
+    const data = JSON.stringify({ v: 1, done: this.progress.done, hall: this.progress.hall, warden: this.progress.warden || null, rivals: this.progress.rivals || {} });
+    let bytes = new TextEncoder().encode(data), z = "j";
+    try { const cs = new CompressionStream("deflate-raw"); const out = new Response(new Blob([bytes]).stream().pipeThrough(cs)); bytes = new Uint8Array(await out.arrayBuffer()); z = "z"; } catch (e) { }
+    let bin = ""; for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    const b64 = btoa(bin), sum = this.codeSum(b64);
+    return `ASHVALE-${z}${sum}-${b64}`;
+  }
+  codeSum(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36).padStart(7, "0").slice(-7); }
+  async readCode(code) {
+    const m = String(code || "").replace(/\s+/g, "").match(/^ASHVALE-([jz])([0-9a-z]{7})-([A-Za-z0-9+/=]+)$/);
+    if (!m) throw new Error("That doesn't look like a Crown of Ashvale progress code.");
+    if (this.codeSum(m[3]) !== m[2]) throw new Error("That code is incomplete or has been changed. Copy it again in full.");
+    const bin = atob(m[3]); let bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (m[1] === "z") { const ds = new DecompressionStream("deflate-raw"); bytes = new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(ds)).arrayBuffer()); }
+    const d = JSON.parse(new TextDecoder().decode(bytes)); if (!d || !d.done) throw new Error("That code holds no progress.");
+    return d;
+  }
+  // merge, never lose: the best stars per level, every hero in the Hall, the further-along Warden, both rival records
+  mergeProgress(d) {
+    const p = this.progress;
+    for (const k in d.done) if (QUESTS.some(q => q.id === k)) p.done[k] = Math.max(p.done[k] || 0, Math.min(3, d.done[k] | 0));
+    for (const h of d.hall || []) { const i = p.hall.findIndex(x => x.key === h.key); if (i < 0) p.hall.push(h); else if ((h.level || 0) > (p.hall[i].level || 0)) p.hall[i] = h; }
+    if (p.hall.length > 30) p.hall.splice(0, p.hall.length - 30);
+    if (d.warden && (!p.warden || (d.warden.xpTotal || 0) > (p.warden.xpTotal || 0))) p.warden = d.warden;
+    for (const k in d.rivals || {}) { const a = (p.rivals = p.rivals || {})[k] || { beaten: 0, wins: 0 }, b = d.rivals[k]; p.rivals[k] = { beaten: Math.max(a.beaten || 0, b.beaten || 0), wins: Math.max(a.wins || 0, b.wins || 0) }; }
+    this.persistProgress();
+  }
+  transferScreen(note) {
+    this.modalOpen = "transfer"; this.show("modal");
+    const c = this.campaignScore();
+    $("modBody").innerHTML = `<h2 class="title" style="font-size:26px;color:var(--brass);margin-bottom:6px">Move your progress</h2>
+      <p>Crown of Ashvale runs in two places: as a page on Claude, and on Kevarcade (kevarcade.uk), where wins go on the online high-score table. Each keeps its own progress. To carry yours across, copy your progress code here and paste it into the other one. Nothing is lost: the best of both is kept.</p>
+      <p class="mini">This copy: ${c.hi ? `furthest level won <b>${c.hi}</b>, ${c.st}★` : "no levels won yet"}${this.progress.warden ? `, Warden ${esc(this.progress.warden.name)} level ${this.progress.warden.level}` : ""}, ${this.progress.hall.length} hero${this.progress.hall.length === 1 ? "" : "es"} in the Hall.</p>
+      <div class="sec">1. Copy your code</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn green" data-go="copycode">Copy my progress code</button><span id="copyNote" class="mini"></span></div>
+      <textarea id="codeOut" readonly style="width:100%;height:58px;margin-top:6px;font:12px/1.3 monospace;background:rgba(0,0,0,.25);color:var(--parch);border:1px solid rgba(226,185,85,.4);border-radius:8px;padding:6px" placeholder="Your code appears here"></textarea>
+      <div class="sec" style="margin-top:10px">2. Or paste a code from the other copy</div>
+      <textarea id="codeIn" style="width:100%;height:58px;font:12px/1.3 monospace;background:rgba(0,0,0,.25);color:var(--parch);border:1px solid rgba(226,185,85,.4);border-radius:8px;padding:6px" placeholder="Paste an ASHVALE-… code here"></textarea>
+      <p id="codeNote" class="mini" style="min-height:1.2em">${note ? esc(note) : ""}</p>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" data-go="closemodal">Close</button><button class="btn" data-go="loadcode">Load this progress</button></div>`;
   }
   showScores() { if (window.KGScores) window.KGScores.show("ashvale", "level", { title: "Crown of Ashvale", sub: "Furthest campaign level won (stars break ties)", label: "Reached", fmt: s => `Level ${Math.floor(s / 100)} · ${Math.round(s % 100)}★` }); }
 
@@ -5993,6 +6037,9 @@ class Game {
     if ((g === "campaign" || g === "title") && this.ended) { if (this.w && this.w.over && this.w.over.win) this.commitHall(); this.leaveGame(); }
     if ((g === "campaign" || g === "free") && !this.progress.warden) { this.wardenCreate(g); return; }
     if (g === "scores") { this.showScores(); return; }
+    if (g === "transfer") { this.transferScreen(); return; }
+    if (g === "copycode") { this.progressCode().then(code => { const o = $("codeOut"); o.value = code; o.select(); const done = ok => { $("copyNote").textContent = ok ? "Copied! Now paste it into the other copy of the game." : "Select the code below and copy it."; }; try { navigator.clipboard.writeText(code).then(() => done(true), () => done(false)); } catch (e) { done(false); } }); return; }
+    if (g === "loadcode") { this.readCode($("codeIn").value).then(d => { const before = this.campaignScore().score; this.mergeProgress(d); const c = this.campaignScore(); this.transferScreen(`Loaded! This copy now has furthest level ${c.hi}, ${c.st}★.${window.KGScores && c.score > before ? " Sending it to the high-score table." : ""}`); if (window.KGScores) setTimeout(() => this.sendScore(true), 600); }).catch(e => { $("codeNote").textContent = e.message || "That code couldn't be read."; }); return; }
     if (g === "campaign") this.campaign();
     else if (g === "title") { this.show("title"); this.titleButtons(); }
     else if (g === "free") this.freeplay();
