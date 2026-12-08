@@ -44,6 +44,7 @@
     clonebreak:      { mood: ['puzzle'], len: 'medium', depth: 2 },
     crunchkings:     { mood: ['action'], len: 'quick', depth: 1, friends: 'online' },
     shellstorm:      { mood: ['action'], len: 'quick', depth: 1, friends: 'online' },
+    squirmish:       { mood: ['action', 'conquer'], len: 'quick', depth: 2, friends: 'online' },
     burstbuddies:    { mood: ['puzzle', 'action'], len: 'quick', depth: 1, friends: 'online' },
     deepkeep:        { mood: ['conquer', 'puzzle'], len: 'medium', depth: 2 },
     ringwarden:      { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
