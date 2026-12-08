@@ -26,6 +26,7 @@ Push straight to `main`; there is no review step.
 | `sproutfall` | Sproutfall | Lemmings | `levels`: highest level cleared |
 | `caferush` | Café Rush | Diner Dash | Own table on board `day`: best single day's coins |
 | `snake` | Snake | Snake | none |
+| `archerclub` | Archer Club: Tower Defence | Tower defence mazing games | `wave`: highest wave cleared in Free build (not counted if the test panel was used) |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 
