@@ -68,6 +68,7 @@ h1,h2,h3,.title{font-family:Cinzel,Georgia,serif;font-weight:700;letter-spacing:
 .shelf .price{color:var(--brass);white-space:nowrap}
 .shelf .r{flex:none}
 .shelf .price::after{content:" g";font-weight:400;font-size:11px;color:var(--parch2)}
+.hsn{text-align:center;margin:10px 0 0;padding:8px 10px;border-radius:10px;background:rgba(0,0,0,.2);border:1px solid rgba(226,185,85,.35)}
 .earn{margin:6px 0 10px;background:rgba(0,0,0,.16);border:1px solid rgba(226,185,85,.25);border-radius:10px;padding:6px 10px}
 .earn summary{cursor:pointer}
 .earnl{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:6px}
@@ -351,6 +352,7 @@ h1,h2,h3,.title{font-family:Cinzel,Georgia,serif;font-weight:700;letter-spacing:
 </div>
 <script>
 {
+const BUILD_ID = "2026-12-08c";
 // ============================================================== DATA
 // Crown of Ashvale: every number that shapes the kingdom. World units: 1 tile = 4 units.
 const TILE = 4;
@@ -5121,6 +5123,7 @@ class Game {
     setTimeout(() => this.sendScore(false), 4000);
     this.saved = await this.save.load("game");
     this.makeDemo();
+    $("saveNote").title = "Build " + BUILD_ID;
     $("saveNote").textContent = where === "account" ? "Your realm is saved to your Claude account." : where === "browser" ? "Your realm is saved in this browser." : "Saving isn't available here, so progress lasts until you close the page.";
     this.titleButtons();
   }
@@ -5148,11 +5151,26 @@ class Game {
   persistProgress() { this.save.write("progress", this.progress); }
   // Kevarcade high score: the furthest campaign level won, with total stars as the tie-break (only where the site's scoreboard is loaded)
   campaignScore() { let hi = 0, st = 0; QUESTS.forEach((q, i) => { const s = this.progress.done[q.id]; if (s) { hi = i + 1; st += s; } }); return { hi, st, score: hi * 100 + st }; }
-  sendScore(ask) {
-    const K = window.KGScores; if (!K) return;
-    const c = this.campaignScore(); if (!c.hi) return;
-    const name = K.getName(); if (!ask && !name) return;
-    try { K.submit("ashvale", "level", c.score, { level: c.hi, stars: c.st, warden: this.progress.warden ? this.progress.warden.level : 0 }, name || undefined); } catch (e) { }
+  async sendScore(ask) {
+    const K = window.KGScores; if (!K) return { state: "none" };
+    const c = this.campaignScore(); if (!c.hi) return { state: "none" };
+    let name = K.getName();
+    if (!name) { if (!ask) return { state: "noname", c }; try { name = await K.askName("You've set a Crown of Ashvale high score! Pick a name for the Kevarcade table. You only need to do this once."); } catch (e) { } if (!name) return { state: "noname", c }; }
+    try { const r = await K.submit("ashvale", "level", c.score, { level: c.hi, stars: c.st, warden: this.progress.warden ? this.progress.warden.level : 0 }, name); return { state: r && r.ok ? (r.best ? "best" : "kept") : "failed", c, name }; }
+    catch (e) { return { state: "failed", c, name }; }
+  }
+  // the end screen says what happened to the score, so nobody has to wonder
+  async reportScore() {
+    const el = $("hsNote"); if (!el || !window.KGScores) return;
+    const c = this.campaignScore();
+    el.innerHTML = `🏆 Sending <b>Level ${c.hi} · ${c.st}★</b> to the Kevarcade high scores…`;
+    const r = await this.sendScore(true);
+    if (!$("hsNote")) return;
+    const L = `<b>Level ${c.hi} · ${c.st}★</b>`;
+    el.innerHTML = r.state === "best" ? `🏆 ${L} is on the Kevarcade high scores as <b>${esc(r.name)}</b>. <span class="click" data-go="scores" style="text-decoration:underline">See the table</span>`
+      : r.state === "kept" ? `🏆 Your best on the table is already ${L} or higher. <span class="click" data-go="scores" style="text-decoration:underline">See the table</span>`
+      : r.state === "noname" ? `🏆 ${L} wasn't sent: the table needs a name. <button class="btn small" data-go="hsname">Set a name and send</button>`
+      : r.state === "failed" ? `🏆 Couldn't reach the high-score table just now. <button class="btn small" data-go="hsretry">Try again</button>` : "";
   }
   // ---------------------------------------------------------------- moving progress between copies of the game (the Claude page and Kevarcade)
   async progressCode() {
@@ -5284,7 +5302,7 @@ class Game {
     if (!w.rivalsNoted) { w.rivalsNoted = true; const rec = this.progress.rivals = this.progress.rivals || {};
       for (const l of w.map.lairs) if (l.rival) { const r = rec[l.rival] = rec[l.rival] || { beaten: 0, wins: 0 }; if ((w.stats.rivalsDown || []).includes(l.rival)) r.beaten++; else if (!win) r.wins++; }
       this.persistProgress(); }
-    if (win && w.def.id !== "free") { const st = w.stars(); this.progress.done[w.def.id] = Math.max(this.progress.done[w.def.id] || 0, st); setTimeout(() => this.sendScore(true), 1500); }
+    if (win && w.def.id !== "free") { const st = w.stars(); this.progress.done[w.def.id] = Math.max(this.progress.done[w.def.id] || 0, st); }
     for (const n of w.stats.fallenVets || []) { const h = this.progress.hall.find(x => x.name === n); if (h) { h.fallen = true; (h.deeds = h.deeds || []).push(`Fell in ${w.def.name}`); } }
     this.persistProgress();
     this.saved = null; this.save.write("game", { v: 0 });
@@ -5301,7 +5319,8 @@ class Game {
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:14px">
         ${win ? `<button class="btn ghost" data-go="keep">Keep ruling here</button>` : `<button class="btn ghost" data-go="retry">Try again</button>`}
         <button class="btn ghost" data-go="${w.def.free ? "title" : "campaign"}">${w.def.free ? "Title" : "Campaign"}</button>
-        ${win && next ? `<button class="btn green" data-go="next">Next: ${esc(next.name)}</button>` : ""}</div>`;
+        ${win && next ? `<button class="btn green" data-go="next">Next: ${esc(next.name)}</button>` : ""}</div>${window.KGScores && win && w.def.id !== "free" ? `<p id="hsNote" class="hsn"></p>` : ""}`;
+    if (window.KGScores && win && w.def.id !== "free") setTimeout(() => this.reportScore(), 300);
     this.snd.play(win ? "level" : "bad", 0);
   }
   hallRows(heroes) { return heroes.slice(0, 12).map(h => `<div class="vet${this.hallPick.has(h.id) ? " on" : ""}" data-hall="${h.id}"><span class="dot" style="background:${rgb(CLASSES[h.cls].col)}"></span><span><b>${esc(this.w.title(h))}</b><br><span class="mini">Level ${h.level}${this.vcap && h.level > this.vcap ? ` (arrives at ${this.vcap})` : ""} ${esc(KIN[h.kin].name)} ${esc(CLASSES[h.cls].name)} · ${h.kills} kills${h.relic ? " · " + esc(h.relic.name) : ""}</span></span><span>${this.hallPick.has(h.id) ? "✓" : ""}</span></div>`).join(""); }
@@ -6037,6 +6056,8 @@ class Game {
     if ((g === "campaign" || g === "title") && this.ended) { if (this.w && this.w.over && this.w.over.win) this.commitHall(); this.leaveGame(); }
     if ((g === "campaign" || g === "free") && !this.progress.warden) { this.wardenCreate(g); return; }
     if (g === "scores") { this.showScores(); return; }
+    if (g === "hsretry") { this.reportScore(); return; }
+    if (g === "hsname") { const K = window.KGScores; if (K) Promise.resolve(K.askName("Pick a name for the Kevarcade high-score table.")).then(() => this.reportScore()); return; }
     if (g === "transfer") { this.transferScreen(); return; }
     if (g === "copycode") { this.progressCode().then(code => { const o = $("codeOut"); o.value = code; o.select(); const done = ok => { $("copyNote").textContent = ok ? "Copied! Now paste it into the other copy of the game." : "Select the code below and copy it."; }; try { navigator.clipboard.writeText(code).then(() => done(true), () => done(false)); } catch (e) { done(false); } }); return; }
     if (g === "loadcode") { this.readCode($("codeIn").value).then(d => { const before = this.campaignScore().score; this.mergeProgress(d); const c = this.campaignScore(); this.transferScreen(`Loaded! This copy now has furthest level ${c.hi}, ${c.st}★.${window.KGScores && c.score > before ? " Sending it to the high-score table." : ""}`); if (window.KGScores) setTimeout(() => this.sendScore(true), 600); }).catch(e => { $("codeNote").textContent = e.message || "That code couldn't be read."; }); return; }
@@ -6060,7 +6081,7 @@ class Game {
   pause(on) { if (!this.w) return; if (on) { this.prevSpeed = this.speed || 1; this.setSpeed(0); this.show("pause"); $("pauseNote").textContent = this.save.where === "account" ? "Saving to your Claude account." : this.save.where === "browser" ? "Saving in this browser." : ""; } else { this.show(null); this.setSpeed(this.prevSpeed || 1); } }
   key(e) {
     const k = e.key.toLowerCase();
-    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT")) return;
+    if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA")) return;
     if (!this.w || this.ended) return;
     const anyScreen = ["pause", "modal", "endscreen"].some(id => !$(id).classList.contains("hidden"));
     if (k === "escape") { if (this.modalOpen) { this.show(null); this.modalOpen = null; } else if (!$("pause").classList.contains("hidden")) this.pause(false); else if (this.mode) this.setMode(null); else if (this.sel || this.selObj) this.select(null); else this.pause(true); return; }
