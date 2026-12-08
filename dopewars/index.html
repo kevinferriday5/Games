@@ -1344,8 +1344,8 @@ function openHall(fromEnd, tab) {
   const tabs = [['mine', 'Your top ten'], ...(SH.db ? [['city', 'Everyone'], ['daily', 'Today’s Daily Deal']] : []), ['ach', `Achievements ${got.length}/${ACH.length}`]];
   let body = '';
   if (tab === 'mine') body = hallTable(hall()) + (SH.db ? '' : '<p class="mini" style="margin-top:8px">Scores are kept in this browser.</p>');
-  else if (tab === 'city') body = hallTable(SH.rows, r => r.uid === SH.uid) + '<p class="mini" style="margin-top:8px">Everyone who plays this page shares this board; your best game goes here under your street name.</p>';
-  else if (tab === 'daily') body = hallTable(SH.daily, r => r.uid === SH.uid, 'dailyScore') + `<p class="mini" style="margin-top:8px">Daily Deal for ${todayStr()}: every player gets the same prices on the same days. Your best daily run counts.</p>`;
+  else if (tab === 'city') body = hallTable(SH.rows, r => r.me) + '<p class="mini" style="margin-top:8px">Everyone who plays this page shares this board; your best game goes here under your street name.</p>';
+  else if (tab === 'daily') body = hallTable(SH.daily, r => r.me, 'dailyScore') + `<p class="mini" style="margin-top:8px">Daily Deal for ${todayStr()}: every player gets the same prices on the same days. Your best daily run counts.</p>`;
   else body = `<div>${ACH.map(a => `<div class="shopi"><div><b style="color:${got.includes(a.id) ? '#f2c230' : '#b9bac4'}">${got.includes(a.id) ? '★ ' : '☆ '}${a.name}</b><span>${a.note}</span></div><span class="mini">${got.includes(a.id) ? 'Unlocked' : 'Locked'}</span></div>`).join('')}</div>`;
   openModal({
     title: 'High scores', wide: true, keep: tab !== 'mine',
@@ -1357,23 +1357,26 @@ function openHall(fromEnd, tab) {
 function reopenEnd() { if (endInfo && endInfo.cfg) openModal(Object.assign({}, endInfo.cfg, { keep: true })); else closeModal(); }
 
 // ============================================================ shared hall (db), optional
-const SH = { db: null, uid: null, rows: [], daily: [],
-  async init() { try { if (!window.claude || !window.claude.use) return; const db = await window.claude.use('db'); if (!db) return; SH.db = db; try { const u = await window.claude.use('user'); SH.uid = u ? await u.id() : null; } catch (e) { } SH.refresh(); } catch (e) { SH.db = null; } },
+const SH = { db: null, uid: null, rows: [], daily: [], api: '/api/scores/dopewars/',
+  async init() {
+    try { let u = localStorage.getItem('dw-uid'); if (!u) { u = ((crypto.randomUUID && crypto.randomUUID()) || (Math.random().toString(36).slice(2) + Date.now().toString(36))).replace(/[^A-Za-z0-9_-]/g, ''); localStorage.setItem('dw-uid', u); } SH.uid = u; }
+    catch (e) { SH.uid = 'guest' + Math.random().toString(36).slice(2, 12); }
+    try { const r = await fetch(SH.api + 'all?limit=1', { cache: 'no-store' }); if (!r.ok) return; await r.json(); SH.db = true; await SH.refresh(); } catch (e) { SH.db = null; }
+  },
+  async get(board) { const r = await fetch(SH.api + board + '?limit=15&uid=' + encodeURIComponent(SH.uid || ''), { cache: 'no-store' }); if (!r.ok) throw new Error(r.status); return (await r.json()).rows || []; },
   async refresh() {
     if (!SH.db) return;
-    try { const s = await SH.db.collection('scores84').orderBy('score', 'desc').limit(15).get(); SH.rows = s.docs.map(d => Object.assign({ uid: d.id }, d.data() || {})).filter(r => typeof r.name === 'string' && typeof r.score === 'number'); } catch (e) { }
-    try { const s = await SH.db.collection('scores84').where('dailyDate', '==', todayStr()).orderBy('dailyScore', 'desc').limit(15).get(); SH.daily = s.docs.map(d => Object.assign({ uid: d.id }, d.data() || {})).filter(r => typeof r.name === 'string'); } catch (e) { }
+    try { SH.rows = (await SH.get('all')).map(x => ({ me: x.me, name: x.name, score: x.score, rank: (x.meta && x.meta.rank) || '', daily: !!(x.meta && x.meta.daily) })); } catch (e) { }
+    try { SH.daily = (await SH.get('daily-' + todayStr())).map(x => ({ me: x.me, name: x.name, dailyScore: x.score, dailyRank: (x.meta && x.meta.rank) || '' })); } catch (e) { }
   },
+  post(board, e) { return fetch(SH.api + board, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: SH.uid, name: String(e.name).slice(0, 22), score: e.score, meta: { rank: e.rank, day: e.day, daily: e.daily || null } }) }); },
 };
 async function submitShared(e) {
   if (!SH.db || !SH.uid) return;
   try {
-    const ref = SH.db.collection('scores84').doc(SH.uid), cur = await ref.get(), old = cur.exists ? Object.assign({}, cur.data()) : {}, nm = String(e.name).slice(0, 22);
-    const doc = { name: nm, score: typeof old.score === 'number' ? old.score : -1e12, rank: old.rank || '', day: old.day || 0, dailyDate: old.dailyDate || '', dailyScore: typeof old.dailyScore === 'number' ? old.dailyScore : -1e12, dailyRank: old.dailyRank || '', ts: Date.now() };
-    let changed = false;
-    if (!e.daily && e.score > doc.score) { doc.score = e.score; doc.rank = e.rank; doc.day = e.day; changed = true; }
-    if (e.daily) { if (doc.dailyDate !== e.daily || e.score > doc.dailyScore) { doc.dailyDate = e.daily; doc.dailyScore = e.score; doc.dailyRank = e.rank; changed = true; } if (doc.score === -1e12) { doc.score = e.score; doc.rank = e.rank; doc.day = e.day; changed = true; } }
-    if (changed) { await ref.set(doc); SH.refresh(); }
+    await SH.post('all', e);
+    if (e.daily) await SH.post('daily-' + e.daily, e);
+    SH.refresh();
   } catch (err) { }
 }
 // ============================================================ screens
@@ -1506,7 +1509,7 @@ function frame(now) {
   } catch (err) { console.error(err); }
   requestAnimationFrame(frame);
 }
-resize(); toTitle(); requestAnimationFrame(frame);
+resize(); toTitle(); requestAnimationFrame(frame); SH.init();
 }
 </script>
 </body>
