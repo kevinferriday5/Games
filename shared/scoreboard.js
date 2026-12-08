@@ -1,4 +1,4 @@
-/* Kevin's Games: shared online high scores.
+/* Kevarcade: shared online high scores.
  *
  *   KGScores.submit(game, board, score, meta, name)  save a score (each player keeps their best)
  *   KGScores.show(game, board, { title, label, fmt })  open the high-score table

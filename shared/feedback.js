@@ -1,4 +1,4 @@
-/* Kevin's Games: player reviews (stars + comments) and game requests, used on the homepage.
+/* Kevarcade: player reviews (stars + comments) and game requests, used on the homepage.
  *
  *   KGFeedback.init(games, requestsEl)
  *     games: [{ id, title, emoji }]  each card needs a button with id "rate-<id>"

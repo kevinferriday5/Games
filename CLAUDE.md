@@ -1,6 +1,6 @@
-# Kevin's Games
+# Kevarcade
 
-This repository is Kevin's games website, live at https://kevarcade.uk (HTTPS via Let's Encrypt; the old
+This repository is Kevarcade, Kevin's games website, live at https://kevarcade.uk (HTTPS via Let's Encrypt; the old
 address http://77.216.203.145 redirects there). The server (77.216.203.145, Ubuntu, Nginx) pulls `main`
 from GitHub every minute, so anything pushed to `main` is live about a minute later.
 Push straight to `main`; there is no review step.
