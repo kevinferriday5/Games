@@ -48,6 +48,11 @@ Push straight to `main`; there is no review step.
   and Joy / Request / My pass / sound buttons, which just click the header's own buttons.
 - Searching for a game that isn't there offers "💡 Ask Kev for “…”", which opens the Requests pop-up with the search
   already filled in (`KGFeedback.openRequests({ text })`).
+- Devices: `DEVICES` in `index.html` (next to `THEMES`) says per game [phone, tablet, computer]: 2 = best on, 1 = works,
+  0 = not really; `PADS` lists games that take a gamepad. Cards (and the New arrival and Picked for you) show 📱 📲 💻
+  (gold = best, faded/struck = no) and "Best on …". The "Playing on" filter under the search guesses the device
+  (phone/tablet/computer; iPads count as tablets) and hides games marked 0 for it; players can change it or show all
+  (kept in `kg-device`). When you add a game, add its line to `DEVICES` (and `PADS` if it reads gamepads).
 - Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
   Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
 - `shared/tracker.js` — anonymous play-time counter on every game page (random browser ID, no names). It is loaded
