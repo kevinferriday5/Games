@@ -35,6 +35,14 @@ Push straight to `main`; there is no review step.
 - `shared/sfx.js` — `KGSfx`: arcade sounds made with Web Audio (no files, original tunes). The homepage plays a random
   start-up jingle on the first tap/click/key (browsers block sound before that), blips on card hover, revs and clicks
   for the joystick, and a fanfare for a new best. The 🔊/🔇 button top right mutes it (`kg-sound` = `off`).
+- `shared/pressstart.js` — the homepage PRESS START button: each press makes a noise and does a random gag (coin drop,
+  quake, tape loading, dizzy joystick, fake GAME OVER, invaders to zap, confetti, card hop; data in `GAGS`) with a joke
+  toast that offers the Game-o-matic (a slot machine that picks a random game; also every 3rd press). Labels get
+  cheekier with the press count (`kg-presses`).
+- Homepage search (`shared/search.js`, `#gameSearch`, `/` focuses it): matches title, blurb and section, and the classic
+  each game is in the style of WITHOUT showing that name. The classics' names live only in
+  `_server/search_aliases.json` (not served); `python3 _server/build_search.py` turns them into scrambled codes in
+  `shared/search-index.js`. When you add a game, add its line to the JSON and re-run the script.
 - Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
   Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
 - `shared/tracker.js` — anonymous play-time counter on every game page (random browser ID, no names). It is loaded

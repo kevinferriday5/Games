@@ -62,12 +62,23 @@
     blip() { tone(N(96), ctx.currentTime + 0.005, 0.035, 'square', 0.12); },
     select() { const t = ctx.currentTime + 0.01; tone(N(76), t, 0.05, 'square', 0.3); tone(N(88), t + 0.05, 0.12, 'square', 0.3); },
     best() { seq([72, 76, 79, 84, 79, 84, 88], 0.07, 'square', 0.4, 5); },
+    coindrop() { const t = ctx.currentTime + 0.01; [0, 0.16, 0.27, 0.34].forEach((d, i) => tone(N(93 - i), t + d, 0.06, 'square', 0.3 - i * 0.05)); seq([null, null, null, null, null, null, 84, 91], 0.06, 'square', 0.35, 4); },
+    rumble() { const t = ctx.currentTime + 0.01; noise(t, 0.9, 1.2, 120, 60); tone(55, t, 0.9, 'sawtooth', 0.35, 35); },
+    gameover() { seq([72, 71, 70, 69, null, 64, 63, 60], 0.16, 'triangle', 0.55, 4); },
+    slot() { tone(N(84 + Math.floor(Math.random() * 5)), ctx.currentTime + 0.002, 0.03, 'square', 0.16); },
+    jackpot() { const t = seq([72, 76, 79, 84, 76, 79, 84, 88, 79, 84, 88, 91, 96], 0.05, 'square', 0.36, 6); noise(t, 0.5, 0.15, 6000, 9000); },
+    swoosh() { const t = ctx.currentTime + 0.01; noise(t, 0.45, 0.7, 400, 4000); tone(300, t, 0.45, 'sine', 0.3, 1200); },
+    boing() { const t = ctx.currentTime + 0.01; tone(150, t, 0.4, 'triangle', 0.6, 600); tone(600, t + 0.12, 0.3, 'sine', 0.3, 200); },
+    zap() { const t = ctx.currentTime + 0.005; tone(1800, t, 0.14, 'square', 0.25, 200); noise(t + 0.08, 0.18, 0.4, 2500, 300); },
+    tape() { const t = ctx.currentTime + 0.01; for (let i = 0; i < 14; i++) tone(i % 2 ? 1250 : 820, t + i * 0.06, 0.05, 'square', 0.12); noise(t + 0.85, 0.7, 0.35, 3000, 3000); for (let i = 0; i < 10; i++) tone(i % 2 ? 2400 : 1600, t + 0.85 + i * 0.07, 0.04, 'square', 0.08); },
+    march(i) { tone(N([43, 41, 39, 41][(i || 0) % 4]), ctx.currentTime + 0.005, 0.12, 'square', 0.35); },
+    tada() { const t = seq([79, 84, null, 84, 88], 0.09, 'square', 0.4, 5); bass([48, 52, null, 55, 60], 0.09, t); },
     champ() { const t = seq([67, 67, 72, null, 76, 74, 76, 79, null, 84], 0.085, 'square', 0.42, 6); bass([43, 43, 48, null, 52, 50, 52, 55, null, 48], 0.085, t); },
   };
 
-  function play(name) {
+  function play(name, arg) {
     if (!ac()) return;
-    try { (FX[name] || JINGLES[name] || (() => { }))(); } catch (e) { }
+    try { (FX[name] || JINGLES[name] || (() => { }))(arg); } catch (e) { }
   }
   let lastJ = '';
   function jingle() {
