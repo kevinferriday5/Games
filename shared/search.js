@@ -54,8 +54,8 @@
     if (!q) { res.hidden = true; res.innerHTML = ''; rows = []; return; }
     rows = find(q); sel = rows.length ? 0 : -1;
     if (!rows.length) {
-      res.innerHTML = `<div class="sr-none">No game matches “${esc(q)}” yet.${window.KGFeedback ? ' <button type="button" class="sr-req">💡 Ask Kev to make it</button>' : ''}</div>`;
-      const b = res.querySelector('.sr-req'); if (b) b.onclick = () => { res.hidden = true; KGFeedback.openRequests(); };
+      res.innerHTML = `<div class="sr-none">No game matches “${esc(q)}” yet.${window.KGFeedback ? ` <button type="button" class="sr-req">💡 Ask Kev for “${esc(q.length > 30 ? q.slice(0, 28) + '…' : q)}”</button>` : ''}</div>`;
+      const b = res.querySelector('.sr-req'); if (b) b.onclick = () => { res.hidden = true; KGFeedback.openRequests({ text: q }); };
     } else {
       res.innerHTML = rows.map((r, i) => {
         const g = r.x.g, why = r.via === 'like' ? '<span class="sr-like">🕹️ In the style of the classic you typed</span>'

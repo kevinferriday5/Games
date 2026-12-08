@@ -127,7 +127,7 @@
   }
 
   // ------------------------------------------------------------ requests board
-  function drawRequests(el) {
+  function drawRequests(el, prefill) {
     ensureCss();
     el.innerHTML = `
       <h2>💡 Requests</h2>
@@ -138,6 +138,7 @@
       </div>
       <div data-list><p class="kgf-empty">Loading requests…</p></div>`;
     const list = el.querySelector('[data-list]'), ta = el.querySelector('textarea'), add = el.querySelector('[data-add]'), msg = el.querySelector('[data-msg]');
+    if (prefill) { ta.value = String(prefill).slice(0, 300); msg.textContent = 'We filled in what you searched for. Change it if you like, then press Suggest it.'; }
     async function load() {
       let d;
       try { d = await api('requests?uid=' + encodeURIComponent(KGScores.uid())); }
@@ -173,7 +174,8 @@
   }
 
   // Requests board in a pop-up (opened from the homepage header)
-  function openRequests() {
+  function openRequests(opts) {
+    const prefill = opts && opts.text ? String(opts.text).trim() : '';
     ensureCss();
     const back = document.createElement('div'); back.className = 'kgf-back';
     const box = document.createElement('div'); box.className = 'kgf-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Game requests');
@@ -185,8 +187,9 @@
     document.addEventListener('keydown', onKey);
     back.addEventListener('mousedown', e => { if (e.target === back) close(); });
     row.querySelector('button').onclick = close;
-    drawRequests(inner);
-    const ta = inner.querySelector('textarea'); if (ta) setTimeout(() => ta.focus(), 50);
+    drawRequests(inner, prefill);
+    const ta = inner.querySelector('textarea');
+    if (ta) setTimeout(() => { ta.focus(); if (prefill) { const n = ta.value.length; ta.setSelectionRange(n, n); } }, 50);
   }
 
   function init(games, requestsEl) {

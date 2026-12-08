@@ -25,36 +25,62 @@
       const host = document.createElement('div'); host.id = 'kg-back-host';
       host.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483000';
       const root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
-      const key = 'kg-back-y-' + game;
-      let y = 50; try { const v = parseFloat(localStorage.getItem(key)); if (v >= 5 && v <= 95) y = v; } catch (e) { }
+      // Where the tab sits: which side edge ('l' or 'r') and how far down (5-95 %). Drag it anywhere; it settles on the nearer side.
+      const key = 'kg-back-pos-' + game;
+      let side = 'l', y = 50;
+      try {
+        const p = JSON.parse(localStorage.getItem(key) || 'null');
+        if (p && (p.s === 'l' || p.s === 'r') && p.y >= 5 && p.y <= 95) { side = p.s; y = p.y; }
+        else { const v = parseFloat(localStorage.getItem('kg-back-y-' + game)); if (v >= 5 && v <= 95) y = v; }   // older, left-edge-only setting
+      } catch (e) { }
       root.innerHTML = `<style>
         .t{position:fixed;left:0;transform:translateY(-50%);display:flex;align-items:center;gap:7px;height:42px;padding:0 10px 0 8px;box-sizing:border-box;
           font:700 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff6c9;text-decoration:none;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;
           background:linear-gradient(135deg,#c2550f,#6e2406);border:2px solid #ffd23f;border-left:0;border-radius:0 14px 14px 0;box-shadow:0 4px 14px rgba(0,0,0,.45);
-          opacity:.6;transition:opacity .2s,padding .2s;-webkit-tap-highlight-color:transparent}
+          opacity:.6;transition:opacity .2s,padding .2s,left .22s ease,right .22s ease,top .22s ease;-webkit-tap-highlight-color:transparent}
+        .t.r{left:auto;right:0;flex-direction:row-reverse;padding:0 8px 0 10px;border-left:2px solid #ffd23f;border-right:0;border-radius:14px 0 0 14px}
         .t:hover,.t:focus-visible,.t.open{opacity:1;outline:none}
         .j{font-size:20px;line-height:1}
         .l{max-width:0;overflow:hidden;white-space:nowrap;transition:max-width .25s ease}
-        .t:hover .l,.t:focus-visible .l,.t.open .l{max-width:220px}
+        .t.r .l{text-align:right}
+        .t:hover .l,.t:focus-visible .l,.t.open .l{max-width:240px}
         .l small{display:block;font-weight:600;font-size:11px;color:#ffd9b0;margin-top:3px}
-        .t.drag{opacity:1;cursor:grabbing}
+        .t.drag{opacity:1;cursor:grabbing;border:2px solid #ffd23f;border-radius:14px;transition:none;box-shadow:0 10px 26px rgba(0,0,0,.55)}
+        .t.drag .l{max-width:0}
         @media (prefers-reduced-motion:reduce){.t,.l{transition:none}}
-      </style><a class="t" href="/" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a>`;
+      </style><a class="t${side === 'r' ? ' r' : ''}" href="/" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a>`;
       document.body.appendChild(host);
       const t = root.querySelector('.t'), hint = root.querySelector('.hint');
       const touchy = matchMedia('(hover: none)').matches;
-      hint.textContent = touchy ? 'Tap again to leave · drag to move' : 'Drag to move';
+      hint.textContent = touchy ? 'Tap again to leave · drag to move it' : 'Drag to move it anywhere';
       let openTimer = 0, start = null, moved = false;
       const close = () => { t.classList.remove('open'); clearTimeout(openTimer); };
-      // drag up and down the edge, if it's ever in the way
-      t.addEventListener('pointerdown', e => { start = { y: e.clientY, top: t.getBoundingClientRect().top + t.offsetHeight / 2 }; moved = false; t.setPointerCapture && t.setPointerCapture(e.pointerId); });
-      t.addEventListener('pointermove', e => {
-        if (!start) return; const dy = e.clientY - start.y;
-        if (!moved && Math.abs(dy) < 6) return;
-        moved = true; t.classList.add('drag');
-        y = Math.max(5, Math.min(95, (start.top + dy) / innerHeight * 100)); t.style.top = y + '%';
+      // drag it anywhere on the screen if it's in the way; let go and it tucks into the nearer side edge
+      t.addEventListener('pointerdown', e => {
+        const r = t.getBoundingClientRect();
+        start = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - (r.top + r.height / 2) }; moved = false;
+        t.setPointerCapture && t.setPointerCapture(e.pointerId);
       });
-      const end = () => { if (moved) { try { localStorage.setItem(key, String(Math.round(y * 10) / 10)); } catch (e) { } } start = null; t.classList.remove('drag'); };
+      t.addEventListener('pointermove', e => {
+        if (!start) return;
+        if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+        if (!moved) { moved = true; close(); t.classList.add('drag'); }
+        const w = t.offsetWidth;
+        t.style.right = 'auto';
+        t.style.left = Math.max(0, Math.min(innerWidth - w, e.clientX - start.dx)) + 'px';
+        t.style.top = Math.max(24, Math.min(innerHeight - 24, e.clientY - start.dy)) + 'px';
+      });
+      const end = e => {
+        if (moved && start) {
+          const r = t.getBoundingClientRect();
+          side = (r.left + r.width / 2) > innerWidth / 2 ? 'r' : 'l';
+          y = Math.max(5, Math.min(95, (r.top + r.height / 2) / innerHeight * 100));
+          t.classList.remove('drag'); t.classList.toggle('r', side === 'r');
+          t.style.left = ''; t.style.right = ''; t.style.top = y + '%';
+          try { localStorage.setItem(key, JSON.stringify({ s: side, y: Math.round(y * 10) / 10 })); } catch (x) { }
+        }
+        start = null; t.classList.remove('drag');
+      };
       t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
       t.addEventListener('click', e => {
         if (moved) { e.preventDefault(); moved = false; return; }

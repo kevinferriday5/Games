@@ -43,6 +43,11 @@ Push straight to `main`; there is no review step.
   each game is in the style of WITHOUT showing that name. The classics' names live only in
   `_server/search_aliases.json` (not served); `python3 _server/build_search.py` turns them into scrambled codes in
   `shared/search-index.js`. When you add a game, add its line to the JSON and re-run the script.
+- Homepage condensed bar (`#mbar`): once the big header scrolls away, a slim fixed bar shows the logo (click = back to
+  top), the search box (the real `.srch` element is moved into the bar, or into a 🔍 drop-down row on phones, and back)
+  and Joy / Request / My pass / sound buttons, which just click the header's own buttons.
+- Searching for a game that isn't there offers "💡 Ask Kev for “…”", which opens the Requests pop-up with the search
+  already filled in (`KGFeedback.openRequests({ text })`).
 - Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
   Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
 - `shared/tracker.js` — anonymous play-time counter on every game page (random browser ID, no names). It is loaded
@@ -50,8 +55,8 @@ Push straight to `main`; there is no review step.
   `<script src="/shared/tracker.js" defer></script>` in its `<head>` (a new game must have one or the other).
   It posts active seconds to `/api/play` every 30 s; players can switch it off in the homepage footer (`kg-notrack`).
   It also puts the standard way home on every game: a small 🕹️ tab on the left edge ("← Back to the arcade";
-  hover/click on computers, tap twice on touch screens, drag to move it up or down, remembered per game as
-  `kg-back-y-<game>`). It lives in a shadow root so game CSS can't touch it. Games don't need their own back link.
+  hover/click on computers, tap twice on touch screens; drag it anywhere and it tucks into the nearer left or right
+  edge, remembered per game as `kg-back-pos-<game>` = `{s: 'l'|'r', y: %}`). It lives in a shadow root so game CSS can't touch it. Games don't need their own back link.
 - Homepage "Picked for you" row and Joy's "More like what I play" use `/api/me` (that browser's time per game and
   scores) and the moods in `shared/guide.js` `TAGS` (`forYou()`). Picks grow with total play time (none under 5 min,
   1 under 30 min, 2 under 1.5 h, 3 under 4 h, never more than 4), weak matches are dropped, and the headline says what
