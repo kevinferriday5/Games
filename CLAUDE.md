@@ -34,6 +34,9 @@ Push straight to `main`; there is no review step.
   automatically by `shared/scoreboard.js`; a game page without the scoreboard needs
   `<script src="/shared/tracker.js" defer></script>` in its `<head>` (a new game must have one or the other).
   It posts active seconds to `/api/play` every 30 s; players can switch it off in the homepage footer (`kg-notrack`).
+  It also puts the standard way home on every game: a small 🕹️ tab on the left edge ("← Back to the arcade";
+  hover/click on computers, tap twice on touch screens, drag to move it up or down, remembered per game as
+  `kg-back-y-<game>`). It lives in a shadow root so game CSS can't touch it. Games don't need their own back link.
 - Homepage "Picked for you" row and Joy's "More like what I play" use `/api/me` (that browser's time per game and
   scores) and the moods in `shared/guide.js` `TAGS` (`forYou()`). Picks grow with total play time (none under 5 min,
   1 under 30 min, 2 under 1.5 h, 3 under 4 h, never more than 4), weak matches are dropped, and the headline says what
