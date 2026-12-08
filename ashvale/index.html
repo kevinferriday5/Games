@@ -101,7 +101,7 @@ h1,h2,h3,.title{font-family:Cinzel,Georgia,serif;font-weight:700;letter-spacing:
 .ltab tr.tot td{font-weight:900;color:var(--brass);border-top:1px solid rgba(226,185,85,.4)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
-<script src="/shared/tracker.js" defer></script>
+<script src="/shared/scoreboard.js"></script>
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -807,7 +807,7 @@ const QUESTS = [
     stones: 4, goals: [{ k: "stones", n: 4 }],
     blurb: "Four waystones of the old kingdom lie somewhere in the wild, each watched by something hungry. Send explorers out to find them all.",
     news: "Explore flags, Spellwrights, Relic Hunters and buried caches, the Academy and research, wolves",
-    tips: ["Wayfarers explore on their own; curious heroes love explore flags (E).", "An explore flag pays the first hero who reaches it.", "Build a Scriptorium to research Cartography."] },
+    tips: ["Wayfarers explore on their own; curious heroes love explore flags (E).", "An explore flag pays the first hero who reaches it.", "Build a Royal Academy to research Cartography."] },
   { id: "q4", draw: 4, name: "Travellers' Rest", size: [80, 60], seed: 44, gold: 2000, castleMax: 2, threat: 1.0, sites: 2, travellers: 1.6,
     builds: ["hall", "lodge", "den", "society", "spire", "menders", "market", "smith", "inn", "infirmary", "guardhouse", "tower", "arcane", "academy", "gardens", "training"], research: R4, par: 12, challenge: { k: "legend", d: "Welcome a legendary traveller" },
     lairs: [["warren", 26, 34], ["mire", 36, 48], ["den", 42, 58]],
@@ -1117,8 +1117,9 @@ class World {
     this.spawnWarden();
     // old waystones have guardians
     for (const st of this.stones) for (let i = 0; i < 3; i++) { const m = this.spawnMonster(pick(["wolf", "bogle", "spider"]), st.x + rnd(-6, 6), st.y + rnd(-5, 5), null); m.hx = st.x; m.hy = st.y; }
-    this.vets = (vets || []).slice(0, 3);
-    this.vets.forEach((v, i) => { this.timers["vet" + i] = 8 + i * 12; });
+    // one old comrade per realm, and they take a couple of days to make the journey
+    this.vets = (vets || []).slice(0, 1);
+    this.vets.forEach((v, i) => { this.timers["vet" + i] = DAY * 2 + 10; });
     this.msg("Long live the crown! Build a guild and recruit heroes.", "good");
     return this;
   }
@@ -2383,7 +2384,7 @@ W_.levelSkills = function (h) {
 };
 W_.heroData = function (h) {
   const keep = ["cls", "kin", "name", "epithet", "origin", "level", "xp", "sk", "pot", "pers", "style", "wantsHealer", "weapon", "armor", "charm", "ring", "relic", "augs", "belt", "potions",
-    "kills", "earned", "delves", "heals", "explored", "deeds", "kinds", "legend", "vet", "home"];
+    "kills", "earned", "delves", "heals", "explored", "deeds", "kinds", "legend", "vet", "home", "kit", "split", "caches", "peak", "stash"];
   const o = {}; for (const k of keep) o[k] = h[k] && typeof h[k] === "object" ? JSON.parse(JSON.stringify(h[k])) : h[k];
   return o;
 };
@@ -2479,7 +2480,7 @@ W_.train = function (h, s, amt) {
 W_.xpNeed = function (l) { return Math.floor(36 * Math.pow(l, 1.55)); };
 W_.giveXP = function (h, n) {
   if (!h || h.kind !== "hero" || h.hp <= 0 || h.traveller) return;
-  h.xp += n * (1 + 0.05 * this.tal("lessons"));
+  h.xp += n * (1 + 0.05 * this.tal("lessons")) * (h.peak && h.level < h.peak ? 2 : 1);
   while (h.xp >= this.xpNeed(h.level) && h.level < 20) {
     h.xp -= this.xpNeed(h.level); h.level++;
     this.levelSkills(h); this.heroStats(h); h.hp = Math.min(h.maxHp, h.hp + h.maxHp * 0.35);
@@ -2488,6 +2489,7 @@ W_.giveXP = function (h, n) {
     const sp = h.cls === "wizard" && h.level === C.aoeAt ? " Their bolts now burst into fire." : h.cls === "ranger" && h.level === 4 ? " They now loose two arrows at once." : h.cls === "ember" && h.level === 4 ? " Their flame now mends their wounds." : "";
     this.deed(h, `Reached level ${h.level}`);
     this.msg(`${this.title(h)} the ${C.name} reached level ${h.level}.${sp}`, "good", h.x, h.y);
+    if (h.peak && h.level >= h.peak) this.vetRestored(h);
   }
 };
 W_.heroKill = function (h, m, M) {
@@ -3456,7 +3458,7 @@ W_.stepTravellers = function (dt) {
   for (let i = 0; i < this.vets.length; i++) {
     const k = "vet" + i; if (this.timers[k] === undefined) continue;
     this.timers[k] -= dt;
-    if (this.timers[k] <= 0) { delete this.timers[k]; const v = this.vets[i]; this.arrive(Object.assign(JSON.parse(JSON.stringify(v)), { vet: true }), true); }
+    if (this.timers[k] <= 0) { delete this.timers[k]; const v = this.rustVet(Object.assign(JSON.parse(JSON.stringify(this.vets[i])), { vet: true })); this.arrive(v, true); }
   }
   const rate = (this.def.travellers || 0) * (this.hasB("inn", 2) ? 2 : this.hasB("inn") ? 1.2 : 0.4) * (this.has("charter") ? 2 : 1) * (1 + this.renown() / 120);
   if (rate <= 0) return;
@@ -3477,6 +3479,35 @@ W_.stepTravellers = function (dt) {
     data = this.makeHero(pick(classes), { level: Math.min(9, lvl) });
   }
   this.arrive(data);
+};
+// how strong a returning veteran may be in this realm: low early in the campaign, higher later
+W_.vetCap = function () { const i = QUESTS.indexOf(this.def); return this.def.vetCap || (i >= 0 ? Math.min(9, 2 + Math.floor(i / 2)) : 4); };
+W_.vetGearCap = function () { return 1 + Math.floor(this.vetCap() / 3); };
+W_.rustVet = function (v) {
+  const cap = this.vetCap(), gt = this.vetGearCap();
+  // anything a peak record still holds from an earlier realm stays with them
+  if (v.peak && v.stash) { this.unstash(v); delete v.peak; }
+  const stash = { relic: v.relic || null, augs: v.augs || [], kit: v.kit || [], weapon: v.weapon || 1, armor: v.armor || 1, charm: v.charm || 0, ring: v.ring || 0, level: v.level, xp: v.xp || 0, sk: Object.assign({}, v.sk) };
+  const rusty = v.level > cap || v.relic || (v.augs || []).length || (v.kit || []).length || v.weapon > gt || v.armor > gt;
+  if (!rusty) return v;
+  if (v.level > cap) { const drop = v.level - cap; v.level = cap; v.xp = 0; for (const s in v.sk) v.sk[s] = Math.max(1, Math.round((v.sk[s] - drop * 0.55) * 10) / 10); }
+  v.weapon = Math.min(v.weapon || 1, gt); v.armor = Math.min(v.armor || 1, gt); v.relic = null; v.augs = []; v.kit = []; v.charm = 0; v.ring = 0;
+  v.peak = Math.max(stash.level, v.level + 1); v.stash = stash;
+  return v;
+};
+W_.unstash = function (h) {
+  const s = h.stash; if (!s) return;
+  if (s.relic && (!h.relic || (s.relic.tier || 0) >= (h.relic.tier || 0))) h.relic = s.relic;
+  h.augs = [...new Set([...(h.augs || []), ...(s.augs || [])])]; h.kit = [...(h.kit || []), ...(s.kit || []).filter(k => !(h.kit || []).some(o => o.slot === k.slot))];
+  h.weapon = Math.max(h.weapon || 1, s.weapon); h.armor = Math.max(h.armor || 1, s.armor); h.charm = h.charm || s.charm; h.ring = h.ring || s.ring;
+  delete h.stash;
+};
+W_.vetRestored = function (h) {
+  const had = h.stash && (h.stash.relic || (h.stash.augs || []).length || (h.stash.kit || []).length);
+  this.unstash(h); delete h.peak; this.heroStats(h);
+  this.deed(h, "Found their old form again");
+  this.msg(`${this.title(h)} has found their old form!${had ? " Their relic and gear have been sent for from the Hall of Legends." : ""}`, "event", h.x, h.y);
+  this.emit({ k: "relic", id: h.id });
 };
 W_.arrive = function (data, vet) {
   const r = this.map.road, x = clamp(r[2] * TILE, 8, this.map.W - 8), y = this.map.H - 5;
@@ -5087,6 +5118,7 @@ class Game {
   async boot() {
     const where = await this.save.init();
     const p = await this.save.load("progress"); if (p) this.progress = Object.assign(this.progress, p);
+    setTimeout(() => this.sendScore(false), 4000);
     this.saved = await this.save.load("game");
     this.makeDemo();
     $("saveNote").textContent = where === "account" ? "Your realm is saved to your Claude account." : where === "browser" ? "Your realm is saved in this browser." : "Saving isn't available here, so progress lasts until you close the page.";
@@ -5108,10 +5140,20 @@ class Game {
     const b = [];
     if (this.saved && this.saved.def) b.push(`<button class="btn" data-go="continue">Continue: ${esc(this.saved.def.name)} (day ${Math.floor(this.saved.time / DAY) + 1})</button>`);
     b.push(`<button class="btn${this.saved ? " ghost" : ""}" data-go="campaign">Campaign</button>`, `<button class="btn ghost" data-go="free">Freeplay</button>`, `<button class="btn ghost" data-go="legends">Hall of Legends (${this.progress.hall.length})</button>`, this.progress.warden ? `<button class="btn ghost" data-go="warden">Your Warden: ${esc(this.progress.warden.name)}, level ${this.progress.warden.level}${this.wardenPtsOf(this.progress.warden) ? " ★" : ""}</button>` : `<button class="btn ghost" data-go="warden">Choose your Warden</button>`);
+    if (window.KGScores) b.push(`<button class="btn ghost" data-go="scores">High scores</button>`);
     $("titleBtns").innerHTML = b.join("");
   }
   show(id) { $("modBody").classList.remove("wide2"); for (const s of ["title", "quests", "brief", "free", "endscreen", "legends", "modal", "pause"]) $(s).classList.toggle("hidden", s !== id); }
   persistProgress() { this.save.write("progress", this.progress); }
+  // Kevarcade high score: the furthest campaign level won, with total stars as the tie-break (only where the site's scoreboard is loaded)
+  campaignScore() { let hi = 0, st = 0; QUESTS.forEach((q, i) => { const s = this.progress.done[q.id]; if (s) { hi = i + 1; st += s; } }); return { hi, st, score: hi * 100 + st }; }
+  sendScore(ask) {
+    const K = window.KGScores; if (!K) return;
+    const c = this.campaignScore(); if (!c.hi) return;
+    const name = K.getName(); if (!ask && !name) return;
+    try { K.submit("ashvale", "level", c.score, { level: c.hi, stars: c.st, warden: this.progress.warden ? this.progress.warden.level : 0 }, name || undefined); } catch (e) { }
+  }
+  showScores() { if (window.KGScores) window.KGScores.show("ashvale", "level", { title: "Crown of Ashvale", sub: "Furthest campaign level won (stars break ties)", label: "Reached", fmt: s => `Level ${Math.floor(s / 100)} · ${Math.round(s % 100)}★` }); }
 
   // ---------------------------------------------------------------- screens
   campaign() {
@@ -5132,18 +5174,19 @@ class Game {
     const goals = tw.goalState().map(g => `<li>${esc(g.text)}${g.by ? ` <span class="mini">(by day ${g.by})</span>` : ""}</li>`).join("");
     const stars = tw.starInfo().map(s => `<li>${esc(s.d)}</li>`).join("");
     const alive = this.progress.hall.filter(h => !h.fallen);
-    this.vetPick = new Set(alive.slice(-3).map(h => h.key));
+    this.vetPick = new Set(alive.slice(-1).map(h => h.key));
+    const vcap = tw.vetCap(), vg = tw.vetGearCap(); this.vcap = vcap;
     $("briefBody").innerHTML = `<div class="qn">${def.endless || def.free ? "Freeplay" : "Quest " + (QUESTS.indexOf(def) + 1)}</div><h2 class="title" style="font-size:30px;color:var(--brass);margin:4px 0 8px">${esc(def.name)}</h2>
       <p>${esc(def.blurb)}</p>
       <div class="sec" style="font-family:Cinzel,serif;color:var(--brass);margin-top:10px">Goals</div><ul style="margin:4px 0 8px;padding-left:20px">${goals || "<li>None. Rule as long as you like.</li>"}</ul>
       ${stars ? `<div style="font-family:Cinzel,serif;color:var(--brass)">For extra stars</div><ul style="margin:4px 0 8px;padding-left:20px">${stars}</ul>` : ""}
       ${(def.tips || []).length ? `<div style="font-family:Cinzel,serif;color:var(--brass)">Advice from the steward</div><ul class="mini" style="margin:4px 0 8px;padding-left:20px">${def.tips.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}
       ${this.progress.warden ? `<p class="mini" style="margin:6px 0"><b style="color:var(--brass)">${esc(this.progress.warden.name)}</b>, your level ${this.progress.warden.level} Warden, comes with you${this.wardenPtsOf(this.progress.warden) ? ` <span class="chip gold click" data-go="warden">${this.wardenPtsOf(this.progress.warden)} talent point${this.wardenPtsOf(this.progress.warden) > 1 ? "s" : ""} to spend</span>` : ""}.</p>` : ""}
-      ${alive.length ? `<div style="font-family:Cinzel,serif;color:var(--brass);margin-top:8px">Veterans to send for <span class="mini">(up to 3; they arrive on the road and settle for free)</span></div><div id="vetList">${this.vetRows(alive)}</div>` : ""}
+      ${alive.length ? `<div style="font-family:Cinzel,serif;color:var(--brass);margin-top:8px">An old comrade to send for <span class="mini">(choose one)</span></div><p class="mini" style="margin:2px 0 6px">They arrive on day 3, rusty from the road: no higher than <b>level ${vcap}</b> here, in tier ${vg} gear, with their relic, augments and crafted kit left in the Hall. They earn double experience until they reach their old level, and then their gear is sent for.</p><div id="vetList">${this.vetRows(alive)}</div>` : ""}
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" data-go="${def.free ? "free" : "campaign"}">Back</button><button class="btn green" data-go="start">Take the crown</button></div>`;
   }
   vetRows(list) {
-    return list.map(h => `<div class="vet${this.vetPick.has(h.key) ? " on" : ""}" data-vet="${esc(h.key)}"><span class="dot" style="background:${rgb(CLASSES[h.cls].col)}"></span><span><b>${esc(h.name)}${h.epithet ? " " + esc(h.epithet) : ""}</b><br><span class="mini">Level ${h.level} ${esc(KIN[h.kin].name)} ${esc(CLASSES[h.cls].name)} · from ${esc(h.questName || "")}</span></span><span>${this.vetPick.has(h.key) ? "✓" : ""}</span></div>`).join("");
+    return list.map(h => `<div class="vet${this.vetPick.has(h.key) ? " on" : ""}" data-vet="${esc(h.key)}"><span class="dot" style="background:${rgb(CLASSES[h.cls].col)}"></span><span><b>${esc(h.name)}${h.epithet ? " " + esc(h.epithet) : ""}</b><br><span class="mini">Level ${h.level}${this.vcap && h.level > this.vcap ? ` (arrives at ${this.vcap})` : ""} ${esc(KIN[h.kin].name)} ${esc(CLASSES[h.cls].name)} · from ${esc(h.questName || "")}</span></span><span>${this.vetPick.has(h.key) ? "✓" : ""}</span></div>`).join("");
   }
   freeplay() {
     this.show("free");
@@ -5197,7 +5240,7 @@ class Game {
     if (!w.rivalsNoted) { w.rivalsNoted = true; const rec = this.progress.rivals = this.progress.rivals || {};
       for (const l of w.map.lairs) if (l.rival) { const r = rec[l.rival] = rec[l.rival] || { beaten: 0, wins: 0 }; if ((w.stats.rivalsDown || []).includes(l.rival)) r.beaten++; else if (!win) r.wins++; }
       this.persistProgress(); }
-    if (win && w.def.id !== "free") { const st = w.stars(); this.progress.done[w.def.id] = Math.max(this.progress.done[w.def.id] || 0, st); }
+    if (win && w.def.id !== "free") { const st = w.stars(); this.progress.done[w.def.id] = Math.max(this.progress.done[w.def.id] || 0, st); setTimeout(() => this.sendScore(true), 1500); }
     for (const n of w.stats.fallenVets || []) { const h = this.progress.hall.find(x => x.name === n); if (h) { h.fallen = true; (h.deeds = h.deeds || []).push(`Fell in ${w.def.name}`); } }
     this.persistProgress();
     this.saved = null; this.save.write("game", { v: 0 });
@@ -5217,12 +5260,14 @@ class Game {
         ${win && next ? `<button class="btn green" data-go="next">Next: ${esc(next.name)}</button>` : ""}</div>`;
     this.snd.play(win ? "level" : "bad", 0);
   }
-  hallRows(heroes) { return heroes.slice(0, 12).map(h => `<div class="vet${this.hallPick.has(h.id) ? " on" : ""}" data-hall="${h.id}"><span class="dot" style="background:${rgb(CLASSES[h.cls].col)}"></span><span><b>${esc(this.w.title(h))}</b><br><span class="mini">Level ${h.level} ${esc(KIN[h.kin].name)} ${esc(CLASSES[h.cls].name)} · ${h.kills} kills${h.relic ? " · " + esc(h.relic.name) : ""}</span></span><span>${this.hallPick.has(h.id) ? "✓" : ""}</span></div>`).join(""); }
+  hallRows(heroes) { return heroes.slice(0, 12).map(h => `<div class="vet${this.hallPick.has(h.id) ? " on" : ""}" data-hall="${h.id}"><span class="dot" style="background:${rgb(CLASSES[h.cls].col)}"></span><span><b>${esc(this.w.title(h))}</b><br><span class="mini">Level ${h.level}${this.vcap && h.level > this.vcap ? ` (arrives at ${this.vcap})` : ""} ${esc(KIN[h.kin].name)} ${esc(CLASSES[h.cls].name)} · ${h.kills} kills${h.relic ? " · " + esc(h.relic.name) : ""}</span></span><span>${this.hallPick.has(h.id) ? "✓" : ""}</span></div>`).join(""); }
   commitHall() {
     if (!this.w || !this.hallPick) return;
     for (const id of this.hallPick) {
       const h = this.w.ents.get(id); if (!h) continue;
       const d = this.w.heroData(h); d.key = h.name + "|" + h.origin; d.questName = this.w.def.name; d.fallen = false; delete d.home; d.belt = []; d.potions = 1;
+      if (d.peak && d.stash && d.level < d.stash.level) { const s = d.stash; d.level = s.level; d.xp = s.xp; for (const k in s.sk) d.sk[k] = Math.max(d.sk[k], s.sk[k]); }
+      if (d.stash) { this.w.unstash(d); } delete d.peak;
       const i = this.progress.hall.findIndex(x => x.key === d.key); if (i >= 0) this.progress.hall.splice(i, 1);
       this.progress.hall.push(d);
     }
@@ -5350,7 +5395,7 @@ class Game {
     if (this.ptab === "skills") {
       body = `<div class="row"><span class="mini">Ability</span>${starStr(abil / 4)}<span class="mini">Potential</span>${starStr(pot / 4)}</div>` +
         SKILL_ORDER.map(s => `<div class="sk" title="${esc(SKILLS[s].d)}"><span>${SKILLS[s].name}</span><span class="skb"><span class="p" style="width:${h.pot[s] / 20 * 100}%"></span><span class="c" style="width:${h.sk[s] / 20 * 100}%"></span></span><b style="text-align:right">${Math.floor(w.eff(h, s))}</b></div>`).join("") +
-        `<p class="mini">The dashed outline is their potential. Skills grow by use, at level-ups and with training at the Training Grounds, the Scriptorium or a temple.</p>`;
+        `<p class="mini">The dashed outline is their potential. Skills grow by use, at level-ups and with training at the Training Grounds, the Royal Academy or a temple.</p>`;
     } else if (this.ptab === "char") {
       body = PERS_ORDER.map(k => `<div class="pers"><span>${PERS[k].lo}</span><span class="t"><i style="left:${h.pers[k] * 100}%"></i></span><span>${PERS[k].hi}</span></div>`).join("") +
         `<div class="sec">Calling: ${esc(STYLES[h.style].name)}</div><p>${esc(STYLES[h.style].d)}.</p>` +
@@ -5902,7 +5947,7 @@ class Game {
       if (d.ptab) { this.ptab = d.ptab; this.panelHtml = null; this.updatePanel(); return; }
       if (d.rcat) { this.resCat = d.rcat; this.research(); return; }
       if (d.fo) { this.fopt[d.fo] = d.v; this.freeplay(); return; }
-      if (d.vet) { const k = d.vet; if (this.vetPick.has(k)) this.vetPick.delete(k); else if (this.vetPick.size < 3) this.vetPick.add(k); $("vetList").innerHTML = this.vetRows(this.progress.hall.filter(h => !h.fallen)); return; }
+      if (d.vet) { const k = d.vet; if (this.vetPick.has(k)) this.vetPick.delete(k); else { this.vetPick.clear(); this.vetPick.add(k); } $("vetList").innerHTML = this.vetRows(this.progress.hall.filter(h => !h.fallen)); return; }
       if (d.hall) { const k = +d.hall; if (this.hallPick.has(k)) this.hallPick.delete(k); else if (this.hallPick.size < 3) this.hallPick.add(k); $("hallList").innerHTML = this.hallRows(this.w.units.filter(u => u.kind === "hero" && !u.traveller).sort((a, b) => b.level - a.level)); return; }
       if (d.wt) { this.buyTalent(d.wt); return; }
       if (d.wc) { this.wc[d.wc] = d.v; if (d.wc === "robe") this.wc.robe = +d.v; this.wardenCreate(this.wcNext); return; }
@@ -5947,6 +5992,7 @@ class Game {
   go(g) {
     if ((g === "campaign" || g === "title") && this.ended) { if (this.w && this.w.over && this.w.over.win) this.commitHall(); this.leaveGame(); }
     if ((g === "campaign" || g === "free") && !this.progress.warden) { this.wardenCreate(g); return; }
+    if (g === "scores") { this.showScores(); return; }
     if (g === "campaign") this.campaign();
     else if (g === "title") { this.show("title"); this.titleButtons(); }
     else if (g === "free") this.freeplay();
