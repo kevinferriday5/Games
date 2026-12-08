@@ -32,13 +32,16 @@
   function gamesList() { try { return SECTIONS.flatMap(s => s.games); } catch (e) { return []; } }
 
   // shrink a picture to a JPEG data URL that fits the upload limit
-  async function toJpeg(src) {
+  // (the web server takes at most 1 MB per upload, so aim well under: ~600 KB of base64)
+  const LIMIT = 620000;
+  async function toJpeg(src, limit) {
+    limit = limit || LIMIT;
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
-    for (const [max, q] of [[1600, .82], [1280, .72], [960, .62]]) {
+    for (const [max, q] of [[1600, .8], [1400, .72], [1200, .66], [1000, .6], [800, .55], [640, .5]]) {
       const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      const d = c.toDataURL('image/jpeg', q); if (d.length < 1100000) return d;
+      const d = c.toDataURL('image/jpeg', q); if (d.length < limit) return d;
     }
     throw new Error('too big');
   }
@@ -89,14 +92,17 @@
       .row .msg{margin-right:auto;font-size:13px} .ok{color:#4be37a} .bad{color:#ff8a8a}
       .b{font:700 14px system-ui,sans-serif;border-radius:999px;padding:9px 16px;cursor:pointer;border:2px solid #ffd23f;background:transparent;color:#ffe9c4}
       .b.y{background:#ffd23f;color:#2a1d00} .b[disabled]{opacity:.5;cursor:default}
+      .kind{display:flex;gap:6px;margin:0 0 10px} .kind button{flex:1;font:700 13px system-ui,sans-serif;padding:8px 10px;border-radius:10px;cursor:pointer;color:#ffe9c4;background:transparent;border:2px solid rgba(255,214,120,.45)}
+      .kind button.on{background:#ffd23f;color:#2a1d00;border-color:#ffd23f}
       .x{position:absolute;top:8px;right:10px;background:none;border:0;color:#ffe9c4;font-size:20px;cursor:pointer}
       .done{text-align:center;padding:18px 6px} .done b{font-size:40px;display:block}
     </style>
     <div class="bk"><div class="bx" role="dialog" aria-label="Report a problem"><button class="x" aria-label="Close">✕</button>
-      <h2>🐞 Report a problem</h2><p class="sub">Something broken, stuck or weird? Tell Kev and he'll take a look.</p>
+      <h2 id="hd">🐞 Report a problem</h2><p class="sub" id="sb">Something broken, stuck or weird? Tell Kev and he'll take a look.</p>
+      <div class="kind" id="kd"><button type="button" data-k="problem">🐞 Something's wrong</button><button type="button" data-k="feedback">💬 Feedback or an idea</button></div>
       <label for="g">Which game?</label>
       ${inGame && !opts.pick ? `<div>${esc(titleOf(game))}</div>` : `<select id="g"><option value="">Choose a game…</option>${all.map(g => `<option value="${g.id}"${g.id === game ? ' selected' : ''}>${esc(g.emoji + ' ' + g.title)}</option>`).join('')}<option value="site"${game === 'site' ? ' selected' : ''}>🕹️ The Kevarcade site itself</option></select>`}
-      <label for="t">What happened?</label>
+      <label for="t" id="tl">What happened?</label>
       <textarea id="t" maxlength="2000" placeholder="e.g. After I paused on level 3, the jump button stopped working. What did you expect to happen?"></textarea>
       <label>What are you playing on?</label>
       <div class="chips" id="dv"><button type="button" data-d="phone">📱 Phone</button><button type="button" data-d="tablet">📲 Tablet</button><button type="button" data-d="computer">💻 Computer</button></div>
@@ -118,6 +124,13 @@
     root.querySelector('.x').onclick = close; $('cancel').onclick = close;
     bk.addEventListener('click', e => { if (e.target === bk) close(); });
     host.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+    let kind = opts.kind === 'feedback' ? 'feedback' : 'problem';
+    const KIND = {
+      problem: ['🐞 Report a problem', 'Something broken, stuck or weird? Tell Kev and he\u2019ll take a look.', 'What happened?', 'e.g. After I paused on level 3, the jump button stopped working. What did you expect to happen?'],
+      feedback: ['💬 Send feedback', 'Love it, hate it, got an idea? Kev reads every one.', 'What would you like to tell Kev?', 'e.g. The bosses are too easy on Normal. It would be great to have a 2-player mode.'] };
+    const paintKind = () => { const k = KIND[kind]; $('hd').textContent = k[0]; $('sb').textContent = k[1]; $('tl').textContent = k[2]; $('t').placeholder = k[3];
+      root.querySelectorAll('#kd button').forEach(b => b.classList.toggle('on', b.dataset.k === kind)); $('send').textContent = kind === 'feedback' ? 'Send feedback' : 'Send report'; };
+    root.querySelectorAll('#kd button').forEach(b => b.onclick = () => { kind = b.dataset.k; paintKind(); });
     let device = dev0; const paintDev = () => root.querySelectorAll('#dv button').forEach(b => b.classList.toggle('on', b.dataset.d === device));
     root.querySelectorAll('#dv button').forEach(b => b.onclick = () => { device = b.dataset.d; paintDev(); }); paintDev();
     const shots = [];
@@ -142,6 +155,7 @@
     document.addEventListener('paste', onPaste, true);
     const snap = $('snap');
     if (snap) snap.onclick = async () => { const d = await snapGame(); if (d) addUrl(d); else msg('Couldn’t grab the game picture. Use your device’s screenshot instead.', 'bad'); };
+    paintKind();
     setTimeout(() => $('t').focus(), 50);
     $('send').onclick = async () => {
       const g = $('g') ? $('g').value : game, text = $('t').value.trim();
@@ -149,18 +163,27 @@
       if (text.length < 3) return msg('Tell us what happened first.', 'bad'), $('t').focus();
       const name = get('kg-name') || ($('n') ? $('n').value.trim() : '');
       const info = { browser: browserText(), ua: navigator.userAgent, screen: `${window.screen.width}×${window.screen.height}`, view: `${innerWidth}×${innerHeight}`,
-        dpr: devicePixelRatio, model: $('m').value.trim(), page: location.pathname, lang: navigator.language, guess: dev0,
+        dpr: devicePixelRatio, kind, model: $('m').value.trim(), page: location.pathname, lang: navigator.language, guess: dev0,
         errors: (window.KG_ERRORS || []).slice(-8) };
       $('send').disabled = true; msg('Sending…');
       try {
         const r = await fetch('/api/issues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), name, game: g, text, device, info }) });
         const j = await r.json(); if (!r.ok) throw new Error(j.error || 'failed');
-        let sent = 0;
-        for (const s of shots) { msg(`Sending pictures… ${sent + 1} of ${shots.length}`);
-          const rr = await fetch(`/api/issues/${j.id}/shot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), data: s }) });
-          if (rr.ok) sent++; }
-        box.innerHTML = `<button class="x" aria-label="Close">✕</button><div class="done"><b>✅</b><h2>Thanks! Report sent.</h2><p class="sub">Kev will take a look${sent < shots.length ? ` (${shots.length - sent} picture${shots.length - sent > 1 ? 's' : ''} didn’t make it)` : ''}.</p><button class="b y" id="ok">Back to ${inGame ? 'the game' : 'the arcade'}</button></div>`;
+        let sent = 0, why = '';
+        const up = d => fetch(`/api/issues/${j.id}/shot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), data: d }) });
+        for (let i = 0; i < shots.length; i++) {
+          msg(`Sending pictures… ${i + 1} of ${shots.length}`);
+          let rr = null;
+          try { rr = await up(shots[i]); } catch (e) { }
+          if (!rr || !rr.ok) {        // try once more with a smaller copy (too big, or the connection hiccuped)
+            try { rr = await up(await toJpeg(shots[i], 300000)); } catch (e) { why = why || (e && e.message) || 'no connection'; }
+          }
+          if (rr && rr.ok) sent++;
+          else if (rr) { let t = ''; try { t = (await rr.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); } catch (e) { } why = why || `${rr.status}${t ? ' ' + t : ''}`; }
+        }
+        box.innerHTML = `<button class="x" aria-label="Close">✕</button><div class="done"><b>✅</b><h2>Thanks! ${kind === 'feedback' ? 'Feedback' : 'Report'} sent.</h2><p class="sub">Kev will take a look${sent < shots.length ? ` (${shots.length - sent} picture${shots.length - sent > 1 ? 's' : ''} didn’t make it${why ? ': ' + esc(why) : ''})` : ''}.</p><button class="b y" id="ok">Back to ${inGame ? 'the game' : 'the arcade'}</button></div>`;
         box.querySelector('.x').onclick = close; box.querySelector('#ok').onclick = close;
+        if (opts.onSent) try { opts.onSent({ kind, game: g, pictures: sent }); } catch (e) { }
       } catch (e) { $('send').disabled = false; msg(e.message && e.message !== 'failed' ? e.message : 'Couldn’t send just now. Try again in a minute.', 'bad'); }
     };
   }

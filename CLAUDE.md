@@ -100,8 +100,12 @@ Push straight to `main`; there is no review step.
 - Problem reports: `shared/report.js` (`KGReport.open({ game, pick })`) is a form: which game, what happened, what device
   (phone/tablet/computer + model), up to 4 pictures (drop, paste, pick, or "picture of the game screen" from the
   biggest readable canvas), plus browser, screen, page and recent script errors (`window.KG_ERRORS`, collected by
-  `shared/tracker.js`). Opened from the "🐞 Report a problem" button under every game's back tab (it shows when the tab
-  is hovered or tapped open), the 🐞 on each homepage card and the footer. Server: `POST /api/issues`, then
+  `shared/tracker.js`). The form switches between "🐞 Something's wrong" and "💬 Feedback or an idea" (`kind`, stored
+  in the report's info; `KGReport.open({ kind: 'feedback' })`); `onSent` is called after sending. Pictures are shrunk
+  to ~600 KB of base64 (Nginx allows 1 MB per request) and a failed one is retried once smaller; the thank-you note
+  says why any didn't make it. Opened from the "🐞 Report a problem" button under every game's back tab (it shows
+  when the tab is hovered or tapped open), the 🐞 on each homepage card, the footer, and Joy ("🐞 Report a problem" /
+  "💬 Give feedback": pick a recent game, another game from a list, or the site, then the form opens filled in). Server: `POST /api/issues`, then
   `POST /api/issues/<id>/shot` per picture (files in `~/game-data/issue-shots/`); the admin page lists them
   (`GET /api/issues`, pictures via `/api/issues/<id>/shot/<n>` with the admin key), with Mark fixed / Reopen / Delete.
 - `_server/` — the score service. Not served to the public.

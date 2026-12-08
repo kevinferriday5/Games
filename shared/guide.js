@@ -132,6 +132,7 @@
   .joy-opts button{font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;padding:6px 11px;border-radius:999px;border:2px solid #ffd23f;background:transparent;color:#ffe9a8}
   .joy-opts button:hover,.joy-opts button:focus-visible{background:#ffd23f;color:#2a1d00;outline:none}
   .joy-opts button.solid{background:#ffd23f;color:#2a1d00}
+  .joy-sel{flex:1;min-width:0;font:inherit;font-size:14px;padding:6px 10px;border-radius:10px;border:2px solid #ffd23f;background:#1b0a26;color:#fff}
   .joy-pick{flex:none;align-self:stretch;background:#1d1230;border:2px solid #ffd23f;border-radius:14px;overflow:hidden;animation:joy-in .25s ease-out}
   .joy-pick img{display:block;width:100%;aspect-ratio:2/1;object-fit:cover}
   .joy-pick.old{display:flex;align-items:center;gap:10px;padding:6px 8px;border-width:1px;opacity:.85}
@@ -297,7 +298,38 @@
   async function menu(first) {
     await say(first ? 'Alright! I’m <b>Joy</b>, Kev’s joystick. 🕹️ Can’t decide what to play? Answer four quick questions and I’ll pick something for you.' : 'What next?');
     const hasMe = !!forYou(ME, 1);
-    choices([['🎯 Find me a game', start, true]].concat(hasMe ? [['❤️ More like what I play', mine]] : []).concat([['🎲 Surprise me!', surprise], ['🆕 What’s new?', whatsNew], ['⭐ Players’ favourite', favourite]]));
+    choices([['🎯 Find me a game', start, true]].concat(hasMe ? [['❤️ More like what I play', mine]] : []).concat([['🎲 Surprise me!', surprise], ['🆕 What’s new?', whatsNew], ['⭐ Players’ favourite', favourite], ['🐞 Report a problem', l => tellKev(l, 'problem')], ['💬 Give feedback', l => tellKev(l, 'feedback')]]));
+  }
+  // Report a problem / give feedback: pick the game here, then the report form opens with it filled in (/shared/report.js)
+  async function tellKev(label, kind) {
+    add(esc(label), 'me');
+    await say(kind === 'feedback' ? 'Ooh, I love feedback! Which game is it about?' : 'Oh no! Let’s get that sorted. Which game is it?');
+    let recent = [];
+    try { recent = (JSON.parse(localStorage.getItem('kg-recent') || '[]') || []).map(x => byId(x.g)).filter(Boolean).slice(0, 4); } catch (e) { }
+    const pick = g => async l => {
+      add(esc(l), 'me');
+      await say(kind === 'feedback' ? `Great, tell Kev what you think of <b>${g ? esc(g.title) : 'the site'}</b>. 👇` : `Right, tell me what happened in <b>${g ? esc(g.title) : 'the site'}</b>, and add a screenshot if you can. 👇`);
+      openForm(g ? g.id : 'site', kind);
+    };
+    choices(recent.map(g => [g.emoji + ' ' + g.title, pick(g), true]).concat([['🔎 Another game…', async l => {
+      add(esc(l), 'me'); await say('Pick it from the list:');
+      opts.innerHTML = '';
+      const sel = document.createElement('select'); sel.className = 'joy-sel';
+      sel.innerHTML = '<option value="">Choose a game…</option>' + GAMES.slice().sort((a, b) => a.title.localeCompare(b.title)).map(g => `<option value="${g.id}">${esc(g.emoji + ' ' + g.title)}</option>`).join('');
+      const go = document.createElement('button'); go.type = 'button'; go.className = 'solid'; go.textContent = 'OK';
+      go.onclick = () => { const g = byId(sel.value); if (!g) return sel.focus(); opts.innerHTML = ''; pick(g)(g.emoji + ' ' + g.title); };
+      sel.onchange = () => go.click();
+      opts.append(sel, go); sel.focus(); toEnd();
+    }], ['🕹️ The Kevarcade site', pick(null)], ['🏠 Back', () => menu()]]));
+  }
+  function openForm(game, kind) {
+    const go = () => KGReport.open({ game, kind, pick: true, onSent: async r => {
+      await say(r.kind === 'feedback' ? 'Sent! Kev reads every one. Thanks for helping make the arcade better 🙌' : 'Sent to Kev! 🛠️ Thanks for telling us, he’ll take a look.');
+      choices([['🎯 Find me a game', start, true], ['🏠 Back', () => menu()]]);
+    } });
+    choices([['📝 Open the form again', () => openForm(game, kind), true], ['🏠 Back', () => menu()]]);
+    if (window.KGReport) return go();
+    const sc = document.createElement('script'); sc.src = '/shared/report.js'; sc.onload = go; document.head.appendChild(sc);
   }
   async function start(label) {
     if (label && log.querySelector('.joy-pick')) { log.innerHTML = ''; }
