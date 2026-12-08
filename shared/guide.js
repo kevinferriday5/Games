@@ -37,6 +37,7 @@
     athleticsclub:   { mood: ['sport', 'build'], len: 'long', depth: 3 },
     rugbyclub:       { mood: ['sport', 'build'], len: 'long', depth: 3 },
     tennisclub:      { mood: ['sport', 'action'], len: 'medium', depth: 2, friends: 'online' },
+    basketballclub:  { mood: ['sport', 'build'], len: 'long', depth: 3 },
     sproutfall:      { mood: ['puzzle'], len: 'medium', depth: 2 },
     wordwood:        { mood: ['puzzle'], len: 'medium', depth: 3 },
     fruitmerge:      { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
