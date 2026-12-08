@@ -12,6 +12,11 @@
   if (!m || ['admin', 'shared', 'brand', 'thumbs'].includes(m[1])) return;
   const game = m[1];
 
+  // ---- Cloud saves (copies this game's browser save to the player's Kevarcade pass; see /shared/cloudsave.js)
+  if (!window.KGCloud && !document.querySelector('script[src="/shared/cloudsave.js"]')) {
+    const c = document.createElement('script'); c.src = '/shared/cloudsave.js'; (document.head || document.documentElement).appendChild(c);
+  }
+
   // ---- Back to the arcade: the same small tab on every game (shown even when play counting is switched off)
   (function backTab() {
     if (document.getElementById('kg-back-host')) return;

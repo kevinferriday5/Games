@@ -69,6 +69,16 @@ Push straight to `main`; there is no review step.
   (`/api/stats?who=others|me|all`). It also shows who is playing now, a players list (names are whatever players typed
   for a score, review or request), hours of the day, phone/tablet/computer (the tracker sends `dev`), new vs returning
   players and the latest reviews.
+- Cloud saves and the Kevarcade pass: `shared/cloudsave.js` (loaded by `shared/tracker.js` on every game) copies each game's
+  browser save keys to `/api/saves/<game>` under the player's `kg-uid` whenever they change (gzipped over 2 KB), and on
+  load offers "Cloud save found" / "Which save do you want?" when the cloud has a newer save (it reloads the game after
+  writing it). Which keys belong to a game: `PREFIX` at the top of `cloudsave.js` plus any key the game page writes
+  (learned in `kg-cs-learn`); `kg-*` keys are never copied. A NEW GAME should use a save key starting with its folder name,
+  or get a line in `PREFIX`. `shared/scoreboard.js` snapshots saves before the game runs (`KG_LS_START`) so a game
+  re-saving on load doesn't count as new progress. The homepage 🎟️ My pass button (`shared/pass.js`) shows the pass code
+  (`KEV-XXXX-XXXX`, from `POST /api/pass`), explains how to move saves to another device, lists cloud saves, and
+  takes a code from another device (`POST /api/pass/claim`: this browser's saves/scores/plays merge into the pass
+  owner's, then it uses that `kg-uid`).
 - `_server/` — the score service. Not served to the public.
 
 ## Games

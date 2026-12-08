@@ -7,6 +7,10 @@
  * Scores are stored by the score service on the server (/api/scores/...).
  */
 (function () {
+  // Cloud saves: remember how the saves looked before the game touched them this visit (see /shared/cloudsave.js)
+  try {
+    if (!window.KG_LS_START) { const s0 = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && !k.startsWith('kg-')) s0[k] = localStorage.getItem(k); } window.KG_LS_START = s0; }
+  } catch (e) { }
   // Count play time on game pages (anonymous; see /shared/tracker.js)
   if (!window.KGTrack && !document.querySelector('script[src="/shared/tracker.js"]')) {
     const t = document.createElement('script'); t.src = '/shared/tracker.js'; t.defer = true; (document.head || document.documentElement).appendChild(t);

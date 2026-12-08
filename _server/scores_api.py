@@ -28,6 +28,16 @@ Play time (anonymous; each browser has a random ID, no names or personal details
                                                        playing now, players (names they typed), hours, devices, reviews
   POST   /api/admin/me                                 admin only {"uid"}: mark this browser as Kev's own
 
+Kevarcade pass and cloud saves (the browser ID "uid" is the secret; a pass code moves it to another device)
+  POST   /api/pass                                     {"uid"} -> {"code"}: this player's pass code (made on first ask)
+  POST   /api/pass/claim                               {"uid", "code"} -> {"uid", "name", "code"}: use a pass code on
+                                                       this device. This browser's own saves, scores, plays, reviews and
+                                                       votes are merged into the pass owner's; the browser then uses that uid.
+  GET    /api/saves?uid=                               {"games": [{"game", "keys", "ts", "size"}]}
+  GET    /api/saves/<game>?uid=                        {"keys": [{"k", "enc", "data", "ts", "size"}]}
+  POST   /api/saves/<game>                             {"uid", "k", "enc": "raw"|"gz64", "data", "ts"}  (body up to ~1 MB)
+         Limits: 40 keys and 12 MB per game, 60 MB per player. The last 3 versions of each key are kept in save_hist.
+
 Admin: send header "X-Admin-Key: <key>". The key is created on first run in
 ~/game-data/admin_key (read it on the server with: cat ~/game-data/admin_key).
   GET    /api/admin/check
@@ -112,6 +122,12 @@ CREATE TABLE IF NOT EXISTS plays(sid TEXT PRIMARY KEY, uid TEXT, game TEXT, star
 CREATE INDEX IF NOT EXISTS plays_uid ON plays(uid);
 CREATE INDEX IF NOT EXISTS plays_game ON plays(game, started);
 CREATE TABLE IF NOT EXISTS admin_me(uid TEXT PRIMARY KEY, ts INTEGER);
+CREATE TABLE IF NOT EXISTS passes(code TEXT PRIMARY KEY, uid TEXT UNIQUE, created INTEGER);
+CREATE TABLE IF NOT EXISTS saves(uid TEXT, game TEXT, k TEXT, enc TEXT, data TEXT, ts INTEGER, size INTEGER,
+  PRIMARY KEY(uid, game, k));
+CREATE TABLE IF NOT EXISTS save_hist(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, game TEXT, k TEXT, enc TEXT,
+  data TEXT, ts INTEGER);
+CREATE INDEX IF NOT EXISTS save_hist_key ON save_hist(uid, game, k, id);
 """)
 try:
     con.execute("ALTER TABLE plays ADD COLUMN dev TEXT")   # phone / tablet / desktop
@@ -146,6 +162,34 @@ def play_too_many(ip):
     if len(play_hits) > 5000:
         play_hits.clear()
     return len(recent) > PLAY_MAX_PER_MIN
+
+
+SAVE_MAX_PER_MIN = 180      # uploads/downloads of saves per address
+CLAIM_MAX_PER_10MIN = 12    # pass code tries per address (codes are 40 bits, so guessing is hopeless anyway)
+PASS_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # no 0/O, 1/I
+SAVE_KEY_RE = re.compile(r"^[\x20-\x7e]{1,120}$")
+save_hits, claim_hits = {}, {}
+
+
+def hit_limit(table, ip, window, most):
+    now = time.time()
+    recent = [t for t in table.get(ip, []) if now - t < window]
+    recent.append(now)
+    table[ip] = recent
+    if len(table) > 5000:
+        table.clear()
+    return len(recent) > most
+
+
+def norm_code(s):
+    s = re.sub(r"[^A-Z0-9]", "", str(s).upper()).replace("O", "0").replace("I", "1")
+    if s.startswith("KEV") and len(s) == 11:
+        s = s[3:]
+    return s if len(s) == 8 and all(c in PASS_ABC for c in s) else ""
+
+
+def show_code(c):
+    return "KEV-" + c[:4] + "-" + c[4:]
 
 
 def clean_name(s):
@@ -502,6 +546,15 @@ class Handler(BaseHTTPRequestHandler):
             raise Bad("body")
         return data
 
+    def big_body(self, limit=1100000):
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length <= 0 or length > limit:
+            raise Bad("size")
+        data = json.loads(self.rfile.read(length))
+        if not isinstance(data, dict):
+            raise Bad("body")
+        return data
+
     def uid_of(self, data):
         uid = str(data.get("uid", ""))
         if not UID.match(uid):
@@ -610,6 +663,17 @@ class Handler(BaseHTTPRequestHandler):
                 return self.get_stats(q) if self.is_admin() else self.reply(403, {"error": "admin only"})
             if p == ["api", "admin", "check"]:
                 return self.reply(200, {"admin": self.is_admin()})
+            if p[:2] == ["api", "saves"] and len(p) in (2, 3):
+                ip = self.headers.get("X-Real-IP") or self.client_address[0]
+                if hit_limit(save_hits, ip, 60, SAVE_MAX_PER_MIN):
+                    return self.reply(429, {"error": "slow down"})
+                uid = (q.get("uid") or [""])[0]
+                if not UID.match(uid):
+                    raise Bad("uid")
+                if len(p) == 2:
+                    return self.list_saves(uid)
+                if ID.match(p[2]):
+                    return self.get_saves(uid, p[2])
         except Bad:
             return self.reply(400, {"error": "bad request"})
         self.reply(404, {"error": "not found"})
@@ -652,6 +716,22 @@ class Handler(BaseHTTPRequestHandler):
                 con.commit()
                 n = con.execute("SELECT COUNT(*) FROM admin_me").fetchone()[0]
             return self.reply(200, {"ok": True, "browsers": n})
+        if p[:2] == ["api", "saves"] or p[:2] == ["api", "pass"]:
+            ip = self.headers.get("X-Real-IP") or self.client_address[0]
+            if hit_limit(save_hits, ip, 60, SAVE_MAX_PER_MIN):
+                return self.reply(429, {"error": "slow down"})
+            try:
+                if p == ["api", "pass"]:
+                    return self.get_pass(self.uid_of(self.body()))
+                if p == ["api", "pass", "claim"]:
+                    if hit_limit(claim_hits, ip, 600, CLAIM_MAX_PER_10MIN):
+                        return self.reply(429, {"error": "too many tries, wait a few minutes"})
+                    return self.claim_pass(self.body())
+                if len(p) == 3 and ID.match(p[2]):
+                    return self.put_save(p[2], self.big_body())
+            except (Bad, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                return self.reply(400, {"error": "bad request"})
+            return self.reply(404, {"error": "not found"})
         if self.limited():
             return
         try:
@@ -745,6 +825,95 @@ class Handler(BaseHTTPRequestHandler):
                             (name, game, board, uid))
             con.commit()
         self.reply(200, {"ok": True, "best": best})
+
+    # ------------------------------------------------------------ pass codes and cloud saves
+    def get_pass(self, uid):
+        with lock:
+            row = con.execute("SELECT code FROM passes WHERE uid=?", (uid,)).fetchone()
+            if not row:
+                while True:
+                    code = "".join(secrets.choice(PASS_ABC) for _ in range(8))
+                    try:
+                        con.execute("INSERT INTO passes VALUES (?,?,?)", (code, uid, int(time.time() * 1000)))
+                        break
+                    except sqlite3.IntegrityError:
+                        continue
+                con.commit()
+                row = (code,)
+        self.reply(200, {"code": show_code(row[0])})
+
+    def latest_name(self, uid):
+        rows = con.execute(
+            "SELECT name, ts FROM scores WHERE uid=? UNION ALL SELECT name, ts FROM reviews WHERE uid=? "
+            "UNION ALL SELECT name, ts FROM requests WHERE uid=? ORDER BY ts DESC LIMIT 1", (uid, uid, uid)).fetchone()
+        return rows[0] if rows else ""
+
+    def claim_pass(self, data):
+        old = self.uid_of(data)
+        code = norm_code(data.get("code", ""))
+        if not code:
+            return self.reply(404, {"error": "That doesn't look like a Kevarcade pass code."})
+        with lock:
+            row = con.execute("SELECT uid FROM passes WHERE code=?", (code,)).fetchone()
+            if not row:
+                return self.reply(404, {"error": "No pass with that code. Check it and try again."})
+            new = row[0]
+            if old != new:
+                # this browser's own things join the pass owner's: saves the owner lacks, better scores, plays...
+                con.execute("INSERT OR IGNORE INTO saves SELECT ?, game, k, enc, data, ts, size FROM saves WHERE uid=?", (new, old))
+                for game, board, name, score, meta, ts in con.execute(
+                        "SELECT game, board, name, score, meta, ts FROM scores WHERE uid=?", (old,)).fetchall():
+                    cur = con.execute("SELECT score FROM scores WHERE game=? AND board=? AND uid=?", (game, board, new)).fetchone()
+                    if cur is None or score > cur[0]:
+                        con.execute("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?)", (game, board, new, name, score, meta, ts))
+                con.execute("DELETE FROM scores WHERE uid=?", (old,))
+                con.execute("UPDATE plays SET uid=? WHERE uid=?", (new, old))
+                con.execute("UPDATE OR IGNORE reviews SET uid=? WHERE uid=?", (new, old))
+                con.execute("UPDATE OR IGNORE votes SET uid=? WHERE uid=?", (new, old))
+                con.execute("UPDATE requests SET uid=? WHERE uid=?", (new, old))
+                if con.execute("SELECT 1 FROM admin_me WHERE uid=?", (old,)).fetchone():
+                    con.execute("INSERT OR REPLACE INTO admin_me VALUES (?,?)", (new, int(time.time() * 1000)))
+                con.commit()
+            name = self.latest_name(new)
+        self.reply(200, {"uid": new, "name": name, "code": show_code(code)})
+
+    def list_saves(self, uid):
+        rows = con.execute("SELECT game, COUNT(*), MAX(ts), SUM(size) FROM saves WHERE uid=? GROUP BY game ORDER BY MAX(ts) DESC",
+                           (uid,)).fetchall()
+        self.reply(200, {"games": [{"game": g, "keys": n, "ts": t, "size": z} for g, n, t, z in rows]})
+
+    def get_saves(self, uid, game):
+        rows = con.execute("SELECT k, enc, data, ts, size FROM saves WHERE uid=? AND game=?", (uid, game)).fetchall()
+        self.reply(200, {"keys": [{"k": k, "enc": e, "data": d, "ts": t, "size": z} for k, e, d, t, z in rows]})
+
+    def put_save(self, game, data):
+        uid = self.uid_of(data)
+        k = str(data.get("k", ""))
+        enc = str(data.get("enc", "raw"))
+        val = data.get("data")
+        if not SAVE_KEY_RE.match(k) or enc not in ("raw", "gz64") or not isinstance(val, str):
+            raise Bad("save")
+        size = int(data.get("size") or len(val))
+        now = int(time.time() * 1000)
+        ts = min(int(data.get("ts") or now), now)
+        with lock:
+            others = con.execute("SELECT COUNT(*), COALESCE(SUM(LENGTH(data)), 0) FROM saves WHERE uid=? AND game=? AND k<>?",
+                                 (uid, game, k)).fetchone()
+            total = con.execute("SELECT COALESCE(SUM(LENGTH(data)), 0) FROM saves WHERE uid=? AND NOT (game=? AND k=?)",
+                                (uid, game, k)).fetchone()[0]
+            if others[0] >= 40 or others[1] + len(val) > 12_000_000 or total + len(val) > 60_000_000:
+                return self.reply(413, {"error": "cloud save space is full for this game"})
+            old = con.execute("SELECT enc, data, ts FROM saves WHERE uid=? AND game=? AND k=?", (uid, game, k)).fetchone()
+            if old and old[1] == val and old[0] == enc:
+                return self.reply(200, {"ok": True, "ts": old[2], "same": True})
+            if old:
+                con.execute("INSERT INTO save_hist(uid, game, k, enc, data, ts) VALUES (?,?,?,?,?,?)", (uid, game, k) + tuple(old))
+                con.execute("DELETE FROM save_hist WHERE uid=? AND game=? AND k=? AND id NOT IN "
+                            "(SELECT id FROM save_hist WHERE uid=? AND game=? AND k=? ORDER BY id DESC LIMIT 3)",
+                            (uid, game, k, uid, game, k))
+            con.execute("INSERT OR REPLACE INTO saves VALUES (?,?,?,?,?,?,?)", (uid, game, k, enc, val, now, size))
+            con.commit()
+        self.reply(200, {"ok": True, "ts": now})
 
     # ------------------------------------------------------------ reviews
     def review_summary(self):
