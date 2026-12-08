@@ -7,7 +7,8 @@ Push straight to `main`; there is no review step.
 ## Layout
 
 - `index.html` — the homepage. To add a game, add one entry to `SECTIONS` in its script
-  (id, title, emoji, blurb, and `scores` if it has a high-score table).
+  (id, title, emoji, blurb, and `scores` if it has a high-score table). Sections: Strategy & god games,
+  Trading, Sports management, RPG, Puzzle, Arcade. Empty sections are hidden.
 - `<game>/index.html` — one folder per game, each a single self-contained HTML file.
   Served at `http://77.216.203.145/<game>/`.
 - `thumbs/<game>.jpg` — the homepage picture for each game, 640×400 JPEG.
