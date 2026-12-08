@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#18211f">
+<title>Wordwood</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, cosy, a little whimsical — a lantern-lit wood at dusk.
+   IDEA: rules are carved wooden word-blocks lying in a moonlit meadow.
+   PICTURE: the puzzle board itself, wobbling like a hand-drawn storybook.
+   COLOUR and TYPE: deep moss night, cream ink, lamp-gold accent; Fredoka rounded.
+   LAYOUT: board fills the screen; thumb controls below (portrait) or at the sides (landscape). */
+:root{color-scheme:dark;--bg:#18211f;--bg2:#202c29;--panel:#26332f;--panel2:#2f3e39;--ink:#f3e9d4;--dim:#b8ad97;--gold:#ffd36b;--line:#3a4a44;
+  --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 Fredoka,ui-rounded,"Nunito","Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#map{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;background:radial-gradient(120% 60% at 50% 0%,#28403a 0%,var(--bg) 60%)}
+.mhead{padding:calc(22px + var(--sat)) max(18px,calc(var(--sar) + 14px)) 8px max(18px,calc(var(--sal) + 14px));max-width:760px;margin:0 auto;display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap}
+.mhead h1{margin:0;font-size:clamp(38px,9vw,54px);line-height:1;font-weight:700;letter-spacing:.5px;color:var(--ink);text-shadow:0 3px 0 #0e1514}
+.mhead h1 span{color:var(--gold)}
+.mhead p{margin:4px 0 0;color:var(--dim);font-size:16px;flex-basis:100%}
+.lit{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--panel);border-radius:999px;padding:6px 14px 6px 8px;font-weight:600}
+.lit i{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,#fff2b8 0,var(--gold) 45%,#d8962b 100%);box-shadow:0 0 14px #ffd36b88}
+.mbar{max-width:760px;margin:6px auto 0;padding:0 max(18px,calc(var(--sar) + 14px)) 0 max(18px,calc(var(--sal) + 14px));display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--panel);border-radius:999px;padding:8px 14px;min-height:40px;font-size:15px;font-weight:500;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:#3d5a4c;color:#fff}
+.chip.play{background:var(--gold);color:#2a1f12;font-weight:600}
+.regions{max-width:760px;margin:14px auto 0;padding:0 max(12px,calc(var(--sar) + 8px)) calc(40px + var(--sab)) max(12px,calc(var(--sal) + 8px))}
+.region{position:relative;border-radius:22px;margin:0 0 14px;padding:14px 12px 10px;background:var(--rc);overflow:hidden}
+.region h2{margin:0 6px;font-size:22px;line-height:1.1;font-weight:600}
+.region .sub{margin:2px 6px 0;color:#e8dcc4cc;font-size:15px}
+.region.locked{filter:saturate(.4) brightness(.75)}
+.trail{position:relative;margin-top:6px}
+.trail svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.node{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:18px;background:#1b2421;border:3px solid #ffffff22;color:var(--ink);transition:transform .15s}
+.node:active{transform:scale(.92)}
+.node.done{background:radial-gradient(circle at 50% 40%,#fff4c4 0,var(--gold) 40%,#c98a2a 100%);color:#3a2610;border-color:#fff3c0;box-shadow:0 0 18px #ffd36b66}
+.node.next{border-color:var(--gold);animation:pulse 1.8s ease-in-out infinite}
+.node.lock{opacity:.45}
+.node small{position:absolute;top:calc(100% + 2px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;font-weight:500;color:#efe4cccc;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+@keyframes pulse{50%{box-shadow:0 0 0 7px #ffd36b33}}
+</style>
+<section id="map" aria-label="World map">
+  <header class="mhead">
+    <h1>Word<span>wood</span></h1>
+    <div class="lit" title="Lamps lit"><i></i><b id="litN">0</b>&nbsp;/&nbsp;<span id="litT">0</span></div>
+    <p>Push the words. Change the rules. Light every lamp.</p>
+  </header>
+  <div class="mbar">
+    <button class="chip play" id="contBtn">Continue</button>
+    <button class="chip" id="helpBtn2">How to play</button>
+    <button class="chip" id="demosBtn">▶ Rule demos</button>
+    <button class="chip hide" id="scoresBtn">🏆 High scores</button>
+    <button class="chip" id="dpadBtn2" aria-pressed="false">D-pad</button>
+    <button class="chip" id="sndBtn2" aria-pressed="true">Sound</button>
+  </div>
+  <div class="regions" id="regions"></div>
+</section>
+
+<style>
+#game{position:fixed;inset:0;display:grid;grid-template:"top" auto "stage" 1fr "strip" auto "ctrl" auto/1fr;background:var(--bg)}
+.rstrip{grid-area:strip;display:flex;gap:6px;overflow-x:auto;padding:4px max(12px,var(--sal)) 2px;scrollbar-width:none;min-height:36px;align-items:center;cursor:pointer}
+.rstrip::-webkit-scrollbar{display:none}
+.rstrip span{flex:none;background:#111a18;border:1px solid #ffffff16;border-radius:10px;padding:5px 9px;font-weight:700;font-size:13.5px;letter-spacing:.4px;white-space:nowrap}
+.rstrip span i{font-style:normal}
+.rstrip span.none{color:var(--dim);font-weight:500}
+.rstrip span.new{animation:newrule 1.8s ease-out}
+@keyframes newrule{0%{box-shadow:0 0 0 0 #ffd36bcc;border-color:#ffd36b;transform:scale(1.08)}100%{box-shadow:0 0 0 12px #ffd36b00;transform:none}}
+.top{grid-area:top;display:flex;align-items:center;gap:8px;padding:calc(6px + var(--sat)) max(8px,var(--sar)) 4px max(8px,var(--sal))}
+.ib{width:44px;height:44px;border-radius:14px;background:var(--panel);display:grid;place-items:center;flex:none}
+.ib svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.ttl{flex:1;min-width:0;line-height:1.15}
+.ttl b{display:block;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttl span{display:block;font-size:13.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stage{grid-area:stage;position:relative;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+.toast{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:#101716e6;border:1px solid var(--line);border-radius:14px;padding:8px 14px;font-size:15px;max-width:min(92%,420px);text-align:center;pointer-events:none;transition:opacity .3s}
+.ctrl{grid-area:ctrl;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px max(12px,calc(var(--sar) + 8px)) calc(10px + var(--sab)) max(12px,calc(var(--sal) + 8px))}
+.grp{display:flex;gap:10px;align-items:center}
+.bb{height:60px;min-width:60px;padding:0 16px;border-radius:18px;background:var(--panel2);display:flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:16px;box-shadow:0 3px 0 #0f1715}
+.bb:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1715}
+.bb svg{flex:none;width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.bb.undo{background:#3d5a4c;min-width:96px}
+.dpad{display:grid;grid-template:repeat(3,50px)/repeat(3,50px);gap:4px}
+.dpad button{border-radius:14px;background:var(--panel2);display:grid;place-items:center;box-shadow:0 3px 0 #0f1715}
+.dpad button:active{transform:translateY(2px);box-shadow:0 1px 0 #0f1715}
+.dpad svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.dpad .c{background:#22302c;font-size:12px;font-weight:600;color:var(--dim)}
+.side{display:contents}
+/* landscape: controls at the sides */
+body.land #game{grid-template:"top top top" auto "left stage right" 1fr "left strip right" auto/auto 1fr auto}
+body.land .ctrl{display:contents}
+body.land .grp.l{grid-area:left;flex-direction:column;justify-content:center;padding:6px 6px calc(8px + var(--sab)) max(10px,calc(var(--sal) + 6px))}
+body.land .grp.r{grid-area:right;flex-direction:column;justify-content:center;padding:6px max(10px,calc(var(--sar) + 6px)) calc(8px + var(--sab)) 6px}
+body.land .bb{width:84px}
+.grp.l{flex-wrap:nowrap}
+@media (max-width:370px){.bb.undo{min-width:76px;padding:0 10px}.dpad{grid-template:repeat(3,46px)/repeat(3,46px)}}
+@media (max-height:420px){.bb{height:52px}.dpad{grid-template:repeat(3,46px)/repeat(3,46px)}}
+</style>
+<section id="game" class="hide" aria-label="Puzzle">
+  <div class="top">
+    <button class="ib" id="mapBtn" aria-label="Back to map"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="ttl"><b id="lvName">Level</b><span id="lvHint"></span></div>
+    <button class="ib hide" id="demoBtn" aria-label="Watch a demo of this idea"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/></svg></button>
+    <button class="ib" id="rulesBtn" aria-label="Rules in play"><svg viewBox="0 0 24 24"><path d="M5 6h14M5 12h14M5 18h9"/></svg></button>
+    <button class="ib" id="helpBtn" aria-label="How to play"><svg viewBox="0 0 24 24"><path d="M9.5 9a2.6 2.6 0 1 1 3.6 2.4c-.8.4-1.1 1-1.1 1.8V14"/><path d="M12 18h.01"/></svg></button>
+  </div>
+  <div id="stage"><canvas id="cv"></canvas><div class="toast hide" id="toast"></div></div>
+  <div class="rstrip" id="rstrip" role="button" tabindex="0" aria-label="Rules in play"></div>
+  <div class="ctrl">
+    <div class="grp l">
+      <button class="bb undo" id="undoBtn" aria-label="Undo (Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>Undo</button>
+      <button class="bb" id="restartBtn" aria-label="Restart (R)"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+    </div>
+    <div class="grp r">
+      <button class="bb" id="waitBtn" aria-label="Wait a turn (Space)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Wait</button>
+      <div class="dpad hide" id="dpad">
+        <span></span><button data-d="1" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button><span></span>
+        <button data-d="2" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button><button class="c" data-d="-1" aria-label="Wait">wait</button><button data-d="0" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+        <span></span><button data-d="3" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+#demo{position:fixed;inset:0;display:grid;grid-template:"top" auto "chips" auto "stage" 1fr "cap" auto "strip" auto "ctrl" auto/1fr;background:var(--bg)}
+#demo .top{grid-area:top}
+.dchips{grid-area:chips;display:flex;gap:6px;overflow-x:auto;padding:2px max(12px,var(--sal)) 6px;scrollbar-width:none}
+.dchips::-webkit-scrollbar{display:none}
+.dchips button{flex:none;background:var(--panel);border-radius:999px;padding:7px 12px;font-size:14px;font-weight:500;min-height:36px}
+.dchips button[aria-current=true]{background:var(--gold);color:#2a1f12;font-weight:600}
+#dstage{grid-area:stage;position:relative;overflow:hidden;min-height:160px}
+#dcv{position:absolute;inset:0;width:100%;height:100%}
+.dkey{position:absolute;right:12px;top:8px;background:#101716e6;border:1px solid var(--line);border-radius:12px;padding:4px 10px;font-weight:600;font-size:15px;opacity:0;transition:opacity .25s}
+.dkey.on{opacity:1}
+div.dcap{grid-area:cap;margin:0;padding:6px max(16px,calc(var(--sal) + 12px)) 2px;font-size:18px;line-height:1.35;min-height:3.9em;text-wrap:balance}
+.dsteps{display:flex;gap:5px;margin-bottom:4px}
+.dsteps b{width:18px;height:5px;border-radius:3px;background:#ffffff22}
+.dsteps b.on{background:var(--gold)}
+#demo .rstrip{grid-area:strip}
+.dctrl{grid-area:ctrl;display:flex;gap:8px;padding:6px max(12px,calc(var(--sar) + 8px)) calc(10px + var(--sab)) max(12px,calc(var(--sal) + 8px))}
+.dctrl .bb{flex:1;height:54px;padding:0 8px}
+.dctrl .bb.go{background:var(--gold);color:#2a1f12;flex:1.3}
+body.land #demo{grid-template:"top top" auto "stage chips" auto "stage cap" 1fr "stage strip" auto "stage ctrl" auto/minmax(0,1.25fr) minmax(0,1fr)}
+body.land .dchips{flex-wrap:wrap;max-height:30vh;overflow-y:auto;padding-top:8px}
+body.land .dcap{align-self:start}
+</style>
+<section id="demo" class="hide" aria-label="Rule demos">
+  <div class="top">
+    <button class="ib" id="demoBack" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="ttl"><b id="dName">Rule demos</b><span id="dCount"></span></div>
+  </div>
+  <div class="dchips" id="dchips" aria-label="Choose a demo"></div>
+  <div id="dstage"><canvas id="dcv"></canvas><div class="dkey" id="dkey"></div></div>
+  <div class="dcap"><div class="dsteps" id="dsteps"></div><span id="dcap"></span></div>
+  <div class="rstrip" id="dstrip" aria-label="Rules in play"></div>
+  <div class="dctrl">
+    <button class="bb" id="dPrev" aria-label="Previous demo"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+    <button class="bb" id="dReplay" aria-label="Replay"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg></button>
+    <button class="bb go" id="dPlay">Pause</button>
+    <button class="bb" id="dNext" aria-label="Next demo"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+  </div>
+</section>
+
+<style>
+.veil{position:fixed;inset:0;background:#0b100fb3;display:grid;place-items:center;padding:20px;z-index:20;backdrop-filter:blur(3px)}
+.card{background:var(--panel);border-radius:24px;padding:22px 20px 18px;width:min(420px,100%);max-height:min(86vh,720px);overflow:auto;box-shadow:0 18px 50px #0008;border:1px solid #ffffff12}
+.card h3{margin:0 0 6px;font-size:28px;line-height:1.1;font-weight:700}
+.card p{margin:6px 0;color:#e9dfc9}
+.card .row{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+.card .row .bb{flex:1}
+.card .bb.go{background:var(--gold);color:#2a1f12}
+.winlamp{width:84px;height:84px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle,#fffbe0 0,var(--gold) 38%,#ffd36b00 70%);animation:glow 1.6s ease-in-out infinite}
+@keyframes glow{50%{transform:scale(1.12)}}
+.rl{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.rl span{background:#1c2623;border-radius:10px;padding:6px 10px;font-weight:600;font-size:15px;letter-spacing:.3px}
+.gl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:10px 0 4px;font-size:15px;align-items:center}
+.gl b{font-size:13px;padding:3px 8px;border-radius:8px;color:#231c1a;text-align:center;font-weight:700;letter-spacing:.4px}
+</style>
+<div class="veil hide" id="winV"><div class="card" style="text-align:center">
+  <div class="winlamp"></div><h3>Lamp lit!</h3><p id="winTxt"></p>
+  <div class="row"><button class="bb" id="winMap">Map</button><button class="bb go" id="winNext">Next</button></div>
+</div></div>
+<div class="veil hide" id="rulesV"><div class="card">
+  <h3>Rules in play</h3><div class="rl" id="rulesList"></div>
+  <p style="font-size:14px;color:var(--dim)">Rules read left to right or top to bottom. Words that are part of a rule glow; loose words are dim.</p>
+  <div class="row"><button class="bb go" data-close>Back to the puzzle</button></div>
+</div></div>
+<div class="veil hide" id="helpV"><div class="card">
+  <h3>How to play</h3>
+  <p>The rules of each glade are written on wooden word blocks. Push the words to rewrite the rules, then get something that is <b>YOU</b> onto something that is <b>WIN</b>.</p>
+  <p><b>Swipe</b> anywhere on the board to move (keep dragging to keep walking), or switch on the d-pad. On a keyboard: arrows or WASD, <b>Z</b> to undo, <b>R</b> to restart, <b>Space</b> to wait.</p>
+  <p>A rule is <b>NOUN IS PROPERTY</b> or <b>NOUN IS NOUN</b>. <b>AND</b> joins words, <b>NOT</b> flips them, and <b>A HAS B</b> leaves a B behind when A is destroyed. <b>TEXT</b> means every word. If nothing is YOU, undo.</p>
+  <div class="gl" id="gloss"></div>
+  <div class="row"><button class="bb" id="helpDemos">▶ Watch demos</button><button class="bb go" data-close>Got it</button></div>
+</div></div>
+
+<script src="/shared/scoreboard.js"></script>
+<script>
+// Wordwood rules engine — pure logic, no DOM.
+(function (root) {
+  'use strict';
+  const DIRS = [[1, 0], [0, -1], [-1, 0], [0, 1]]; // R U L D
+  const NOUNS = ['pip', 'nib', 'lamp', 'hedge', 'pot', 'pond', 'bee', 'coal', 'key', 'gate', 'bug', 'ring', 'wind', 'egg', 'tree', 'text'];
+  const PROPS = ['you', 'win', 'stop', 'push', 'sink', 'defeat', 'hot', 'melt', 'open', 'shut', 'move', 'float', 'weak', 'tele', 'shift'];
+  const NOUN = new Set(NOUNS), PROP = new Set(PROPS);
+  const CH = {
+    p: 'pip', n: 'nib', l: 'lamp', h: 'hedge', o: 'pot', w: 'pond', b: 'bee', c: 'coal', k: 'key', g: 'gate', u: 'bug', r: 'ring', i: 'wind', e: 'egg', t: 'tree',
+    P: '#pip', N: '#nib', L: '#lamp', H: '#hedge', O: '#pot', W: '#pond', B: '#bee', C: '#coal', K: '#key', G: '#gate', U: '#bug', R: '#ring', I: '#wind', E: '#egg', T: '#tree', X: '#text',
+    '=': '#is', '&': '#and', '!': '#not', '+': '#has',
+    '@': '#you', '*': '#win', '#': '#stop', '%': '#push', '~': '#sink', '$': '#defeat', '^': '#hot', '_': '#melt', '(': '#open', ')': '#shut', '>': '#move', '?': '#float', ':': '#weak', ';': '#tele', '/': '#shift'
+  };
+  const isText = t => t.charCodeAt(0) === 35;
+  const kindOf = w => NOUN.has(w) ? 'n' : PROP.has(w) ? 'p' : w;
+  const keyOf = o => isText(o.t) ? 'text' : o.t;
+
+  function load(L) {
+    const rows = L.map, h = rows.length, w = Math.max(...rows.map(r => r.length));
+    const objs = []; let id = 1;
+    const put = (x, y, c) => { const t = CH[c]; if (!t) throw new Error('bad char "' + c + '" in ' + L.id); objs.push({ id: id++, t, x, y, d: 0 }); };
+    rows.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.' && c !== ' ') put(x, y, c); }));
+    (L.extra || []).forEach(([x, y, c]) => put(x, y, c));
+    (L.dirs || []).forEach(([x, y, d]) => objs.forEach(o => { if (o.x === x && o.y === y) o.d = 'RULD'.indexOf(d); }));
+    const st = { w, h, objs, nid: id, won: false, events: [] };
+    settle(st, null);
+    st.events = [];
+    return st;
+  }
+
+  function clone(st) { return { w: st.w, h: st.h, nid: st.nid, won: st.won, R: st.R, events: [], objs: st.objs.map(o => ({ id: o.id, t: o.t, x: o.x, y: o.y, d: o.d })) }; }
+
+  // ---------- rule parsing ----------
+  function parse(st) {
+    const { w, h } = st; const grid = new Map();
+    for (const o of st.objs) if (!o.dead && isText(o.t)) { const k = o.y * w + o.x; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(o); }
+    const rules = [], seen = new Set(), active = new Set();
+    if (!grid.size) return { rules, active };
+    for (const [dx, dy] of [[1, 0], [0, 1]]) {
+      const covered = new Set();
+      const outer = dx ? h : w, inner = dx ? w : h;
+      for (let a = 0; a < outer; a++) for (let b = 0; b < inner; b++) {
+        const x0 = dx ? b : a, y0 = dx ? a : b, k0 = y0 * w + x0;
+        if (!grid.has(k0) || covered.has(k0)) continue;
+        const walk = (x, y, state, subs, neg, verb, path, subj) => {
+          if (x < 0 || y < 0 || x >= w || y >= h) return;
+          const k = y * w + x, cell = grid.get(k); if (!cell) return;
+          const nx = x + dx, ny = y + dy;
+          for (const o of cell) {
+            const wd = o.t.slice(1), kd = kindOf(wd), p2 = path.concat(o.id);
+            if (state === 'S') {
+              if (kd === 'not') walk(nx, ny, 'S', subs, neg + 1, verb, p2, subj.concat(k));
+              else if (kd === 'n') walk(nx, ny, 'SA', subs.concat([[wd, neg & 1]]), 0, verb, p2, subj.concat(k));
+            } else if (state === 'SA') {
+              if (kd === 'and') walk(nx, ny, 'S', subs, 0, verb, p2, subj.concat(k));
+              else if (kd === 'is' || kd === 'has') walk(nx, ny, 'C', subs, 0, wd, p2, subj);
+            } else if (state === 'C' || state === 'C2') {
+              if (kd === 'not') walk(nx, ny, 'C', subs, neg + 1, verb, p2, subj);
+              else if (kd === 'n' || (kd === 'p' && verb === 'is')) {
+                for (const [s, sn] of subs) {
+                  const key = s + '|' + sn + '|' + verb + '|' + wd + '|' + (neg & 1);
+                  if (!seen.has(key)) { seen.add(key); rules.push({ s, sn, v: verb, o: wd, on: neg & 1 }); }
+                }
+                for (const id of p2) active.add(id);
+                for (const c of subj) covered.add(c);
+                walk(nx, ny, 'CA', subs, 0, verb, p2, subj);
+              } else if (state === 'C2' && (kd === 'is' || kd === 'has')) walk(nx, ny, 'C', subs, 0, wd, p2, subj);
+            } else if (state === 'CA') {
+              if (kd === 'and') walk(nx, ny, 'C2', subs, 0, verb, p2, subj);
+            }
+          }
+        };
+        walk(x0, y0, 'S', [], 0, null, [], []);
+      }
+    }
+    return { rules, active };
+  }
+
+  function sigOf(st) {
+    let a = [];
+    for (const o of st.objs) if (!o.dead && isText(o.t)) a.push(o.t + o.x + ',' + o.y);
+    a.sort(); return a.join(';');
+  }
+  function compile(st) {
+    const sig = sigOf(st);
+    const prev = st.R;
+    if (prev && prev.sig === sig) {
+      if (!prev.notSubj) return prev;
+      const pres = [...new Set(st.objs.filter(o => !o.dead && !isText(o.t)).map(o => o.t))].sort().join();
+      if (pres === prev.pres) return prev;
+    }
+    const R = compileRaw(st); R.sig = sig;
+    R.notSubj = R.rules.some(r => r.sn);
+    if (R.notSubj) R.pres = [...new Set(st.objs.filter(o => !o.dead && !isText(o.t)).map(o => o.t))].sort().join();
+    st.R = R; return R;
+  }
+  function compileRaw(st) {
+    const parsed = parse(st);
+    const present = new Set(); for (const o of st.objs) if (!o.dead && !isText(o.t)) present.add(o.t);
+    const P = new Map(), NP = new Map(), CV = new Map(), NCV = new Map(), HS = new Map(), NHS = new Map();
+    const add = (m, k, v) => { let s = m.get(k); if (!s) m.set(k, s = new Set()); s.add(v); };
+    for (const r of parsed.rules) {
+      const subs = r.sn ? [...present].filter(t => t !== r.s) : [r.s];
+      for (const s of subs) {
+        if (r.v === 'is') { if (PROP.has(r.o)) add(r.on ? NP : P, s, r.o); else add(r.on ? NCV : CV, s, r.o); }
+        else add(r.on ? NHS : HS, s, r.o);
+      }
+    }
+    return { P, NP, CV, NCV, HS, NHS, rules: parsed.rules, active: parsed.active };
+  }
+
+  function hasP(R, o, p) {
+    const k = keyOf(o); const n = R.NP.get(k); if (n && n.has(p)) return false;
+    if (p === 'push' && k === 'text') return true;
+    const s = R.P.get(k); return !!(s && s.has(p));
+  }
+
+  // ---------- movement ----------
+  function objsAt(st, x, y) { const r = []; for (const o of st.objs) if (!o.dead && o.x === x && o.y === y) r.push(o); return r; }
+  function openShut(R, a, b) { return (hasP(R, a, 'open') && hasP(R, b, 'shut')) || (hasP(R, a, 'shut') && hasP(R, b, 'open')); }
+
+  function attempt(st, R, o, dir, plan) {
+    const [dx, dy] = DIRS[dir], nx = o.x + dx, ny = o.y + dy;
+    if (nx < 0 || ny < 0 || nx >= st.w || ny >= st.h) return false;
+    for (const q of objsAt(st, nx, ny)) {
+      if (q === o || plan.move.includes(q) || plan.destroy.includes(q)) continue;
+      if (openShut(R, o, q)) continue;
+      if (hasP(R, q, 'push')) {
+        const m = plan.move.length, d = plan.destroy.length;
+        if (attempt(st, R, q, dir, plan)) continue;
+        plan.move.length = m; plan.destroy.length = d;
+        if (hasP(R, q, 'weak')) { plan.destroy.push(q); continue; }
+        return false;
+      }
+      if (hasP(R, q, 'stop')) return false;
+    }
+    plan.move.push(o); return true;
+  }
+
+  function moveObj(st, R, o, dir, moved) {
+    o.d = dir;
+    const plan = { move: [], destroy: [] };
+    if (!attempt(st, R, o, dir, plan)) {
+      if (hasP(R, o, 'weak')) destroy(st, R, o);
+      return false;
+    }
+    const [dx, dy] = DIRS[dir];
+    for (const m of plan.move) { m.x += dx; m.y += dy; m.d = dir; if (moved) moved.add(m); }
+    for (const q of plan.destroy) destroy(st, R, q);
+    return true;
+  }
+
+  function destroy(st, R, o) {
+    if (o.dead) return; o.dead = true;
+    st.events.push({ k: 'die', t: o.t, x: o.x, y: o.y, id: o.id });
+    const k = keyOf(o), hs = R.HS.get(k); if (!hs) return;
+    const neg = R.NHS.get(k);
+    for (const t of hs) {
+      if (neg && neg.has(t)) continue;
+      let nt;
+      if (t === 'text') { if (isText(o.t)) continue; nt = '#' + o.t; } else nt = t;
+      const n = { id: st.nid++, t: nt, x: o.x, y: o.y, d: o.d };
+      st.objs.push(n); st.events.push({ k: 'born', t: nt, x: o.x, y: o.y, id: n.id });
+    }
+  }
+
+  const compact = st => { st.objs = st.objs.filter(o => !o.dead); };
+  const front = (arr, dir) => { const [dx, dy] = DIRS[dir]; return arr.sort((a, b) => (b.x * dx + b.y * dy) - (a.x * dx + a.y * dy) || a.id - b.id); };
+
+  function convert(st, R) {
+    let changed = false;
+    for (const o of st.objs.slice()) {
+      if (o.dead) continue;
+      const k = keyOf(o), cv = R.CV.get(k); if (!cv || cv.has(k)) continue;
+      const neg = R.NCV.get(k);
+      const tg = [...cv].filter(t => !(neg && neg.has(t)) && !(t === 'text' && k === 'text'));
+      if (!tg.length) continue;
+      o.dead = true; changed = true;
+      for (const t of tg) {
+        const nt = t === 'text' ? '#' + o.t : t;
+        const n = { id: st.nid++, t: nt, x: o.x, y: o.y, d: o.d };
+        st.objs.push(n); st.events.push({ k: 'conv', t: nt, from: o.t, x: o.x, y: o.y, id: n.id, old: o.id });
+      }
+    }
+    if (changed) compact(st);
+    return changed;
+  }
+
+  function tele(st, R, start) {
+    const groups = new Map();
+    for (const o of st.objs) if (hasP(R, o, 'tele')) { let g = groups.get(o.t); if (!g) groups.set(o.t, g = []); g.push(o); }
+    const moves = [];
+    for (const [t, g] of groups) {
+      if (g.length < 2) continue;
+      g.sort((a, b) => (a.y * st.w + a.x) - (b.y * st.w + b.x) || a.id - b.id);
+      for (const o of st.objs) {
+        if (o.t === t) continue;
+        const s = start.get(o.id); if (s === undefined || s === o.x * 4096 + o.y) continue;
+        const fo = hasP(R, o, 'float');
+        const i = g.findIndex(p => p.x === o.x && p.y === o.y && hasP(R, p, 'float') === fo);
+        if (i < 0 || moves.some(m => m[0] === o)) continue;
+        const dst = g[(i + 1) % g.length]; moves.push([o, dst.x, dst.y]);
+      }
+    }
+    for (const [o, x, y] of moves) { st.events.push({ k: 'tele', id: o.id, x0: o.x, y0: o.y, x, y }); o.x = x; o.y = y; }
+  }
+
+  function resolveDestruction(st) {
+    let R = compile(st);
+    for (let it = 0; it < 8; it++) {
+      const cells = new Map();
+      for (const o of st.objs) { const k = o.y * st.w + o.x; let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(o); }
+      const kill = new Set();
+      for (const arr of cells.values()) {
+        const fl = arr.map(o => hasP(R, o, 'float'));
+        arr.forEach((o, i) => {
+          const same = arr.filter((q, j) => fl[j] === fl[i]);
+          if (hasP(R, o, 'sink') && same.length > 1) same.forEach(q => kill.add(q));
+          if (hasP(R, o, 'you') && same.some(q => hasP(R, q, 'defeat'))) kill.add(o);
+          if (hasP(R, o, 'melt') && same.some(q => hasP(R, q, 'hot'))) kill.add(o);
+          if (hasP(R, o, 'weak') && same.length > 1) kill.add(o);
+        });
+        const opens = arr.filter(o => hasP(R, o, 'open')), shuts = arr.filter(o => hasP(R, o, 'shut'));
+        if (opens.length && shuts.length) {
+          const used = new Set();
+          for (const o of opens) {
+            if (used.has(o)) continue;
+            if (hasP(R, o, 'shut')) { kill.add(o); used.add(o); continue; }
+            const fo = hasP(R, o, 'float');
+            const s = shuts.find(s => !used.has(s) && s !== o && hasP(R, s, 'float') === fo);
+            if (s) { used.add(s); used.add(o); kill.add(o); kill.add(s); }
+          }
+        }
+      }
+      if (!kill.size) break;
+      for (const o of kill) destroy(st, R, o);
+      compact(st);
+      R = compile(st);
+    }
+    return R;
+  }
+
+  function settle(st, start) {
+    let R = compile(st);
+    if (convert(st, R)) R = compile(st);
+    if (start) tele(st, R, start);
+    R = resolveDestruction(st);
+    st.R = R;
+    st.won = st.objs.some(o => hasP(R, o, 'you') && (hasP(R, o, 'win') ||
+      st.objs.some(q => q !== o && q.x === o.x && q.y === o.y && hasP(R, q, 'win') && hasP(R, q, 'float') === hasP(R, o, 'float'))));
+    return st;
+  }
+
+  // dir: 0..3, or -1 to wait. Mutates st.
+  function step(st, dir) {
+    st.events = [];
+    const R = compile(st);
+    const start = new Map(st.objs.map(o => [o.id, o.x * 4096 + o.y]));
+    if (dir >= 0) {
+      const moved = new Set();
+      const yous = st.objs.filter(o => hasP(R, o, 'you'));
+      for (const o of yous) o.d = dir;
+      for (const o of front(yous, dir)) if (!o.dead && !moved.has(o)) moveObj(st, R, o, dir, moved);
+    }
+    {
+      const moved = new Set();
+      const movers = st.objs.filter(o => !o.dead && hasP(R, o, 'move'));
+      movers.sort((a, b) => a.d - b.d || ((b.x * DIRS[b.d][0] + b.y * DIRS[b.d][1]) - (a.x * DIRS[a.d][0] + a.y * DIRS[a.d][1])) || a.id - b.id);
+      for (const o of movers) {
+        if (o.dead || moved.has(o)) continue;
+        if (!moveObj(st, R, o, o.d, moved) && !o.dead) moveObj(st, R, o, (o.d + 2) % 4, moved);
+      }
+    }
+    {
+      const list = [];
+      for (const s of st.objs) {
+        if (s.dead || !hasP(R, s, 'shift')) continue;
+        const fs = hasP(R, s, 'float');
+        for (const q of st.objs) if (q !== s && !q.dead && q.x === s.x && q.y === s.y && hasP(R, q, 'float') === fs) list.push([q, s.d]);
+      }
+      const done = new Set();
+      for (const [q, d] of list) { if (q.dead || done.has(q)) continue; done.add(q); moveObj(st, R, q, d, null); }
+    }
+    compact(st);
+    settle(st, start);
+    return st;
+  }
+
+  function anyYou(st) { return st.objs.some(o => hasP(st.R, o, 'you')); }
+  function usesTime(L) { return L.map.some(r => /[>\/]/.test(r)) || (L.extra || []).some(e => /[>\/]/.test(e[2])); }
+
+  function stateKey(st, withDir) {
+    const a = st.objs.map(o => withDir ? o.t + o.x + ',' + o.y + o.d : o.t + o.x + ',' + o.y);
+    a.sort(); return a.join(';');
+  }
+
+  function ruleText(r) { return (r.sn ? 'NOT ' : '') + r.s.toUpperCase() + ' ' + r.v.toUpperCase() + ' ' + (r.on ? 'NOT ' : '') + r.o.toUpperCase(); }
+
+  const API = { DIRS, NOUNS, PROPS, CH, isText, kindOf, keyOf, load, clone, step, compile, hasP, anyYou, usesTime, stateKey, ruleText };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.WWE = API;
+})(this);
+
+</script>
+<script>
+// Wordwood levels. Legend:
+// objects: p pip, n nib, l lamp, h hedge, o pot, w pond, b bee, c coal, k key, g gate, u bug, r ring, i wind, e egg, t tree
+// nouns:   P N L H O W B C K G U R I E T, X = TEXT
+// words:   = IS, & AND, ! NOT, + HAS
+// props:   @ YOU, * WIN, # STOP, % PUSH, ~ SINK, $ DEFEAT, ^ HOT, _ MELT, ( OPEN, ) SHUT, > MOVE, ? FLOAT, : WEAK, ; TELE, / SHIFT
+const levels = [
+  // ---------------- MEADOW ----------------
+  { id: 'm1', region: 'meadow', name: 'First Light', hint: 'Swipe or use the arrows to walk Pip to the lamp.', map: [
+    'P=@.....L=*',
+    '...........',
+    '....hhhhh..',
+    '.p..h...h..',
+    '....h.l....',
+    '....h...h..',
+    '....hhhhh..',
+    'H=#........'] },
+  { id: 'm2', region: 'meadow', name: 'Say It', hint: 'Words are blocks. Push WIN so the line reads LAMP IS WIN.', map: [
+    'P=@......',
+    '.........',
+    '..L=.....',
+    '.......*.',
+    '.p...l...',
+    '.........'] },
+  { id: 'm3', region: 'meadow', name: 'Hedge Gap', hint: 'Break a rule by pushing one of its words out of line.', map: [
+    'P=@.....L=*',
+    '...........',
+    '.......hhh.',
+    '.p.....hlh.',
+    '.......hhh.',
+    '..H=#......',
+    '...........'] },
+  { id: 'm4', region: 'meadow', name: 'Pot Luck', hint: 'Any noun can be swapped in. What else could win?', map: [
+    'hhhhh......',
+    'hP=@h..L=*.',
+    'hH=#h......',
+    'hhhhh......',
+    '.p.....O...',
+    '...........',
+    '..hhh..o...',
+    '..hlh......',
+    '..hhh......'] },
+  { id: 'm5', region: 'meadow', name: 'Hand Over', hint: 'YOU can be more than one thing.', map: [
+    '...........',
+    '.hhhhhh....',
+    '.h..Nph..l.',
+    '.hP=@.h....',
+    '.h.@..h....',
+    '.hhhhhh.n..',
+    '...........',
+    '.H=#..L=*..'] },
+  { id: 'm6', region: 'meadow', name: 'Crossword', hint: 'One IS can serve two rules: across and down.', map: [
+    '.........',
+    '....P....',
+    '....=....',
+    '....@....',
+    '.L.....*.',
+    '.........',
+    '..p...l..'] },
+  // ---------------- POND ----------------
+  { id: 'p1', region: 'pond', name: 'Wet Feet', hint: 'SINK swallows whatever enters it, and sinks with it.', map: [
+    'P=@...w....',
+    '......w....',
+    '.p..o.w..l.',
+    '......w....',
+    'W=~...w....',
+    'O=%...w.L=*'] },
+  { id: 'p2', region: 'pond', name: 'Paper Boats', hint: 'Words sink too.', map: [
+    'P=@....ww...',
+    '.......ww...',
+    '..T....ww.l.',
+    '.p.....ww...',
+    '...E...ww...',
+    '.......ww...',
+    'W=~....wwL=*'] },
+  { id: 'p3', region: 'pond', name: 'Island', map: [
+    'P=@........',
+    '...........',
+    '...wwwww...',
+    '.o.wwwww...',
+    '...wwlww...',
+    '...wwwww...',
+    '..owwwww...',
+    '.p.........',
+    'W=~.O=%.L=*'] },
+  { id: 'p4', region: 'pond', name: 'A Friend Goes First', hint: 'Sometimes one of you has to get wet.', map: [
+    'P=@....wwW=~',
+    '.......ww...',
+    '.....o.ww..O',
+    '.......ww.l=',
+    '.p.....ww..%',
+    '.h.h...ww...',
+    '.h@h.n.ww...',
+    'N=.h...wwL=*'] },
+  // ---------------- HEARTH ----------------
+  { id: 'h1', region: 'hearth', name: 'Busy Bees', hint: 'Bees sting whatever is YOU. Undo if you get stung.', map: [
+    'P=@........',
+    '.bbbbbbbbb.',
+    '.b.......b.',
+    '.b.bb.bb.b.',
+    '.b.b...b.b.',
+    '.b.b.l.b.b.',
+    '.b.bbbbb.b.',
+    '.b.......b.',
+    '.bbbb.bbbb.',
+    '.....p.....',
+    'B=$....L=*.'] },
+  { id: 'h2', region: 'hearth', name: 'Brave Pot', hint: 'Bees only sting what is YOU.', map: [
+    'O=%...b.....',
+    '......b.....',
+    '......b.....',
+    '.P=@..b...l.',
+    '......b.....',
+    '.O.oo.b.....',
+    '.p....b.....',
+    '......b.....',
+    'B=$...b.L=*.'] },
+  { id: 'h3', region: 'hearth', name: 'Warm Hands', hint: 'HOT melts anything that is MELT.', map: [
+    'P=@...c....',
+    '......c....',
+    '.p....c..l.',
+    '......c....',
+    '.P=_..c....',
+    '......c....',
+    'C=^...c.L=*'] },
+  { id: 'h4', region: 'hearth', name: 'Fever', hint: 'What happens to something that is both HOT and MELT?', map: [
+    'P=@L=*.....',
+    '...........',
+    '......hhhhh',
+    '.p....h...h',
+    '......h.l.h',
+    '......h...h',
+    'H=_...hhhhh',
+    '..=........',
+    '..^........',
+    '........H=#'] },
+  { id: 'h5', region: 'hearth', name: 'Feather', hint: 'FLOAT things only meet other FLOAT things, good or bad.', map: [
+    'P=@B=$bbbbb',
+    '......b...b',
+    '.p....b.l.b',
+    '......b...b',
+    '......bbbbb',
+    '...........',
+    '.L.........',
+    '.....=.....',
+    'P=?.....L=*'] },
+  // ---------------- GATE ----------------
+  { id: 'g1', region: 'gate', name: 'Key Turn', hint: 'OPEN meets SHUT, and both are gone.', map: [
+    'P=@....g...',
+    '.......g...',
+    '.p..k..g.l.',
+    '.......g...',
+    'K=(....g...',
+    'K=%....g...',
+    'G=)....g...',
+    'G=#....gL=*'] },
+  { id: 'g2', region: 'gate', name: 'Contradiction', map: [
+    'P=@....g...',
+    '.......g...',
+    '.p.....g.l.',
+    '.......g...',
+    '..G=...g...',
+    '.......g...',
+    'G=)...(g...',
+    'G=#....gL=*'] },
+  { id: 'g3', region: 'gate', name: 'Pockets', hint: 'HAS: when it is destroyed, it leaves something behind.', map: [
+    'P=@..w..gG=)',
+    '.....w..gG=#',
+    '.p.o.w..g...',
+    '.....w..g.l.',
+    'O+K..w..g...',
+    'O=%..w..g...',
+    'W=~..w..g...',
+    'K=(..w..gL=*',
+    'K=%..w..g...'] },
+  { id: 'g4', region: 'gate', name: 'Spare Key', map: [
+    'P=@...g.g...',
+    '.K....g.g...',
+    '...+..g.g.l.',
+    '.p.K..g.g...',
+    'K=(.k.g.g...',
+    'K=%...g.g...',
+    'G=)...g.g...',
+    'G=#...g.gL=*'] },
+  // ---------------- WORKSHOP ----------------
+  { id: 'w1', region: 'workshop', name: 'Potter', hint: 'NOUN IS NOUN turns one thing into another.', map: [
+    'P=@....hhhh',
+    '.......h..h',
+    '.p..o..h.lh',
+    '.......hhhh',
+    '.O=........',
+    '.......L...',
+    'H=#...L=*..'] },
+  { id: 'w2', region: 'workshop', name: 'Glow', hint: 'There is no lamp here at all.', map: [
+    '.........',
+    '.P.......',
+    '.=..h....',
+    '.@..h.*..',
+    '....h....',
+    '.p..h=...',
+    '....h....',
+    'H=#......'] },
+  { id: 'w3', region: 'workshop', name: 'Topiary', map: [
+    'P=@..bbbbb.',
+    '.....bh..b.',
+    '.p...b..lb.',
+    '.....bbbbb.',
+    '...........',
+    '.H=..P.....',
+    'B=$....L=*.'] },
+  { id: 'w4', region: 'workshop', name: 'All the Words', hint: 'TEXT means every word on the board.', map: [
+    'hhhhhhP=@..',
+    'hp...h..L=*',
+    'hX...h.....',
+    'h.=@.h.....',
+    'hhhhhh.....',
+    'H=#.....l..'] },
+  { id: 'w5', region: 'workshop', name: 'Unwritten', map: [
+    'P=@........',
+    '......hhh..',
+    '.p....hlh..',
+    '......hhh..',
+    '.H=..X.....',
+    'H=#....L=*.'] },
+  // ---------------- ORCHARD ----------------
+  { id: 'o1', region: 'orchard', name: 'Two Birds', hint: 'AND joins things that share a rule.', map: [
+    'P=@..bbb...',
+    '.....bbb...',
+    '.....bbb.l.',
+    'P&L..bbb...',
+    '.....bbb...',
+    '...=?bbb...',
+    '..p..bbb...',
+    'B=$..bbbL=*'], sol: 'RUUDDRUURRRRUUR' },
+  { id: 'o2', region: 'orchard', name: 'Not So Fast', hint: 'NOT flips a word. A NOT rule beats a plain one.', map: [
+    'P=@L=*.bbbb',
+    '.......b..b',
+    '.p.....b.lb',
+    '.......b..b',
+    '..B....bbbb',
+    '...........',
+    '...!..=....',
+    '...........',
+    '......B=$..'] },
+  { id: 'o3', region: 'orchard', name: 'All But One', hint: 'NOT LAMP means everything that is not a lamp.', map: [
+    'P=@.......',
+    '..........',
+    '..bbbbb...',
+    '..b.t.b...',
+    '..b...b...',
+    '..b.l.b.p.',
+    '..bbbbb...',
+    '.L........',
+    'B=$L=*!.=@'] },
+  // ---------------- BROOK ----------------
+  { id: 'b1', region: 'brook', name: 'Wanderer', hint: 'MOVE walks a step every turn. Tap Wait to let time pass.', map: [
+    'P=@........',
+    '...........',
+    '.bbb.......',
+    '.blb......h',
+    '.bbb.......',
+    '...........',
+    '.p.L=..>...',
+    'B=$.H=#L=*.'] },
+  { id: 'b2', region: 'brook', name: 'Breeze', hint: 'SHIFT carries whatever sits on it.', map: [
+    'P=@....wH=#',
+    'hhhhhhhw...',
+    'oiiiiiiw.l.',
+    'hh.h.hhw...',
+    '.h/h...w...',
+    'I=.h.p.w...',
+    'W=~h...wL=*'], extra: [[0, 2, 'i']] },
+  { id: 'b3', region: 'brook', name: 'Fairy Ring', hint: 'TELE sends whatever lands on it to its twin.', map: [
+    'P=@........',
+    '...........',
+    '.r....hhhhh',
+    '......h...h',
+    '.p;...h.r.h',
+    '......h.l.h',
+    '......hhhhh',
+    'R=...H=#L=*'] },
+  { id: 'b4', region: 'brook', name: 'Eggshells', hint: 'WEAK things break when squeezed or shared.', map: [
+    'P=@........',
+    '...........',
+    '...hhhhhhhh',
+    '.p..eeee.lh',
+    '...hhhhhhhh',
+    '.E=....:...',
+    'E=%..H=#L=*'] },
+  { id: 'b5', region: 'brook', name: 'Errand', hint: 'Things that MOVE push things too.', map: [
+    'P=@..b.....',
+    '.....b.L...',
+    '.l...b.=...',
+    '.....bh.*.u',
+    '.p.>.b.....',
+    'U=...b.....',
+    'H=#..bB=$..'], dirs: [[10, 3, 'L']] },
+  // ---------------- HOLLOW ----------------
+  { id: 'x1', region: 'hollow', name: 'Post', map: [
+    'P=@...hhhhh',
+    '......h...h',
+    '.p..r.hL=rh',
+    '......h.l.h',
+    '...*..hhhhh',
+    '...........',
+    'R=;....H=#.'] },
+  { id: 'x2', region: 'hollow', name: 'Patrol', map: [
+    'hhhhhhhhhhh',
+    '...b.......',
+    '.....b.....',
+    'p......b..l',
+    '...........',
+    'hhhhhhhhhhh',
+    'B=$.B=>.P=@',
+    'L=*.H=#....'], dirs: [[3, 1, 'D'], [5, 2, 'U'], [7, 3, 'D']] },
+  { id: 'x3', region: 'hollow', name: 'Ember Bees', map: [
+    'P=@B=$C=^..',
+    '...........',
+    '.p.c..bbbb.',
+    '......b..b.',
+    '....L.b..b.',
+    '.B+...bbbb.',
+    '...........',
+    'B=_C=%L=*..'] },
+  { id: 'x4', region: 'hollow', name: 'Gatekeeper', map: [
+    'N=@....gL=*',
+    '.......g...',
+    '.P=....g...',
+    '.+.....g.l.',
+    '..N....g...',
+    '.p..(..g...',
+    '.......g...',
+    'P=@.G=)gG=#'], sol: 'RRULDDRRUUURULRRRRDR' },
+  { id: 'x5', region: 'hollow', name: 'Lantern Walk', map: [
+    'P=@H=#hhhhh',
+    'bbb..h....h',
+    '.rb..hl..rh',
+    'bbb..h....h',
+    '.p...hhhhhh',
+    '.L=.....>..',
+    'R=;B=$.L=*.'] },
+
+  // ---------------- THICKET (optional, hard) ----------------
+  { id: 't1', region: 'thicket', name: 'Leapfrog', hint: 'Two steps a turn means the middle step never lands.', map: [
+    'P=@..b.....',
+    '.....b.....',
+    '.p.>.b..l..',
+    '.....b.....',
+    '.P=..b.....',
+    '.....b.....',
+    'B=$..bL=*..'] },
+  { id: 't2', region: 'thicket', name: 'Upside Down', hint: 'Floating is about who meets whom.', map: [
+    'P=@L=*bbbbb',
+    '......b...b',
+    '......b.l.b',
+    '..p...b...b',
+    '......bbbbb',
+    'bbbbbbb....',
+    'b...B.b....',
+    'b.....b....',
+    '...........',
+    '.P=?.......',
+    'B=$........'] },
+  { id: 't3', region: 'thicket', name: 'Chain Letter', hint: 'Two HAS rules, but only one HAS.', map: [
+    'P=@W=~K=%...',
+    '.......wggGG',
+    '.p.....wgg==',
+    '...+...wgg)#',
+    '.O..K..wggl.',
+    '.o.....wgg..',
+    '.....K.wgg.L',
+    '.......wgg.=',
+    'O=%K=(.wgg.*'], sol: 'RRDDDDURRDRDLUUUULLLLLDRURDDDUUURRRDLULDDULLLDRRRRRRRRRRU' },
+  { id: 't4', region: 'thicket', name: 'Moving Day', hint: 'Every word walks at once. Walls make them bunch up.', map: [
+    '..h........',
+    '.....X=@...',
+    'T......h...',
+    '...........',
+    'hhhhhhhh.hh',
+    '.......h.h.',
+    '.L=*...hlh.',
+    '.......hhh.',
+    'H=#........'] },
+  { id: 't5', region: 'thicket', name: 'Kiln', hint: 'Fire on one side, water on the other.', map: [
+    'P=@P=_.cw...',
+    '.......cw...',
+    '.p.....cw.l.',
+    '.......cw...',
+    '.C.W.?.cw...',
+    '.......cw...',
+    '..&.=..cw...',
+    '.......cw...',
+    'C=^W=~.cwL=*'] },
+
+];
+if (typeof module !== 'undefined') module.exports = { levels }; else window.WWL = levels;
+
+</script>
+<script>
+// Wordwood rule demos: tiny scripted scenes. Moves: R U L D, '.' wait a turn, 'z' undo, '_' pause a beat.
+const demos = [
+  { id: 'rule', name: 'Make a rule', map: [
+    'P=@.....',
+    '........',
+    'L=..*...',
+    '........',
+    'p....l..'], steps: [
+    ['PIP IS YOU, so you steer Pip. The lamp does nothing yet.', 'RRRRR'],
+    ['Words are blocks. Push WIN into the gap…', 'UULL'],
+    ['…and the line reads LAMP IS WIN. Rules read left to right or top to bottom.', '__'],
+    ['Something that is YOU touches something that is WIN: the lamp is lit!', 'DDRR']] },
+  { id: 'break', name: 'Break a rule', map: [
+    'P=@.......',
+    '..........',
+    '.p...hhh..',
+    '.....hlh..',
+    '.H=#.hhh..',
+    '.......L=*'], steps: [
+    ['HEDGE IS STOP: Pip bumps into the hedges.', 'RRRR'],
+    ['Push one word out of line…', 'LDD'],
+    ['…and the rule switches off at once. Hedges are just bushes now.', 'URRR']] },
+  { id: 'swap', name: 'Swap a noun', map: [
+    'P=@....',
+    '.......',
+    '..L=*..',
+    '..O....',
+    '.p...o.'], steps: [
+    ['LAMP IS WIN, but there is no lamp here.', 'R'],
+    ['Push POT up into the rule. It knocks LAMP out of the way.', 'U'],
+    ['Now POT IS WIN. Any noun can be swapped in.', 'DRRR']] },
+  { id: 'you2', name: 'Two of you', map: [
+    'P=@.....',
+    '........',
+    'N=.@....',
+    '.....p..',
+    '......n.'], steps: [
+    ['Only Pip is YOU. Nib stays put.', 'D'],
+    ['Make NIB IS YOU…', 'UULL'],
+    ['…and both move together. YOU can be more than one thing.', 'DDRRR']] },
+  { id: 'sink', name: 'SINK', map: [
+    'P=@...w...',
+    '......w...',
+    '.p.o..w.l.',
+    '......w...',
+    'W=~...w...',
+    'O=%...wL=*'], steps: [
+    ['POND IS SINK: anything that enters the pond sinks with it.', '_'],
+    ['Push a pot in. Pot and pond vanish together…', 'RRRR'],
+    ['…leaving a safe gap to walk through.', 'RRR']] },
+  { id: 'defeat', name: 'DEFEAT and undo', map: [
+    'P=@L=*.',
+    '.......',
+    '.p.b.l.',
+    '.......',
+    'B=$....'], steps: [
+    ['BEE IS DEFEAT: a bee destroys whatever is YOU.', 'RR'],
+    ['Nothing is YOU now, so nothing can move. Undo steps back.', '_z'],
+    ['This time, go around the bee.', 'DRRUR']] },
+  { id: 'hot', name: 'HOT and MELT', map: [
+    'P=@....',
+    '.......',
+    '.p.c.l.',
+    '.......',
+    'C=^P=_.',
+    'L=*....'], steps: [
+    ['COAL IS HOT and PIP IS MELT: hot things melt MELT things.', 'RR'],
+    ['Undo, then push MELT out of its rule.', 'zDRRRD'],
+    ['Pip is no longer MELT, so the coal is harmless.', 'ULLURR']] },
+  { id: 'open', name: 'OPEN and SHUT', map: [
+    'P=@..g.',
+    '.....g.',
+    '.pk..gl',
+    '.....g.',
+    'K=(G=).',
+    'K=%G=#.',
+    'L=*....'], steps: [
+    ['KEY IS OPEN, GATE IS SHUT. The gate is also STOP.', '_'],
+    ['Push the key into the gate: OPEN meets SHUT and both are gone.', 'RRR'],
+    ['The way is clear.', 'RR']] },
+  { id: 'has', name: 'HAS', map: [
+    'P=@.w...',
+    '....w...',
+    '.po.w...',
+    '....w...',
+    'O+K.W=~.',
+    'O=%.....'], steps: [
+    ['POT HAS KEY: when a pot is destroyed, it leaves a key behind.', '_'],
+    ['Sink the pot in the pond…', 'RR'],
+    ['…and a key appears where it was.', '__']] },
+  { id: 'noun', name: 'NOUN IS NOUN', map: [
+    'P=@L=*.',
+    '.......',
+    'O=...L.',
+    '......p',
+    '...o.o.'], steps: [
+    ['POT IS … ? Push LAMP onto the end of the rule.', 'ULLL'],
+    ['POT IS LAMP: every pot turns into a lamp.', '_'],
+    ['And LAMP IS WIN.', 'DD']] },
+  { id: 'and', name: 'AND', map: [
+    'P=@....',
+    '.......',
+    '.O.&L=*',
+    'p......',
+    '..o....'], steps: [
+    ['AND joins words that share a rule.', 'U'],
+    ['POT AND LAMP IS WIN: one IS, two rules.', 'R'],
+    ['So the pot is WIN too.', 'DDR']] },
+  { id: 'not', name: 'NOT', map: [
+    'P=@L=*.',
+    '.......',
+    '...b.l.',
+    '.......',
+    'B=$....',
+    '=......',
+    '.!.p...',
+    '$......'], steps: [
+    ['BEE IS DEFEAT is stuck against the edge. Another rule is half built down the left side.', 'L'],
+    ['Slot NOT in: BEE IS NOT DEFEAT. A NOT rule beats a plain one.', 'L'],
+    ['The bees are harmless now.', 'RRUUUURR']] },
+  { id: 'float', name: 'FLOAT', map: [
+    'P=@B=$L=*',
+    '.........',
+    '.p..b..l.',
+    '.........',
+    'P=.?.....',
+    'L=..?....'], steps: [
+    ['Make PIP IS FLOAT.', 'DRRRDL'],
+    ['FLOAT things only meet other FLOAT things, so the bee can\'t hurt Pip…', 'UURRRR'],
+    ['…but Pip can\'t reach the lamp on the ground either.', '_'],
+    ['Make LAMP IS FLOAT too…', 'DDDLLLL'],
+    ['…and now they meet.', 'UUURRRR']] },
+  { id: 'move', name: 'MOVE and wait', map: [
+    'U=>.H=#',
+    '.......',
+    'h.u...h',
+    'P=@....',
+    '.p.....'], steps: [
+    ['BUG IS MOVE: it walks a step every turn and turns around at walls.', '......'],
+    ['Wait lets a turn pass without moving.', '......']] },
+  { id: 'shift', name: 'SHIFT', map: [
+    'I=/P=@..',
+    '........',
+    '.p.iii..',
+    '........',
+    'L=*..l..'], steps: [
+    ['WIND IS SHIFT: wind carries whatever stands on it.', 'RR'],
+    ['Pip rides along, even while waiting.', '..'],
+    ['Hop off at the end.', 'DDL']] },
+  { id: 'tele', name: 'TELE', map: [
+    'R=;.hhhhh',
+    '....h...h',
+    '.pr.h.r.h',
+    '....h.l.h',
+    'L=*.hhhhh',
+    'H=#P=@...'], steps: [
+    ['RING IS TELE: stepping on one ring sends you to its twin.', 'R'],
+    ['Pip arrives inside the hedges.', 'D']] },
+  { id: 'weak', name: 'WEAK', map: [
+    'E=:H=#.',
+    'E=%L=*.',
+    'P=@....',
+    '.p.e.h.',
+    '.....l.'], steps: [
+    ['EGG IS WEAK and PUSH.', 'R'],
+    ['Squeezed against something solid, a WEAK thing breaks.', 'RR'],
+    ['Path clear.', 'DR']] },
+  { id: 'text', name: 'TEXT', map: [
+    '.......',
+    '.X=@...',
+    '.......',
+    '....L=*',
+    '.....l.'], steps: [
+    ['TEXT means every word. TEXT IS YOU: all the words walk at once.', 'R'],
+    ['A word touching the lamp counts as YOU touching WIN.', 'LD']] },
+];
+if (typeof module !== 'undefined') module.exports = { demos }; else window.WWD = demos;
+
+</script>
+<script>
+{
+'use strict';
+const E = window.WWE, LEVELS = window.WWL;
+const $ = id => document.getElementById(id);
+const DIRS = E.DIRS;
+
+// ---------- metadata ----------
+const REGIONS = [
+  ['meadow', 'Meadow', 'Walking, pushing and your first rules', '#2c4733'],
+  ['pond', 'Pond', 'Things that SINK', '#25405a'],
+  ['hearth', 'Hearth', 'DEFEAT, HOT, MELT and FLOAT', '#4b2f27'],
+  ['gate', 'Gate Lane', 'OPEN, SHUT and HAS', '#47391f'],
+  ['workshop', 'Workshop', 'Turning things into other things', '#3b3150'],
+  ['orchard', 'Orchard', 'AND and NOT', '#39452a'],
+  ['brook', 'Brook', 'MOVE, SHIFT, TELE and WEAK', '#1f4549'],
+  ['hollow', 'Hollow', 'Putting it all together', '#2c2f47'],
+  ['thicket', 'Thicket', 'Optional and much harder. Opens after 20 lamps.', '#46233a']];
+const NOUNC = { pip: '#f4ead5', nib: '#f0a066', lamp: '#ffd36b', hedge: '#86c98d', pot: '#e08d66', pond: '#76b6e6', bee: '#f4c84a', coal: '#ff8a3d', key: '#ecc76c', gate: '#cf9560', bug: '#bb9cf0', ring: '#f2a2c8', wind: '#a6e0d6', egg: '#efe9da', tree: '#7fbf89', text: '#e4d9ff' };
+const PROPC = { you: '#f59ab9', win: '#ffd36b', stop: '#7cc47f', push: '#d6a06b', sink: '#62a8e0', defeat: '#e86a64', hot: '#ff9147', melt: '#86d0ef', open: '#eccb6e', shut: '#c08a58', move: '#bb95ec', float: '#b4e4ff', weak: '#ddd5c1', tele: '#ec93d6', shift: '#83d8cc' };
+const GLOSS = { you: 'you control it', win: 'touch it while YOU to win', stop: 'nothing can enter it', push: 'gets shoved along', sink: 'sinks with whatever enters it', defeat: 'destroys YOU on contact', hot: 'melts MELT things on it', melt: 'melts on HOT things', open: 'destroys SHUT things it meets', shut: 'destroyed by OPEN things', move: 'walks a step each turn, turns at walls', float: 'only meets other FLOAT things', weak: 'breaks if blocked or shared', tele: 'sends arrivals to its twin', shift: 'carries what sits on it' };
+
+// ---------- save ----------
+const KEY = 'wordwood-save-v1';
+let save = { solved: {}, last: null, hist: {}, dpad: null, sound: true, seen: false };
+try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) save = Object.assign(save, s); } catch (e) {}
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
+const isTouch = matchMedia('(pointer:coarse)').matches;
+if (save.dpad === null) save.dpad = false;
+
+const MAIN = LEVELS.filter(l => l.region !== 'thicket'), EXTRA = LEVELS.filter(l => l.region === 'thicket');
+const solvedN = () => LEVELS.filter(l => save.solved[l.id]).length;
+function unlocked(L) {
+  if (L.region === 'thicket') return MAIN.filter(l => save.solved[l.id]).length >= 20 || !!save.solved[L.id];
+  const i = MAIN.indexOf(L);
+  return i < 2 || save.solved[L.id] || save.solved[MAIN[i - 1].id] || save.solved[MAIN[i - 2].id];
+}
+
+// ---------- sound ----------
+let AC = null;
+function tone(f, d, type, v, when) {
+  if (!save.sound) return;
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const t = AC.currentTime + (when || 0), o = AC.createOscillator(), g = AC.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v || 0.05, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
+  } catch (e) {}
+}
+const sfx = {
+  step() { tone(520 + Math.random() * 60, 0.09, 'triangle', 0.025); },
+  bump() { tone(150, 0.08, 'sine', 0.03); },
+  rule(on) { const b = on ? [523, 659, 784] : [523, 440, 349]; b.forEach((f, i) => tone(f, 0.22, 'sine', 0.035, i * 0.06)); },
+  poof() { tone(240, 0.16, 'triangle', 0.03); tone(180, 0.2, 'sine', 0.02, 0.04); },
+  undo() { tone(420, 0.07, 'sine', 0.02); },
+  win() { [523, 659, 784, 1047, 1319].forEach((f, i) => tone(f, 0.5, 'sine', 0.045, i * 0.09)); }
+};
+
+// ---------- game state ----------
+// One canvas view is active at a time (the puzzle or the demo theatre); its state lives in these globals.
+let L = null, st = null, stack = [], hist = '', rend = new Map(), parts = [], dirty = true, winShown = false;
+let geo = { s: 32, ox: 0, oy: 0, W: 0, H: 0, dpr: 1 };
+const VIEWS = {
+  game: { sec: 'game', cv: 'cv', stage: 'stage', strip: 'rstrip', st: null, rend: new Map(), parts: [], geo: { s: 32, ox: 0, oy: 0, W: 0, H: 0, dpr: 1 } },
+  demo: { sec: 'demo', cv: 'dcv', stage: 'dstage', strip: 'dstrip', st: null, rend: new Map(), parts: [], geo: { s: 32, ox: 0, oy: 0, W: 0, H: 0, dpr: 1 } }
+};
+let active = 'game';
+function activate(name) {
+  const cur = VIEWS[active]; cur.st = st; cur.rend = rend; cur.parts = parts; cur.geo = geo;
+  active = name; const v = VIEWS[name];
+  cv = $(v.cv); ctx = cv.getContext('2d'); st = v.st; rend = v.rend; parts = v.parts; geo = v.geo; bgCache = null; dirty = true;
+}
+function freshRend() { rend = new Map(); parts = []; for (const o of st.objs) rend.set(o.id, { x: o.x, y: o.y, fx: o.x, fy: o.y, t0: 0 }); }
+
+function openLevel(lv) {
+  if (active !== 'game') activate('game');
+  L = lv; save.last = lv.id; winShown = false;
+  st = E.load(L); stack = []; hist = '';
+  const h = save.hist[L.id];
+  if (h) {
+    let s = st, stk = [];
+    for (const c of h) {
+      if (c === 'r') { stk.push(s); s = E.load(L); }
+      else { stk.push(E.clone(s)); s = E.step(s, c === '.' ? -1 : 'RULD'.indexOf(c)); }
+    }
+    if (!s.won) { st = s; stack = stk; hist = h; } else { delete save.hist[L.id]; }
+  }
+  freshRend();
+  $('lvName').textContent = (L.region === 'thicket' ? 'Thicket ' + (EXTRA.indexOf(L) + 1) : (MAIN.indexOf(L) + 1)) + ' · ' + L.name;
+  $('lvHint').textContent = L.hint || REGIONS.find(r => r[0] === L.region)[2];
+  $('demoBtn').classList.toggle('hide', !L.demo);
+  persist();
+  showScreen('game'); resize(); checkYou(); updateStrip(null); dirty = true;
+}
+
+function snapshotRules(s) { return new Set(s.R.rules.map(E.ruleText)); }
+// advance the active view one turn, with animation, particles and sound
+function stepAnimated(dir) {
+  const before = snapshotRules(st);
+  E.step(st, dir);
+  const now = performance.now();
+  let movedAny = false;
+  for (const o of st.objs) {
+    let r = rend.get(o.id);
+    if (!r) { rend.set(o.id, { x: o.x, y: o.y, fx: o.x, fy: o.y, t0: now, born: now }); continue; }
+    if (r.x !== o.x || r.y !== o.y) {
+      const tp = st.events.some(e => e.k === 'tele' && e.id === o.id);
+      r.fx = tp ? o.x : r.cx ?? r.x; r.fy = tp ? o.y : r.cy ?? r.y; r.x = o.x; r.y = o.y; r.t0 = now; movedAny = true;
+      if (tp) puff(o.x, o.y, '#f2a2c8', 10);
+    }
+  }
+  const alive = new Set(st.objs.map(o => o.id));
+  for (const id of [...rend.keys()]) if (!alive.has(id)) rend.delete(id);
+  let poofed = false;
+  for (const e of st.events) {
+    if (e.k === 'die') { puff(e.x, e.y, colorOf(e.t), 14); poofed = true; }
+    else if (e.k === 'conv' || e.k === 'born') { puff(e.x, e.y, colorOf(e.t), 10, true); poofed = true; }
+  }
+  const after = snapshotRules(st);
+  let gained = false, lost = false;
+  for (const r of after) if (!before.has(r)) gained = true;
+  for (const r of before) if (!after.has(r)) lost = true;
+  if (st.won) sfx.win();
+  else if (gained || lost) sfx.rule(gained); else if (poofed) sfx.poof(); else if (movedAny) sfx.step(); else if (dir >= 0) sfx.bump();
+  if (st.won) for (const o of st.objs) if (E.hasP(st.R, o, 'you')) for (let i = 0; i < 3; i++) puff(o.x, o.y, '#ffd36b', 16, true);
+  updateStrip(before);
+  dirty = true;
+}
+function act(dir) {
+  if (!st || winShown || active !== 'game') return;
+  stack.push(E.clone(st));
+  stepAnimated(dir);
+  hist += dir < 0 ? '.' : 'RULD'[dir];
+  save.hist[L.id] = hist; persist();
+  if (st.won) onWin(); else checkYou();
+}
+function undo() {
+  if (!stack.length || winShown || active !== 'game') return;
+  const before = snapshotRules(st);
+  st = stack.pop(); hist = hist.slice(0, -1); save.hist[L.id] = hist; persist();
+  syncRend(); sfx.undo(); checkYou(); updateStrip(before);
+}
+function restart() {
+  if (!st || winShown || active !== 'game') return;
+  if (!stack.length && !hist) return;
+  stack.push(st); st = E.load(L); hist += 'r'; save.hist[L.id] = hist; persist();
+  syncRend(); sfx.undo(); checkYou(); updateStrip(null);
+}
+function syncRend() {
+  const now = performance.now(), m = new Map();
+  for (const o of st.objs) {
+    const r = rend.get(o.id);
+    if (r) { r.fx = r.cx ?? r.x; r.fy = r.cy ?? r.y; r.x = o.x; r.y = o.y; r.t0 = now; m.set(o.id, r); }
+    else m.set(o.id, { x: o.x, y: o.y, fx: o.x, fy: o.y, t0: now, born: now });
+  }
+  rend = m; dirty = true;
+}
+// live list of rules in play, coloured like the word blocks; new rules glow
+function ruleHTML(r) {
+  const w = (t, c) => `<i style="color:${c}">${t}</i>`;
+  const nc = n => NOUNC[n] || '#fff';
+  return (r.sn ? w('NOT ', '#f3e9d4') : '') + w(r.s.toUpperCase(), nc(r.s)) + ' ' + w(r.v.toUpperCase(), '#f3e9d4') + ' ' + (r.on ? w('NOT ', '#f3e9d4') : '') + w(r.o.toUpperCase(), PROPC[r.o] || nc(r.o));
+}
+function updateStrip(before) {
+  const el = $(VIEWS[active].strip); if (!el || !st) return;
+  const rs = st.R.rules;
+  el.innerHTML = rs.length ? '' : '<span class="none">No rules at all</span>';
+  for (const r of rs) {
+    const sp = document.createElement('span'); sp.innerHTML = ruleHTML(r);
+    if (before && !before.has(E.ruleText(r))) sp.className = 'new';
+    el.appendChild(sp);
+  }
+}
+let toastT = 0;
+function toast(msg, ms) {
+  const t = $('toast'); t.textContent = msg; t.classList.remove('hide'); t.style.opacity = 1;
+  clearTimeout(toastT); if (ms) toastT = setTimeout(() => { t.style.opacity = 0; setTimeout(() => t.classList.add('hide'), 300); }, ms);
+}
+function checkYou() {
+  if (!E.anyYou(st) && !E.usesTime(L)) toast('Nothing is YOU. Undo to step back.');
+  else if (!E.anyYou(st)) toast('Nothing is YOU. Wait to watch, or undo.');
+  else { const t = $('toast'); if (!t.classList.contains('hide') && /Nothing is YOU/.test(t.textContent)) t.classList.add('hide'); }
+}
+function onWin() {
+  winShown = true; save.solved[L.id] = true; delete save.hist[L.id]; persist();
+  sendScore(true);
+  try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+  const nx = nextLevel(L);
+  $('winTxt').textContent = L.name + ' · ' + solvedN() + ' of ' + LEVELS.length + ' lamps lit';
+  $('winNext').textContent = nx ? 'Next' : 'Map';
+  setTimeout(() => { $('winV').classList.remove('hide'); $('winNext').focus(); }, 750);
+}
+function nextLevel(lv) {
+  const arr = lv.region === 'thicket' ? EXTRA : MAIN;
+  const i = arr.indexOf(lv);
+  for (let j = i + 1; j < arr.length; j++) if (!save.solved[arr[j].id] && unlocked(arr[j])) return arr[j];
+  for (let j = 0; j < arr.length; j++) if (!save.solved[arr[j].id] && unlocked(arr[j])) return arr[j];
+  if (lv.region !== 'thicket') { const x = EXTRA.find(l => !save.solved[l.id] && unlocked(l)); if (x) return x; }
+  return null;
+}
+
+// ---------- input ----------
+const KEYS = { ArrowRight: 0, ArrowUp: 1, ArrowLeft: 2, ArrowDown: 3, d: 0, w: 1, a: 2, s: 3, D: 0, W: 1, A: 2, S: 3 };
+addEventListener('keydown', e => {
+  if (!$('winV').classList.contains('hide')) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('winNext').click(); } else if (e.key === 'Escape') $('winMap').click(); return; }
+  if (!$('rulesV').classList.contains('hide') || !$('helpV').classList.contains('hide')) { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); closeVeils(); } return; }
+  if (!$('demo').classList.contains('hide')) {
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); $('dPlay').click(); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); demoLoad(DM.i + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); demoLoad(DM.i - 1); }
+    else if (e.key === 'r' || e.key === 'R') demoLoad(DM.i);
+    else if (e.key === 'Escape') demoBack();
+    return;
+  }
+  if ($('game').classList.contains('hide')) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.key in KEYS) { e.preventDefault(); act(KEYS[e.key]); }
+  else if (e.key === 'z' || e.key === 'Z' || e.key === 'u' || e.key === 'Backspace') { e.preventDefault(); undo(); }
+  else if (e.key === 'r' || e.key === 'R') { e.preventDefault(); restart(); }
+  else if (e.key === ' ' || e.key === '.') { e.preventDefault(); act(-1); }
+  else if (e.key === 'Escape' || e.key === 'm') { e.preventDefault(); toMap(); }
+});
+// swipe: keep dragging to keep walking
+{
+  const sg = $('stage'); let p = null;
+  sg.addEventListener('pointerdown', e => { p = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { sg.setPointerCapture(e.pointerId); } catch (_) {} });
+  sg.addEventListener('pointermove', e => {
+    if (!p || e.pointerId !== p.id) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y, now = performance.now();
+    const th = p.n ? Math.max(30, geo.s * 0.9) : Math.max(20, Math.min(40, geo.s * 0.6));
+    if (Math.max(Math.abs(dx), Math.abs(dy)) < th) return;
+    if (p.n && now - p.t < 170) return;
+    const d = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 0 : 2) : (dy > 0 ? 3 : 1);
+    act(d); p.x = e.clientX; p.y = e.clientY; p.t = now; p.n = (p.n || 0) + 1;
+  });
+  const end = e => { if (p && e.pointerId === p.id) p = null; };
+  sg.addEventListener('pointerup', end); sg.addEventListener('pointercancel', end);
+}
+function holdRepeat(el, fn) {
+  let t1 = 0, t2 = 0;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  el.addEventListener('pointerdown', e => { e.preventDefault(); fn(); stop(); t1 = setTimeout(() => { t2 = setInterval(fn, 120); }, 340); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(k => el.addEventListener(k, stop));
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); fn(); } });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+holdRepeat($('undoBtn'), undo);
+holdRepeat($('waitBtn'), () => act(-1));
+$('restartBtn').addEventListener('click', restart);
+$('dpad').querySelectorAll('button').forEach(b => holdRepeat(b, () => act(+b.dataset.d)));
+
+// ---------- screens ----------
+function showScreen(n) { ['map', 'game', 'demo'].forEach(k => $(k).classList.toggle('hide', n !== k)); if (n !== 'demo') demoStop(); }
+function toMap() { closeVeils(); $('winV').classList.add('hide'); showScreen('map'); buildMap(); }
+function closeVeils() { $('rulesV').classList.add('hide'); $('helpV').classList.add('hide'); }
+$('mapBtn').addEventListener('click', toMap);
+$('winMap').addEventListener('click', toMap);
+$('winNext').addEventListener('click', () => { $('winV').classList.add('hide'); const n = nextLevel(L); if (n) openLevel(n); else toMap(); });
+$('rulesBtn').addEventListener('click', () => {
+  const rs = st.R.rules;
+  $('rulesList').innerHTML = rs.length ? '' : '<span>No rules at all!</span>';
+  for (const r of rs) { const s = document.createElement('span'); s.textContent = E.ruleText(r); $('rulesList').appendChild(s); }
+  $('rulesV').classList.remove('hide');
+});
+const openHelp = () => { $('helpV').classList.remove('hide'); save.seen = true; persist(); };
+$('helpBtn').addEventListener('click', openHelp); $('helpBtn2').addEventListener('click', openHelp);
+document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeVeils));
+document.querySelectorAll('.veil').forEach(v => v.addEventListener('click', e => { if (e.target === v && v.id !== 'winV') closeVeils(); }));
+$('gloss').innerHTML = E.PROPS.map(p => `<b style="background:${PROPC[p]}">${p.toUpperCase()}</b><span>${GLOSS[p]}</span>`).join('');
+function setDpad(v) { save.dpad = v; persist(); $('dpad').classList.toggle('hide', !v); $('waitBtn').classList.toggle('hide', v); $('dpadBtn2').setAttribute('aria-pressed', v); resize(); }
+function setSound(v) { save.sound = v; persist(); $('sndBtn2').setAttribute('aria-pressed', v); }
+$('dpadBtn2').addEventListener('click', () => setDpad(!save.dpad));
+$('sndBtn2').addEventListener('click', () => setSound(!save.sound));
+$('contBtn').addEventListener('click', () => {
+  const last = LEVELS.find(l => l.id === save.last);
+  const n = last && !save.solved[last.id] ? last : (last ? nextLevel(last) : MAIN[0]) || MAIN.find(l => !save.solved[l.id]) || MAIN[0];
+  openLevel(n);
+});
+
+// ---------- world map ----------
+function buildMap() {
+  $('litN').textContent = solvedN(); $('litT').textContent = LEVELS.length;
+  const last = LEVELS.find(l => l.id === save.last);
+  $('contBtn').textContent = solvedN() ? 'Continue' : 'Start';
+  void last;
+  const box = $('regions'); box.innerHTML = '';
+  const W = Math.min(box.clientWidth || innerWidth, 760) - 24;
+  let nextMarked = false;
+  for (const [rid, name, sub, col] of REGIONS) {
+    const lv = LEVELS.filter(l => l.region === rid); if (!lv.length) continue;
+    const reg = document.createElement('div'); reg.className = 'region'; reg.style.setProperty('--rc', col);
+    const anyOpen = lv.some(unlocked); if (!anyOpen) reg.classList.add('locked');
+    const done = lv.filter(l => save.solved[l.id]).length;
+    reg.innerHTML = `<h2></h2><p class="sub"></p><div class="trail"><svg></svg></div>`;
+    reg.querySelector('h2').textContent = name + '  ' + done + '/' + lv.length;
+    reg.querySelector('.sub').textContent = sub;
+    const tr = reg.querySelector('.trail');
+    const cols = Math.max(3, Math.min(6, Math.floor(W / 96))), rowH = 92;
+    const rows = Math.ceil(lv.length / cols); tr.style.height = (rows * rowH + 8) + 'px';
+    const pts = lv.map((l, i) => {
+      const r = Math.floor(i / cols), c = i % cols, cc = r % 2 ? cols - 1 - c : c;
+      return [((cc + 0.5) / cols) * 100, r * rowH + 40 + (c % 2 ? 6 : -6)];
+    });
+    let d = '';
+    pts.forEach((p, i) => { if (!i) return; const a = pts[i - 1]; d += `M${a[0]} ${a[1]} C${(a[0] + p[0]) / 2} ${a[1]} ${(a[0] + p[0]) / 2} ${p[1]} ${p[0]} ${p[1]} `; });
+    tr.querySelector('svg').setAttribute('viewBox', `0 0 100 ${rows * rowH + 8}`);
+    tr.querySelector('svg').setAttribute('preserveAspectRatio', 'none');
+    tr.querySelector('svg').innerHTML = `<path d="${d}" fill="none" stroke="#ffffff30" stroke-width="2.5" stroke-dasharray="1 7" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+    lv.forEach((l, i) => {
+      const b = document.createElement('button'); b.className = 'node';
+      const ok = unlocked(l), sv = !!save.solved[l.id];
+      if (sv) b.classList.add('done'); else if (!ok) b.classList.add('lock');
+      else if (!nextMarked) { b.classList.add('next'); nextMarked = true; }
+      b.style.left = pts[i][0] + '%'; b.style.top = pts[i][1] + 'px';
+      b.textContent = rid === 'thicket' ? '★' : (MAIN.indexOf(l) + 1);
+      const sm = document.createElement('small'); sm.textContent = l.name; b.appendChild(sm);
+      b.setAttribute('aria-label', (rid === 'thicket' ? 'Thicket ' : 'Level ' + (MAIN.indexOf(l) + 1) + ', ') + l.name + (sv ? ', lit' : ok ? '' : ', locked'));
+      b.disabled = !ok;
+      b.addEventListener('click', () => openLevel(l));
+      tr.appendChild(b);
+    });
+    box.appendChild(reg);
+  }
+}
+
+// ---------- drawing ----------
+let cv = $('cv'), ctx = cv.getContext('2d');
+const TAU = Math.PI * 2;
+const hs = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
+const colorOf = t => E.isText(t) ? '#f3e9d4' : (NOUNC[t] || '#fff');
+function resize() {
+  const r = $(VIEWS[active].stage).getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  geo.dpr = dpr; geo.W = r.width; geo.H = r.height;
+  if (st) {
+    const pad = Math.min(14, r.width * 0.03);
+    geo.s = Math.floor(Math.min((r.width - pad * 2) / st.w, (r.height - pad * 2) / st.h));
+    geo.ox = Math.round((r.width - geo.s * st.w) / 2); geo.oy = Math.round((r.height - geo.s * st.h) / 2);
+  }
+  fitCache.clear(); bgCache = null; dirty = true;
+}
+function layoutMode() { document.body.classList.toggle('land', innerWidth > innerHeight * 1.15 && innerHeight < 900); }
+addEventListener('resize', () => { layoutMode(); resize(); if (!$('map').classList.contains('hide')) buildMap(); });
+new ResizeObserver(() => resize()).observe($('stage'));
+new ResizeObserver(() => resize()).observe($('dstage'));
+
+function smoothPath(pts) {
+  const n = pts.length; ctx.beginPath();
+  ctx.moveTo((pts[n - 1][0] + pts[0][0]) / 2, (pts[n - 1][1] + pts[0][1]) / 2);
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; ctx.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); }
+  ctx.closePath();
+}
+function blob(cx, cy, rx, ry, seed, f, n, amp) {
+  n = n || 9; amp = amp === undefined ? 0.1 : amp; const p = [];
+  for (let i = 0; i < n; i++) { const a = i / n * TAU + 0.3; const r = 1 + (hs(seed, i, f) - 0.5) * amp; p.push([cx + Math.cos(a) * rx * r, cy + Math.sin(a) * ry * r]); }
+  smoothPath(p);
+}
+function rrect(x, y, w, h, r, seed, f, j) {
+  const J = (i, k) => (hs(seed, i * 2 + k, f) - 0.5) * j;
+  const p = [[x + r, y], [x + w - r, y], [x + w, y], [x + w, y + r], [x + w, y + h - r], [x + w, y + h], [x + w - r, y + h], [x + r, y + h], [x, y + h], [x, y + h - r], [x, y + r], [x, y]];
+  smoothPath(p.map((q, i) => [q[0] + J(i, 0), q[1] + J(i, 1)]));
+}
+function fill(c, line, lw) { ctx.fillStyle = c; ctx.fill(); if (line) { ctx.strokeStyle = line; ctx.lineWidth = lw || 1.5; ctx.stroke(); } }
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255; const f = v => Math.max(0, Math.min(255, Math.round(k < 0 ? v * (1 + k) : v + (255 - v) * k))); return '#' + ((1 << 24) + (f(r) << 16) + (f(g) << 8) + f(b)).toString(16).slice(1); };
+
+const fitCache = new Map();
+function fitWord(word, s) {
+  const k = word + s; if (fitCache.has(k)) return fitCache.get(k);
+  ctx.font = '700 100px Fredoka, ui-rounded, sans-serif';
+  const W = s * 0.8, Hm = s * 0.8;
+  const w1 = ctx.measureText(word).width / 100;
+  const one = Math.min(W / w1, Hm * 0.6);
+  let best = { lines: [word], fs: one };
+  if (word.length >= 6 || (word.length === 5 && s < 40)) {
+    const cut = Math.ceil(word.length / 2), a = word.slice(0, cut), b = word.slice(cut);
+    const w2 = Math.max(ctx.measureText(a).width, ctx.measureText(b).width) / 100;
+    const two = Math.min(W / w2, Hm * 0.46);
+    if (two > one * 1.05) best = { lines: [a, b], fs: two };
+  }
+  fitCache.set(k, best); return best;
+}
+
+let bgCache = null;
+function drawBackground(f) {
+  if (!bgCache) bgCache = [];
+  if (!bgCache[f]) {
+    const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+    const g = c.getContext('2d'); g.scale(geo.dpr, geo.dpr);
+    const { s, ox, oy } = geo, w = st.w * s, h = st.h * s;
+    const grd = g.createRadialGradient(geo.W / 2, geo.H / 2, 10, geo.W / 2, geo.H / 2, Math.max(geo.W, geo.H) * 0.7);
+    grd.addColorStop(0, '#1e2a27'); grd.addColorStop(1, '#141c1a'); g.fillStyle = grd; g.fillRect(0, 0, geo.W, geo.H);
+    g.fillStyle = '#25332f'; g.beginPath(); g.roundRect ? g.roundRect(ox - 4, oy - 4, w + 8, h + 8, Math.max(8, s * 0.35)) : g.rect(ox - 4, oy - 4, w + 8, h + 8); g.fill();
+    for (let y = 0; y < st.h; y++) for (let x = 0; x < st.w; x++) {
+      const cx = ox + x * s, cy = oy + y * s;
+      g.fillStyle = '#ffffff07'; g.beginPath(); g.arc(cx + s / 2, cy + s / 2, s * 0.045, 0, TAU); g.fill();
+      if (hs(x, y, 7) < 0.22) {
+        g.strokeStyle = '#4a6b5618'; g.lineWidth = Math.max(1, s * 0.04); g.lineCap = 'round';
+        const bx = cx + s * (0.2 + hs(x, y, 3) * 0.6), by = cy + s * (0.3 + hs(x, y, 4) * 0.5);
+        for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(bx + k * s * 0.05, by); g.lineTo(bx + k * s * 0.08 + (hs(x, y, f + k) - 0.5) * s * 0.03, by - s * 0.12); g.stroke(); }
+      }
+    }
+    bgCache[f] = c;
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bgCache[f], 0, 0);
+  ctx.setTransform(geo.dpr, 0, 0, geo.dpr, 0, 0);
+}
+
+const LAYER = { pond: 0, wind: 0, ring: 0, coal: 1, hedge: 2, gate: 2, tree: 2, egg: 3, pot: 3, key: 3, lamp: 3, bug: 4, bee: 4, nib: 5, pip: 5 };
+function neighbourSet(t) { const s = new Set(); for (const o of st.objs) if (o.t === t) s.add(o.x + ',' + o.y); return s; }
+
+function drawObj(o, px, py, s, f, now, R) {
+  const id = o.id, t = o.t, c = NOUNC[t], cx = px + s / 2, cy = py + s / 2, lw = Math.max(1.2, s * 0.045);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (E.isText(t)) return drawText(o, px, py, s, f, R);
+  switch (t) {
+    case 'pip': {
+      const d = DIRS[o.d], br = 1 + Math.sin(now / 420 + id) * 0.025;
+      ctx.fillStyle = '#0000002a'; ctx.beginPath(); ctx.ellipse(cx, py + s * 0.86, s * 0.26, s * 0.06, 0, 0, TAU); ctx.fill();
+      blob(cx - s * 0.12, py + s * 0.8, s * 0.07, s * 0.05, id + 5, f, 6, 0.2); fill(shade(c, -0.18));
+      blob(cx + s * 0.12, py + s * 0.8, s * 0.07, s * 0.05, id + 6, f, 6, 0.2); fill(shade(c, -0.18));
+      blob(cx, cy + s * 0.04, s * 0.33, s * 0.31 * br, id, f, 10, 0.12); fill(c, shade(c, -0.35), lw);
+      blob(cx - s * 0.08, cy - s * 0.12, s * 0.12, s * 0.07, id + 9, f, 6, 0.2); fill('#ffffff55');
+      const ex = d[0] * s * 0.07, ey = d[1] * s * 0.05;
+      ctx.fillStyle = '#2a211c';
+      ctx.beginPath(); ctx.ellipse(cx - s * 0.1 + ex, cy + ey, s * 0.04, s * 0.055, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + s * 0.1 + ex, cy + ey, s * 0.04, s * 0.055, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#f59ab966'; ctx.beginPath(); ctx.arc(cx - s * 0.19 + ex, cy + s * 0.09, s * 0.045, 0, TAU); ctx.arc(cx + s * 0.19 + ex, cy + s * 0.09, s * 0.045, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'nib': {
+      const d = DIRS[o.d];
+      ctx.fillStyle = '#0000002a'; ctx.beginPath(); ctx.ellipse(cx, py + s * 0.86, s * 0.26, s * 0.06, 0, 0, TAU); ctx.fill();
+      smoothPath([[cx - s * 0.27, cy - s * 0.05], [cx - s * 0.24, cy - s * 0.38], [cx - s * 0.06, cy - s * 0.2]].map((p, i) => [p[0] + (hs(id, i, f) - .5) * s * .04, p[1]])); fill(c, shade(c, -0.35), lw);
+      smoothPath([[cx + s * 0.27, cy - s * 0.05], [cx + s * 0.24, cy - s * 0.38], [cx + s * 0.06, cy - s * 0.2]].map((p, i) => [p[0] + (hs(id, i + 4, f) - .5) * s * .04, p[1]])); fill(c, shade(c, -0.35), lw);
+      blob(cx, cy + s * 0.08, s * 0.31, s * 0.27, id, f, 10, 0.12); fill(c, shade(c, -0.35), lw);
+      blob(cx, cy + s * 0.18, s * 0.15, s * 0.09, id + 3, f, 7, 0.2); fill('#fff1df');
+      const ex = d[0] * s * 0.06, ey = d[1] * s * 0.04;
+      ctx.fillStyle = '#2a1a12';
+      ctx.beginPath(); ctx.arc(cx - s * 0.1 + ex, cy + s * 0.04 + ey, s * 0.04, 0, TAU); ctx.arc(cx + s * 0.1 + ex, cy + s * 0.04 + ey, s * 0.04, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'lamp': {
+      const pulse = 0.8 + Math.sin(now / 600 + id) * 0.2;
+      const g = ctx.createRadialGradient(cx, cy, s * 0.05, cx, cy, s * 0.75);
+      g.addColorStop(0, `rgba(255,214,110,${0.5 * pulse})`); g.addColorStop(1, 'rgba(255,214,110,0)');
+      ctx.fillStyle = g; ctx.fillRect(px - s * 0.3, py - s * 0.3, s * 1.6, s * 1.6);
+      ctx.strokeStyle = '#6b4a2f'; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(cx, py + s * 0.26, s * 0.1, Math.PI, 0); ctx.stroke();
+      rrect(cx - s * 0.2, py + s * 0.25, s * 0.4, s * 0.52, s * 0.12, id, f, s * 0.03); fill('#fff0b0', '#6b4a2f', lw);
+      blob(cx, py + s * 0.52, s * 0.1, s * 0.15, id + 1, f, 7, 0.3); fill(c);
+      rrect(cx - s * 0.24, py + s * 0.72, s * 0.48, s * 0.1, s * 0.04, id + 2, f, s * 0.02); fill('#6b4a2f');
+      break;
+    }
+    case 'hedge': case 'pond': {
+      const N = t === 'hedge' ? HN : PN, k = (x, y) => N.has(x + ',' + y);
+      const ins = s * 0.07, L = k(o.x - 1, o.y) ? -1 : ins, Rr = k(o.x + 1, o.y) ? s + 1 : s - ins, T = k(o.x, o.y - 1) ? -1 : ins, B = k(o.x, o.y + 1) ? s + 1 : s - ins;
+      rrect(px + L, py + T, Rr - L, B - T, s * 0.22, id, f, s * 0.035);
+      fill(t === 'hedge' ? '#3f7a4a' : '#3b72a0');
+      if (t === 'hedge') {
+        for (let i = 0; i < 3; i++) { blob(px + s * (0.25 + 0.25 * i + (hs(id, i, 9) - .5) * .1), py + s * (0.3 + hs(id, i, 8) * 0.4), s * 0.12, s * 0.1, id + i, f, 7, 0.25); fill('#5c9a62'); }
+      } else {
+        ctx.strokeStyle = '#a9d6f560'; ctx.lineWidth = lw * 0.8;
+        const ph = (now / 900 + hs(id, 1, 1) * 6) % 1;
+        ctx.beginPath(); ctx.arc(cx + (hs(id, 2, 2) - .5) * s * .3, cy + (hs(id, 3, 3) - .5) * s * .3, s * (0.08 + ph * 0.2), 0.2, Math.PI - 0.2); ctx.globalAlpha = 1 - ph; ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      break;
+    }
+    case 'pot': {
+      blob(cx - s * 0.06, py + s * 0.2, s * 0.06, s * 0.12, id + 4, f, 6, 0.3); fill('#6fb36f');
+      blob(cx + s * 0.07, py + s * 0.24, s * 0.07, s * 0.05, id + 5, f, 6, 0.3); fill('#86c98d');
+      smoothPath([[cx - s * 0.3, py + s * 0.34], [cx + s * 0.3, py + s * 0.34], [cx + s * 0.22, py + s * 0.84], [cx - s * 0.22, py + s * 0.84]].map((p, i) => [p[0] + (hs(id, i, f) - .5) * s * .04, p[1] + (hs(id, i + 7, f) - .5) * s * .04]));
+      fill(c, shade(c, -0.4), lw);
+      rrect(cx - s * 0.34, py + s * 0.3, s * 0.68, s * 0.14, s * 0.05, id + 1, f, s * 0.02); fill(shade(c, 0.12), shade(c, -0.4), lw);
+      break;
+    }
+    case 'bee': {
+      const fl = Math.sin(now / 60 + id) * 0.5 + 0.5;
+      ctx.fillStyle = '#e6f2ffb0';
+      blob(cx - s * 0.08, cy - s * 0.2, s * 0.12, s * (0.07 + fl * 0.04), id + 1, f, 6, 0.2); ctx.fill();
+      blob(cx + s * 0.08, cy - s * 0.2, s * 0.12, s * (0.07 + fl * 0.04), id + 2, f, 6, 0.2); ctx.fill();
+      blob(cx, cy + s * 0.02, s * 0.27, s * 0.2, id, f, 9, 0.12); fill(c, '#3a2c22', lw);
+      ctx.save(); ctx.clip(); ctx.fillStyle = '#3a2c22';
+      ctx.fillRect(cx - s * 0.08, py, s * 0.07, s); ctx.fillRect(cx + s * 0.07, py, s * 0.07, s); ctx.restore();
+      ctx.fillStyle = '#3a2c22'; ctx.beginPath(); ctx.arc(cx - s * 0.18, cy - s * 0.02, s * 0.035, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'coal': {
+      blob(cx, cy + s * 0.06, s * 0.36, s * 0.28, id, f, 10, 0.18); fill('#3b2a26', '#1f1512', lw);
+      const fl = 0.6 + Math.sin(now / 200 + id * 3) * 0.25;
+      ctx.globalAlpha = fl; ctx.fillStyle = '#ff8a3d';
+      for (let i = 0; i < 4; i++) { blob(cx + (hs(id, i, 1) - .5) * s * .4, cy + s * 0.06 + (hs(id, i, 2) - .5) * s * .3, s * 0.06, s * 0.04, id + i, f, 6, 0.4); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      break;
+    }
+    case 'key': {
+      ctx.strokeStyle = c; ctx.lineWidth = s * 0.09;
+      ctx.beginPath(); ctx.moveTo(cx - s * 0.05, cy); ctx.lineTo(cx + s * 0.3, cy + (hs(id, 1, f) - .5) * s * .03); ctx.moveTo(cx + s * 0.22, cy); ctx.lineTo(cx + s * 0.22, cy + s * 0.13); ctx.moveTo(cx + s * 0.12, cy); ctx.lineTo(cx + s * 0.12, cy + s * 0.1); ctx.stroke();
+      blob(cx - s * 0.17, cy, s * 0.15, s * 0.15, id, f, 8, 0.12); fill(c, shade(c, -0.4), lw);
+      ctx.fillStyle = '#25332f'; ctx.beginPath(); ctx.arc(cx - s * 0.17, cy, s * 0.05, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'gate': {
+      for (let i = 0; i < 4; i++) { rrect(px + s * (0.12 + i * 0.2), py + s * 0.1, s * 0.15, s * 0.8, s * 0.06, id + i, f, s * 0.03); fill(i % 2 ? c : shade(c, -0.12), shade(c, -0.45), lw * 0.8); }
+      rrect(px + s * 0.06, py + s * 0.42, s * 0.88, s * 0.14, s * 0.05, id + 9, f, s * 0.03); fill(shade(c, -0.25), shade(c, -0.5), lw * 0.8);
+      break;
+    }
+    case 'bug': {
+      const d = DIRS[o.d], a = Math.atan2(d[1], d[0]);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+      ctx.strokeStyle = '#3a2d52'; ctx.lineWidth = lw;
+      for (let i = -1; i <= 1; i++) { const w = (f === 1 ? 0.04 : -0.04) * (i % 2 ? 1 : -1); ctx.beginPath(); ctx.moveTo(i * s * 0.12, -s * 0.12); ctx.lineTo(i * s * 0.15 + w * s, -s * 0.3); ctx.moveTo(i * s * 0.12, s * 0.12); ctx.lineTo(i * s * 0.15 - w * s, s * 0.3); ctx.stroke(); }
+      ctx.translate(-cx, -cy);
+      blob(cx, cy, s * 0.28, s * 0.2, id, f, 9, 0.12); fill(c, '#3a2d52', lw);
+      blob(cx + s * 0.26, cy, s * 0.1, s * 0.09, id + 1, f, 7, 0.2); fill('#3a2d52');
+      ctx.strokeStyle = '#3a2d52'; ctx.beginPath(); ctx.moveTo(cx - s * 0.26, cy); ctx.lineTo(cx + s * 0.18, cy); ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'ring': {
+      for (let i = 0; i < 6; i++) {
+        const a = i / 6 * TAU + now / 4000, rx = cx + Math.cos(a) * s * 0.3, ry = cy + Math.sin(a) * s * 0.3;
+        ctx.fillStyle = '#f3ead8'; ctx.fillRect(rx - s * 0.02, ry - s * 0.01, s * 0.04, s * 0.08);
+        blob(rx, ry - s * 0.02, s * 0.07, s * 0.05, id + i, f, 6, 0.3); fill(c);
+      }
+      ctx.fillStyle = '#f2a2c822'; ctx.beginPath(); ctx.arc(cx, cy, s * 0.24, 0, TAU); ctx.fill();
+      break;
+    }
+    case 'wind': {
+      const d = DIRS[o.d], a = Math.atan2(d[1], d[0]);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a);
+      ctx.fillStyle = '#a6e0d614'; ctx.fillRect(-s / 2, -s / 2, s, s);
+      ctx.strokeStyle = '#a6e0d6aa'; ctx.lineWidth = lw;
+      const ph = (now / 700) % 1;
+      for (let i = 0; i < 2; i++) {
+        const x0 = -s * 0.45 + ((ph + i * 0.5) % 1) * s * 0.7, y0 = (i ? 0.15 : -0.15) * s;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x0 + s * 0.12, y0 - s * 0.08, x0 + s * 0.22, y0); ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case 'egg': {
+      blob(cx, cy + s * 0.04, s * 0.24, s * 0.32, id, f, 9, 0.08); fill(c, '#b6ab95', lw);
+      ctx.fillStyle = '#c9b48f'; for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.arc(cx + (hs(id, i, 1) - .5) * s * .3, cy + (hs(id, i, 2) - .4) * s * .4, s * 0.025, 0, TAU); ctx.fill(); }
+      break;
+    }
+    case 'tree': {
+      ctx.fillStyle = '#6b4a2f'; ctx.fillRect(cx - s * 0.05, cy + s * 0.05, s * 0.1, s * 0.35);
+      blob(cx, cy - s * 0.06, s * 0.34, s * 0.3, id, f, 10, 0.2); fill('#3f7a4c', '#2a5534', lw);
+      blob(cx - s * 0.1, cy - s * 0.14, s * 0.1, s * 0.08, id + 1, f, 7, 0.3); fill('#5c9a62');
+      break;
+    }
+  }
+}
+function drawText(o, px, py, s, f, R) {
+  const w = o.t.slice(1), k = E.kindOf(w), on = R.active.has(o.id);
+  const id = o.id, m = s * 0.05;
+  let bg, fg, edge;
+  if (k === 'n') { bg = '#2b2421'; fg = NOUNC[w]; edge = shade(NOUNC[w], -0.35); }
+  else if (k === 'p') { bg = PROPC[w]; fg = '#241b17'; edge = shade(PROPC[w], -0.35); }
+  else { bg = '#f3e9d4'; fg = '#2b2421'; edge = '#a3967d'; }
+  ctx.globalAlpha = on ? 1 : 0.58;
+  ctx.fillStyle = '#00000040'; rrect(px + m, py + m + s * 0.05, s - 2 * m, s - 2 * m, s * 0.2, id + 3, 0, 0); ctx.fill();
+  rrect(px + m, py + m, s - 2 * m, s - 2 * m, s * 0.2, id, f, s * 0.035);
+  fill(bg, edge, Math.max(1.2, s * (on ? 0.06 : 0.04)));
+  if (on && k === 'n') { ctx.strokeStyle = fg + '55'; ctx.lineWidth = s * 0.03; ctx.stroke(); }
+  const fit = fitWord(w.toUpperCase(), s);
+  ctx.font = `700 ${fit.fs}px Fredoka, ui-rounded, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = fg;
+  const lh = fit.fs * 0.92, y0 = py + s / 2 - (fit.lines.length - 1) * lh / 2 + fit.fs * 0.04;
+  fit.lines.forEach((ln, i) => {
+    const jx = (hs(id, i, f) - 0.5) * s * 0.025, jy = (hs(id, i + 3, f) - 0.5) * s * 0.025;
+    ctx.save(); ctx.translate(px + s / 2 + jx, y0 + i * lh + jy); ctx.rotate((hs(id, i + 7, f) - 0.5) * 0.06); ctx.fillText(ln, 0, 0); ctx.restore();
+  });
+  ctx.globalAlpha = 1;
+}
+
+function puff(x, y, col, n, sparkle) {
+  const { s } = geo;
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU, sp = (0.4 + Math.random()) * s * (sparkle ? 0.05 : 0.035);
+    parts.push({ x: (x + 0.5), y: (y + 0.5), vx: Math.cos(a) * sp / s, vy: Math.sin(a) * sp / s - (sparkle ? 0.01 : 0), life: 0, max: 30 + Math.random() * 25, col, r: (sparkle ? 0.05 : 0.09) + Math.random() * 0.06, sp: !!sparkle });
+  }
+  dirty = true;
+}
+
+let HN = new Set(), PN = new Set(), lastF = -1;
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!st || $(VIEWS[active].sec).classList.contains('hide')) return;
+  const f = Math.floor(now / 230) % 3;
+  let anim = parts.length > 0;
+  for (const r of rend.values()) if (now - r.t0 < 160 || (r.born && now - r.born < 260)) { anim = true; break; }
+  const live = st.objs.some(o => o.t === 'lamp' || o.t === 'bee' || o.t === 'pond' || o.t === 'wind' || o.t === 'coal' || o.t === 'ring' || o.t === 'pip');
+  if (!dirty && !anim && f === lastF && !(live && now % 2 < 1.1)) return;
+  lastF = f; dirty = false;
+  const { s, ox, oy } = geo;
+  drawBackground(f);
+  HN = neighbourSet('hedge'); PN = neighbourSet('pond');
+  const R = st.R;
+  const list = st.objs.slice().sort((a, b) => {
+    const la = E.isText(a.t) ? 6 : (LAYER[a.t] ?? 3), lb = E.isText(b.t) ? 6 : (LAYER[b.t] ?? 3);
+    const fa = E.hasP(R, a, 'float') ? 1 : 0, fb = E.hasP(R, b, 'float') ? 1 : 0;
+    const ya = E.hasP(R, a, 'you') ? 1 : 0, yb = E.hasP(R, b, 'you') ? 1 : 0;
+    return fa - fb || la - lb || ya - yb || a.id - b.id;
+  });
+  for (const o of list) {
+    const r = rend.get(o.id) || { x: o.x, y: o.y, fx: o.x, fy: o.y, t0: 0 };
+    const k = Math.min(1, (now - r.t0) / 130), e = 1 - Math.pow(1 - k, 3);
+    const x = r.fx + (r.x - r.fx) * e, y = r.fy + (r.y - r.fy) * e; r.cx = x; r.cy = y;
+    const fl = E.hasP(R, o, 'float');
+    let px = ox + x * s, py = oy + y * s;
+    ctx.save();
+    if (r.born && now - r.born < 260) { const b = (now - r.born) / 260, sc = 0.4 + 0.6 * b + Math.sin(b * Math.PI) * 0.15; ctx.translate(px + s / 2, py + s / 2); ctx.scale(sc, sc); ctx.translate(-px - s / 2, -py - s / 2); }
+    if (k < 1) { const sq = Math.sin(k * Math.PI) * 0.08; ctx.translate(px + s / 2, py + s); ctx.scale(1 + sq, 1 - sq); ctx.translate(-px - s / 2, -py - s); }
+    if (fl) {
+      const hov = s * (0.08 + Math.sin(now / 500 + o.id) * 0.03);
+      ctx.fillStyle = '#00000030'; ctx.beginPath(); ctx.ellipse(px + s / 2, py + s * 0.9, s * 0.25, s * 0.07, 0, 0, TAU); ctx.fill();
+      py -= hov;
+    }
+    drawObj(o, px, py, s, f, now, R);
+    ctx.restore();
+  }
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.life++; p.x += p.vx; p.y += p.vy; p.vx *= 0.94; p.vy *= 0.94; if (p.sp) p.vy -= 0.0008;
+    const a = 1 - p.life / p.max; if (a <= 0) { parts.splice(i, 1); continue; }
+    ctx.globalAlpha = a * 0.9; ctx.fillStyle = p.col;
+    ctx.beginPath(); ctx.arc(ox + p.x * s, oy + p.y * s, p.r * s * (p.sp ? 1 : 0.6 + a * 0.6), 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- rule demos ----------
+const DEMOS = window.WWD;
+const LEVEL_DEMO = { m1: 'rule', m2: 'rule', m3: 'break', m4: 'swap', m5: 'you2', m6: 'rule', p1: 'sink', p2: 'sink', p3: 'sink', p4: 'you2', h1: 'defeat', h2: 'defeat', h3: 'hot', h4: 'hot', h5: 'float', g1: 'open', g2: 'open', g3: 'has', g4: 'has', w1: 'noun', w2: 'swap', w3: 'noun', w4: 'text', w5: 'text', o1: 'and', o2: 'not', o3: 'not', b1: 'move', b2: 'shift', b3: 'tele', b4: 'weak', b5: 'move', x1: 'tele', x2: 'move', x3: 'has', x4: 'has', x5: 'move' };
+LEVELS.forEach(l => { if (LEVEL_DEMO[l.id]) l.demo = LEVEL_DEMO[l.id]; });
+const DM = { i: 0, si: 0, pos: 0, playing: true, t: 0, k: 0, stack: [], from: 'map' };
+const KEYNAME = { R: '→', L: '←', U: '↑', D: '↓', '.': 'Wait', z: 'Undo' };
+function demoStop() { clearTimeout(DM.t); DM.t = 0; }
+function demoSched(ms) { clearTimeout(DM.t); DM.t = DM.playing ? setTimeout(demoTick, ms) : 0; }
+function openDemos(id, from) {
+  DM.from = from || 'map';
+  if (active !== 'demo') activate('demo');
+  showScreen('demo');
+  const box = $('dchips'); box.innerHTML = '';
+  DEMOS.forEach((d, i) => { const b = document.createElement('button'); b.textContent = d.name; b.addEventListener('click', () => { DM.playing = true; demoLoad(i); }); box.appendChild(b); });
+  demoLoad(Math.max(0, DEMOS.findIndex(d => d.id === id)));
+}
+function demoLoad(i) {
+  DM.i = (i + DEMOS.length) % DEMOS.length; const d = DEMOS[DM.i];
+  st = E.load({ id: d.id, map: d.map, dirs: d.dirs, extra: d.extra });
+  DM.si = 0; DM.pos = 0; DM.stack = []; freshRend(); resize(); updateStrip(null);
+  $('dName').textContent = d.name; $('dCount').textContent = 'Demo ' + (DM.i + 1) + ' of ' + DEMOS.length;
+  [...$('dchips').children].forEach((b, j) => { b.setAttribute('aria-current', j === DM.i); if (j === DM.i) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
+  setCap(); setPlay();
+  demoSched(900 + d.steps[0][0].length * 26);
+}
+function setCap() {
+  const d = DEMOS[DM.i];
+  $('dcap').textContent = d.steps[DM.si][0];
+  $('dsteps').innerHTML = d.steps.map((_, j) => `<b class="${j <= DM.si ? 'on' : ''}"></b>`).join('');
+}
+function setPlay() { $('dPlay').textContent = DM.playing ? 'Pause' : 'Play'; }
+function showKey(c) { const k = $('dkey'); k.textContent = KEYNAME[c]; k.classList.add('on'); clearTimeout(DM.k); DM.k = setTimeout(() => k.classList.remove('on'), 380); }
+function demoTick() {
+  if (active !== 'demo' || $('demo').classList.contains('hide')) return;
+  const d = DEMOS[DM.i], mv = d.steps[DM.si][1];
+  if (DM.pos < mv.length) {
+    const c = mv[DM.pos++];
+    if (c === 'z') { if (DM.stack.length) { const b = snapshotRules(st); st = DM.stack.pop(); syncRend(); sfx.undo(); updateStrip(b); showKey(c); } demoSched(800); }
+    else if (c === '_') demoSched(650);
+    else { DM.stack.push(E.clone(st)); showKey(c); stepAnimated(c === '.' ? -1 : 'RULD'.indexOf(c)); demoSched(st.won ? 1200 : 430); }
+  } else if (DM.si + 1 < d.steps.length) { DM.si++; DM.pos = 0; setCap(); demoSched(700 + d.steps[DM.si][0].length * 26); }
+  else { DM.t = setTimeout(() => { if (DM.playing) demoLoad(DM.i); }, 2600); }
+}
+function demoBack() {
+  demoStop();
+  if (DM.from === 'game' && L) { activate('game'); showScreen('game'); resize(); updateStrip(null); }
+  else { activate('game'); toMap(); }
+}
+$('demoBack').addEventListener('click', demoBack);
+$('dPlay').addEventListener('click', () => {
+  DM.playing = !DM.playing; setPlay();
+  if (DM.playing) { const d = DEMOS[DM.i]; if (DM.si === d.steps.length - 1 && DM.pos >= d.steps[DM.si][1].length) demoLoad(DM.i); else demoSched(250); }
+  else demoStop();
+});
+$('dReplay').addEventListener('click', () => { DM.playing = true; demoLoad(DM.i); });
+$('dPrev').addEventListener('click', () => { DM.playing = true; demoLoad(DM.i - 1); });
+$('dNext').addEventListener('click', () => { DM.playing = true; demoLoad(DM.i + 1); });
+$('demosBtn').addEventListener('click', () => openDemos(null, 'map'));
+$('helpDemos').addEventListener('click', () => { closeVeils(); openDemos(L && !$('game').classList.contains('hide') ? L.demo : null, $('game').classList.contains('hide') ? 'map' : 'game'); });
+$('demoBtn').addEventListener('click', () => openDemos(L.demo, 'game'));
+$('rstrip').addEventListener('click', () => $('rulesBtn').click());
+
+// ---------- high scores (Kevin's Games site only: KGScores is absent elsewhere) ----------
+// Board 'lamps': how many lamps (levels) the player has lit, out of all of them.
+function sendScore(ask) {
+  if (!window.KGScores || !solvedN()) return;
+  if (!ask && !KGScores.getName()) return;
+  KGScores.submit('wordwood', 'lamps', solvedN(), { of: LEVELS.length, last: L ? L.name : '' });
+}
+if (window.KGScores) {
+  $('scoresBtn').classList.remove('hide');
+  $('scoresBtn').addEventListener('click', () => KGScores.show('wordwood', 'lamps', { title: 'Wordwood leaderboard', sub: 'Lamps lit: how many of the ' + LEVELS.length + ' puzzles each player has solved.', label: 'Lamps lit', fmt: s => s + ' / ' + LEVELS.length, extra: r => r.meta && r.meta.last ? '· ' + r.meta.last : '' }));
+  sendScore(false);
+}
+
+// ---------- boot ----------
+layoutMode();
+setDpad(!!save.dpad); setSound(save.sound !== false);
+buildMap();
+if (document.fonts && document.fonts.load) document.fonts.load('700 20px Fredoka').then(() => { fitCache.clear(); dirty = true; buildMap(); }).catch(() => {});
+requestAnimationFrame(frame);
+window.__ww = { open: id => openLevel(LEVELS.find(l => l.id === id)), demo: id => openDemos(id, 'map'), act, undo, state: () => st };
+if (location.hash === '#play') $('contBtn').click();
+if (!save.seen) setTimeout(() => { if ($('game').classList.contains('hide')) openHelp(); }, 400);
+}
+</script>
+</body>
+</html>

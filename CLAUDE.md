@@ -35,6 +35,7 @@ Push straight to `main`; there is no review step.
 | `godspan` | Godspan | Mega-lo-Mania (1991) | `conquest`: islands conquered in one campaign (out of 28; the Summit counts as one) × difficulty (Gentle ×1, Fair ×2, Fierce ×3). Sent after each island won |
 | `athleticsclub` | Athletics Club | Football Manager (club management sims) | `rating`: best club rating. Best division reached (Premier 7,000, Div 1 4,500, Div 2 2,500, Div 3 1,000, Div 4 0) + a league title is worth 600 in Division 4 up to 3,000 in the Premier (600 per level) + 40 per Championship gold + 500 per world record. Sent at the start of each week when it rises; not sent from a save that used the dev panel (`?dev`). Built from a separate source project (the hooks live in its `scores.js`); saves stay in the browser, with backup download/load in Settings |
 | `rugbyclub` | Rugby Club | Rugby union management games | `season`: best finished league season, tier × 1000 + league points (a higher tier always beats a lower one). Sent when a league season finishes, and re-checked on load |
+| `wordwood` | Wordwood | Baba Is You (2019) | `lamps`: lamps lit, i.e. puzzles solved, out of 42 (37 on the map + 5 optional Thicket levels). Sent after each solved puzzle (asks for a name the first time) and re-sent quietly on load once a name is set. The hook is `sendScore()` in the game script, guarded by `window.KGScores`; saves stay in the browser (`wordwood-save-v1`) |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 
