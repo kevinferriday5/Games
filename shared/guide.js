@@ -20,6 +20,7 @@
     gravewake:       { mood: ['conquer', 'puzzle'], len: 'medium', depth: 3 },
     coldfall:        { mood: ['conquer'], len: 'long', depth: 3 },
     rimefall:        { mood: ['conquer', 'build'], len: 'long', depth: 3 },
+    warcrafting:     { mood: ['conquer', 'build'], len: 'long', depth: 3, friends: 'online' },
     earthshapers:    { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
     earthshapers2:   { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     godspan:         { mood: ['conquer', 'build'], len: 'long', depth: 3 },
