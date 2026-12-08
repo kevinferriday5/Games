@@ -24,6 +24,7 @@
     rimefall:        { mood: ['conquer', 'build'], len: 'long', depth: 3 },
     warcrafting:     { mood: ['conquer', 'build'], len: 'long', depth: 3, friends: 'online' },
     geckogobble:     { mood: ['action'], len: 'quick', depth: 1 },
+    horsearcher:     { mood: ['action'], len: 'quick', depth: 2 },
     earthshapers:    { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
     earthshapers2:   { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     godspan:         { mood: ['conquer', 'build'], len: 'long', depth: 3 },
