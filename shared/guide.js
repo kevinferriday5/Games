@@ -184,40 +184,85 @@
     try { const r = await fetch('/api/reviews', { cache: 'no-store' }); RATINGS = r.ok ? await r.json() : {}; } catch (e) { }
     return RATINGS;
   }
+  // Personal picks. The more someone has played, the more picks (none under 5 minutes, never more than 4),
+  // and a headline that says what they seem to love: one game, a type of game (homepage section), or a kind of fun.
+  const SECTION_PLURAL = { 'Strategy': 'strategy games', 'RTS': 'RTS games', 'God games': 'god games', 'Trading': 'trading games',
+    'Sports management': 'sports management games', 'RPG': 'RPGs', 'Puzzle': 'puzzles', 'Arcade': 'arcade games' };
+  const SECTION_ONE = { 'Strategy': 'strategy game', 'RTS': 'RTS', 'God games': 'god game', 'Trading': 'trading game',
+    'Sports management': 'sports management game', 'RPG': 'RPG', 'Puzzle': 'puzzle', 'Arcade': 'arcade game' };
+  const MOOD_LOVE = { puzzle: 'a good puzzle', build: 'building and managing', conquer: 'a good battle', action: 'fast action', trade: 'wheeling and dealing', sport: 'sport' };
+  function howMany(mins) { return mins < 5 ? 0 : mins < 30 ? 1 : mins < 90 ? 2 : mins < 240 ? 3 : 4; }
   function forYou(me, n) {
     const played = (me && me.games) || {};
-    const ids = Object.keys(played).filter(id => byId(id) && (played[id].seconds >= 60 || played[id].sessions >= 2));
-    if (!ids.length) return null;
+    const ids = Object.keys(played).filter(id => byId(id) && played[id].seconds >= 30);
+    const total = ids.reduce((a, id) => a + played[id].seconds, 0) / 60;
+    const count = Math.min(4, n || 4, howMany(total));
+    if (!ids.length || !count) return null;
     const scored = new Set(((me && me.scores) || []).map(x => x.game));
+    const most = ids.slice().sort((a, b) => played[b].seconds - played[a].seconds);
+    const share = id => played[id].seconds / 60 / total;
+
+    // what do they love?
+    const secT = {}; ids.forEach(id => { const sec = byId(id).section; secT[sec] = (secT[sec] || 0) + played[id].seconds; });
+    const topSec = Object.keys(secT).sort((a, b) => secT[b] - secT[a])[0], secShare = secT[topSec] / 60 / total;
+    const secGames = ids.filter(id => byId(id).section === topSec && played[id].seconds >= 120).length;
+    const moodW = {}; ids.forEach(id => { tagsOf(byId(id)).mood.forEach((m, i) => { moodW[m] = (moodW[m] || 0) + played[id].seconds * (i ? 0.5 : 1); }); });
+    const topMood = Object.keys(moodW).sort((a, b) => moodW[b] - moodW[a])[0];
+    let love, headline;
+    if (share(most[0]) >= 0.6 || ids.length === 1) { love = { kind: 'game', id: most[0] }; headline = `You love ${byId(most[0]).title}!`; }
+    else if (secShare >= 0.5 && secGames >= 2) { love = { kind: 'section', sec: topSec }; headline = `You seem to love ${SECTION_PLURAL[topSec] || topSec.toLowerCase() + ' games'}`; }
+    else if (topMood && moodW[topMood] / 60 / total >= 0.45) { love = { kind: 'mood', mood: topMood }; headline = `You seem to love ${MOOD_LOVE[topMood]}`; }
+    else { love = { kind: 'mix' }; headline = 'You like a bit of everything'; }
+
+    // their taste: moods, session length and depth, weighted by time (games with a score count a bit more)
     const w = {}; let L = 0, D = 0, W = 0;
     ids.forEach(id => {
-      const t = tagsOf(byId(id)), k = Math.log2(2 + played[id].seconds / 60) * (scored.has(id) ? 1.3 : 1);
+      const t = tagsOf(byId(id)), k = Math.pow(played[id].seconds / 60, 0.75) * (scored.has(id) ? 1.3 : 1);   // long play counts far more than a quick dabble
       t.mood.forEach((m, i) => { w[m] = (w[m] || 0) + k * (i ? 0.5 : 1); });
       L += LEN_I[t.len] * k; D += t.depth * k; W += k;
     });
     L /= W; D /= W;
+    const wMax = Math.max(...Object.values(w)); Object.keys(w).forEach(m => { w[m] = w[m] / wMax * 6; });
+    const fav = love.kind === 'game' ? byId(love.id) : null, favT = fav ? tagsOf(fav) : null;
     const recs = GAMES.filter(g => !(played[g.id] && played[g.id].seconds >= 120)).map(g => {
       const t = tagsOf(g); let sc = 0;
       t.mood.forEach((m, i) => { sc += (w[m] || 0) * (i ? 0.5 : 1); });
       sc -= (Math.abs(LEN_I[t.len] - L) + Math.abs(t.depth - D)) * 0.6;
+      if (love.kind === 'section' && g.section === love.sec) sc += 4 + 4 * secShare;
+      if (love.kind === 'mood' && t.mood[0] === love.mood) sc += 3;
+      if (fav) {   // closest to their favourite game: same section, same main mood, similar length and depth
+        if (g.section === fav.section) sc += 3;
+        if (t.mood[0] === favT.mood[0]) sc += 3; else if (t.mood.some(m => favT.mood.includes(m))) sc += 1.5;
+        sc -= Math.abs(LEN_I[t.len] - LEN_I[favT.len]) * 0.8 + Math.abs(t.depth - favT.depth) * 0.8;
+        if (favT.friends && t.friends) sc += 1;
+      }
       const r = RATINGS[g.id]; if (r && r.count) sc += (r.avg - 3) * 0.4;
-      return { g, t, sc: sc + Math.random() * 0.3 };
-    }).sort((a, b) => b.sc - a.sc).slice(0, n || 6);
-    const most = ids.slice().sort((a, b) => played[b].seconds - played[a].seconds);
-    recs.forEach(x => { const b = most.find(id => tagsOf(byId(id)).mood[0] === x.t.mood[0]) || most.find(id => tagsOf(byId(id)).mood.some(m => x.t.mood.includes(m))); x.because = b ? byId(b) : null; });
+      return { g, t, sc: sc + Math.random() * 0.2 };
+    }).sort((a, b) => b.sc - a.sc);
+    // only good matches: fewer, better picks rather than padding to the limit
+    const best = recs.length ? recs[0].sc : 0;
+    recs.splice(0, recs.length, ...recs.filter((x, i) => i === 0 || (x.sc > 0 && x.sc >= best * 0.55)).slice(0, count));
+
+    recs.forEach(x => {
+      if (fav) { x.because = fav; x.reason = `More like ${fav.title}`; return; }
+      if (love.kind === 'section' && x.g.section === love.sec) { x.reason = `Another ${SECTION_ONE[love.sec] || 'one'} for you`; }
+      const b = most.find(id => tagsOf(byId(id)).mood[0] === x.t.mood[0]) || most.find(id => tagsOf(byId(id)).mood.some(m => x.t.mood.includes(m)));
+      x.because = b ? byId(b) : null;
+      if (!x.reason) x.reason = x.because ? `Because you play ${x.because.title}` : 'Something a bit different';
+    });
     const last = ids.slice().sort((a, b) => (played[b].last || 0) - (played[a].last || 0))[0];
-    return { recs, favourites: most.slice(0, 3).map(byId), last: byId(last) };
+    return { recs, favourites: most.slice(0, 3).map(byId), last: byId(last), headline, love, minutes: Math.round(total) };
   }
   async function mine(label) {
     add(esc(label), 'me');
-    const fy = forYou(ME, 6);
-    if (!fy) { await say('I haven’t seen you play anything yet! Play a game or two and I’ll learn what you like. 😉'); return choices([['🎯 Find me a game', start, true], ['🏠 Back', () => menu()]]); }
-    const fav = fy.favourites.map(g => g.title).slice(0, 2).join(' and ');
+    const fy = forYou(ME, 4);
+    if (!fy) { await say('I haven’t seen you play much yet! Play a game or two and I’ll learn what you like. 😉'); return choices([['🎯 Find me a game', start, true], ['🏠 Back', () => menu()]]); }
     let i = 0;
-    await say(`You’ve been playing a lot of <b>${esc(fav)}</b>. Based on that, try this:`);
-    const show = x => showGame(x.g, x.because ? `Because you play ${x.because.title}.` : '');
+    await say(`${esc(fy.headline)} ${fy.recs.length > 1 ? 'Here’s what I’d try next:' : 'Try this one next:'}`);
+    const show = x => showGame(x.g, x.reason + '.');
     show(fy.recs[0]);
-    const more = () => choices([['👉 Show me another', async l => { add(esc(l), 'me'); i = (i + 1) % fy.recs.length; await say('Or this one:'); show(fy.recs[i]); more(); }, true], ['🎯 Ask me questions instead', start], ['🏠 Back', () => menu()]]);
+    const more = () => choices((fy.recs.length > 1 ? [['👉 Show me another', async l => { add(esc(l), 'me'); i = (i + 1) % fy.recs.length; await say(i === 0 ? 'Back to my first idea:' : 'Or this one:'); show(fy.recs[i]); more(); }, true]] : [])
+      .concat([['🎯 Ask me questions instead', start, fy.recs.length < 2], ['🏠 Back', () => menu()]]));
     more();
   }
 

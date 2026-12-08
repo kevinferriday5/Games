@@ -35,7 +35,10 @@ Push straight to `main`; there is no review step.
   `<script src="/shared/tracker.js" defer></script>` in its `<head>` (a new game must have one or the other).
   It posts active seconds to `/api/play` every 30 s; players can switch it off in the homepage footer (`kg-notrack`).
 - Homepage "Picked for you" row and Joy's "More like what I play" use `/api/me` (that browser's time per game and
-  scores) and the moods in `shared/guide.js` `TAGS`.
+  scores) and the moods in `shared/guide.js` `TAGS` (`forYou()`). Picks grow with total play time (none under 5 min,
+  1 under 30 min, 2 under 1.5 h, 3 under 4 h, never more than 4), weak matches are dropped, and the headline says what
+  they love: one game if it has 60%+ of their time, else a homepage section if it has half their time across 2+ games,
+  else a mood, else "a bit of everything".
 - `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests, and the
   admin page shows Insights from `/api/stats` (players, plays, time, returning players per game, by section and by
   Joy mood, daily players, top requests, and a plain-English 'what to make next' summary). Opening the admin page
