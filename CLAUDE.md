@@ -57,6 +57,10 @@ Push straight to `main`; there is no review step.
   (gold = best, faded/struck = no) and "Best on …". The "Playing on" filter under the search guesses the device
   (phone/tablet/computer; iPads count as tablets) and hides games marked 0 for it; players can change it or show all
   (kept in `kg-device`). When you add a game, add its line to `DEVICES` (and `PADS` if it reads gamepads).
+- Carry on: the top of the homepage (`#carryOn`) shows the game this browser played last, with Continue and up to 4
+  other recent games, and the condensed bar gets a green ▶ button for it (`#mbCont`). From `kg-recent` (last 8
+  games, written by `shared/tracker.js` on every game page, even with play counting off) merged with `/api/me`
+  `last` times (so it also follows a Kevarcade pass). Hidden until they've played something.
 - Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
   Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
 - `shared/tracker.js` — anonymous play-time counter on every game page (random browser ID, no names). It is loaded

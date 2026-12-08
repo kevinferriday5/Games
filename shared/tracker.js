@@ -12,6 +12,15 @@
   if (!m || ['admin', 'shared', 'brand', 'thumbs'].includes(m[1])) return;
   const game = m[1];
 
+  // ---- Recently played (for the homepage "Carry on" strip; kept even when play counting is off, it never leaves the browser)
+  const noteRecent = () => {
+    try {
+      const L = (JSON.parse(localStorage.getItem('kg-recent') || '[]') || []).filter(x => x && x.g !== game);
+      L.unshift({ g: game, t: Date.now() }); localStorage.setItem('kg-recent', JSON.stringify(L.slice(0, 8)));
+    } catch (e) { }
+  };
+  noteRecent(); setInterval(() => { if (document.visibilityState === 'visible') noteRecent(); }, 60000);
+
   // ---- Remember the last few script errors, so a problem report can include them (see /shared/report.js)
   window.KG_ERRORS = window.KG_ERRORS || [];
   const noteErr = (msg, where) => { const L = window.KG_ERRORS; L.push({ m: String(msg).slice(0, 300), at: String(where || '').slice(0, 160), t: Date.now() }); if (L.length > 12) L.shift(); };
