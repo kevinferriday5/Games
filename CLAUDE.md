@@ -20,6 +20,9 @@ Push straight to `main`; there is no review step.
 - `shared/three.module.min.js` — three.js r170 (MIT), for 3D games: `import * as THREE from '/shared/three.module.min.js'` in a `<script type="module">`.
 - `shared/feedback.js` — player reviews (1–5 stars + comment, one per player per game) on every homepage card,
   and the Requests board under the games. Works for any game in `SECTIONS` automatically.
+- `brand/` — the Kevarcade logo look: `share.jpg` (1200×630 link-preview card used by the og/twitter tags in
+  `index.html`), app icons, and their HTML sources in `brand/source/` (rendered with headless Chrome; fonts Bungee,
+  Press Start 2P, Fredoka). `site.webmanifest` and `favicon.ico` are at the top level.
 - `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests.
 - `_server/` — the score service. Not served to the public.
 
