@@ -1,0 +1,2639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gravewake</title>
+<script src="/shared/scoreboard.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a grim boarding-action log, terse and military, never cartoonish.
+   IDEA: the salvage crew's command slate: a scratched tactical display bolted into a dropship bulkhead.
+   PICTURE: the derelict itself, lit only by torches, lamps and muzzle flashes, with helmet-cam feeds below.
+   COLOUR and TYPE: void black, gunmetal, phosphor green tracker, hazard yellow, alarm red, freeze cyan. Chakra Petch + VT323.
+   LAYOUT: full-bleed map, thin HUD at the edges, cams as a strip along the bottom. */
+:root{color-scheme:dark;--bg:#050607;--panel:rgba(9,13,15,.86);--line:rgba(140,220,190,.22);--ink:#cfe3dc;--dim:#7d948c;--ph:#8cf2c8;--warn:#ffd23f;--bad:#ff4b3e;--frz:#6fd3ff;--steel:#2b3238}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Chakra Petch",system-ui,sans-serif;overflow:hidden;user-select:none}
+button{font:inherit;color:inherit}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{position:fixed;inset:0}
+#view{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+#grain{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);mix-blend-mode:multiply;opacity:.55}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(0,0,0,.65) 100%)}
+.pnl{background:var(--panel);border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#hud{position:absolute;inset:0;pointer-events:none}
+#hud .pe{pointer-events:auto}
+#obj{position:absolute;left:12px;top:12px;width:300px;padding:10px 12px}
+#obj h2{margin:0 0 2px;font-size:17px;letter-spacing:.02em;color:#fff}
+#obj .sub{color:var(--dim);font-size:13px}
+#obj ul{list-style:none;margin:8px 0 0;padding:0}
+#obj li{font-size:14px;padding:2px 0 2px 18px;position:relative}
+#obj li::before{content:"";position:absolute;left:2px;top:8px;width:9px;height:9px;border:1px solid var(--ph);border-radius:1px}
+#obj li.ok{color:var(--ph)}#obj li.ok::before{background:var(--ph)}
+#obj li.fail{color:var(--bad)}#obj li.fail::before{border-color:var(--bad);background:var(--bad)}
+#obj .bar{height:5px;background:#14201c;margin-top:4px;border-radius:2px;overflow:hidden}
+#obj .bar i{display:block;height:100%;background:var(--ph)}
+#frz{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(420px,46vw);padding:8px 12px;text-align:center}
+#frz .lbl{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
+#frz .lbl b{color:var(--frz);font-weight:600}
+#frz .meter{height:10px;background:#0b1820;border:1px solid rgba(111,211,255,.35);margin-top:4px;position:relative;border-radius:2px;overflow:hidden}
+#frz .meter i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#2a8fc4,var(--frz))}
+#frz.on{border-color:var(--frz);box-shadow:0 0 18px rgba(111,211,255,.35)}
+#frz .clock{font:20px/1 VT323,monospace;color:#fff;margin-top:5px;display:flex;justify-content:space-between}
+#alerts{position:absolute;left:50%;top:96px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px}
+.alert{font:700 20px/1.1 "Chakra Petch",system-ui,sans-serif;padding:6px 16px;border-radius:3px;letter-spacing:.03em;background:rgba(10,10,10,.85);border:1px solid;animation:pop .25s ease-out}
+.alert.w{color:var(--warn);border-color:var(--warn)}.alert.b{color:#fff;background:rgba(120,10,6,.9);border-color:var(--bad)}.alert.i{color:var(--ph);border-color:var(--ph)}
+@keyframes pop{from{transform:scale(1.3);opacity:0}to{transform:none;opacity:1}}
+#radio{position:absolute;right:12px;top:12px;width:340px;padding:8px 10px;font:19px/1.05 VT323,monospace}
+#radio .hd{font:600 12px "Chakra Petch",system-ui,sans-serif;color:var(--dim);display:flex;justify-content:space-between;margin-bottom:4px}
+#radio p{margin:0 0 3px;opacity:1;transition:opacity 1s}
+#radio p .who{font-weight:400}
+#radio p.old{opacity:.45}
+#hint{position:absolute;left:50%;bottom:204px;transform:translateX(-50%);max-width:640px;padding:8px 14px;font-size:14px;text-align:center;border-color:rgba(255,210,63,.4)}
+#hint b{color:var(--warn)}
+#acts{position:absolute;left:12px;bottom:146px;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100vw - 380px);align-items:center}
+#acts .who{padding:6px 10px;font-weight:600;color:#fff;margin-right:4px}
+.ab{pointer-events:auto;background:rgba(14,20,22,.92);border:1px solid var(--line);border-radius:3px;padding:5px 9px;cursor:pointer;font-size:13px;display:flex;gap:6px;align-items:center;min-height:34px}
+.ab kbd{font:15px VT323,monospace;background:#1d2a27;color:var(--ph);padding:0 5px;border-radius:2px}
+.ab:hover{border-color:var(--ph)}.ab.on{background:#1b3a30;border-color:var(--ph)}.ab:disabled{opacity:.35;cursor:default}
+#cams{position:absolute;left:0;right:0;bottom:0;height:136px;display:flex;gap:6px;justify-content:center;align-items:flex-end;padding:0 8px 8px;background:linear-gradient(transparent,rgba(0,0,0,.85) 40%)}
+.cam{pointer-events:auto;position:relative;width:176px;height:122px;border:2px solid #222b2e;background:#000;cursor:pointer;border-radius:3px;overflow:hidden;flex:0 1 176px}
+.cam canvas{width:100%;height:100%;image-rendering:pixelated;display:block}
+.cam .tag{position:absolute;left:0;right:0;top:0;display:flex;justify-content:space-between;padding:1px 5px;font:17px/1 VT323,monospace;background:linear-gradient(rgba(0,0,0,.75),transparent);text-shadow:0 1px 0 #000}
+.cam .st{position:absolute;left:0;right:0;bottom:0;padding:1px 5px;font:16px/1 VT323,monospace;display:flex;justify-content:space-between;background:linear-gradient(transparent,rgba(0,0,0,.8))}
+.cam .hp i{display:inline-block;width:7px;height:9px;margin-left:2px;background:var(--ph)}
+.cam .hp i.x{background:#3a2422}
+.cam.sel{border-color:var(--c,#fff);box-shadow:0 0 0 1px var(--c,#fff),0 0 14px var(--c,#fff)}
+.cam.danger{animation:dng .5s steps(2) infinite}
+@keyframes dng{50%{border-color:var(--bad)}}
+.cam .big{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 22px "Chakra Petch",system-ui,sans-serif;color:var(--bad);text-shadow:0 0 6px #000}
+#freezeTint{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 3px var(--frz),inset 0 0 90px rgba(111,211,255,.25);opacity:0;transition:opacity .15s}
+#freezeTint.on{opacity:1}
+#freezeTint span{position:absolute;left:50%;top:92px;transform:translateX(-50%);font:700 14px "Chakra Petch",system-ui,sans-serif;letter-spacing:.2em;color:var(--frz)}
+#tip{position:absolute;pointer-events:none;padding:5px 9px;font-size:13px;max-width:260px;z-index:5}
+/* screens */
+#screen{position:absolute;inset:0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:4vh 16px;background:rgba(3,4,5,.35)}
+#screen.solid{background:rgba(3,4,5,.92)}
+.card{width:min(1120px,100%);padding:22px 26px;margin:auto 0}
+.title{font:700 clamp(54px,9vw,120px)/.9 "Chakra Petch",system-ui,sans-serif;letter-spacing:.06em;color:#e9f3ef;text-shadow:0 0 30px rgba(140,242,200,.25),0 4px 0 #000;margin:0}
+.tagline{font-size:18px;color:var(--dim);margin:10px 0 26px;max-width:560px}
+h1{font:700 34px/1.05 "Chakra Petch",system-ui,sans-serif;margin:0 0 6px;color:#fff}
+h3{font:600 15px "Chakra Petch",system-ui,sans-serif;margin:18px 0 8px;color:var(--ph)}
+.menu{display:flex;flex-direction:column;gap:8px;width:min(360px,100%)}
+.btn{pointer-events:auto;cursor:pointer;background:rgba(14,22,22,.9);border:1px solid var(--line);color:var(--ink);padding:11px 16px;font:600 16px "Chakra Petch",system-ui,sans-serif;text-align:left;border-radius:3px;min-height:44px}
+.btn:hover,.btn:focus-visible{border-color:var(--ph);color:#fff;outline:none;background:#15302a}
+.btn.pri{background:#1d4a3c;border-color:var(--ph);color:#fff}
+.btn.sm{padding:6px 10px;font-size:14px;min-height:34px}
+.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.muted{color:var(--dim)}
+.mlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.mi{cursor:pointer;padding:9px 11px;border:1px solid var(--line);border-radius:3px;background:rgba(10,16,16,.85);text-align:left;min-height:64px}
+.mi b{display:block;color:#fff;font-size:15px}
+.mi span{font-size:12px;color:var(--dim)}
+.mi.done{border-color:rgba(140,242,200,.55)}.mi.cur{border-color:var(--warn);box-shadow:0 0 0 1px var(--warn)}
+.mi.lock{opacity:.35;cursor:default}
+table.ros{width:100%;border-collapse:collapse;font-size:14px}
+table.ros td,table.ros th{padding:5px 6px;border-bottom:1px solid rgba(140,220,190,.12);text-align:left}
+table.ros th{color:var(--dim);font-weight:400;font-size:12px}
+select,input[type=text],input[type=number],textarea{background:#0c1414;color:var(--ink);border:1px solid var(--line);border-radius:3px;padding:6px 8px;font:15px "Chakra Petch",system-ui,sans-serif}
+textarea{width:100%;min-height:70px;font:13px/1.3 monospace}
+.brief{font-size:16px;line-height:1.6;white-space:pre-wrap;background:rgba(0,0,0,.35);border-left:3px solid var(--ph);padding:12px 14px;min-height:120px}
+.chip{display:inline-block;padding:1px 7px;border-radius:2px;font-size:12px;border:1px solid var(--line);margin-right:4px;color:var(--ink)}
+.tr-steady{color:#8fd0ff}.tr-jumpy{color:#ffd23f}.tr-veteran{color:#8cf2c8}.tr-reckless{color:#ff7a5c}
+.opt{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 16px;align-items:center}
+.opt label{color:var(--dim)}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{cursor:pointer;background:#0f1818;border:1px solid var(--line);padding:7px 11px;border-radius:3px;font-size:14px;min-height:36px}
+.seg button.on{background:#1d4a3c;border-color:var(--ph);color:#fff}
+.keys{display:grid;grid-template-columns:150px minmax(0,1fr);gap:4px 14px;font-size:14px}
+.keys kbd{font:17px VT323,monospace;color:var(--ph)}
+#mini{width:100%;aspect-ratio:4/3;background:#020303;border:1px solid var(--line);image-rendering:pixelated}
+.stat{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin:10px 0}
+.stat div{background:rgba(0,0,0,.35);padding:8px 10px;border-radius:3px}
+.stat b{display:block;font:24px VT323,monospace;color:#fff}
+.stat span{font-size:12px;color:var(--dim)}
+.small{font-size:13px}
+a{color:var(--ph)}
+</style>
+<div id="app">
+  <canvas id="view"></canvas>
+  <div id="grain"></div><div id="vig"></div>
+  <div id="hud" class="hidden">
+    <div id="freezeTint"><span>COMMAND FREEZE</span></div>
+    <div id="obj" class="pnl"></div>
+    <div id="frz" class="pnl pe"><div class="lbl"><span>Command freeze <b>[Space]</b></span><span id="frzs">20s</span></div><div class="meter"><i id="frzm"></i></div><div class="clock"><span id="mclock">00:00</span><span id="trk">TRACKER: --</span></div></div>
+    <div id="alerts"></div>
+    <div id="radio" class="pnl"><div class="hd"><span>Squad channel</span><span><button id="rstBtn" class="ab pe" style="display:inline-flex;min-height:0;padding:1px 7px;font-size:12px" title="Restart this mission (or press R twice)"><kbd>R</kbd>Restart</button> Esc menu · F1 help</span></div><div id="rlog"></div></div>
+    <div id="hint" class="pnl hidden"></div>
+    <div id="acts"></div>
+    <div id="cams"></div>
+  </div>
+  <div id="tip" class="pnl hidden"></div>
+  <div id="screen"></div>
+</div>
+<script>
+{
+// ===== utilities =====
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+function angDiff(a, b) { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; }
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const pick = (a, r = Math.random) => a[Math.floor(r() * a.length)];
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const d6 = () => 1 + Math.floor(Math.random() * 6);
+function maxDice(n) { let m = 0; for (let i = 0; i < n; i++) m = Math.max(m, d6()); return m; }
+const fmtT = s => { s = Math.max(0, Math.floor(s)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+const $ = id => document.getElementById(id);
+
+const Store = {
+  ok: true,
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { this.ok = false; return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { this.ok = false; return false; } }
+};
+
+// ===== audio: everything synthesised =====
+const Snd = {
+  ctx: null, master: null, vol: 0.6, muted: false, last: {}, amb: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : this.vol; this.master.connect(this.ctx.destination);
+      const len = this.ctx.sampleRate * 1.5, b = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.nb = b;
+    } catch (e) { this.ctx = null; }
+  },
+  setVol(v) { this.vol = v; if (this.master) this.master.gain.value = this.muted ? 0 : v; },
+  setMute(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : this.vol; },
+  env(g, t, a, peak, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); },
+  tone(f, dur, type = 'sine', peak = .2, f2 = 0, delay = 0) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + delay;
+    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    this.env(g, t, 0.005, peak, dur); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + .05);
+  },
+  noise(dur, peak, freq, type = 'bandpass', q = 1, delay = 0, f2 = 0) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + delay;
+    const s = c.createBufferSource(); s.buffer = this.nb; s.playbackRate.value = 0.8 + Math.random() * 0.4;
+    const f = c.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+    if (f2) f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    const g = c.createGain(); this.env(g, t, 0.004, peak, dur);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + dur + .05);
+  },
+  play(n, v = 1, p = 0) {
+    if (!this.ctx || this.muted) return;
+    const now = performance.now(); const gap = { shot: 45, heavy: 40, hit: 40, ping: 80, screech: 120, bang: 90, flame: 200, weld: 120, spark: 160 }[n] || 0;
+    if (gap && now - (this.last[n] || 0) < gap) return; this.last[n] = now;
+    switch (n) {
+      case 'shot': this.noise(.09, .35 * v, 2400, 'highpass', .7); this.tone(140, .08, 'square', .12 * v, 60); this.noise(.05, .15 * v, 5200, 'bandpass', 2, .07); break;
+      case 'heavy': this.noise(.06, .3 * v, 1800, 'highpass', .7); this.tone(90, .07, 'square', .14 * v, 50); break;
+      case 'flame': this.noise(.7, .32 * v, 900, 'lowpass', .8, 0, 300); this.noise(.5, .12 * v, 3000, 'bandpass', .6); break;
+      case 'ping': this.tone(p || 1200, .16, 'sine', .14 * v); this.tone((p || 1200) * 2, .05, 'sine', .03 * v); break;
+      case 'door': this.tone(220, .32, 'sawtooth', .05 * v, 80); this.noise(.3, .06 * v, 400, 'lowpass'); break;
+      case 'bang': this.noise(.18, .4 * v, 300, 'lowpass', 1); this.tone(70, .2, 'sine', .3 * v, 40); break;
+      case 'weld': this.noise(.12, .12 * v, 4000, 'highpass', 2); this.noise(.05, .1 * v, 7000, 'bandpass', 5, .06); break;
+      case 'spark': this.noise(.05, .08 * v, 6000, 'highpass', 3); break;
+      case 'jam': this.tone(900, .03, 'square', .14 * v); this.tone(600, .04, 'square', .12 * v, 0, .07); this.tone(300, .05, 'square', .1 * v, 0, .16); break;
+      case 'unjam': this.tone(500, .03, 'square', .1 * v); this.tone(1000, .04, 'square', .1 * v, 0, .06); break;
+      case 'screech': this.tone(700 + Math.random() * 300, .28, 'sawtooth', .07 * v, 1600); this.noise(.25, .1 * v, 2500, 'bandpass', 4); break;
+      case 'hit': this.noise(.07, .25 * v, 500, 'lowpass'); break;
+      case 'slash': this.noise(.12, .25 * v, 3500, 'bandpass', 1.5, 0, 900); break;
+      case 'down': this.tone(160, .6, 'sawtooth', .12 * v, 50); this.noise(.5, .1 * v, 800, 'lowpass'); break;
+      case 'alarm': this.tone(620, .35, 'square', .06 * v); this.tone(460, .35, 'square', .06 * v, 0, .38); break;
+      case 'freeze': this.tone(900, .3, 'sine', .12, 240); break;
+      case 'unfreeze': this.tone(240, .25, 'sine', .12, 900); break;
+      case 'ui': this.tone(1400, .04, 'square', .05); break;
+      case 'err': this.tone(200, .12, 'square', .08); break;
+      case 'pickup': this.tone(660, .08, 'square', .07); this.tone(990, .1, 'square', .07, 0, .09); break;
+      case 'win': [523, 659, 784, 1046].forEach((f, i) => this.tone(f, .25, 'triangle', .1, 0, i * .14)); break;
+      case 'lose': [400, 300, 220, 150].forEach((f, i) => this.tone(f, .35, 'sawtooth', .07, 0, i * .2)); break;
+      case 'nest': this.noise(.6, .35, 200, 'lowpass', 1, 0, 60); this.tone(90, .6, 'sawtooth', .12, 30); break;
+      case 'radio': this.noise(.05, .05 * v, 2000, 'bandpass', 3); break;
+    }
+  },
+  ambient(on) {
+    if (!this.ctx) return;
+    if (!on) { if (this.amb) { try { this.amb.forEach(o => o.stop()); } catch (e) {} this.amb = null; } return; }
+    if (this.amb) return;
+    const c = this.ctx, g = c.createGain(); g.gain.value = .045; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 220;
+    const o1 = c.createOscillator(), o2 = c.createOscillator(), lfo = c.createOscillator(), lg = c.createGain();
+    o1.type = 'sawtooth'; o1.frequency.value = 41; o2.type = 'sawtooth'; o2.frequency.value = 41.7; lfo.frequency.value = .07; lg.gain.value = 120;
+    lfo.connect(lg); lg.connect(f.frequency); o1.connect(f); o2.connect(f); f.connect(g); g.connect(this.master);
+    const s = c.createBufferSource(); s.buffer = this.nb; s.loop = true; const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 160; nf.Q.value = .5; const ng = c.createGain(); ng.gain.value = .05;
+    s.connect(nf); nf.connect(ng); ng.connect(this.master);
+    [o1, o2, lfo, s].forEach(o => o.start()); this.amb = [o1, o2, lfo, s];
+  }
+};
+// ===== derelict generator =====
+const T = { VOID: 0, WALL: 1, FLOOR: 2, DOOR: 3, VENT: 4 };
+const DIR4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const DIR8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+
+function genMap(o) {
+  const r = rng(o.seed), W = o.w, H = o.h, N = W * H;
+  const g = new Uint8Array(N), room = new Int16Array(N).fill(-1), corr = new Uint8Array(N);
+  const rooms = [];
+  for (let t = 0; t < 3000 && rooms.length < o.rooms; t++) {
+    const w = 3 + Math.floor(r() * 5), h = 3 + Math.floor(r() * 4);
+    const x = 3 + Math.floor(r() * (W - w - 6)), y = 3 + Math.floor(r() * (H - h - 6));
+    if (rooms.some(q => x < q.x + q.w + 4 && x + w + 4 > q.x && y < q.y + q.h + 4 && y + h + 4 > q.y)) continue;
+    rooms.push({ id: rooms.length, x, y, w, h, cx: x + (w >> 1), cy: y + (h >> 1) });
+  }
+  for (const q of rooms) for (let yy = q.y; yy < q.y + q.h; yy++) for (let xx = q.x; xx < q.x + q.w; xx++) { g[yy * W + xx] = T.FLOOR; room[yy * W + xx] = q.id; }
+
+  const L = (a, b, hf) => {
+    const p = []; let x = a.cx, y = a.cy; const push = () => p.push(y * W + x); push();
+    if (hf) { while (x !== b.cx) { x += Math.sign(b.cx - x); push(); } while (y !== b.cy) { y += Math.sign(b.cy - y); push(); } }
+    else { while (y !== b.cy) { y += Math.sign(b.cy - y); push(); } while (x !== b.cx) { x += Math.sign(b.cx - x); push(); } }
+    return p;
+  };
+  const penalty = p => {
+    const set = new Set(p); let pen = 0;
+    for (const i of p) {
+      if (room[i] >= 0 || g[i] === T.FLOOR) continue;
+      const x = i % W, y = (i / W) | 0;
+      for (const [dx, dy] of DIR4) { const j = (y + dy) * W + x + dx; if (!set.has(j) && g[j] === T.FLOOR) pen++; }
+    }
+    return pen;
+  };
+  const carve = p => { for (const i of p) { if (g[i] !== T.FLOOR) { g[i] = T.FLOOR; corr[i] = 1; } } };
+  // spanning tree, then a few loops for flanking routes
+  const n = rooms.length, used = new Array(n).fill(false), inT = [0], edges = []; used[0] = true;
+  const md = (a, b) => Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy);
+  while (inT.length < n) {
+    let best = null, bd = 1e9;
+    for (const a of inT) for (let b = 0; b < n; b++) if (!used[b]) { const d = md(rooms[a], rooms[b]); if (d < bd) { bd = d; best = [a, b]; } }
+    used[best[1]] = true; inT.push(best[1]); edges.push(best);
+  }
+  const has = (a, b) => edges.some(e => (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a));
+  const extra = [];
+  for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) if (!has(a, b) && md(rooms[a], rooms[b]) < 26 && r() < o.loops) extra.push([a, b]);
+  for (const [a, b] of edges) { const p1 = L(rooms[a], rooms[b], true), p2 = L(rooms[a], rooms[b], false); carve(penalty(p1) <= penalty(p2) ? p1 : p2); }
+  let added = 0;
+  for (const [a, b] of extra) {
+    if (added > n / 3) break;
+    const p1 = L(rooms[a], rooms[b], true), p2 = L(rooms[a], rooms[b], false);
+    const a1 = penalty(p1), a2 = penalty(p2), p = a1 <= a2 ? p1 : p2;
+    if (Math.min(a1, a2) <= 1) { carve(p); added++; }
+  }
+  const isF = i => g[i] === T.FLOOR || g[i] === T.VENT || g[i] === T.DOOR;
+  const rewall = () => {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x; if (g[i] !== T.VOID) continue;
+      for (const [dx, dy] of DIR8) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && isF(yy * W + xx)) { g[i] = T.WALL; break; } }
+    }
+  };
+  rewall();
+  const at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? T.VOID : g[y * W + x];
+  const solid = (x, y) => { const t = at(x, y); return t === T.WALL || t === T.VOID; };
+  const choke = i => { const x = i % W, y = (i / W) | 0; if (solid(x - 1, y) && solid(x + 1, y) && !solid(x, y - 1) && !solid(x, y + 1)) return 2; if (solid(x, y - 1) && solid(x, y + 1) && !solid(x - 1, y) && !solid(x + 1, y)) return 1; return 0; };
+
+  // start room: one end of the ship
+  const sorted = rooms.slice().sort((a, b) => (a.cx + a.cy * .3) - (b.cx + b.cy * .3));
+  const start = sorted[0];
+
+  // doors at room mouths + occasional bulkheads
+  const doors = [], doorAt = new Int16Array(N).fill(-1);
+  const nearDoor = (i, rr) => { const x = i % W, y = (i / W) | 0; return doors.some(d => Math.max(Math.abs(d.x - x), Math.abs(d.y - y)) <= rr); };
+  const addDoor = (i, ax) => { const d = { id: doors.length, i, x: i % W, y: (i / W) | 0, ax, state: r() < .55 ? 'closed' : 'open', hp: 0, anim: 0 }; d.anim = d.state === 'open' ? 1 : 0; doorAt[i] = d.id; g[i] = T.DOOR; doors.push(d); };
+  for (let i = 0; i < N; i++) {
+    if (!corr[i] || g[i] !== T.FLOOR) continue;
+    const x = i % W, y = (i / W) | 0;
+    let touch = false; for (const [dx, dy] of DIR4) if (room[(y + dy) * W + x + dx] >= 0) touch = true;
+    if (!touch) continue;
+    const c = choke(i); if (!c || nearDoor(i, 1)) continue;
+    if (r() < .85) addDoor(i, c);
+  }
+  for (let i = 0; i < N; i++) {
+    if (!corr[i] || g[i] !== T.FLOOR) continue;
+    const c = choke(i); if (!c || nearDoor(i, 6)) continue;
+    if (r() < .05) addDoor(i, c);
+  }
+  // make the start room's doors open
+  for (const d of doors) { for (const [dx, dy] of DIR4) if (room[(d.y + dy) * W + d.x + dx] === start.id) { d.state = 'open'; d.anim = 1; } }
+
+  // vents: short side passages ending in a grate
+  const vents = [];
+  const cands = [];
+  for (let y = 2; y < H - 2; y++) for (let x = 2; x < W - 2; x++) {
+    const i = y * W + x; if (g[i] !== T.WALL) continue;
+    for (const [dx, dy] of DIR4) {
+      const fx = x - dx, fy = y - dy; if (!(at(fx, fy) === T.FLOOR)) continue;
+      const len = 2 + Math.floor(r() * 2); let ok = true;
+      for (let k = 0; k <= len + 1 && ok; k++) {
+        const sx = x + dx * k, sy = y + dy * k;
+        if (sx < 1 || sy < 1 || sx >= W - 1 || sy >= H - 1) { ok = false; break; }
+        if (k <= len) { if (isF(sy * W + sx)) ok = false; if (isF((sy + dx) * W + sx + dy) || isF((sy - dx) * W + sx - dy)) ok = false; }
+        else if (isF(sy * W + sx)) ok = false;
+      }
+      if (ok) cands.push({ x, y, dx, dy, len });
+    }
+  }
+  for (let k = cands.length - 1; k > 0; k--) { const j = Math.floor(r() * (k + 1)); [cands[k], cands[j]] = [cands[j], cands[k]]; }
+  for (const c of cands) {
+    if (vents.length >= o.vents) break;
+    const ex = c.x + c.dx * (c.len - 1), ey = c.y + c.dy * (c.len - 1);
+    if (Math.abs(ex - start.cx) + Math.abs(ey - start.cy) < 12) continue;
+    if (vents.some(v => Math.abs(v.x - ex) + Math.abs(v.y - ey) < 7)) continue;
+    if (nearDoor(ey * W + ex, 2) || nearDoor(c.y * W + c.x, 1)) continue;
+    let ok = true; for (let k = 0; k < c.len; k++) { const sx = c.x + c.dx * k, sy = c.y + c.dy * k; if (isF(sy * W + sx)) ok = false; }
+    if (!ok) continue;
+    for (let k = 0; k < c.len; k++) { const sx = c.x + c.dx * k, sy = c.y + c.dy * k; g[sy * W + sx] = k === c.len - 1 ? T.VENT : T.FLOOR; corr[sy * W + sx] = 1; }
+    vents.push({ id: vents.length, x: ex, y: ey, i: ey * W + ex, sealed: false, target: false });
+    rewall();
+  }
+  rewall();
+
+  // distance from start
+  const dStart = bfs({ W, H, g }, [start.cy * W + start.cx]);
+
+  // lamps
+  const lamps = [];
+  const opaque = i => g[i] === T.WALL || g[i] === T.VOID || g[i] === T.DOOR;
+  const addLamp = (x, y, rad, kind, pow) => {
+    const L2 = { x, y, kind, pow, tiles: [], phase: r() * 100, broken: kind === 'broken' };
+    for (let yy = y - rad; yy <= y + rad; yy++) for (let xx = x - rad; xx <= x + rad; xx++) {
+      if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
+      const d = Math.hypot(xx - x, yy - y); if (d > rad) continue;
+      if (!losGrid(W, x, y, xx, yy, opaque)) continue;
+      L2.tiles.push(yy * W + xx, Math.pow(1 - d / (rad + .5), 1.3) * pow);
+    }
+    lamps.push(L2);
+  };
+  for (const q of rooms) { if (q === start || r() < .78) { const k = r(); addLamp(q.cx, q.cy, Math.max(q.w, q.h) + 1, k < .6 ? 'steady' : k < .88 ? 'flicker' : 'broken', .55 + r() * .25); } }
+  for (let i = 0; i < N; i++) if (corr[i] && g[i] === T.FLOOR && r() < .05) { const x = i % W, y = (i / W) | 0; if (!lamps.some(l => Math.abs(l.x - x) + Math.abs(l.y - y) < 7)) addLamp(x, y, 3, r() < .5 ? 'flicker' : 'steady', .35); }
+
+  const deco = new Uint8Array(N); for (let i = 0; i < N; i++) deco[i] = Math.floor(r() * 256);
+  return { W, H, N, g, room, corr, rooms, start, doors, doorAt, vents, lamps, deco, dStart, seed: o.seed };
+}
+
+function losGrid(W, x0, y0, x1, y1, opaque) {
+  let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, err = dx + dy, x = x0, y = y0;
+  for (let guard = 0; guard < 200; guard++) {
+    if (x === x1 && y === y1) return true;
+    const e2 = 2 * err; let mx = false, my = false;
+    if (e2 >= dy) { err += dy; mx = true; }
+    if (e2 <= dx) { err += dx; my = true; }
+    if (mx && my) { if (opaque(y * W + x + sx) && opaque((y + sy) * W + x)) return false; }
+    if (mx) x += sx; if (my) y += sy;
+    if (x === x1 && y === y1) return true;
+    if (opaque(y * W + x)) return false;
+  }
+  return false;
+}
+
+function bfs(m, sources, passFn) {
+  const { W, H, g } = m, N = W * H, d = new Int32Array(N).fill(-1), q = new Int32Array(N); let h = 0, t = 0;
+  const pass = passFn || (i => g[i] === T.FLOOR || g[i] === T.DOOR || g[i] === T.VENT);
+  for (const s of sources) { d[s] = 0; q[t++] = s; }
+  while (h < t) { const i = q[h++], x = i % W, y = (i / W) | 0; for (const [dx, dy] of DIR4) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; const j = yy * W + xx; if (d[j] < 0 && pass(j)) { d[j] = d[i] + 1; q[t++] = j; } } }
+  return d;
+}
+
+// binary heap keyed by float
+class Heap {
+  constructor(n) { this.k = new Float32Array(n * 4 + 16); this.v = new Int32Array(n * 4 + 16); this.n = 0; }
+  push(key, val) { let i = this.n++; const k = this.k, v = this.v; if (i >= k.length) return; while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; } k[i] = key; v[i] = val; }
+  pop() { const k = this.k, v = this.v, top = v[0]; this.topKey = k[0]; const lk = k[--this.n], lv = v[this.n]; let i = 0; for (;;) { let c = 2 * i + 1; if (c >= this.n) break; if (c + 1 < this.n && k[c + 1] < k[c]) c++; if (k[c] >= lk) break; k[i] = k[c]; v[i] = v[c]; i = c; } k[i] = lk; v[i] = lv; return top; }
+}
+// ===== rules & data =====
+const WEAP = {
+  rep: { name: 'Breacher repeater', short: 'Repeater', range: 8, cd: .5, shots: 2, acc: .47, jam: 1 },
+  heavy: { name: 'Thresher rotary gun', short: 'Thresher', range: 9, cd: .26, shots: 3, acc: .4, jam: .35, belt: 90 },
+  flame: { name: 'Torch flamer', short: 'Torch', range: 6 },
+  blade: { name: 'Arc blade', short: 'Arc blade', range: 0 }
+};
+const TRAITS = {
+  steady: { acc: .04, react: .38, jam: 1, stress: .5, panic: 999, melee: 0, clear: 1, desc: 'Holds the line. Never panics; steadies people nearby.' },
+  jumpy: { acc: -.04, react: .12, jam: 1.35, stress: 1.5, panic: 85, melee: 0, clear: 1.1, desc: 'Fastest reactions, shaky trigger. Can panic and fall back.' },
+  veteran: { acc: .08, react: .24, jam: .7, stress: .6, panic: 150, melee: 1, clear: .6, desc: 'Accurate, clears jams fast, keeps an eye on everyone.' },
+  reckless: { acc: 0, react: .2, jam: 1.1, stress: .8, panic: 110, melee: 1, clear: 1, desc: 'Strong in melee. Under pressure, charges instead of breaking.' }
+};
+const DIFF = {
+  recruit: { name: 'Recruit', hp: 4, frzMax: 40, frzRate: 1 / 3, jam: .022, aDice: 2, aSpeed: .78, aCycle: 1.05, spawn: .6, tracker: 18, cap: .7, injury: 'recover', fire: 11, desc: 'Tough marines, generous freeze, slower aliens. Casualties always recover.' },
+  veteran: { name: 'Veteran', hp: 3, frzMax: 25, frzRate: 1 / 5, jam: .04, aDice: 3, aSpeed: .95, aCycle: .9, spawn: .85, tracker: 16, cap: .9, injury: 'half', fire: 9, desc: 'The intended challenge. Casualties have an even chance of surviving.' },
+  iron: { name: 'Iron', hp: 2, frzMax: 12, frzRate: 1 / 8, jam: .06, aDice: 3, aSpeed: 1.05, aCycle: .8, spawn: 1.1, tracker: 14, cap: 1.05, injury: 'dead', fire: 8, desc: 'Close to the 1993 original. Short freeze, fast aliens, the dead stay dead.' }
+};
+const SIZES = { s: { w: 44, h: 32, rooms: 10, vents: 5 }, m: { w: 56, h: 40, rooms: 14, vents: 7 }, l: { w: 68, h: 48, rooms: 19, vents: 9 } };
+const MCOL = ['#f2c94c', '#56b4ff', '#ff6b5a', '#7be07b', '#c58cff', '#ff9f43', '#5ee6e6', '#eeeeee'];
+const VR = 10, ARC = .8, CONE = 1.05;
+
+const LINES = {
+  contact: { steady: ['Contact {dir}.', 'Movement {dir}. Engaging.', 'Eyes {dir}. Hostile.'], jumpy: ['Contact {dir}! Contact {dir}!', 'Something {dir}! Moving fast!', "They're {dir}! {Dir}!"], veteran: ['Contact {dir}. I have it.', 'Hostile {dir}.', '{Dir}, close. Taking it.'], reckless: ['Contact {dir}! Come on then!', '{Dir}! Here we go!', 'Got one {dir}!'] },
+  many: ['Multiple contacts {dir}!', 'Lots of them, {dir}!', 'Here they come, {dir}!'],
+  jam: ['Jammed!', 'Weapon jam!', 'Jammed! Clearing!', 'Come on... jammed!'],
+  unjam: ['Clear. Back on.', 'Weapon clear.', 'Back in it.'],
+  melee: ["It's on me!", 'Close quarters!', 'Hand to hand!', 'Get off me!'],
+  downSelf: ["I'm down!", "I'm hit! I'm down!", 'They got me!'],
+  downOther: ["Man down! {name}'s down!", '{name}! No!', 'We lost {name}!'],
+  help: ['Need help here!', '{near}, cover me!', 'I need support!'],
+  cover: ['Covering you, {name}.', "I've got you, {name}.", 'Moving to support {name}.'],
+  panic: ['Too many! Too many of them!', "I can't hold this!", 'Where are they coming from?!'],
+  hold: ['Hold the line!', 'Steady. Pick your shots.', 'Nobody runs.'],
+  berserk: ['Get some!', 'Come and get it!', 'Lantern Company!'],
+  kill: ['Got one.', 'Target down.', 'Scratch one.', "It's down."],
+  sealed: ["Door's welded. Need to cut it first."],
+  weld: ['Door welded.', "Weld's holding.", "That one's shut for good."],
+  unweld: ['Weld cut. Door free.'],
+  lock: ['Door locked.', 'Locked tight.'],
+  bash: ["They're hitting the door!", "Something's at the door!"],
+  breach: ["Door's down! They're through!"],
+  lastbelt: ['Last belt!', 'Changing belts!'],
+  dry: ['Out of ammo!', "Thresher's dry!"],
+  fuel: ['Torch is empty!'],
+  pickup: ['Got it.', 'Package secured. Moving.'],
+  secured: ['Package is out!', 'Delivered!'],
+  surv: ['Survivor! Stay close to me.', "Got a live one! On me!"],
+  survSeen: ['Survivor sighted!', 'Someone alive in here!'],
+  rescued: ['Civilian is clear.'],
+  vent: ['Vent sealed.'],
+  nest: ['Nest destroyed!', 'Nest is burning!'],
+  tracker: ["Tracker's lit. {m} metres.", 'Movement, {m} metres.', 'Signals closing, {m} metres.'],
+  move: ['Moving.', 'On my way.', 'Copy.', 'Moving out.'],
+  blocked: ["Can't get past!", "Path's blocked."],
+  out: ["I'm out. Extracted."],
+  interrupt: ["Can't, they're on me!"]
+};
+
+let G = null;
+
+// ===== mission setup =====
+function startMission(def, squad, opts) {
+  const D = DIFF[opts.diff] || DIFF.veteran;
+  const sz = SIZES[def.size] || SIZES.m;
+  const map = genMap({ seed: def.seed, w: sz.w, h: sz.h, rooms: sz.rooms, loops: def.loops ?? .3, vents: sz.vents + (def.extraVents || 0) });
+  const W = map.W, H = map.H, N = W * H;
+  G = {
+    def, D, opts, map, W, H, N, t: 0, real: 0, over: false, result: null,
+    marines: [], aliens: [], npcs: [], items: [], nests: [], fx: [], flashes: [], parts: [], blips: [], help: [],
+    fire: new Float32Array(N), vis: new Uint8Array(N), visBy: new Uint8Array(N), explored: new Uint8Array(N), torch: new Float32Array(N),
+    flow: new Float32Array(N), flowT: 0, occM: new Int16Array(N), occA: new Int16Array(N), zone: new Uint8Array(N), arcMask: new Uint8Array(N), nestAt: new Int16Array(N).fill(-1),
+    frz: { v: D.frzMax, max: D.frzMax, on: false }, autoFrzCd: 0, visT: 0, trackT: .5, spawnT: 18, surgeT: 80, alarm: 0, alarmT: 0,
+    stats: { kills: 0, jams: 0, frzUsed: 0, shots: 0, hits: 0, welds: 0, locks: 0, flames: 0, lost: [], melee: 0 },
+    welds: def.welds ?? (opts.diff === 'recruit' ? 6 : 4), aid: 0, sel: new Set(), radio: [], hintStep: 0, seenNests: 0,
+    cam: { x: 0, y: 0, z: 2 }, noise: [], objs: [], intensity: def.intensity ?? .5, lastPingD: 99, trackerSay: 0
+  };
+  const startRoom = map.start;
+  // mission type layout
+  const rooms = map.rooms.filter(q => q !== startRoom).map(q => ({ q, d: map.dStart[q.cy * W + q.cx] })).filter(o => o.d > 0).sort((a, b) => b.d - a.d);
+  const roomTiles = q => { const a = []; for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) a.push(y * W + x); return a; };
+  let deployRoom = startRoom, zoneRoom = startRoom;
+  const R = rng(def.seed * 7 + 13);
+  if (def.type === 'escape') { deployRoom = rooms[0].q; zoneRoom = startRoom; }
+  if (def.type === 'hold') {
+    // a central room
+    let best = null, bs = 1e9;
+    for (const q of map.rooms) { const dd = bfs(map, [q.cy * W + q.cx]); let mx = 0; for (const v of map.rooms) mx = Math.max(mx, dd[v.cy * W + v.cx]); if (mx < bs && q.w * q.h >= 12) { bs = mx; best = q; } }
+    deployRoom = best || startRoom; zoneRoom = null;
+  }
+  if (zoneRoom) for (const i of roomTiles(zoneRoom)) G.zone[i] = 1;
+  G.deployRoom = deployRoom;
+  // marines
+  const dTiles = roomTiles(deployRoom).sort((a, b) => Math.hypot(a % W - deployRoom.cx, (a / W | 0) - deployRoom.cy) - Math.hypot(b % W - deployRoom.cx, (b / W | 0) - deployRoom.cy));
+  squad.forEach((r, k) => {
+    const tile = dTiles[k % dTiles.length];
+    const m = {
+      idx: k, rid: r.id, name: r.name, trait: r.trait, rank: r.rank || 0, color: MCOL[k], weapon: r.weapon || 'rep',
+      x: tile % W + .5, y: (tile / W | 0) + .5, tile, face: 0, holdFace: 0, path: [], moveTo: -1, from: tile, prog: 0,
+      hp: D.hp + (r.weapon === 'blade' ? 1 : 0), maxHp: D.hp + (r.weapon === 'blade' ? 1 : 0), jam: 0, heat: 0, cool: 0, ammo: WEAP.heavy.belt, belts: 1, fuel: def.fuel ?? 6,
+      stress: 0, panicT: 0, act: null, alive: true, out: false, ow: false, back: false, carry: null, lastOrder: -99,
+      reactT: 0, threat: null, threatLost: 0, assist: null, sayT: {}, kills: 0, firedT: -9, flashT: 0, blockedT: 0, arc: [], pending: null,
+      helpCd: 0, holdCd: 0, atkFlash: 0, dmgT: -9, xp0: r.xp || 0
+    };
+    // face out of the room toward the nearest exit corridor
+    m.face = m.holdFace = Math.atan2((map.H / 2) - m.y, (map.W / 2) - m.x);
+    G.occM[tile] = k + 1;
+    G.marines.push(m);
+  });
+  // objectives
+  const far = rooms.slice(0, Math.max(3, Math.ceil(rooms.length * .6)));
+  const pickRooms = (k) => { const out = []; const pool = far.slice(); while (out.length < k && pool.length) { const j = Math.floor(R() * Math.min(pool.length, k + 2)); out.push(pool.splice(j, 1)[0].q); } return out; };
+  const freeTile = q => { const t = roomTiles(q).filter(i => map.g[i] === T.FLOOR); return t[Math.floor(R() * t.length)]; };
+  const k = def.k || 1;
+  if (def.type === 'retrieve') {
+    pickRooms(k).forEach((q, j) => { const i = freeTile(q); G.items.push({ id: j, kind: def.itemKind || 'core', tile: i, carrier: -1, secured: false }); });
+    G.objs.push({ id: 'main', text: () => `Recover ${G.items.length === 1 ? (def.itemName || 'the data core') : G.items.length + ' ' + (def.itemName || 'data cores')} and carry ${G.items.length === 1 ? 'it' : 'them'} to the green zone`, prog: () => G.items.filter(i => i.secured).length / G.items.length });
+  }
+  if (def.type === 'rescue') {
+    const need = def.need || k;
+    pickRooms(k).forEach((q, j) => { const i = freeTile(q); G.npcs.push({ id: j, kind: 'surv', tile: i, x: i % W + .5, y: (i / W | 0) + .5, hp: 1, follow: -1, found: false, seen: false, rescued: false, dead: false, path: [], moveTo: -1, from: i, prog: 0, rp: 0 }); });
+    G.need = need;
+    G.objs.push({ id: 'main', text: () => `Find survivors and lead them to the green zone (${need} of ${G.npcs.length} needed)`, prog: () => G.npcs.filter(n => n.rescued).length / need });
+  }
+  if (def.type === 'hold') {
+    G.hold = { t: 0, need: def.holdTime || 180 };
+    const ct = roomTiles(deployRoom).filter(i => !G.occM[i]);
+    const consoleTile = ct[ct.length - 1];
+    G.consoleTile = consoleTile;
+    for (let j = 0; j < (def.engineers || 2); j++) { const i = ct[ct.length - 2 - j] ?? consoleTile; G.npcs.push({ id: j, kind: 'eng', tile: i, x: i % W + .5, y: (i / W | 0) + .5, hp: 3, follow: -1, found: true, seen: true, dead: false, path: [], moveTo: -1, from: i, prog: 0 }); }
+    G.objs.push({ id: 'main', text: () => `Protect the engineers until the work is done (${fmtT(Math.max(0, G.hold.need - G.hold.t))} left)`, prog: () => G.hold.t / G.hold.need });
+    G.spawnT = 25; G.surgeT = 95;
+  }
+  if (def.type === 'seal') {
+    const vs = map.vents.slice().sort((a, b) => map.dStart[b.i] - map.dStart[a.i]);
+    vs.slice(0, Math.min(k, vs.length)).forEach(v => v.target = true);
+    G.welds = Math.max(G.welds, k + 2);
+    G.objs.push({ id: 'main', text: () => `Weld shut the marked vents (${map.vents.filter(v => v.target && v.sealed).length}/${map.vents.filter(v => v.target).length})`, prog: () => map.vents.filter(v => v.target && v.sealed).length / map.vents.filter(v => v.target).length });
+  }
+  if (def.type === 'purge') {
+    pickRooms(k).forEach((q, j) => {
+      const i = q.cy * W + q.cx; const mother = def.mother && j === 0;
+      const n = { id: j, tile: i, hp: mother ? 70 : 30, max: mother ? 70 : 30, spawnT: 20 + R() * 15, dead: false, mother, seen: false };
+      G.nests.push(n); G.nestAt[i] = j;
+      for (let a = 0; a < 2; a++) G.lurkSpots = (G.lurkSpots || []).concat([{ q, n: 1 + (R() < .5 ? 1 : 0) }]);
+    });
+    G.objs.push({ id: 'main', text: () => `Destroy the brood nests (${G.nests.filter(n => n.dead).length}/${G.nests.length})`, prog: () => G.nests.filter(n => n.dead).length / G.nests.length });
+  }
+  if (def.type === 'escape') {
+    G.need = Math.min(squad.length, def.need || Math.max(1, squad.length - 2));
+    G.timer = def.timer || 0; G.alarm = 1;
+    G.objs.push({ id: 'main', text: () => `Fall back to the green zone: ${G.need} marine${G.need > 1 ? 's' : ''} must get out (${G.marines.filter(m => m.out).length} out)`, prog: () => G.marines.filter(m => m.out).length / G.need });
+    G.spawnT = 12;
+  }
+  if (G.timer) G.objs.push({ id: 'timer', text: () => `Scuttle charge: ${fmtT(G.timer - G.t)}`, prog: null });
+  G.objs.push({ id: 'bonus', bonus: true, text: () => 'Bonus: bring everyone home', prog: null });
+  // lurkers sleeping in far rooms
+  const lurk = def.lurkers ?? Math.round(2 + G.intensity * 4);
+  const spots = (G.lurkSpots || []).concat(pickRooms(Math.min(far.length, lurk)).map(q => ({ q, n: 1 })));
+  let placed = 0;
+  for (const s of spots) { if (placed >= lurk + (G.lurkSpots ? G.lurkSpots.length : 0)) break; for (let j = 0; j < s.n; j++) { const i = freeTile(s.q); if (i != null && !G.occA[i] && G.nestAt[i] < 0) { const a = spawnAlien(i, R() < (def.brutes || 0) ? 'brute' : 'raker'); a.lurk = true; a.wakeAt = 50 + R() * 200; placed++; } } }
+  G.cap = Math.round((9 + 8 * G.intensity) * D.cap);
+  G.spawnBase = ({ hold: 8, purge: 13, escape: 9, seal: 12, retrieve: 13, rescue: 13 }[def.type] || 13) * (1.35 - G.intensity * .55) / D.spawn;
+  {
+    const q = deployRoom, exits = [];
+    for (let y = q.y - 1; y <= q.y + q.h; y++) for (let x = q.x - 1; x <= q.x + q.w; x++) {
+      if (x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h) continue;
+      const i = y * W + x; if (walkT(i)) exits.push(i);
+    }
+    G.marines.forEach((m, k) => { if (exits.length) { const e = exits[k % exits.length]; m.face = m.holdFace = Math.atan2(ty(e) + .5 - m.y, tx(e) + .5 - m.x); } });
+  }
+  const dm = G.marines[0]; G.cam.x = deployRoom.cx + .5; G.cam.y = deployRoom.cy + .5;
+  G.sel.clear(); G.sel.add(0);
+  computeFlow(); computeVis();
+  return G;
+}
+
+function spawnAlien(tile, kind) {
+  const W = G.W;
+  const a = { id: ++G.aid, kind, tile, from: tile, moveTo: -1, prog: 0, x: tile % W + .5, y: (tile / W | 0) + .5, hp: kind === 'brute' ? 3 : 1, atk: 0, bash: 0, wait: 0, lurk: false, seen: false, moved: G.t, dead: false, face: Math.random() * TAU, anim: Math.random() * 10, committed: false, hitT: -9 };
+  G.aliens.push(a); G.occA[tile] = a.id;
+  return a;
+}
+
+// ===== map helpers =====
+const opaqueAt = i => { const t = G.map.g[i]; if (t === T.WALL || t === T.VOID) return true; if (t === T.DOOR) { const d = G.map.doors[G.map.doorAt[i]]; return d.state !== 'open' && d.state !== 'broken'; } return false; };
+const walkT = i => { const t = G.map.g[i]; return t === T.FLOOR || t === T.VENT || t === T.DOOR; };
+const doorOpen = d => d.state === 'open' || d.state === 'broken';
+const tx = i => i % G.W, ty = i => (i / G.W) | 0;
+const tdist = (a, b) => Math.hypot(tx(a) - tx(b), ty(a) - ty(b));
+const cheb = (a, b) => Math.max(Math.abs(tx(a) - tx(b)), Math.abs(ty(a) - ty(b)));
+function neighbors(i, cb) {
+  const W = G.W, x = i % W, y = (i / W) | 0;
+  for (let k = 0; k < 8; k++) {
+    const dx = DIR8[k][0], dy = DIR8[k][1], xx = x + dx, yy = y + dy;
+    if (xx < 0 || yy < 0 || xx >= W || yy >= G.H) continue;
+    const j = yy * W + xx;
+    if (!walkT(j)) continue;
+    if (k >= 4) { const a = y * W + xx, b = yy * W + x; if (G.map.g[a] !== T.FLOOR && G.map.g[a] !== T.VENT) continue; if (G.map.g[b] !== T.FLOOR && G.map.g[b] !== T.VENT) continue; if (G.map.g[j] === T.DOOR) continue; }
+    cb(j, k >= 4 ? 1.414 : 1);
+  }
+}
+function lof(from, to, selfIdx) {
+  return losGrid(G.W, tx(from), ty(from), tx(to), ty(to), j => opaqueAt(j) || (G.occM[j] && G.occM[j] !== selfIdx + 1 && j !== to));
+}
+
+// ===== flow field for the aliens =====
+function computeFlow() {
+  const f = G.flow; f.fill(1e9);
+  const h = new Heap(G.N);
+  const src = [];
+  for (const m of G.marines) if (m.alive && !m.out) src.push(m.tile);
+  for (const n of G.npcs) if (!n.dead && !n.rescued && (n.found || n.kind === 'eng')) src.push(n.tile);
+  for (const s of src) { f[s] = 0; h.push(0, s); }
+  const doors = G.map.doors, doorAt = G.map.doorAt;
+  while (h.n) {
+    const i = h.pop(), di = h.topKey; if (di > f[i]) continue; if (di > 80) break;
+    neighbors(i, (j, c) => {
+      if (G.nestAt[j] >= 0 && !G.nests[G.nestAt[j]].dead) return;
+      let cost = c;
+      if (doorAt[j] >= 0) { const d = doors[doorAt[j]]; cost += d.state === 'closed' ? 2 : d.state === 'locked' ? 9 : d.state === 'welded' ? 30 : 0; }
+      if (G.fire[j] > 1) cost += 25;
+      const nd = di + cost; if (nd < f[j]) { f[j] = nd; h.push(nd, j); }
+    });
+  }
+}
+
+// ===== vision =====
+function computeVis() {
+  const { W, H, vis, visBy, torch, explored } = G;
+  vis.fill(0); visBy.fill(0); torch.fill(0); G.arcMask.fill(0);
+  for (const m of G.marines) {
+    m.arc = [];
+    if (!m.alive || m.out) continue;
+    const cx = tx(m.tile), cy = ty(m.tile), bit = 1 << m.idx;
+    const rng2 = m.weapon === 'heavy' ? WEAP.heavy.range : m.weapon === 'flame' ? 4 : m.weapon === 'blade' ? 1.5 : WEAP.rep.range;
+    for (let dy = -VR; dy <= VR; dy++) for (let dx = -VR; dx <= VR; dx++) {
+      const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const d = Math.hypot(dx, dy); if (d > VR + .3) continue;
+      const i = y * W + x;
+      let df = 0, inCone = true;
+      if (d > 0) { df = Math.abs(angDiff(m.face, Math.atan2(dy, dx))); inCone = df < CONE; }
+      const near = d <= 1.5;
+      if (!inCone && !near) continue;
+      if (d > 0 && !losGrid(W, cx, cy, x, y, opaqueAt)) continue;
+      vis[i] = 1; visBy[i] |= bit; explored[i] = 1;
+      const lt = inCone ? Math.pow(Math.max(0, 1 - d / (VR + 1)), .75) * (df < .55 ? 1 : lerp(1, .4, (df - .55) / .5)) : .4;
+      if (lt > torch[i]) torch[i] = lt;
+      if (inCone && df <= ARC && d <= rng2 && d > 0 && walkT(i)) { m.arc.push(i); if (m.ow && !m.jam) G.arcMask[i] = 1; }
+    }
+    // remember surroundings when standing in a lit room
+  }
+  // lamps reveal what they light once seen
+  for (const a of G.aliens) {
+    if (a.dead) continue;
+    const v = vis[a.tile] === 1;
+    if (v && !a.seen) onAlienSighted(a);
+    a.seen = v;
+  }
+  for (const n of G.nests) if (!n.seen && vis[n.tile]) { n.seen = true; const m = spotter(n.tile); if (m) say(m, 'Nest sighted. Burn it or shoot it.', null, true); }
+  for (const n of G.npcs) if (n.kind === 'surv' && !n.seen && vis[n.tile]) { n.seen = true; const m = spotter(n.tile); if (m) say(m, 'survSeen'); }
+}
+function spotter(tile) { const b = G.visBy[tile]; for (const m of G.marines) if (b & (1 << m.idx)) return m; return null; }
+
+function relDir(m, tile) {
+  const a = Math.atan2(ty(tile) + .5 - m.y, tx(tile) + .5 - m.x), r = angDiff(m.face, a);
+  if (Math.abs(r) < .9) return 'front'; if (Math.abs(r) > 2.3) return 'behind'; return r > 0 ? 'right' : 'left';
+}
+function onAlienSighted(a) {
+  const m = spotter(a.tile); if (!m) return;
+  a.lurk = false;
+  if (m.sayT.contact && G.t - m.sayT.contact < 3.5) return;
+  const dir = relDir(m, a.tile);
+  const near = G.aliens.filter(b => !b.dead && G.vis[b.tile] && tdist(b.tile, a.tile) < 4).length;
+  if (near >= 3) say(m, 'many', { dir }); else say(m, 'contact', { dir });
+  m.sayT.contact = G.t;
+  if (dir === 'behind') alertMsg(`Contact behind ${m.name}!`, 'b');
+  else if (dir !== 'front' && !m.sel) alertMsg(`Contact ${dir}: ${m.name}`, 'w');
+  else alertMsg(near >= 3 ? `Multiple contacts ${dir}!` : `Contact ${dir}!`, 'w', 1.2);
+}
+
+// ===== speech =====
+function say(m, key, vars, raw) {
+  if (!m) return;
+  vars = vars || {};
+  let pool = raw ? [key] : LINES[key]; if (!pool) return;
+  if (!Array.isArray(pool)) pool = pool[m.trait] || pool.steady;
+  const cd = { contact: 0, many: 0, kill: 6, move: 4, tracker: 0, melee: 4, help: 5, cover: 5, panic: 8, hold: 10, bash: 6, blocked: 6, interrupt: 3, sealed: 5 }[key] ?? 1.5;
+  if (!raw && m.sayT['k_' + key] && G.real - m.sayT['k_' + key] < cd) return;
+  m.sayT['k_' + key] = G.real;
+  let s = pick(pool);
+  const D = vars.dir || ''; s = s.replace(/\{dir\}/g, D).replace(/\{Dir\}/g, D.charAt(0).toUpperCase() + D.slice(1)).replace(/\{name\}/g, vars.name || '').replace(/\{near\}/g, vars.near || 'Someone').replace(/\{m\}/g, vars.m || '');
+  radio(m.name, s, m.color, key);
+}
+
+// ===== orders =====
+function aStar(from, to, m) {
+  const N = G.N, g = new Float32Array(N).fill(1e9), prev = new Int32Array(N).fill(-1), h = new Heap(N);
+  const tX = tx(to), tY = ty(to);
+  g[from] = 0; h.push(0, from);
+  const doors = G.map.doors, doorAt = G.map.doorAt;
+  let it = 0;
+  while (h.n && it++ < 20000) {
+    const i = h.pop(); if (i === to) break;
+    neighbors(i, (j, c) => {
+      if (G.nestAt[j] >= 0 && !G.nests[G.nestAt[j]].dead) return;
+      let cost = c;
+      if (doorAt[j] >= 0) { const d = doors[doorAt[j]]; if (d.state === 'welded' && j !== to) return; if (!doorOpen(d)) cost += .6; }
+      if (G.fire[j] > .5) cost += 20;
+      if (G.occM[j] && G.occM[j] !== m.idx + 1) { const o = G.marines[G.occM[j] - 1]; cost += (o.moveTo < 0 && !o.path.length) ? 4 : 1; }
+      const ng = g[i] + cost;
+      if (ng < g[j]) { g[j] = ng; prev[j] = i; h.push(ng + Math.hypot(tx(j) - tX, ty(j) - tY), j); }
+    });
+  }
+  if (prev[to] < 0 && to !== from) return null;
+  const p = []; let c = to; while (c !== from && c >= 0) { p.push(c); c = prev[c]; }
+  return p.reverse();
+}
+
+function orderMove(ms, tile, face, back, queue) {
+  if (!walkT(tile)) { Snd.play('err'); return false; }
+  ms = ms.filter(m => m.alive && !m.out);
+  if (!ms.length) return false;
+  // pick destination tiles: nearest free walkable tiles around target
+  const dest = [];
+  if (ms.length === 1) dest.push(tile);
+  else {
+    const d = bfs(G.map, [tile], j => walkT(j) && G.map.g[j] !== T.DOOR);
+    // prefer tiles on the squad's side of the target so followers stack up behind the leader in corridors
+    const rear = ms.reduce((a, b) => tdist(a.tile, tile) > tdist(b.tile, tile) ? a : b);
+    const dg = bfs(G.map, [rear.tile]);
+    const cand = [];
+    for (let i = 0; i < G.N; i++) if (d[i] >= 0 && d[i] < 12 && dg[i] >= 0 && !(G.occM[i] && !ms.includes(G.marines[G.occM[i] - 1]))) cand.push(i);
+    const sc = i => d[i] + (dg[i] - dg[tile]) * .6;
+    cand.sort((a, b) => sc(a) - sc(b));
+    for (let k = 0; k < ms.length && k < cand.length; k++) dest.push(cand[k]);
+  }
+  const order = ms.slice().sort((a, b) => tdist(a.tile, tile) - tdist(b.tile, tile));
+  let ok = false;
+  order.forEach((m, k) => {
+    const to = dest[k] ?? tile;
+    const start = queue && m.path.length ? m.path[m.path.length - 1] : (m.moveTo >= 0 ? m.tile : m.tile);
+    const p = aStar(start, to, m);
+    if (!p) { say(m, 'blocked'); return; }
+    m.path = queue ? m.path.concat(p) : p; m.back = !!back; m.endFace = face; m.pending = null; m.assist = null; m.lastOrder = G.t; m.blockedT = 0; m.threat = null; ok = true;
+    if (m.act && m.act.kind !== 'reload') m.act = null;
+  });
+  if (ok) { const m0 = order[0]; if (Math.random() < .35) say(m0, 'move'); }
+  return ok;
+}
+
+function nearestDoor(m, maxD = 1) {
+  let best = null, bd = 99;
+  for (const d of G.map.doors) { const dd = cheb(m.tile, d.i); if (dd <= maxD && dd < bd) { bd = dd; best = d; } }
+  return best;
+}
+function nearestVent(m) { let best = null, bd = 99; for (const v of G.map.vents) { const dd = cheb(m.tile, v.i); if (dd <= 1 && dd < bd) { bd = dd; best = v; } } return best; }
+
+function doorBusy(d) { return G.occM[d.i] || G.occA[d.i] || G.npcs.some(n => !n.dead && !n.rescued && n.tile === d.i); }
+
+function orderDoor(m, op, d) {
+  d = d || nearestDoor(m);
+  if (!d) { tipFlash('No door within reach. Stand next to one, or right-click a door.'); Snd.play('err'); return; }
+  if (m.jam > 0 && false) return;
+  const busyMsg = 'Something is standing in the doorway.';
+  const st = d.state;
+  if (op === 'toggle') op = doorOpen(d) ? 'close' : (st === 'welded' ? 'unweld' : 'open');
+  if (st === 'broken') { tipFlash('That door is wrecked. It cannot be closed.'); Snd.play('err'); return; }
+  if ((op === 'close' || op === 'lock' || op === 'weld') && doorBusy(d)) { tipFlash(busyMsg); Snd.play('err'); return; }
+  if (op === 'weld' && st === 'welded') op = 'unweld';
+  if (op === 'weld' && G.welds <= 0) { tipFlash('No weld charges left.'); Snd.play('err'); return; }
+  if (op === 'lock' && st === 'locked') op = 'open';
+  const time = { open: st === 'locked' ? .8 : .45, close: .45, lock: 1.1, weld: 3, unweld: 3.5 }[op];
+  m.act = { kind: 'door', op, d, t: time, T: time };
+  m.path = []; m.lastOrder = G.t;
+}
+
+function orderPickup(m) {
+  if (m.carry) { const it = m.carry; it.carrier = -1; it.tile = m.tile; m.carry = null; radio(m.name, 'Dropping the package here.', m.color); return; }
+  const it = G.items.find(i => !i.secured && i.carrier < 0 && cheb(i.tile, m.tile) <= 1);
+  if (!it) { tipFlash('Nothing to pick up here. Stand on or next to the package.'); Snd.play('err'); return; }
+  m.act = { kind: 'pickup', it, t: .7, T: .7 }; m.path = [];
+}
+function orderFlame(m, tile) {
+  if (m.weapon !== 'flame') return;
+  if (m.fuel <= 0) { tipFlash('The torch is out of fuel.'); Snd.play('err'); return; }
+  if (tdist(m.tile, tile) > WEAP.flame.range) { tipFlash('Out of torch range (6 tiles).'); Snd.play('err'); return; }
+  if (!losGrid(G.W, tx(m.tile), ty(m.tile), tx(tile), ty(tile), opaqueAt) || !walkT(tile)) { tipFlash('No line of fire to that spot.'); Snd.play('err'); return; }
+  const tiles = flameTiles(tile);
+  if (tiles.some(i => G.occM[i])) { tipFlash('Friendly in the burn zone. Pick another spot.'); Snd.play('err'); return; }
+  m.face = m.holdFace = Math.atan2(ty(tile) - ty(m.tile), tx(tile) - tx(m.tile));
+  doFlame(m, tile);
+}
+function flameTiles(tile) { const a = [tile]; for (const [dx, dy] of DIR4) { const j = (ty(tile) + dy) * G.W + tx(tile) + dx; if (walkT(j) && !(G.map.g[j] === T.DOOR && !doorOpen(G.map.doors[G.map.doorAt[j]]))) a.push(j); } return a; }
+function doFlame(m, tile) {
+  m.fuel--; m.cool = 1.2; m.firedT = G.t; G.stats.flames++;
+  const dur = G.D.fire;
+  for (const i of flameTiles(tile)) { G.fire[i] = Math.max(G.fire[i], dur); }
+  // stream
+  const sx = m.x, sy = m.y, ex = tx(tile) + .5, ey = ty(tile) + .5;
+  G.fx.push({ k: 'flame', x0: sx, y0: sy, x1: ex, y1: ey, t: .5, T: .5 });
+  G.flashes.push({ x: ex, y: ey, r: 4, i: 1, t: .6 });
+  for (const a of G.aliens) if (!a.dead && flameTiles(tile).includes(a.tile) && Math.random() < (a.kind === 'brute' ? .6 : .9)) killAlien(a, m, 'fire');
+  Snd.play('flame');
+  noise(m.tile);
+  if (m.fuel === 0) say(m, 'fuel');
+  computeFlow();
+}
+function noise(tile) { G.noise.push({ tile, t: G.t }); }
+
+// ===== update =====
+function update(dt) {
+  if (!G || G.over) return;
+  G.t += dt;
+  G.autoFrzCd -= dt;
+  if (G.alarmT > 0) G.alarmT -= dt;
+  // doors anim
+  for (const d of G.map.doors) { const tgt = doorOpen(d) ? 1 : 0; d.anim += clamp(tgt - d.anim, -dt * 4, dt * 4); }
+  // fire
+  for (let i = 0; i < G.N; i++) if (G.fire[i] > 0) { G.fire[i] -= dt; if (Math.random() < dt * 3) G.parts.push({ x: tx(i) + Math.random(), y: ty(i) + Math.random(), vx: 0, vy: -.6, t: .6, T: .6, c: 'ember' }); }
+  G.flowT -= dt; if (G.flowT <= 0) { computeFlow(); G.flowT = .25; }
+  G.visT -= dt; if (G.visT <= 0) { computeVis(); G.visT = .1; }
+  G.noise = G.noise.filter(n => G.t - n.t < 1);
+  for (const m of G.marines) updMarine(m, dt);
+  for (const a of G.aliens) if (!a.dead) updAlien(a, dt);
+  G.aliens = G.aliens.filter(a => !a.dead);
+  for (const n of G.npcs) updNpc(n, dt);
+  for (const n of G.nests) updNest(n, dt);
+  spawnTick(dt);
+  trackerTick(dt);
+  objectivesTick(dt);
+  G.help = G.help.filter(h => G.t - h.t < 5 && h.m.alive);
+}
+
+function turnToward(m, ang, dt, rate = 3.4) { const d = angDiff(m.face, ang); const s = rate * dt; m.face += Math.abs(d) < s ? d : Math.sign(d) * s; return Math.abs(d); }
+function tileAng(m, tile) { return Math.atan2(ty(tile) + .5 - m.y, tx(tile) + .5 - m.x); }
+
+function adjAliens(tile) {
+  const out = [];
+  neighborsAll(tile, j => { const id = G.occA[j]; if (id) { const a = G.aliens.find(a => a.id === id && !a.dead); if (a) out.push(a); } });
+  return out;
+}
+function neighborsAll(i, cb) { // 8 neighbours reachable by a lunge (no diagonal through walls)
+  const W = G.W, x = i % W, y = (i / W) | 0;
+  for (let k = 0; k < 8; k++) {
+    const dx = DIR8[k][0], dy = DIR8[k][1], xx = x + dx, yy = y + dy;
+    if (xx < 0 || yy < 0 || xx >= W || yy >= G.H) continue;
+    const j = yy * W + xx;
+    if (k >= 4) { if (opaqueAt(y * W + xx) || opaqueAt(yy * W + x)) continue; }
+    cb(j);
+  }
+}
+
+function updMarine(m, dt) {
+  if (!m.alive || m.out) return;
+  const Tr = TRAITS[m.trait];
+  m.cool -= dt; m.helpCd -= dt; m.holdCd -= dt;
+  m.heat = Math.max(0, m.heat - dt * .45);
+  if (m.jam > 0) { m.jam -= dt; if (m.jam <= 0) { m.jam = 0; say(m, 'unjam'); Snd.play('unjam', .6); } }
+  // stress
+  const visA = G.aliens.filter(a => !a.dead && (G.visBy[a.tile] & (1 << m.idx)));
+  if (visA.length >= 3) m.stress += 5 * dt * Tr.stress;
+  if (!visA.length) m.stress = Math.max(0, m.stress - 5 * dt);
+  if (m.panicT > 0) m.panicT -= dt;
+  if (m.stress >= Tr.panic && m.panicT <= 0) {
+    m.panicT = 4; m.stress = Tr.panic * .5;
+    if (m.trait === 'reckless') say(m, 'berserk'); else { say(m, 'panic'); alertMsg(`${m.name} is panicking!`, 'w'); }
+  }
+  if (m.trait === 'steady' && m.holdCd <= 0 && visA.length >= 2) {
+    const shaken = G.marines.filter(o => o !== m && o.alive && !o.out && o.stress > 40 && tdist(o.tile, m.tile) < 7);
+    if (shaken.length) { say(m, 'hold'); shaken.forEach(o => { o.stress = Math.max(0, o.stress - 35); o.panicT = Math.min(o.panicT, .3); }); m.holdCd = 12; }
+  }
+  // fire damage
+  if (G.fire[m.tile] > 0) { m.fireT = (m.fireT || 0) + dt; if (m.fireT > 1.2) { m.fireT = 0; hurtMarine(m, null, 'fire'); if (!m.alive) return; } }
+  // melee
+  const adj = adjAliens(m.tile);
+  m.melee = adj.length ? adj.reduce((a, b) => tdist(a.tile, m.tile) <= tdist(b.tile, m.tile) ? a : b) : null;
+  if (m.melee) {
+    if (m.act && m.act.kind !== 'reload') { m.act = null; say(m, 'interrupt'); }
+    if (m.moveTo < 0) m.path = [];
+    say(m, 'melee');
+    callHelp(m);
+  }
+  // current action
+  if (m.act && !m.melee) {
+    m.act.t -= dt;
+    if (m.act.kind === 'door' && m.act.op === 'weld' && Math.random() < dt * 14) { const d = m.act.d; G.parts.push({ x: d.x + .5 + (Math.random() - .5) * .6, y: d.y + .5 + (Math.random() - .5) * .6, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, t: .4, T: .4, c: 'spark' }); Snd.play('weld', .5); G.flashes.push({ x: d.x + .5, y: d.y + .5, r: 2.5, i: .6, t: .08 }); }
+    if (m.act.kind === 'vent' && Math.random() < dt * 14) { const v = m.act.v; G.parts.push({ x: v.x + .5 + (Math.random() - .5) * .6, y: v.y + .5, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, t: .4, T: .4, c: 'spark' }); Snd.play('weld', .5); G.flashes.push({ x: v.x + .5, y: v.y + .5, r: 2.5, i: .6, t: .08 }); }
+    if (m.act.kind === 'door') turnToward(m, tileAng(m, m.act.d.i), dt);
+    if (m.act.t <= 0) finishAct(m);
+    return;
+  }
+  // pending interaction after arriving
+  if (m.pending && !m.path.length && m.moveTo < 0) {
+    const p = m.pending; m.pending = null;
+    if (p.kind === 'door') orderDoor(m, p.op, G.map.doors[p.door]);
+    else if (p.kind === 'pickup') orderPickup(m);
+    else if (p.kind === 'vent') { const v = p.v; if (cheb(v.i, m.tile) <= 1) startVent(m, v); }
+  }
+  // movement
+  let want = null;
+  if (m.moveTo >= 0) {
+    const toT = m.moveTo, len = (tx(toT) !== tx(m.from) && ty(toT) !== ty(m.from)) ? 1.414 : 1;
+    let spd = 1.25 * (m.carry ? .82 : 1) * (m.back ? .6 : 1) * (m.weapon === 'heavy' ? .92 : 1) * (m.panicT > 0 && m.trait === 'reckless' ? 1.2 : 1);
+    if (m.melee) spd = 0;
+    m.prog = Math.min(1, m.prog + spd * dt / len);
+    m.x = lerp(tx(m.from) + .5, tx(toT) + .5, m.prog); m.y = lerp(ty(m.from) + .5, ty(toT) + .5, m.prog);
+    if (!m.back) want = Math.atan2(ty(toT) - ty(m.from), tx(toT) - tx(m.from));
+    if (m.prog >= 1) { m.moveTo = -1; m.from = m.tile; arrive(m); }
+  } else if (m.path.length && !m.melee) {
+    const nx = m.path[0];
+    const di = G.map.doorAt[nx];
+    if (G.occA[nx]) { m.path = []; }
+    else if (G.occM[nx] && G.occM[nx] !== m.idx + 1) {
+      m.blockedT += dt;
+      const o = G.marines[G.occM[nx] - 1];
+      if (m.blockedT > 1.6) {
+        m.blockedT = 0; m.blockN = (m.blockN || 0) + 1; const goal = m.path[m.path.length - 1];
+        const idle = o.moveTo < 0 && !o.path.length && !o.act;
+        if (idle || m.blockN > 3) {
+          if (goal === nx || m.path.length <= 3) m.path = [];
+          else { const p = aStar(m.tile, goal, m); if (p && p[0] !== nx) m.path = p; else { m.path = []; say(m, 'blocked'); } }
+          m.blockN = 0;
+        }
+      }
+    } else if (di >= 0 && !doorOpen(G.map.doors[di])) {
+      const d = G.map.doors[di];
+      if (d.state === 'welded') { m.path = []; say(m, 'sealed'); }
+      else { const rest = m.path; orderDoor(m, 'open', d); m.path = rest; }
+    } else {
+      m.blockedT = 0; m.blockN = 0;
+      const ang = Math.atan2(ty(nx) - ty(m.tile), tx(nx) - tx(m.tile));
+      const d = m.back ? 0 : turnToward(m, ang, dt);
+      if (d < .35) {
+        G.occM[m.tile] = 0; m.from = m.tile; m.moveTo = nx; m.tile = nx; m.prog = 0; G.occM[nx] = m.idx + 1; m.path.shift();
+      }
+      want = m.back ? null : ang;
+    }
+  }
+  // assist: walk toward a teammate in trouble until we can shoot what's on them
+  if (m.assist) {
+    m.assist.t -= dt;
+    const tgt = m.assist.m;
+    const threat = G.aliens.find(a => !a.dead && G.vis[a.tile] && tdist(a.tile, tgt.tile) < 3 && tdist(a.tile, m.tile) <= rangeOf(m) && lof(m.tile, a.tile, m.idx));
+    if (threat || m.assist.t <= 0 || !tgt.alive) { m.assist = null; if (threat) { m.path = []; m.threat = threat; } }
+  }
+  // targets & reaction
+  const facingWant = pickThreat(m, visA, dt);
+  if (m.melee) want = tileAng(m, m.melee.tile);
+  else if (want == null && facingWant != null) want = facingWant;
+  else if (want == null) want = m.holdFace;
+  if (want != null) turnToward(m, want, dt, m.melee ? 4.5 : 3.4);
+  // shooting
+  if (!m.melee) tryShoot(m, dt);
+}
+
+function rangeOf(m) { return m.weapon === 'heavy' ? WEAP.heavy.range : m.weapon === 'flame' ? 4 : m.weapon === 'blade' ? 1 : WEAP.rep.range; }
+
+function pickThreat(m, visA, dt) {
+  // marines react to things they can see but aren't facing; OW holds its arc unless close or uncovered
+  const Tr = TRAITS[m.trait];
+  if (m.moveTo >= 0 || m.path.length) { m.reactT = 0; return null; }
+  if (m.panicT > 0 && m.trait === 'reckless' && visA.length && !m.melee && G.t - m.lastOrder > 3) {
+    const a = visA.reduce((p, q) => tdist(p.tile, m.tile) < tdist(q.tile, m.tile) ? p : q);
+    if (!m.path.length) { const p = aStar(m.tile, a.tile, m); if (p && p.length > 1) m.path = p.slice(0, -1); }
+    return tileAng(m, a.tile);
+  }
+  if (m.panicT > 0 && m.trait === 'jumpy' && visA.length && G.t - m.lastOrder > 2 && !(m.backedUntil > G.t)) {
+    // fall back one tile, away from the nearest thing
+    const a = visA.reduce((p, q) => tdist(p.tile, m.tile) < tdist(q.tile, m.tile) ? p : q);
+    let best = -1, bd = tdist(a.tile, m.tile);
+    neighbors(m.tile, j => { if (!G.occM[j] && !G.occA[j] && G.map.g[j] !== T.DOOR && tdist(j, a.tile) > bd + .5) { bd = tdist(j, a.tile); best = j; } });
+    if (best >= 0) { m.path = [best]; m.back = true; } m.backedUntil = G.t + 2.5;
+  }
+  const inArc = new Set(m.arc);
+  let cand = null, cd = 99;
+  for (const a of visA) {
+    const d = tdist(a.tile, m.tile); if (d > 7) continue;
+    if (inArc.has(a.tile)) { m.threat = null; m.reactT = 0; return null; } // already covered by our own arc
+    const covered = G.marines.some(o => o !== m && o.alive && !o.out && !o.jam && o.arc.includes(a.tile) && o.weapon !== 'blade');
+    if (m.ow && d > 2.5 && (covered || m.trait === 'steady')) continue;
+    if (m.trait === 'veteran' && covered && d > 3) continue;
+    if (d < cd) { cd = d; cand = a; }
+  }
+  if (cand) {
+    m.reactT += dt;
+    if (m.reactT >= Tr.react) { m.threat = cand; m.threatLost = 0; }
+  } else { m.reactT = 0; }
+  if (!cand && !m.threat && m.heard && G.t - m.heard.t < 2.5) {
+    const hd = tdist(m.heard.tile, m.tile);
+    if (!(m.ow && hd > 3) && !(m.ow && m.trait === 'steady' && hd > 2)) return tileAng(m, m.heard.tile);
+  }
+  if (m.threat) {
+    if (m.threat.dead || !(G.visBy[m.threat.tile] & (1 << m.idx))) { m.threatLost += dt; if (m.threatLost > 2) m.threat = null; }
+    if (m.threat) return tileAng(m, m.threat.tile);
+  }
+  return null;
+}
+
+function tryShoot(m, dt) {
+  if (m.cool > 0 || m.jam > 0 || m.act || !m.alive) return;
+  const w = m.weapon;
+  if (w === 'blade') return;
+  const inArc = m.arc;
+  let best = null, bd = 99;
+  for (const i of inArc) {
+    const id = G.occA[i]; if (!id) continue;
+    const a = G.aliens.find(x => x.id === id && !x.dead); if (!a) continue;
+    const d = tdist(i, m.tile); if (d < bd && lof(m.tile, i, m.idx)) { bd = d; best = a; }
+  }
+  if (w === 'flame') {
+    if (best && m.fuel > 0 && bd <= 4 && bd >= 1) {
+      const tiles = flameTiles(best.tile);
+      if (!tiles.some(i => G.occM[i]) && !G.npcs.some(n => !n.dead && tiles.includes(n.tile))) doFlame(m, best.tile);
+    }
+    return;
+  }
+  let nestT = null;
+  if (!best) {
+    for (const n of G.nests) if (!n.dead && n.seen && inArc.includes(n.tile) && lof(m.tile, n.tile, m.idx)) { nestT = n; break; }
+    if (!nestT) { for (const n of G.nests) if (!n.dead && n.seen && G.visBy[n.tile] & (1 << m.idx) && tdist(n.tile, m.tile) <= rangeOf(m) && Math.abs(angDiff(m.face, tileAng(m, n.tile))) < ARC && lof(m.tile, n.tile, m.idx)) { nestT = n; break; } }
+    if (!nestT) return;
+  }
+  if (w === 'heavy' && m.ammo <= 0) {
+    if (m.belts > 0) { m.act = { kind: 'reload', t: 3.5, T: 3.5 }; say(m, 'lastbelt'); }
+    else if (!m.drySaid) { m.drySaid = true; say(m, 'dry'); }
+    return;
+  }
+  const W8 = WEAP[w], Tr = TRAITS[m.trait];
+  const tile = best ? best.tile : nestT.tile;
+  m.cool = W8.cd * (m.panicT > 0 && m.trait === 'jumpy' ? .7 : 1);
+  m.firedT = G.t; m.flashT = .07;
+  G.stats.shots++;
+  noise(m.tile);
+  const moving = m.moveTo >= 0;
+  const dist = tdist(tile, m.tile);
+  let p = W8.acc + Tr.acc + m.rank * .04 + (m.ow ? .1 : 0) - dist * .022 - (moving ? .2 : 0) - (m.panicT > 0 && m.trait === 'jumpy' ? .25 : 0) + (m.stress > 50 && m.trait === 'steady' ? .05 : 0);
+  if (best && best.moveTo < 0) p += .06;
+  p = clamp(p, .08, .92);
+  const shots = W8.shots;
+  if (w === 'heavy') m.ammo -= shots;
+  for (let s = 0; s < shots; s++) {
+    const hit = Math.random() < p;
+    const tx1 = (best ? best.x : tx(tile) + .5) + (hit ? (Math.random() - .5) * .3 : (Math.random() - .5) * 1.6), ty1 = (best ? best.y : ty(tile) + .5) + (hit ? (Math.random() - .5) * .3 : (Math.random() - .5) * 1.6);
+    G.fx.push({ k: 'tracer', x0: m.x + Math.cos(m.face) * .45, y0: m.y + Math.sin(m.face) * .45, x1: tx1, y1: ty1, t: .09 + s * .02, T: .11, c: w === 'heavy' ? '#ffd36a' : '#fff2b0' });
+    if (hit) {
+      G.stats.hits++;
+      if (best) { best.hp--; best.hitT = G.t; G.parts.push(...splat(best.x, best.y, 5)); if (best.hp <= 0) killAlien(best, m, 'shot'); }
+      else { nestT.hp--; G.parts.push(...splat(tx(tile) + .5, ty(tile) + .5, 3)); if (nestT.hp <= 0) killNest(nestT, m); }
+    } else { for (let k = 0; k < 3; k++) G.parts.push({ x: tx1, y: ty1, vx: (Math.random() - .5) * 4, vy: (Math.random() - .5) * 4, t: .25, T: .25, c: 'spark' }); }
+  }
+  G.flashes.push({ x: m.x + Math.cos(m.face) * .6, y: m.y + Math.sin(m.face) * .6, r: w === 'heavy' ? 3.5 : 3, i: .9, t: .06 });
+  Snd.play(w === 'heavy' ? 'heavy' : 'shot', m.sel ? 1 : .6);
+  // jamming
+  m.heat += w === 'heavy' ? .12 : .28;
+  const jc = G.D.jam * W8.jam * Tr.jam * (1 + m.heat) * (m.ow ? 1.4 : 1) * (G.opts.diff === 'recruit' && G.def.tutorial ? .3 : 1);
+  if (Math.random() < jc) {
+    m.jam = (1.7 + Math.random() * 1.4) * Tr.clear * (1 - m.rank * .08);
+    G.stats.jams++; Snd.play('jam');
+    say(m, 'jam');
+    const close = G.aliens.some(a => !a.dead && G.vis[a.tile] && tdist(a.tile, m.tile) < 5);
+    alertMsg(`${m.name}: JAMMED!`, 'w');
+    if (close) { m.stress += 15 * Tr.stress; callHelp(m); autoFreeze(`${m.name} jammed`); }
+  }
+}
+
+function splat(x, y, n) { const a = []; for (let i = 0; i < n; i++) a.push({ x, y, vx: (Math.random() - .5) * 3, vy: (Math.random() - .5) * 3, t: .35, T: .35, c: 'ichor' }); return a; }
+
+function callHelp(m) {
+  if (m.helpCd > 0) return; m.helpCd = 6;
+  const others = G.marines.filter(o => o !== m && o.alive && !o.out);
+  if (!others.length) return;
+  const near = others.reduce((a, b) => tdist(a.tile, m.tile) < tdist(b.tile, m.tile) ? a : b);
+  say(m, 'help', { near: near.name });
+  G.help.push({ m, t: G.t });
+  // someone answers
+  const threats = G.aliens.filter(a => !a.dead && tdist(a.tile, m.tile) < 4);
+  let answered = false;
+  for (const o of others.sort((a, b) => tdist(a.tile, m.tile) - tdist(b.tile, m.tile))) {
+    if (o.melee || o.act || o.weapon === 'blade' && tdist(o.tile, m.tile) > 4) continue;
+    const t = threats.find(a => tdist(a.tile, o.tile) <= rangeOf(o) && lof(o.tile, a.tile, o.idx));
+    if (t) { o.threat = t; o.threatLost = 0; o.reactT = 0; say(o, 'cover', { name: m.name }); answered = true; break; }
+    if (!o.path.length && o.moveTo < 0 && G.t - o.lastOrder > 6 && !o.ow && o.trait !== 'jumpy' && !o.carry) {
+      const p = aStar(o.tile, m.tile, o);
+      if (p && p.length <= 9) { o.path = p.slice(0, -1); o.assist = { m, t: 6 }; o.back = false; say(o, 'cover', { name: m.name }); answered = true; break; }
+    }
+  }
+  if (!answered && !G.help.some(h => h.m === m && G.t - h.t < 1)) alertMsg(`${m.name} needs help!`, 'w');
+}
+
+function autoFreeze(reason) {
+  if (!G.opts.autoFreeze || G.frz.on || G.autoFrzCd > 0 || G.frz.v < 3) return;
+  G.autoFrzCd = 10;
+  setFreeze(true);
+  alertMsg(`Auto-freeze: ${reason}`, 'i', 2);
+}
+
+function hurtMarine(m, a, why) {
+  m.hp--; m.dmgT = G.t;
+  Snd.play('hit');
+  G.parts.push(...splat(m.x, m.y, 3).map(p => (p.c = 'blood', p)));
+  if (m.hp <= 0) {
+    m.alive = false; G.occM[m.tile] = 0; m.path = []; m.act = null;
+    if (m.moveTo >= 0) { m.moveTo = -1; }
+    if (m.carry) { m.carry.carrier = -1; m.carry.tile = m.tile; m.carry = null; }
+    G.stats.lost.push(m.name);
+    say(m, 'downSelf');
+    Snd.play('down');
+    decal('body', m.x, m.y, m.color, m.face);
+    alertMsg(`${m.name} IS DOWN`, 'b', 3);
+    const o = G.marines.filter(o => o.alive && !o.out && o !== m).sort((p, q) => tdist(p.tile, m.tile) - tdist(q.tile, m.tile))[0];
+    if (o) setTimeout(() => { if (G && !G.over) say(o, 'downOther', { name: m.name }); }, 700);
+    for (const k of G.marines) if (k.alive && tdist(k.tile, m.tile) < 9) k.stress += 35 * TRAITS[k.trait].stress;
+    autoFreeze(`${m.name} is down`);
+  } else if (m.hp === 1 && G.D.hp > 1) alertMsg(`${m.name}: armour breached`, 'w', 1.5);
+}
+
+function finishAct(m) {
+  const a = m.act; m.act = null;
+  if (a.kind === 'reload') { m.belts--; m.ammo = WEAP.heavy.belt; radio(m.name, 'Belt loaded.', m.color); return; }
+  if (a.kind === 'pickup') { const it = a.it; if (it.carrier >= 0 || it.secured) return; it.carrier = m.idx; m.carry = it; say(m, 'pickup'); Snd.play('pickup'); return; }
+  if (a.kind === 'vent') { const v = a.v; v.sealed = true; G.welds--; G.stats.welds++; say(m, 'vent'); Snd.play('bang', .5); return; }
+  if (a.kind === 'door') {
+    const d = a.d, op = a.op;
+    if ((op === 'close' || op === 'lock' || op === 'weld') && doorBusy(d) && !(op === 'weld' && !doorOpen(d))) { radio(m.name, "Can't shut it, something's in the way!", m.color); return; }
+    if (op === 'open') { d.state = 'open'; Snd.play('door'); }
+    if (op === 'close') { d.state = 'closed'; Snd.play('door'); }
+    if (op === 'lock') { d.state = 'locked'; d.hp = 8; Snd.play('door'); Snd.play('jam', .4); say(m, 'lock'); G.stats.locks++; }
+    if (op === 'weld') { d.state = 'welded'; d.hp = 28; G.welds--; G.stats.welds++; say(m, 'weld'); Snd.play('bang', .4); }
+    if (op === 'unweld') { d.state = 'closed'; say(m, 'unweld'); }
+    computeFlow(); computeVis();
+  }
+}
+function startVent(m, v) {
+  if (v.sealed) { tipFlash('That vent is already sealed.'); return; }
+  if (G.welds <= 0) { tipFlash('No weld charges left.'); Snd.play('err'); return; }
+  if (G.occA[v.i]) { tipFlash('Something is in the vent!'); return; }
+  m.act = { kind: 'vent', v, t: 3.5, T: 3.5 }; m.path = [];
+}
+
+function arrive(m) {
+  if (!m.path.length) {
+    m.holdFace = m.endFace != null ? m.endFace : m.face; m.endFace = null; m.back = false;
+  }
+  // items & zone
+  if (m.carry && G.zone[m.tile]) { const it = m.carry; it.secured = true; it.carrier = -1; m.carry = null; say(m, 'secured'); Snd.play('win'); alertMsg('Package secured', 'i'); }
+  if (G.def.type === 'escape' && G.zone[m.tile] && !m.out) {
+    m.out = true; G.occM[m.tile] = 0; say(m, 'out'); Snd.play('pickup'); alertMsg(`${m.name} extracted`, 'i'); G.sel.delete(m.idx);
+  }
+  // survivors attach
+  for (const n of G.npcs) if (n.kind === 'surv' && !n.dead && !n.rescued && n.follow < 0 && cheb(n.tile, m.tile) <= 2) {
+    n.follow = m.idx; n.found = true; say(m, 'surv'); Snd.play('pickup');
+  }
+}
+
+// ===== aliens =====
+function updAlien(a, dt) {
+  const D = G.D; a.anim += dt * (a.moveTo >= 0 ? 10 : 2);
+  if (G.fire[a.tile] > 0) { a.burnT = (a.burnT || 0) + dt; if (a.burnT > .3) { a.burnT = 0; if (Math.random() < (a.kind === 'brute' ? .25 : .45)) { killAlien(a, null, 'fire'); return; } } }
+  if (a.moveTo >= 0) {
+    const len = (tx(a.moveTo) !== tx(a.from) && ty(a.moveTo) !== ty(a.from)) ? 1.414 : 1;
+    const spd = (a.kind === 'brute' ? 2.2 : 3.1) * D.aSpeed;
+    a.prog = Math.min(1, a.prog + spd * dt / len);
+    a.x = lerp(tx(a.from) + .5, tx(a.moveTo) + .5, a.prog); a.y = lerp(ty(a.from) + .5, ty(a.moveTo) + .5, a.prog);
+    a.face = Math.atan2(ty(a.moveTo) - ty(a.from), tx(a.moveTo) - tx(a.from));
+    if (a.prog >= 1) { a.moveTo = -1; a.from = a.tile; }
+    a.moved = G.t;
+    return;
+  }
+  if (a.lurk) {
+    const wake = G.flow[a.tile] <= 7 || G.vis[a.tile] || (a.wakeAt && G.t > a.wakeAt) || G.noise.some(n => tdist(n.tile, a.tile) < 9);
+    if (!wake) return; a.lurk = false;
+  }
+  // attack adjacent marine / npc
+  let target = null;
+  neighborsAll(a.tile, j => { if (!target && G.occM[j]) target = { m: G.marines[G.occM[j] - 1], tile: j }; });
+  if (!target) for (const n of G.npcs) if (!n.dead && !n.rescued && (n.found || n.kind === 'eng') && cheb(n.tile, a.tile) <= 1 && n.tile !== a.tile) { target = { n, tile: n.tile }; break; }
+  if (target) {
+    a.face = Math.atan2(ty(target.tile) - ty(a.tile), tx(target.tile) - tx(a.tile));
+    if (!a.engaged) { a.engaged = true; a.atk = .35; Snd.play('screech', .7); }
+    a.atk -= dt;
+    if (a.atk <= 0) { a.atk = D.aCycle * (a.kind === 'brute' ? 1.15 : 1); clash(a, target); }
+    return;
+  }
+  a.engaged = false;
+  // move along the flow field
+  const here = G.flow[a.tile];
+  let best = -1, bv = here;
+  neighbors(a.tile, (j, c) => {
+    if (G.nestAt[j] >= 0 && !G.nests[G.nestAt[j]].dead) return;
+    const v = G.flow[j] + (G.occA[j] ? 2.5 : 0) + Math.random() * .3;
+    if (v < bv) { bv = v; best = j; }
+  });
+  if (best < 0 || here >= 1e8) { a.idle = (a.idle || 0) + dt; return; }
+  if (G.occA[best]) {
+    // stuck in a queue: after a few seconds, look for a way round
+    a.blockT = (a.blockT || 0) + dt;
+    if (a.blockT < 2.5) return;
+    let alt = -1, av = 1e9;
+    neighbors(a.tile, j => { if (G.occA[j] || G.occM[j] || (G.nestAt[j] >= 0 && !G.nests[G.nestAt[j]].dead)) return; const v = G.flow[j]; if (v < here + 3 && v < av && j !== a.from) { av = v; alt = j; } });
+    if (alt < 0) return;
+    best = alt; a.blockT = 0;
+  } else a.blockT = 0;
+  const di = G.map.doorAt[best];
+  if (di >= 0 && !doorOpen(G.map.doors[di])) {
+    const d = G.map.doors[di];
+    a.bash += dt; a.face = Math.atan2(ty(best) - ty(a.tile), tx(best) - tx(a.tile));
+    if (d.state === 'closed') { if (a.bash > .1 && a.bash - dt <= .1) hear(d.i, 8); if (a.bash > .7) { d.state = 'open'; a.bash = 0; Snd.play('door', .8); computeVis(); computeFlow(); } return; }
+    if (a.bash > .8) {
+      a.bash = 0; d.hp -= a.kind === 'brute' ? 2 : 1; hear(d.i, 8); Snd.play('bang', G.explored[d.i] ? .8 : .4);
+      d.shake = .2;
+      const m = G.marines.filter(m => m.alive && !m.out && tdist(m.tile, d.i) < 7)[0]; if (m) say(m, 'bash');
+      if (d.hp <= 0) {
+        d.state = 'broken'; d.anim = 1; Snd.play('bang'); for (let k = 0; k < 14; k++) G.parts.push({ x: d.x + .5, y: d.y + .5, vx: (Math.random() - .5) * 6, vy: (Math.random() - .5) * 6, t: .5, T: .5, c: 'spark' });
+        if (m) { say(m, 'breach'); alertMsg('Door breached!', 'b'); }
+        computeVis(); computeFlow();
+      }
+    }
+    return;
+  }
+  // hesitate at the edge of a covered arc until the pack catches up
+  if (G.arcMask[best] && !a.committed && a.kind === 'raker') {
+    a.wait += dt;
+    const pack = G.aliens.filter(b => !b.dead && b !== a && tdist(b.tile, a.tile) < 3.5).length;
+    if (a.wait < 1.3 * (G.opts.diff === 'recruit' ? .5 : 1) && pack < 2) return;
+    a.committed = true;
+  }
+  if (!G.arcMask[a.tile] && !G.arcMask[best]) { a.committed = false; a.wait = 0; }
+  G.occA[a.tile] = 0; a.from = a.tile; a.moveTo = best; a.tile = best; a.prog = 0; G.occA[best] = a.id; a.moved = G.t;
+}
+
+function hear(tile, r, except) {
+  for (const m of G.marines) if (m.alive && !m.out && m !== except && tdist(m.tile, tile) <= r) m.heard = { tile, t: G.t };
+}
+function clash(a, tg) {
+  const D = G.D;
+  hear(a.tile, 7, tg.m);
+  Snd.play('slash');
+  G.fx.push({ k: 'claw', x: (a.x + tx(tg.tile) + .5) / 2, y: (a.y + ty(tg.tile) + .5) / 2, t: .25, T: .25, a: a.face });
+  if (tg.n) { // civilians and engineers
+    const n = tg.n;
+    if (!n.helpT || G.t - n.helpT > 6) {
+      n.helpT = G.t;
+      const who = n.kind === 'eng' ? 'Engineer' : 'Survivor';
+      radio(who, pick(["They're on me! Help!", 'Get it off me!', 'Marines! Over here!']), '#ffb347');
+      alertMsg(`${who} under attack!`, 'b');
+      const proxy = { tile: n.tile, get alive() { return !n.dead && !n.rescued; }, name: who.toLowerCase() };
+      const cands = G.marines.filter(o => o.alive && !o.out && !o.melee && !o.act && o.weapon !== 'flame' && !o.path.length && o.moveTo < 0 && G.t - o.lastOrder > 6 && !o.carry).sort((p, q) => tdist(p.tile, n.tile) - tdist(q.tile, n.tile));
+      for (const o of cands) {
+        if (lof(o.tile, a.tile, o.idx) && tdist(o.tile, a.tile) <= rangeOf(o)) { o.threat = a; o.threatLost = 0; break; }
+        const p = aStar(o.tile, n.tile, o);
+        if (p && p.length <= 10) { o.path = p.slice(0, -1); o.assist = { m: proxy, t: 6 }; o.back = false; say(o, 'cover', { name: 'the ' + proxy.name }); break; }
+      }
+    } if (Math.random() < .6) { n.hp--; if (n.hp <= 0) { n.dead = true; decal('npc', n.x, n.y); radio('Command', n.kind === 'eng' ? 'We lost an engineer!' : 'Survivor down!', '#ff6b5a'); alertMsg(n.kind === 'eng' ? 'Engineer killed!' : 'Survivor killed!', 'b'); } }
+    return;
+  }
+  const m = tg.m; G.stats.melee++;
+  const front = Math.abs(angDiff(m.face, Math.atan2(a.y - m.y, a.x - m.x))) < 1.05;
+  let dice = D.aDice + (a.kind === 'brute' ? 1 : 0) - (m.weapon === 'blade' && front ? 1 : 0);
+  const A = maxDice(Math.max(1, dice));
+  const Tr = TRAITS[m.trait];
+  let M = front ? d6() + 1 + (m.weapon === 'blade' ? 1 : 0) + Tr.melee + (m.rank >= 2 ? 1 : 0) + (m.panicT > 0 && m.trait === 'reckless' ? 1 : 0) : 0;
+  if (m.weapon === 'blade' && front) M = Math.max(M, d6() + 2 + Tr.melee);
+  m.atkFlash = .2;
+  if (!front && G.real - (m.behindT || -9) > 3) { m.behindT = G.real; alertMsg(`${m.name} attacked from behind!`, 'b'); autoFreeze(`${m.name} hit from behind`); }
+  if (A > M) hurtMarine(m, a, 'claw');
+  else if (M > A) { a.hp -= (m.weapon === 'blade' ? 2 : 1); a.hitT = G.t; Snd.play('hit'); if (a.hp <= 0) killAlien(a, m, 'melee'); }
+}
+
+function killAlien(a, m, how) {
+  if (a.dead) return;
+  a.dead = true; a.deadT = G.t; G.occA[a.tile] = 0; G.stats.kills++;
+  Snd.play('screech', .5);
+  decal('alien', a.x, a.y, how === 'fire' ? '#3a2a18' : null, a.face);
+  G.parts.push(...splat(a.x, a.y, 8));
+  if (m) { m.kills++; if (Math.random() < .3) say(m, 'kill'); m.stress = Math.max(0, m.stress - 5); }
+}
+function killNest(n, m) {
+  if (n.dead) return; n.dead = true; G.nestAt[n.tile] = -1;
+  Snd.play('nest'); decal('nest', tx(n.tile) + .5, ty(n.tile) + .5);
+  G.flashes.push({ x: tx(n.tile) + .5, y: ty(n.tile) + .5, r: 6, i: 1, t: .5 });
+  for (let k = 0; k < 30; k++) G.parts.push({ x: tx(n.tile) + .5, y: ty(n.tile) + .5, vx: (Math.random() - .5) * 7, vy: (Math.random() - .5) * 7, t: .7, T: .7, c: 'ichor' });
+  if (m) say(m, 'nest'); alertMsg('Nest destroyed', 'i');
+  computeFlow();
+}
+function updNest(n, dt) {
+  if (n.dead) return;
+  // fire on or next to the nest cooks it
+  let burn = G.fire[n.tile] > 0; neighborsAll(n.tile, j => { if (G.fire[j] > 0) burn = true; });
+  if (burn) { n.burnAcc = (n.burnAcc || 0) + dt * 6; while (n.burnAcc >= 1) { n.burnAcc--; n.hp--; } if (n.hp <= 0) { killNest(n, null); return; } }
+  n.spawnT -= dt;
+  if (n.spawnT <= 0) {
+    n.spawnT = (n.mother ? 16 : 28) / G.D.spawn;
+    if (G.aliens.filter(a => !a.dead && !a.lurk).length >= G.cap) return;
+    const free = []; neighbors(n.tile, j => { if (!G.occA[j] && !G.occM[j]) free.push(j); });
+    if (free.length) spawnAlien(pick(free), n.mother && Math.random() < .4 ? 'brute' : 'raker');
+  }
+}
+
+function updNpc(n, dt) {
+  if (n.dead || n.rescued) return;
+  if (n.kind === 'eng') return;
+  if (n.follow >= 0) {
+    const m = G.marines[n.follow];
+    if (!m.alive || m.out) { n.follow = -1; if (m.out && G.zone[n.tile]) {} }
+  }
+  if (n.follow < 0 && n.found) for (const m of G.marines) if (m.alive && !m.out && cheb(m.tile, n.tile) <= 2) { n.follow = m.idx; break; }
+  if (n.moveTo >= 0) {
+    n.prog = Math.min(1, n.prog + 1.45 * dt);
+    n.x = lerp(tx(n.from) + .5, tx(n.moveTo) + .5, n.prog); n.y = lerp(ty(n.from) + .5, ty(n.moveTo) + .5, n.prog);
+    if (n.prog >= 1) { n.moveTo = -1; n.from = n.tile; if (G.zone[n.tile]) { n.rescued = true; say(G.marines[Math.max(0, n.follow)], 'rescued'); Snd.play('win'); alertMsg('Survivor rescued', 'i'); } }
+    return;
+  }
+  if (n.follow < 0) return;
+  const m = G.marines[n.follow];
+  n.rp -= dt;
+  if (n.rp <= 0 || !n.path.length) { n.rp = .5; if (cheb(m.tile, n.tile) > 1) { const p = aStar(n.tile, m.tile, { idx: -9 }); n.path = p ? p.slice(0, -1) : []; } else n.path = []; }
+  if (n.path.length) {
+    const nx = n.path[0];
+    if (G.occA[nx] || (G.map.doorAt[nx] >= 0 && !doorOpen(G.map.doors[G.map.doorAt[nx]]))) { n.path = []; return; }
+    if (G.occM[nx] && n.path.length === 1) { n.path = []; return; }
+    n.path.shift(); n.from = n.tile; n.moveTo = nx; n.tile = nx; n.prog = 0;
+  }
+}
+
+// ===== spawning =====
+function spawnTick(dt) {
+  if (G.def.type === 'hold' && G.hold && G.hold.t >= G.hold.need) return;
+  G.spawnT -= dt;
+  // surges keep hold missions honest
+  if (G.def.type === 'hold' || G.def.type === 'escape') {
+    G.surgeT -= dt;
+    if (G.surgeT <= 0) { G.surgeT = 70 + Math.random() * 30; G.spawnT = 0; G.surge = 2; G.alarmT = 6; Snd.play('alarm'); alertMsg('Tracker surge: they are coming!', 'b', 2.5); radio('Command', 'Big movement on the tracker. Brace.', '#8cf2c8'); G.aliens.filter(a => a.lurk).slice(0, 2).forEach(a => a.wakeAt = G.t); }
+  }
+  if (G.spawnT > 0) return;
+  const alive = G.aliens.filter(a => !a.dead && !a.lurk).length;
+  G.spawnT = G.spawnBase * (.75 + Math.random() * .5) * (G.t < 40 ? 1.3 : 1);
+  if (alive >= G.cap) return;
+  const reps = G.surge ? G.surge : 1; G.surge = 0;
+  for (let r = 0; r < reps; r++) {
+    const vents = G.map.vents.filter(v => !v.sealed && !G.occM[v.i] && !G.occA[v.i] && G.marines.every(m => !m.alive || m.out || tdist(m.tile, v.i) > 5));
+    if (!vents.length) return;
+    // prefer vents out of sight
+    const hidden = vents.filter(v => !G.vis[v.i]);
+    const v = pick(hidden.length ? hidden : vents);
+    const n = 1 + Math.floor(Math.random() * (1.5 + G.intensity * 1.8));
+    let tile = v.i, placed = 0;
+    const qt = [v.i]; neighbors(v.i, j => qt.push(j));
+    for (const t of qt) { if (placed >= n) break; if (!G.occA[t] && !G.occM[t]) { const a = spawnAlien(t, Math.random() < (G.def.brutes || 0) ? 'brute' : 'raker'); a.moved = G.t; placed++; } }
+    v.spawnFx = 1;
+  }
+}
+
+// ===== motion tracker =====
+function trackerTick(dt) {
+  G.trackT -= dt;
+  if (G.trackT > 0) return;
+  G.trackT = 1.3;
+  const live = G.marines.filter(m => m.alive && !m.out);
+  const R2 = G.D.tracker;
+  const contacts = [];
+  for (const a of G.aliens) {
+    if (a.dead || G.vis[a.tile] || a.lurk) continue;
+    if (G.t - a.moved > 1.6) continue; // still things don't register
+    if (!live.some(m => Math.hypot(a.x - m.x, a.y - m.y) < R2)) continue;
+    contacts.push({ x: a.x, y: a.y });
+  }
+  // cluster so a group reads as one blip until it is seen
+  const blips = [];
+  for (const c of contacts) { const b = blips.find(b => Math.hypot(b.x - c.x, b.y - c.y) < 1.8); if (b) { b.x = (b.x * b.n + c.x) / (b.n + 1); b.y = (b.y * b.n + c.y) / (b.n + 1); b.n++; } else blips.push({ x: c.x, y: c.y, n: 1 }); }
+  G.blips = blips.map(b => ({ x: b.x, y: b.y, t: G.t, big: b.n > 1 && Math.random() < .5 }));
+  let md = 99; for (const b of blips) for (const m of live) md = Math.min(md, Math.hypot(b.x - m.x, b.y - m.y));
+  G.nearBlip = md;
+  if (blips.length) {
+    Snd.play('ping', .8, md < 4 ? 1900 : md < 8 ? 1500 : 1100);
+    if (md < 9 && G.lastPingD >= 9 && G.real - G.trackerSay > 12) { const m = live[Math.floor(Math.random() * live.length)]; say(m, 'tracker', { m: Math.round(md * 2) }); G.trackerSay = G.real; }
+  }
+  G.lastPingD = md;
+}
+
+// ===== objectives & end =====
+function objectivesTick(dt) {
+  const ty2 = G.def.type, live = G.marines.filter(m => m.alive && !m.out);
+  const outN = G.marines.filter(m => m.out).length;
+  let win = false, lose = null;
+  if (ty2 === 'retrieve') {
+    if (G.items.every(i => i.secured)) win = true;
+  }
+  if (ty2 === 'rescue') {
+    const res = G.npcs.filter(n => n.rescued).length, dead = G.npcs.filter(n => n.dead).length;
+    if (res >= G.need && !G.npcs.some(n => !n.dead && !n.rescued && n.follow >= 0)) win = true;
+    if (G.npcs.length - dead < G.need) lose = 'Too many survivors were lost.';
+    if (res >= G.need && G.npcs.every(n => n.dead || n.rescued || !n.found)) win = true;
+  }
+  if (ty2 === 'hold') {
+    const eng = G.npcs.filter(n => n.kind === 'eng' && !n.dead);
+    if (!eng.length) lose = 'The engineers were killed.';
+    else {
+      const threatened = G.aliens.some(a => !a.dead && eng.some(n => tdist(a.tile, n.tile) < 2.5));
+      if (!threatened) G.hold.t += dt * (eng.length >= 2 ? 1 : .6);
+      G.hold.paused = threatened;
+      if (G.hold.t >= G.hold.need) win = true;
+    }
+  }
+  if (ty2 === 'seal') { if (G.map.vents.filter(v => v.target).every(v => v.sealed)) win = true; }
+  if (ty2 === 'purge') { if (G.nests.every(n => n.dead)) win = true; }
+  if (ty2 === 'escape') {
+    if (outN >= G.need && !live.length) win = true;
+    if (outN + live.length < G.need) lose = 'Not enough marines made it out.';
+    if (outN >= G.need && live.length && G.timer && G.t >= G.timer) win = true;
+  }
+  if (G.timer && G.t >= G.timer && !win) lose = 'The scuttle charge went off.';
+  if (!live.length && !win && ty2 !== 'escape') lose = 'The squad was wiped out.';
+  if (win || lose) endMission(!!win && !lose, lose || 'Objective complete.');
+}
+
+function endMission(win, reason) {
+  if (G.over) return;
+  G.over = true;
+  const survivors = G.marines.filter(m => m.alive);
+  G.result = { win, reason, t: G.t, stats: G.stats, marines: G.marines.map(m => ({ rid: m.rid, name: m.name, alive: m.alive, kills: m.kills, trait: m.trait, weapon: m.weapon })), allHome: survivors.length === G.marines.length };
+  Snd.play(win ? 'win' : 'lose');
+  Snd.ambient(false);
+  const g = G, res = G.result; setTimeout(() => { if (G === g) onMissionEnd(res); }, 1600);
+}
+
+function decal(kind, x, y, col, ang) {
+  const c = R_decalCtx; if (!c) return; const S = TS;
+  c.save(); c.translate(x * S, y * S); c.rotate(ang || Math.random() * TAU);
+  if (kind === 'alien') {
+    c.fillStyle = col || 'rgba(170,190,40,.55)'; for (let i = 0; i < 7; i++) { c.beginPath(); c.arc((Math.random() - .5) * S * .9, (Math.random() - .5) * S * .9, 2 + Math.random() * 5, 0, TAU); c.fill(); }
+    c.fillStyle = '#1a1612'; c.beginPath(); c.ellipse(0, 0, S * .32, S * .18, 0, 0, TAU); c.fill();
+    c.strokeStyle = '#2b2219'; c.lineWidth = 2; for (let i = -1; i <= 1; i += 2) { c.beginPath(); c.moveTo(0, 0); c.lineTo(S * .35, i * S * .3); c.stroke(); }
+  } else if (kind === 'body') {
+    c.fillStyle = 'rgba(120,10,10,.6)'; for (let i = 0; i < 6; i++) { c.beginPath(); c.arc((Math.random() - .5) * S, (Math.random() - .5) * S, 3 + Math.random() * 5, 0, TAU); c.fill(); }
+    c.fillStyle = '#20262b'; c.beginPath(); c.ellipse(0, 0, S * .38, S * .3, 0, 0, TAU); c.fill(); c.fillStyle = col || '#888'; c.fillRect(-S * .3, -S * .26, S * .14, S * .52);
+  } else if (kind === 'nest') {
+    c.fillStyle = 'rgba(60,70,20,.8)'; for (let i = 0; i < 12; i++) { c.beginPath(); c.arc((Math.random() - .5) * S * 2, (Math.random() - .5) * S * 2, 3 + Math.random() * 7, 0, TAU); c.fill(); }
+  } else if (kind === 'npc') {
+    c.fillStyle = 'rgba(120,10,10,.6)'; c.beginPath(); c.arc(0, 0, S * .4, 0, TAU); c.fill();
+  } else if (kind === 'scorch') { c.fillStyle = 'rgba(0,0,0,.35)'; c.beginPath(); c.arc(0, 0, S * .6, 0, TAU); c.fill(); }
+  c.restore();
+}
+// ===== rendering =====
+const TS = 24;
+const cv = $('view'), ctx = cv.getContext('2d');
+let DPR = 1, CW = 0, CH = 0;
+let R_map = null, R_decal = null, R_decalCtx = null, R_light = null, R_lctx = null, R_lid = null, R_lamp = null;
+function resize() { DPR = Math.min(2, window.devicePixelRatio || 1); CW = window.innerWidth; CH = window.innerHeight; cv.width = Math.round(CW * DPR); cv.height = Math.round(CH * DPR); }
+window.addEventListener('resize', resize); resize();
+
+function buildLayers() {
+  const m = G.map, W = m.W, H = m.H;
+  R_map = document.createElement('canvas'); R_map.width = W * TS; R_map.height = H * TS;
+  const c = R_map.getContext('2d');
+  c.fillStyle = '#050607'; c.fillRect(0, 0, W * TS, H * TS);
+  const g = m.g, at = (x, y) => (x < 0 || y < 0 || x >= W || y >= H) ? T.VOID : g[y * W + x];
+  const isFl = t => t === T.FLOOR || t === T.VENT || t === T.DOOR;
+  const hue = q => ['#262c30', '#24292b', '#282a2f', '#23292a', '#2a2b2c'][q % 5];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x, t = g[i], px = x * TS, py = y * TS, dv = m.deco[i];
+    if (isFl(t)) {
+      if (m.room[i] >= 0) {
+        c.fillStyle = hue(m.room[i]); c.fillRect(px, py, TS, TS);
+        c.fillStyle = 'rgba(255,255,255,.035)'; c.fillRect(px, py, TS, 1); c.fillRect(px, py, 1, TS);
+        c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(px, py + TS - 1, TS, 1); c.fillRect(px + TS - 1, py, 1, TS);
+        if (dv & 1) { c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(px + TS / 2 - .5, py + 2, 1, TS - 4); }
+        c.fillStyle = 'rgba(160,170,175,.18)'; for (const [rx, ry] of [[3, 3], [TS - 4, 3], [3, TS - 4], [TS - 4, TS - 4]]) c.fillRect(px + rx, py + ry, 1.5, 1.5);
+      } else {
+        c.fillStyle = '#1a1f22'; c.fillRect(px, py, TS, TS);
+        const hor = isFl(at(x - 1, y)) || isFl(at(x + 1, y));
+        c.fillStyle = '#0e1214';
+        for (let k = 3; k < TS; k += 4) { if (hor) c.fillRect(px + k, py + 3, 2, TS - 6); else c.fillRect(px + 3, py + k, TS - 6, 2); }
+        c.fillStyle = 'rgba(120,130,135,.18)'; if (hor) { c.fillRect(px, py + 2, TS, 1); c.fillRect(px, py + TS - 3, TS, 1); } else { c.fillRect(px + 2, py, 1, TS); c.fillRect(px + TS - 3, py, 1, TS); }
+      }
+      if (dv < 40) { c.fillStyle = `rgba(0,0,0,${.15 + (dv % 7) * .03})`; c.beginPath(); c.ellipse(px + (dv % 13) + 5, py + (dv % 11) + 6, 3 + dv % 5, 2 + dv % 3, dv, 0, TAU); c.fill(); }
+      if (dv > 248 && t === T.FLOOR) { c.strokeStyle = 'rgba(30,30,30,.9)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(px + 2, py + 4); c.bezierCurveTo(px + 10, py + 20, px + 16, py, px + 22, py + 18); c.stroke(); }
+      if (t === T.VENT) {
+        c.fillStyle = '#0a0c0d'; c.fillRect(px + 3, py + 3, TS - 6, TS - 6);
+        c.strokeStyle = '#3d454b'; c.lineWidth = 1.2; for (let k = -TS; k < TS; k += 4) { c.beginPath(); c.moveTo(px + 3 + Math.max(0, k), py + 3 + Math.max(0, -k)); c.lineTo(px + 3 + Math.min(TS - 6, k + TS - 6), py + 3 + Math.min(TS - 6, TS - 6 - k)); c.stroke(); }
+        c.strokeStyle = '#8a7420'; c.setLineDash([3, 3]); c.strokeRect(px + 1.5, py + 1.5, TS - 3, TS - 3); c.setLineDash([]);
+      }
+    } else if (t === T.WALL) {
+      c.fillStyle = '#2c3237'; c.fillRect(px, py, TS, TS);
+      c.fillStyle = '#353c42'; c.fillRect(px + 2, py + 2, TS - 4, TS - 4);
+      if (dv & 2) { c.fillStyle = '#242a2e'; c.fillRect(px + 2, py + TS / 2 - 1, TS - 4, 2); }
+      if (dv % 9 === 0) { c.fillStyle = '#48403a'; c.fillRect(px, py + 6, TS, 3); }
+      // faces toward floor read as height
+      if (isFl(at(x, y + 1))) { c.fillStyle = '#171b1e'; c.fillRect(px, py + TS - 7, TS, 7); c.fillStyle = '#4a535a'; c.fillRect(px, py + TS - 8, TS, 1); }
+      if (isFl(at(x, y - 1))) { c.fillStyle = '#5a646b'; c.fillRect(px, py, TS, 2); }
+      if (isFl(at(x - 1, y))) { c.fillStyle = '#4b545b'; c.fillRect(px, py, 2, TS); }
+      if (isFl(at(x + 1, y))) { c.fillStyle = '#1c2124'; c.fillRect(px + TS - 3, py, 3, TS); }
+    }
+  }
+  // hazard paint at doors
+  for (const d of m.doors) {
+    const px = d.x * TS, py = d.y * TS;
+    c.save(); c.beginPath(); c.rect(px, py, TS, TS); c.clip();
+    c.fillStyle = '#3b3418'; c.fillRect(px, py, TS, TS);
+    c.strokeStyle = '#6d5b17'; c.lineWidth = 3; for (let k = -TS; k < TS * 2; k += 7) { c.beginPath(); c.moveTo(px + k, py); c.lineTo(px + k - TS, py + TS); c.stroke(); }
+    c.restore();
+  }
+  R_decal = document.createElement('canvas'); R_decal.width = W * TS; R_decal.height = H * TS; R_decalCtx = R_decal.getContext('2d');
+  R_light = document.createElement('canvas'); R_light.width = W; R_light.height = H; R_lctx = R_light.getContext('2d'); R_lid = R_lctx.createImageData(W, H);
+  R_lamp = new Float32Array(W * H);
+}
+
+function worldToScreen(x, y) { const z = G.cam.z; return [(x - G.cam.x) * TS * z + CW / 2, (y - G.cam.y) * TS * z + CH / 2]; }
+function screenToWorld(sx, sy) { const z = G.cam.z; return [(sx - CW / 2) / (TS * z) + G.cam.x, (sy - CH / 2) / (TS * z) + G.cam.y]; }
+
+function lampFlicker(L, t) {
+  if (L.kind === 'steady') return .92 + Math.sin(t * 2 + L.phase) * .04;
+  if (L.kind === 'flicker') { const v = Math.sin(t * 11 + L.phase) + Math.sin(t * 6.7 + L.phase * 2); return v > 1.35 ? .15 : .9; }
+  // broken: mostly dark, buzzing bursts
+  const b = Math.sin(t * 1.3 + L.phase) > .55 && Math.random() < .5;
+  if (b && Math.random() < .04 && G) { G.parts.push({ x: L.x + .5, y: L.y + .5, vx: (Math.random() - .5) * 3, vy: Math.random() * 2, t: .5, T: .5, c: 'spark' }); Snd.play('spark', .25); }
+  return b ? .85 : .06;
+}
+
+function render(dtReal) {
+  const t = performance.now() / 1000;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#020303'; ctx.fillRect(0, 0, CW, CH);
+  if (!G || !R_map) return;
+  const z = G.cam.z, S = TS;
+  const ox = CW / 2 - G.cam.x * S * z, oy = CH / 2 - G.cam.y * S * z;
+  ctx.setTransform(DPR * z, 0, 0, DPR * z, ox * DPR, oy * DPR);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(R_map, 0, 0);
+  ctx.drawImage(R_decal, 0, 0);
+  const W = G.W, H = G.H, map = G.map;
+  // view bounds in tiles
+  const [vx0, vy0] = screenToWorld(0, 0), [vx1, vy1] = screenToWorld(CW, CH);
+  const inView = (x, y, pad = 2) => x > vx0 - pad && x < vx1 + pad && y > vy0 - pad && y < vy1 + pad;
+  // zones
+  ctx.save();
+  for (let i = 0; i < G.N; i++) if (G.zone[i] && G.explored[i]) { const x = tx(i), y = ty(i); ctx.fillStyle = 'rgba(80,230,140,.10)'; ctx.fillRect(x * S + 1, y * S + 1, S - 2, S - 2); if ((x + y) % 2 === 0) { ctx.strokeStyle = 'rgba(80,230,140,.25)'; ctx.strokeRect(x * S + 4, y * S + 4, S - 8, S - 8); } }
+  if (G.consoleTile != null) { const x = tx(G.consoleTile), y = ty(G.consoleTile); ctx.fillStyle = '#1c2a33'; ctx.fillRect(x * S + 3, y * S + 3, S - 6, S - 6); ctx.fillStyle = (t * 2 | 0) % 2 ? '#6fd3ff' : '#2a8fc4'; ctx.fillRect(x * S + 6, y * S + 6, S - 12, 6); }
+  for (const v of map.vents) {
+    if (v.sealed) { ctx.fillStyle = '#5b3a1a'; ctx.fillRect(v.x * S + 3, v.y * S + 3, S - 6, S - 6); ctx.strokeStyle = '#ff9a3c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(v.x * S + 4, v.y * S + 4); ctx.lineTo(v.x * S + S - 4, v.y * S + S - 4); ctx.moveTo(v.x * S + S - 4, v.y * S + 4); ctx.lineTo(v.x * S + 4, v.y * S + S - 4); ctx.stroke(); }
+    if (v.spawnFx > 0) { v.spawnFx -= dtReal; }
+  }
+  ctx.restore();
+  // doors
+  for (const d of map.doors) {
+    if (!inView(d.x, d.y)) continue;
+    const px = d.x * S, py = d.y * S, a = d.anim, sh = d.shake > 0 ? (Math.random() - .5) * 2 : 0; if (d.shake > 0) d.shake -= dtReal;
+    ctx.save(); ctx.translate(px + S / 2 + sh, py + S / 2);
+    if (d.ax === 1) ctx.rotate(Math.PI / 2);
+    // door slides along x in local space; passage runs along local y
+    if (d.state === 'broken') { ctx.fillStyle = '#3a3f43'; ctx.fillRect(-S / 2, -3, 5, 6); ctx.fillRect(S / 2 - 6, -2, 6, 5); ctx.restore(); continue; }
+    const half = S / 2 * (1 - a * .92);
+    const col = d.state === 'welded' ? '#6a5b4e' : '#5d666d';
+    ctx.fillStyle = col; ctx.fillRect(-S / 2, -4, half, 8); ctx.fillRect(S / 2 - half, -4, half, 8);
+    ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(-S / 2, 2, half, 2); ctx.fillRect(S / 2 - half, 2, half, 2);
+    if (a < .1) {
+      ctx.fillStyle = '#e1b12c'; for (let k = -S / 2 + 2; k < S / 2 - 2; k += 6) ctx.fillRect(k, -4, 3, 2);
+      if (d.state === 'welded') { ctx.strokeStyle = `rgba(255,${150 + Math.sin(t * 5) * 40},60,.9)`; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -5); for (let k = -5; k <= 5; k += 2) ctx.lineTo(k % 4 ? 1.5 : -1.5, k); ctx.stroke(); }
+    }
+    ctx.restore();
+    const lc = d.state === 'open' ? '#4ee38a' : d.state === 'closed' ? '#ffd23f' : d.state === 'locked' ? '#ff4b3e' : '#ffffff';
+    ctx.fillStyle = lc; ctx.fillRect(px + (d.ax === 1 ? S / 2 - 1.5 : 1), py + (d.ax === 1 ? 1 : S / 2 - 1.5), 3, 3);
+  }
+  // fire
+  for (let i = 0; i < G.N; i++) {
+    const f = G.fire[i]; if (f <= 0) continue; const x = tx(i), y = ty(i); if (!inView(x, y)) continue;
+    const k = Math.min(1, f / 2);
+    for (let j = 0; j < 4; j++) { const fx = x * S + S / 2 + Math.sin(t * 9 + i + j * 2) * 5, fy = y * S + S / 2 + Math.cos(t * 7 + j * 3 + i) * 5; ctx.fillStyle = j % 2 ? `rgba(255,120,20,${.55 * k})` : `rgba(255,210,80,${.5 * k})`; ctx.beginPath(); ctx.arc(fx, fy, 5 + Math.sin(t * 13 + j + i) * 2, 0, TAU); ctx.fill(); }
+  }
+  // arcs
+  const selArr = [...G.sel];
+  for (const m of G.marines) {
+    if (!m.alive || m.out) continue;
+    const sel = G.sel.has(m.idx);
+    if (!sel && !m.ow) continue;
+    ctx.fillStyle = hexA(m.color, sel ? (m.ow ? .2 : .13) : .07);
+    for (const i of m.arc) ctx.fillRect(tx(i) * S + 2, ty(i) * S + 2, S - 4, S - 4);
+    if (m.ow || sel) {
+      ctx.strokeStyle = hexA(m.color, sel ? .55 : .3); ctx.lineWidth = 1; ctx.setLineDash(m.ow ? [4, 3] : [1, 3]);
+      const rr = rangeOf(m) * S;
+      ctx.beginPath(); ctx.moveTo(m.x * S, m.y * S); ctx.lineTo(m.x * S + Math.cos(m.face - ARC) * rr, m.y * S + Math.sin(m.face - ARC) * rr); ctx.moveTo(m.x * S, m.y * S); ctx.lineTo(m.x * S + Math.cos(m.face + ARC) * rr, m.y * S + Math.sin(m.face + ARC) * rr); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
+  // items, nests, npcs
+  for (const n of G.nests) { if (n.dead || !G.explored[n.tile]) continue; drawNest(tx(n.tile) + .5, ty(n.tile) + .5, n, t); }
+  for (const it of G.items) { if (it.secured || it.carrier >= 0) continue; drawItem(tx(it.tile) + .5, ty(it.tile) + .5, it.kind, t); }
+  for (const n of G.npcs) { if (n.dead || n.rescued) continue; if (!G.vis[n.tile] && !n.found && n.kind === 'surv') continue; drawHuman(n.x, n.y, n.kind, t); }
+  // aliens
+  for (const a of G.aliens) { if (a.dead || !G.vis[a.tile]) continue; drawAlien(a, t); }
+  // marines
+  for (const m of G.marines) { if (!m.alive || m.out) continue; drawMarine(m, G.sel.has(m.idx), t); }
+  // fx
+  for (const f of G.fx) {
+    if (f.k === 'tracer') { ctx.strokeStyle = f.c; ctx.globalAlpha = clamp(f.t / f.T, 0, 1); ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(f.x0 * S, f.y0 * S); ctx.lineTo(f.x1 * S, f.y1 * S); ctx.stroke(); ctx.globalAlpha = 1; }
+    else if (f.k === 'flame') { const k = f.t / f.T; const gr = ctx.createLinearGradient(f.x0 * S, f.y0 * S, f.x1 * S, f.y1 * S); gr.addColorStop(0, `rgba(255,230,120,${k})`); gr.addColorStop(1, `rgba(255,90,10,${k * .8})`); ctx.strokeStyle = gr; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(f.x0 * S, f.y0 * S); ctx.lineTo(f.x1 * S, f.y1 * S); ctx.stroke(); ctx.lineCap = 'butt'; }
+    else if (f.k === 'claw') { ctx.strokeStyle = `rgba(255,255,255,${f.t / f.T})`; ctx.lineWidth = 1.5; ctx.save(); ctx.translate(f.x * S, f.y * S); ctx.rotate(f.a + Math.PI / 2); for (let k = -1; k <= 1; k++) { ctx.beginPath(); ctx.moveTo(k * 4 - 6, -8); ctx.lineTo(k * 4 + 6, 8); ctx.stroke(); } ctx.restore(); }
+    f.t -= dtReal * (G.frz.on ? 0 : 1);
+  }
+  G.fx = G.fx.filter(f => f.t > 0);
+  for (const p of G.parts) {
+    const k = p.t / p.T;
+    ctx.fillStyle = p.c === 'spark' ? `rgba(255,${200 + Math.random() * 55},120,${k})` : p.c === 'ember' ? `rgba(255,140,40,${k})` : p.c === 'blood' ? `rgba(170,20,20,${k})` : `rgba(190,210,60,${k})`;
+    ctx.fillRect(p.x * S - 1, p.y * S - 1, p.c === 'ichor' ? 2.5 : 2, 2);
+    if (!G.frz.on) { p.x += p.vx * dtReal; p.y += p.vy * dtReal; p.vx *= .92; p.vy *= .92; p.t -= dtReal; }
+  }
+  G.parts = G.parts.filter(p => p.t > 0); if (G.parts.length > 600) G.parts.splice(0, G.parts.length - 600);
+  // ===== lighting =====
+  const L = R_lamp; L.fill(0);
+  for (const lp of map.lamps) { const f = lampFlicker(lp, t); lp.cur = f; const ar = lp.tiles; for (let k = 0; k < ar.length; k += 2) L[ar[k]] += ar[k + 1] * f; }
+  for (let i = 0; i < G.N; i++) if (G.fire[i] > 0) { const x = tx(i), y = ty(i), fl = .8 + Math.random() * .2; for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue; L[yy * W + xx] += fl * (1 - Math.hypot(dx, dy) / 3); } }
+  for (const f of G.flashes) { const r = f.r, x0 = Math.floor(f.x - r), y0 = Math.floor(f.y - r); for (let y = y0; y <= f.y + r; y++) for (let x = x0; x <= f.x + r; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const d = Math.hypot(x + .5 - f.x, y + .5 - f.y); if (d < r && !opaqueAt(y * W + x)) L[y * W + x] += f.i * (1 - d / r); } if (!G.frz.on) f.t -= dtReal; }
+  G.flashes = G.flashes.filter(f => f.t > 0);
+  const D = R_lid.data, alarm = (G.alarm || G.alarmT > 0) ? (Math.sin(t * 5) * .5 + .5) : 0;
+  const rr = Math.round(5 + alarm * 70), gg = 6, bb = Math.round(10 - alarm * 6);
+  for (let i = 0, p = 0; i < G.N; i++, p += 4) {
+    let a;
+    if (!G.explored[i]) a = 1;
+    else if (G.vis[i]) a = 1 - clamp(.22 + G.torch[i] * .9 + L[i] * .8, 0, 1) * .97;
+    else a = 1 - clamp(.12 + L[i] * .35, 0, .42);
+    D[p] = rr; D[p + 1] = gg; D[p + 2] = bb; D[p + 3] = a * 255;
+  }
+  R_lctx.putImageData(R_lid, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(R_light, 0, 0, W, H, 0, 0, W * S, H * S);
+  // additive glows
+  ctx.globalCompositeOperation = 'lighter';
+  for (const m of G.marines) {
+    if (!m.alive || m.out) continue;
+    const gr = ctx.createRadialGradient(m.x * S, m.y * S, 2, m.x * S, m.y * S, S * 6);
+    gr.addColorStop(0, 'rgba(255,235,190,.16)'); gr.addColorStop(1, 'rgba(255,235,190,0)');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(m.x * S, m.y * S); ctx.arc(m.x * S, m.y * S, S * 6, m.face - .5, m.face + .5); ctx.closePath(); ctx.fill();
+  }
+  for (const f of G.flashes) { const gr = ctx.createRadialGradient(f.x * S, f.y * S, 0, f.x * S, f.y * S, f.r * S * .6); gr.addColorStop(0, `rgba(255,220,140,${.5 * f.i})`); gr.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = gr; ctx.fillRect(f.x * S - f.r * S, f.y * S - f.r * S, f.r * S * 2, f.r * S * 2); }
+  for (const lp of map.lamps) { if (!G.explored[lp.y * W + lp.x] || lp.cur < .3) continue; const gr = ctx.createRadialGradient(lp.x * S + S / 2, lp.y * S + S / 2, 0, lp.x * S + S / 2, lp.y * S + S / 2, S * 1.6); gr.addColorStop(0, `rgba(190,220,255,${.22 * lp.cur})`); gr.addColorStop(1, 'rgba(190,220,255,0)'); ctx.fillStyle = gr; ctx.fillRect(lp.x * S - S, lp.y * S - S, S * 3, S * 3); ctx.fillStyle = `rgba(230,245,255,${.8 * lp.cur})`; ctx.fillRect(lp.x * S + S / 2 - 1.5, lp.y * S + S / 2 - 1.5, 3, 3); }
+  ctx.globalCompositeOperation = 'source-over';
+  // ===== HUD layer in world space =====
+  // tracker blips
+  for (const b of G.blips) {
+    const age = G.t - b.t + (G.frz.on ? 0 : 0); const k = clamp(1 - age / 1.6, .15, 1);
+    const r = (b.big ? .45 : .32) * S;
+    ctx.fillStyle = `rgba(140,242,200,${.55 * k})`; ctx.beginPath(); ctx.arc(b.x * S, b.y * S, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = `rgba(140,242,200,${.8 * k})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(b.x * S, b.y * S, r + (1 - k) * S * .8 + 2, 0, TAU); ctx.stroke();
+  }
+  // objective markers (known from the briefing)
+  const mark = (x, y, col, label) => { ctx.strokeStyle = col; ctx.lineWidth = 1.5; const s = 7 + Math.sin(t * 4) * 1.5; ctx.beginPath(); ctx.moveTo(x * S, y * S - s - 6); ctx.lineTo(x * S + s, y * S - 6); ctx.lineTo(x * S, y * S + s - 6); ctx.lineTo(x * S - s, y * S - 6); ctx.closePath(); ctx.stroke(); if (label) { ctx.fillStyle = col; ctx.font = '600 8px "Chakra Petch",sans-serif'; ctx.textAlign = 'center'; ctx.fillText(label, x * S, y * S - s - 9); } };
+  for (const it of G.items) if (!it.secured && it.carrier < 0 && !G.vis[it.tile]) mark(tx(it.tile) + .5, ty(it.tile) + .5, '#6fd3ff', it.kind === 'relic' ? 'ARTEFACT' : it.kind === 'key' ? 'KEY' : 'CORE');
+  for (const n of G.nests) if (!n.dead && !G.vis[n.tile]) mark(tx(n.tile) + .5, ty(n.tile) + .5, '#c6e04a', 'NEST');
+  for (const n of G.npcs) if (n.kind === 'surv' && !n.dead && !n.rescued && !n.found && !G.vis[n.tile]) mark(n.x, n.y, '#ffb347', 'LIFE SIGN');
+  for (const v of map.vents) if (v.target && !v.sealed) mark(v.x + .5, v.y + .5, '#ff9a3c', 'SEAL');
+  // selection paths
+  for (const m of G.marines) {
+    if (!G.sel.has(m.idx) || !m.alive || m.out || !m.path.length) continue;
+    ctx.strokeStyle = hexA(m.color, .7); ctx.setLineDash([2, 4]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m.x * S, m.y * S);
+    for (const i of m.path) ctx.lineTo((tx(i) + .5) * S, (ty(i) + .5) * S); ctx.stroke(); ctx.setLineDash([]);
+    const e = m.path[m.path.length - 1]; ctx.strokeStyle = m.color; ctx.strokeRect(tx(e) * S + 4, ty(e) * S + 4, S - 8, S - 8);
+    if (m.endFace != null) { const ex = (tx(e) + .5) * S, ey = (ty(e) + .5) * S; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex + Math.cos(m.endFace) * S, ey + Math.sin(m.endFace) * S); ctx.stroke(); }
+  }
+  // right-drag preview
+  if (UI.drag && UI.drag.right && UI.drag.moved) { const d = UI.drag; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; const [ax, ay] = [tx(d.tile) + .5, ty(d.tile) + .5]; ctx.beginPath(); ctx.moveTo(ax * S, ay * S); ctx.lineTo(d.wx * S, d.wy * S); ctx.stroke(); ctx.strokeRect(tx(d.tile) * S + 3, ty(d.tile) * S + 3, S - 6, S - 6); const ang = Math.atan2(d.wy - ay, d.wx - ax); ctx.beginPath(); ctx.moveTo(ax * S, ay * S); ctx.arc(ax * S, ay * S, S * 4, ang - ARC, ang + ARC); ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill(); }
+  // hover
+  if (UI.hover != null && UI.mode !== 'none') { const i = UI.hover; ctx.strokeStyle = UI.mode === 'flame' ? '#ff9a3c' : 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; if (UI.mode === 'flame') { for (const j of flameTiles(i)) ctx.strokeRect(tx(j) * S + 1, ty(j) * S + 1, S - 2, S - 2); } else ctx.strokeRect(tx(i) * S + .5, ty(i) * S + .5, S - 1, S - 1); }
+  // marine status labels above darkness
+  for (const m of G.marines) { if (!m.alive || m.out) continue; drawMarineLabel(m, t); }
+  // selection box
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (UI.drag && !UI.drag.right && UI.drag.box) { const d = UI.drag; ctx.strokeStyle = 'rgba(140,242,200,.8)'; ctx.setLineDash([4, 3]); ctx.strokeRect(Math.min(d.sx, d.cx), Math.min(d.sy, d.cy), Math.abs(d.cx - d.sx), Math.abs(d.cy - d.sy)); ctx.setLineDash([]); }
+  // off-screen danger arrows
+  for (const m of G.marines) {
+    if (!m.alive || m.out) continue;
+    const danger = m.melee || m.jam > 0 || (G.t - m.dmgT < 2);
+    const [sx, sy] = worldToScreen(m.x, m.y);
+    if (sx > 20 && sy > 20 && sx < CW - 20 && sy < CH - 150) continue;
+    const cx = CW / 2, cy = (CH - 140) / 2, ang = Math.atan2(sy - cy, sx - cx);
+    const ex = clamp(sx, 28, CW - 28), ey = clamp(sy, 28, CH - 170);
+    ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
+    ctx.fillStyle = danger ? ((t * 4 | 0) % 2 ? '#ff4b3e' : '#ffd23f') : hexA(m.color, .8);
+    ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.font = '600 11px "Chakra Petch",sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(m.idx + 1), ex, ey + 22);
+  }
+}
+
+function hexA(h, a) { const n = parseInt(h.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+
+function drawMarine(m, sel, t) {
+  const S = TS; ctx.save(); ctx.translate(m.x * S, m.y * S);
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(2, 3, S * .42, S * .36, 0, 0, TAU); ctx.fill();
+  if (sel) { ctx.strokeStyle = m.color; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]); ctx.beginPath(); ctx.arc(0, 0, S * .58, t * 1.5, t * 1.5 + TAU); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.rotate(m.face);
+  const hit = G.t - m.dmgT < .15;
+  // weapon
+  ctx.fillStyle = '#15181a';
+  if (m.weapon === 'heavy') { ctx.fillRect(2, 3, S * .62, 3.5); ctx.fillRect(2, -1, S * .62, 3); ctx.fillStyle = '#5a5f63'; ctx.fillRect(S * .5, -1.5, 4, 8); }
+  else if (m.weapon === 'flame') { ctx.fillRect(2, 2, S * .5, 4); ctx.fillStyle = '#9a3b14'; ctx.fillRect(-S * .45, -4, 5, 8); if (m.fuel > 0) { ctx.fillStyle = `rgba(110,190,255,${.6 + Math.random() * .4})`; ctx.fillRect(S * .5 + 2, 3, 2, 2); } }
+  else if (m.weapon === 'blade') { ctx.strokeStyle = `rgba(120,200,255,${.75 + Math.sin(t * 20) * .2})`; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(4, 5); ctx.lineTo(S * .7, 7); ctx.stroke(); ctx.fillStyle = '#3a4248'; ctx.fillRect(-4, -S * .4, 7, 8); }
+  else { ctx.fillRect(2, 2, S * .52, 4.5); ctx.fillStyle = '#3d4348'; ctx.fillRect(4, 1, 6, 6.5); }
+  // body
+  ctx.fillStyle = hit ? '#ffffff' : '#4b545a'; ctx.beginPath(); ctx.ellipse(0, 0, S * .3, S * .38, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = hit ? '#fff' : m.color; ctx.beginPath(); ctx.ellipse(-1, -S * .3, S * .2, S * .14, 0, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(-1, S * .3, S * .2, S * .14, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#2a3034'; ctx.fillRect(-S * .32, -S * .18, S * .16, S * .36);
+  ctx.fillStyle = '#6c757b'; ctx.beginPath(); ctx.arc(2, 0, S * .15, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#c9f3ff'; ctx.fillRect(S * .1, -2, 3, 4);
+  if (m.carry) { ctx.fillStyle = '#6fd3ff'; ctx.fillRect(-S * .42, -4, 6, 8); }
+  ctx.restore();
+}
+
+function drawMarineLabel(m, t) {
+  const S = TS, x = m.x * S, y = m.y * S - S * .62;
+  ctx.font = '600 8px "Chakra Petch",sans-serif'; ctx.textAlign = 'center';
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(x - 13, y - 7, 26, 8);
+  ctx.fillStyle = m.color; ctx.fillText(m.idx + 1 + (m.ow ? ' OW' : ''), x, y - .5);
+  for (let k = 0; k < m.maxHp; k++) { ctx.fillStyle = k < m.hp ? '#8cf2c8' : '#4a2522'; ctx.fillRect(x - m.maxHp * 2.5 + k * 5, y + 1.5, 4, 2); }
+  let st = null, col = '#ffd23f';
+  if (m.melee) { st = 'MELEE'; col = '#ff4b3e'; } else if (m.jam > 0) st = 'JAMMED'; else if (m.act) st = m.act.kind === 'reload' ? 'RELOAD' : m.act.kind === 'pickup' ? 'GRAB' : m.act.op ? m.act.op.toUpperCase() : 'WELD'; else if (m.panicT > 0) { st = m.trait === 'reckless' ? 'BERSERK' : 'PANIC'; col = '#ff9a3c'; }
+  if (st) {
+    if (st === 'JAMMED' && (t * 4 | 0) % 2) col = '#ff4b3e';
+    ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(x - 17, y - 17, 34, 9); ctx.fillStyle = col; ctx.fillText(st, x, y - 10);
+    if (m.act) { const k = 1 - m.act.t / m.act.T; ctx.fillStyle = '#6fd3ff'; ctx.fillRect(x - 15, y - 6.5, 30 * k, 1.5); }
+  }
+}
+
+function drawAlien(a, t) {
+  const S = TS, big = a.kind === 'brute' ? 1.3 : 1, hit = G.t - a.hitT < .1;
+  ctx.save(); ctx.translate(a.x * S, a.y * S); ctx.rotate(a.face); ctx.scale(big, big);
+  ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.beginPath(); ctx.ellipse(2, 2, S * .42, S * .28, 0, 0, TAU); ctx.fill();
+  const w = Math.sin(a.anim) * .6;
+  ctx.strokeStyle = hit ? '#fff' : '#3c2d47'; ctx.lineWidth = 2;
+  for (const s of [-1, 1]) {
+    // claws: two long arms forward, legs behind
+    ctx.beginPath(); ctx.moveTo(2, s * 3); ctx.lineTo(S * .35, s * (6 + w * 3 * s)); ctx.lineTo(S * .58, s * (3 + w * 2)); ctx.stroke();
+    ctx.strokeStyle = hit ? '#fff' : '#d9d3c0'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(S * .58, s * (3 + w * 2)); ctx.lineTo(S * .7, s * (1 + w)); ctx.stroke();
+    ctx.strokeStyle = hit ? '#fff' : '#3c2d47'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-3, s * 3); ctx.lineTo(-S * .2, s * (S * .35 - w * 3 * s)); ctx.stroke();
+  }
+  ctx.fillStyle = hit ? '#fff' : '#2a1f31'; ctx.beginPath(); ctx.ellipse(-1, 0, S * .32, S * .2, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = hit ? '#fff' : '#5c4a6a'; for (let k = -2; k <= 1; k++) { ctx.fillRect(k * 4 - 1, -1.2, 2.5, 2.4); }
+  ctx.fillStyle = hit ? '#fff' : '#433650'; ctx.beginPath(); ctx.ellipse(S * .28, 0, S * .14, S * .11, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#ff5a3c'; ctx.fillRect(S * .34, -2.5, 1.5, 1.5); ctx.fillRect(S * .34, 1, 1.5, 1.5);
+  ctx.strokeStyle = '#2a1f31'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-S * .3, 0); ctx.quadraticCurveTo(-S * .5, w * 6, -S * .7, Math.sin(a.anim * .7) * 5); ctx.stroke();
+  ctx.restore();
+}
+function drawNest(x, y, n, t) {
+  const S = TS, p = 1 + Math.sin(t * 2 + n.id) * .05, r = (n.mother ? .95 : .7) * S * p;
+  ctx.save(); ctx.translate(x * S, y * S);
+  for (let k = 0; k < 7; k++) { const a = k / 7 * TAU + n.id; ctx.fillStyle = k % 2 ? '#2f3a14' : '#3d2a3e'; ctx.beginPath(); ctx.ellipse(Math.cos(a) * r * .5, Math.sin(a) * r * .5, r * .55, r * .4, a, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = '#4a5a1e'; ctx.beginPath(); ctx.arc(0, 0, r * .55, 0, TAU); ctx.fill();
+  for (let k = 0; k < 5; k++) { const a = k * 1.3 + n.id; ctx.fillStyle = `rgba(210,240,90,${.5 + Math.sin(t * 3 + k) * .3})`; ctx.beginPath(); ctx.arc(Math.cos(a) * r * .4, Math.sin(a) * r * .4, 2.2, 0, TAU); ctx.fill(); }
+  ctx.fillStyle = 'rgba(0,0,0,.6)'; ctx.fillRect(-14, r + 2, 28, 3); ctx.fillStyle = '#c6e04a'; ctx.fillRect(-14, r + 2, 28 * n.hp / n.max, 3);
+  ctx.restore();
+}
+function drawItem(x, y, kind, t) {
+  const S = TS; ctx.save(); ctx.translate(x * S, y * S);
+  const col = kind === 'relic' ? '#f2c94c' : kind === 'key' ? '#ff9a3c' : '#6fd3ff';
+  ctx.fillStyle = '#1a1f22'; ctx.fillRect(-7, -7, 14, 14); ctx.fillStyle = col; ctx.globalAlpha = .7 + Math.sin(t * 4) * .3;
+  if (kind === 'relic') { ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(5, 0); ctx.lineTo(0, 6); ctx.lineTo(-5, 0); ctx.fill(); } else ctx.fillRect(-4, -4, 8, 8);
+  ctx.restore();
+}
+function drawHuman(x, y, kind, t) {
+  const S = TS; ctx.save(); ctx.translate(x * S, y * S);
+  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(1, 2, S * .25, S * .2, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = kind === 'eng' ? '#d9a521' : '#d8682a'; ctx.beginPath(); ctx.ellipse(0, 0, S * .2, S * .24, 0, 0, TAU); ctx.fill();
+  ctx.fillStyle = kind === 'eng' ? '#ffe25c' : '#e7c9a8'; ctx.beginPath(); ctx.arc(0, 0, S * .11, 0, TAU); ctx.fill();
+  if (kind === 'eng' && G.hold && !G.hold.paused && (t * 6 | 0) % 2) { ctx.fillStyle = '#9fe8ff'; ctx.fillRect(S * .2, -2, 3, 3); }
+  ctx.restore();
+}
+
+// ===== helmet cams: tiny raycaster =====
+const CAMW = 96, CAMH = 64;
+const ALIEN_BMP = ['....#..#....', '...##..##...', '..#.####.#..', '.#.######.#.', '#..#*##*#..#', '#.########.#', '..########..', '.#.######.#.', '#..##..##..#', '..##....##..', '.##......##.', '##........##'];
+const MAR_BMP = ['...####...', '..######..', '.##****##.', '##########', '#.######.#', '#.######.#', '..######..', '..##..##..', '..##..##..', '.###..###.'];
+function renderCam(m, img, zb) {
+  const d = img.data, w = CAMW, h = CAMH, map = G.map, W = G.W;
+  if (!m.alive || m.out) {
+    for (let p = 0; p < d.length; p += 4) { const v = m.out ? 10 : Math.random() * 90; d[p] = m.out ? 8 : v; d[p + 1] = m.out ? 30 : v; d[p + 2] = m.out ? 20 : v; d[p + 3] = 255; }
+    return;
+  }
+  const px = m.x, py = m.y, dx = Math.cos(m.face), dy = Math.sin(m.face), plx = -dy * .72, ply = dx * .72;
+  const flash = G.t - m.firedT < .07 ? .6 : 0, alarm = (G.alarm || G.alarmT > 0) ? (Math.sin(performance.now() / 200) * .5 + .5) * .35 : 0;
+  const jam = m.jam > 0;
+  // floor & ceiling
+  for (let y = 0; y < h; y++) {
+    const floor = y > h / 2, p = y - h / 2; if (p === 0) continue;
+    const rowD = (h / 2) / Math.abs(p);
+    const fx0 = px + rowD * (dx - plx), fy0 = py + rowD * (dy - ply), stx = rowD * 2 * plx / w, sty = rowD * 2 * ply / w;
+    let fx = fx0, fy = fy0;
+    const sh = clamp(1.25 / (1 + rowD * .55), 0, 1) + flash * .4;
+    for (let x = 0; x < w; x++) {
+      const q = (y * w + x) * 4;
+      const ix = Math.floor(fx), iy = Math.floor(fy);
+      let c = floor ? (((ix + iy) & 1) ? 34 : 28) : 16;
+      if (floor) { const fr = fx - ix, fr2 = fy - iy; if (fr < .06 || fr2 < .06) c = 18; if (ix >= 0 && iy >= 0 && ix < W && iy < G.H && G.fire[iy * W + ix] > 0) { d[q] = 255 * sh; d[q + 1] = 120 * sh; d[q + 2] = 30 * sh; d[q + 3] = 255; fx += stx; fy += sty; continue; } }
+      d[q] = c * sh * (1 + alarm * 2); d[q + 1] = c * sh * 1.05; d[q + 2] = c * sh * 1.12; d[q + 3] = 255;
+      fx += stx; fy += sty;
+    }
+  }
+  // walls
+  for (let x = 0; x < w; x++) {
+    const cxm = 2 * x / w - 1, rdx = dx + plx * cxm, rdy = dy + ply * cxm;
+    let mx = Math.floor(px), my = Math.floor(py);
+    const ddx = Math.abs(1 / rdx), ddy = Math.abs(1 / rdy);
+    let sx, sy, sdx, sdy;
+    if (rdx < 0) { sx = -1; sdx = (px - mx) * ddx; } else { sx = 1; sdx = (mx + 1 - px) * ddx; }
+    if (rdy < 0) { sy = -1; sdy = (py - my) * ddy; } else { sy = 1; sdy = (my + 1 - py) * ddy; }
+    let side = 0, hit = 0, steps = 0, tt = 0;
+    while (!hit && steps++ < 30) {
+      if (sdx < sdy) { sdx += ddx; mx += sx; side = 0; } else { sdy += ddy; my += sy; side = 1; }
+      if (mx < 0 || my < 0 || mx >= W || my >= G.H) { hit = 1; tt = T.VOID; break; }
+      const i = my * W + mx; if (opaqueAt(i)) { hit = 1; tt = map.g[i]; }
+    }
+    const dist = side === 0 ? sdx - ddx : sdy - ddy;
+    zb[x] = dist;
+    if (!hit) continue;
+    const lh = Math.floor(h / Math.max(.05, dist));
+    const y0 = Math.max(0, (h - lh) >> 1), y1 = Math.min(h - 1, (h + lh) >> 1);
+    let wx = side === 0 ? py + dist * rdy : px + dist * rdx; wx -= Math.floor(wx);
+    const lit = (mx >= 0 && my >= 0 && mx < W && my < G.H) ? R_lamp[clamp(my - sy * (side === 1 ? 1 : 0), 0, G.H - 1) * W + clamp(mx - sx * (side === 0 ? 1 : 0), 0, W - 1)] || 0 : 0;
+    const sh = clamp(1.3 / (1 + dist * .5) + lit * .4 + flash, 0, 1.4) * (side ? .78 : 1);
+    let r, g, b;
+    if (tt === T.DOOR) { const stripe = ((wx * 8) | 0) % 2; r = stripe ? 120 : 90; g = stripe ? 104 : 96; b = stripe ? 40 : 86; if (wx < .04 || wx > .96) r = g = b = 30; }
+    else { const panel = wx < .05 || wx > .95 || Math.abs(wx - .5) < .02; r = panel ? 40 : 70; g = panel ? 46 : 78; b = panel ? 50 : 86; }
+    for (let y = y0; y <= y1; y++) {
+      const q = (y * w + x) * 4, v = (y - (h - lh) / 2) / lh; const band = v > .78 && v < .82 ? .6 : 1;
+      d[q] = Math.min(255, r * sh * band * (1 + alarm * 1.5)); d[q + 1] = Math.min(255, g * sh * band); d[q + 2] = Math.min(255, b * sh * band);
+    }
+  }
+  // sprites
+  const sprites = [], bit = 1 << m.idx;
+  for (const a of G.aliens) if (!a.dead && (G.visBy[a.tile] & bit)) sprites.push({ x: a.x, y: a.y, k: 'a', s: a.kind === 'brute' ? 1.15 : .9, hit: G.t - a.hitT < .1 });
+  for (const o of G.marines) if (o !== m && o.alive && !o.out && (G.visBy[o.tile] & bit)) sprites.push({ x: o.x, y: o.y, k: 'm', col: o.color });
+  for (const n of G.npcs) if (!n.dead && !n.rescued && (G.visBy[n.tile] & bit)) sprites.push({ x: n.x, y: n.y, k: 'h' });
+  for (const n of G.nests) if (!n.dead && (G.visBy[n.tile] & bit)) sprites.push({ x: tx(n.tile) + .5, y: ty(n.tile) + .5, k: 'n' });
+  const inv = 1 / (plx * dy - dx * ply);
+  for (const s of sprites) { const rx = s.x - px, ry = s.y - py; s.tx = inv * (dy * rx - dx * ry); s.ty = inv * (-ply * rx + plx * ry); }
+  sprites.sort((a, b) => b.ty - a.ty);
+  for (const s of sprites) {
+    if (s.ty <= .2) continue;
+    const scx = Math.floor(w / 2 * (1 + s.tx / s.ty)), size = Math.floor(h / s.ty * (s.s || .85));
+    const bmp = s.k === 'a' ? ALIEN_BMP : MAR_BMP, bw = bmp[0].length, bh = bmp.length;
+    const top = Math.floor(h / 2 + h / s.ty / 2 - size), left = scx - (size >> 1);
+    const sh = clamp(1.4 / (1 + s.ty * .45) + flash, .15, 1.3);
+    for (let x = Math.max(0, left); x < Math.min(w, left + size); x++) {
+      if (s.ty >= zb[x]) continue;
+      const u = Math.floor((x - left) / size * bw);
+      for (let y = Math.max(0, top); y < Math.min(h, top + size); y++) {
+        const v = Math.floor((y - top) / size * bh);
+        let r, g, b;
+        if (s.k === 'n') { const dd = Math.hypot((x - left) / size - .5, (y - top) / size - .7); if (dd > .35) continue; r = 70; g = 90; b = 30; }
+        else if (s.k === 'h') { const dd = Math.abs((x - left) / size - .5); if (dd > .14 || (y - top) / size < .35) continue; r = 210; g = 110; b = 50; }
+        else {
+          const ch = bmp[v][u]; if (ch === '.') continue;
+          if (s.k === 'a') { if (ch === '*') { r = 255; g = 70; b = 50; } else { r = s.hit ? 255 : 95; g = s.hit ? 255 : 70; b = s.hit ? 255 : 115; } }
+          else { if (ch === '*') { r = 180; g = 240; b = 255; } else { const n = parseInt(s.col.slice(1), 16); r = (n >> 16) * .6; g = ((n >> 8) & 255) * .6; b = (n & 255) * .6; } }
+        }
+        const q = (y * w + x) * 4; const e = (s.k === 'a' && (r === 255 && g === 70)) ? 1.2 : sh; d[q] = Math.min(255, r * e); d[q + 1] = Math.min(255, g * e); d[q + 2] = Math.min(255, b * e);
+      }
+    }
+  }
+  // weapon in view
+  const gx = w / 2 + 10, gy = h - 1;
+  for (let y = h - 14; y < h; y++) for (let x = gx - 6; x < gx + 6 + (y - (h - 14)) * .5; x++) { const q = (y * w + Math.floor(x)) * 4; d[q] = 26; d[q + 1] = 30; d[q + 2] = 33; }
+  if (flash) for (let y = h - 26; y < h - 12; y++) for (let x = gx - 6; x < gx + 6; x++) { if (Math.abs(x - gx) + Math.abs(y - (h - 19)) > 7 + Math.random() * 3) continue; const q = (y * w + x) * 4; d[q] = 255; d[q + 1] = 230; d[q + 2] = 140; }
+  // grain + jam red tint
+  for (let p = 0; p < d.length; p += 4) { const nz = (Math.random() - .5) * 18; d[p] = clamp(d[p] + nz + (jam ? 40 : 0), 0, 255); d[p + 1] = clamp(d[p + 1] + nz, 0, 255); d[p + 2] = clamp(d[p + 2] + nz, 0, 255); d[p + 3] = 255; }
+  if (G.t - m.dmgT < .3) for (let p = 0; p < d.length; p += 4) { d[p] = Math.min(255, d[p] + 120); }
+}
+
+// ===== title backdrop: the derelict drifting =====
+let TITLE = null;
+function buildTitle() {
+  const c = document.createElement('canvas'); c.width = 1600; c.height = 700; const x = c.getContext('2d'); const r = rng(77);
+  x.fillStyle = '#0c1013';
+  const hull = (x0, y0, len, hgt) => { x.fillRect(x0, y0, len, hgt); };
+  // main spine and decks
+  hull(100, 320, 1400, 60); hull(240, 270, 900, 50); hull(300, 380, 1000, 70); hull(1180, 230, 260, 220); hull(60, 300, 120, 110);
+  for (let i = 0; i < 40; i++) { const xx = 140 + r() * 1300, w = 20 + r() * 90, hh = 20 + r() * 120, up = r() < .5; x.fillRect(xx, up ? 320 - hh : 440, w, hh); }
+  for (let i = 0; i < 30; i++) { const xx = 150 + r() * 1300; x.fillRect(xx, 180 + r() * 60, 3, 150); x.fillRect(xx - 20, 200 + r() * 40, 40, 3); }
+  x.fillStyle = '#151b20'; for (let i = 0; i < 200; i++) x.fillRect(120 + r() * 1360, 280 + r() * 200, 8 + r() * 30, 2);
+  TITLE = { c, lights: Array.from({ length: 60 }, () => ({ x: 120 + r() * 1360, y: 240 + r() * 240, p: r() * 10, red: r() < .2 })), stars: Array.from({ length: 220 }, () => ({ x: r(), y: r(), s: r() * 1.5 + .2 })) };
+}
+function renderTitle() {
+  if (!TITLE) buildTitle();
+  const t = performance.now() / 1000;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const gr = ctx.createLinearGradient(0, 0, 0, CH); gr.addColorStop(0, '#030506'); gr.addColorStop(1, '#0a0f12'); ctx.fillStyle = gr; ctx.fillRect(0, 0, CW, CH);
+  for (const s of TITLE.stars) { ctx.fillStyle = `rgba(200,220,230,${.25 + Math.sin(t + s.x * 50) * .15})`; ctx.fillRect(((s.x * CW + t * 4 * s.s) % CW), s.y * CH, s.s, s.s); }
+  const sc = Math.max(CW / 1400, .6), drift = Math.sin(t * .1) * 10;
+  ctx.save(); ctx.translate(CW * .5 - 800 * sc + drift, CH * .58 - 350 * sc); ctx.scale(sc, sc); ctx.rotate(-.04);
+  ctx.drawImage(TITLE.c, 0, 0);
+  for (const l of TITLE.lights) { const on = Math.sin(t * (l.red ? 3 : 1.3) + l.p) > (l.red ? .2 : .7); if (!on) continue; ctx.fillStyle = l.red ? 'rgba(255,60,40,.9)' : 'rgba(170,230,255,.8)'; ctx.fillRect(l.x, l.y, 3, 3); ctx.fillStyle = l.red ? 'rgba(255,60,40,.12)' : 'rgba(170,230,255,.08)'; ctx.beginPath(); ctx.arc(l.x + 1, l.y + 1, 14, 0, TAU); ctx.fill(); }
+  ctx.restore();
+  const v = ctx.createRadialGradient(CW / 2, CH / 2, CH * .2, CW / 2, CH / 2, CH); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.75)'); ctx.fillStyle = v; ctx.fillRect(0, 0, CW, CH);
+}
+// ===== UI: input, HUD, radio, alerts =====
+const UI = { mode: 'none', hover: null, drag: null, mouse: { x: 0, y: 0 }, keys: {}, lastNum: { k: -1, t: 0 }, pan: null, flags: {} };
+const camData = [];
+
+function radio(who, text, color, key) {
+  if (!G) return;
+  G.radio.push({ who, text, color, t: G.t });
+  if (G.radio.length > 60) G.radio.shift();
+  const el = $('rlog'); if (!el) return;
+  const rows = G.radio.slice(-7);
+  el.innerHTML = rows.map((r, i) => `<p class="${i < rows.length - 3 ? 'old' : ''}"><span class="who" style="color:${r.color}">${esc(r.who)}:</span> ${esc(r.text)}</p>`).join('');
+  Snd.play('radio', .6);
+  if (SET.voice && window.speechSynthesis && key !== 'move' && key !== 'kill') {
+    try { if (speechSynthesis.speaking && speechSynthesis.pending) return; const u = new SpeechSynthesisUtterance(text); u.rate = 1.15; u.pitch = .7 + (hashStr(who) % 50) / 100; u.volume = .8; speechSynthesis.speak(u); } catch (e) {}
+  }
+}
+
+const alertSeen = {};
+function alertMsg(text, cls = 'w', dur = 1.8) {
+  const now = performance.now(); if (alertSeen[text] && now - alertSeen[text] < 1200) return; alertSeen[text] = now;
+  const box = $('alerts'); const d = document.createElement('div'); d.className = 'alert ' + cls; d.textContent = text; box.prepend(d);
+  while (box.children.length > 3) box.lastChild.remove();
+  setTimeout(() => d.remove(), dur * 1000);
+}
+let tipTimer = 0;
+function tipFlash(text) { const h = $('hint'); h.dataset.s = ''; h.innerHTML = '<b>!</b> ' + esc(text); h.classList.remove('hidden'); tipTimer = 2.6; }
+
+function selected() { return G ? [...G.sel].map(i => G.marines[i]).filter(m => m && m.alive && !m.out) : []; }
+function primary() { const s = selected(); return s[0] || null; }
+
+function setFreeze(on) {
+  if (!G || G.over) return;
+  if (on && G.frz.v < .5) { tipFlash('Command freeze is recharging.'); Snd.play('err'); return; }
+  G.frz.on = on; UI.flags.froze = UI.flags.froze || on;
+  Snd.play(on ? 'freeze' : 'unfreeze');
+  $('freezeTint').classList.toggle('on', on); $('frz').classList.toggle('on', on);
+}
+
+function marineAt(wx, wy) { let best = null, bd = .75; for (const m of G.marines) { if (!m.alive || m.out) continue; const d = Math.hypot(m.x - wx, m.y - wy); if (d < bd) { bd = d; best = m; } } return best; }
+function tileAtScreen(sx, sy) { const [wx, wy] = screenToWorld(sx, sy); const x = Math.floor(wx), y = Math.floor(wy); if (x < 0 || y < 0 || x >= G.W || y >= G.H) return -1; return y * G.W + x; }
+
+function selectOnly(m, add) { if (!add) G.sel.clear(); if (G.sel.has(m.idx) && add) G.sel.delete(m.idx); else G.sel.add(m.idx); UI.flags.selected = true; Snd.play('ui'); refreshActs(); }
+
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousedown', e => {
+  Snd.init();
+  if (!G || UI.screen !== 'game') return;
+  const tile = tileAtScreen(e.clientX, e.clientY);
+  if (e.button === 1) { UI.pan = { x: e.clientX, y: e.clientY, cx: G.cam.x, cy: G.cam.y }; e.preventDefault(); return; }
+  if (e.button === 2) { if (tile < 0) return; UI.drag = { right: true, tile, sx: e.clientX, sy: e.clientY, moved: false, wx: 0, wy: 0, ctrl: e.ctrlKey, shift: e.shiftKey }; return; }
+  if (e.button === 0) UI.drag = { right: false, sx: e.clientX, sy: e.clientY, cx: e.clientX, cy: e.clientY, box: false, shift: e.shiftKey };
+});
+window.addEventListener('mousemove', e => {
+  UI.mouse.x = e.clientX; UI.mouse.y = e.clientY;
+  if (!G || UI.screen !== 'game') return;
+  if (UI.pan) { const z = G.cam.z * TS; G.cam.x = UI.pan.cx - (e.clientX - UI.pan.x) / z; G.cam.y = UI.pan.cy - (e.clientY - UI.pan.y) / z; return; }
+  const d = UI.drag;
+  if (d) {
+    if (d.right) { if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 14) d.moved = true; const [wx, wy] = screenToWorld(e.clientX, e.clientY); d.wx = wx; d.wy = wy; }
+    else { d.cx = e.clientX; d.cy = e.clientY; if (Math.hypot(d.cx - d.sx, d.cy - d.sy) > 8) d.box = true; }
+  }
+  const t = e.target === cv ? tileAtScreen(e.clientX, e.clientY) : -1;
+  UI.hover = t >= 0 ? t : null;
+  updateTip(e.clientX, e.clientY);
+});
+window.addEventListener('mouseup', e => {
+  if (UI.pan && e.button === 1) { UI.pan = null; return; }
+  const d = UI.drag; UI.drag = null;
+  if (!d || !G || UI.screen !== 'game') return;
+  if (d.right && e.button === 2) {
+    const ms = selected(); if (!ms.length) { tipFlash('Select a marine first: click one or press 1 to ' + G.marines.length + '.'); return; }
+    const tile = d.tile;
+    if (d.moved) { const ang = Math.atan2(d.wy - (ty(tile) + .5), d.wx - (tx(tile) + .5)); if (orderMove(ms, tile, ang, d.ctrl, d.shift)) UI.flags.moved = true; return; }
+    contextOrder(ms, tile, d.ctrl, d.shift);
+    return;
+  }
+  if (!d.right && e.button === 0) {
+    if (d.box) {
+      const x0 = Math.min(d.sx, d.cx), x1 = Math.max(d.sx, d.cx), y0 = Math.min(d.sy, d.cy), y1 = Math.max(d.sy, d.cy);
+      if (!d.shift) G.sel.clear();
+      for (const m of G.marines) { if (!m.alive || m.out) continue; const [sx, sy] = worldToScreen(m.x, m.y); if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) G.sel.add(m.idx); }
+      UI.flags.selected = true; refreshActs(); return;
+    }
+    if (UI.mode === 'flame') { const m = selected().find(m => m.weapon === 'flame'); const t = tileAtScreen(e.clientX, e.clientY); if (m && t >= 0) orderFlame(m, t); UI.mode = 'none'; refreshActs(); return; }
+    const [wx, wy] = screenToWorld(e.clientX, e.clientY);
+    const m = marineAt(wx, wy);
+    if (m) selectOnly(m, d.shift);
+  }
+});
+cv.addEventListener('dblclick', e => { if (!G) return; const [wx, wy] = screenToWorld(e.clientX, e.clientY); const m = marineAt(wx, wy); if (m) { G.cam.x = m.x; G.cam.y = m.y; } });
+cv.addEventListener('wheel', e => { if (!G || UI.screen !== 'game') return; e.preventDefault(); const [wx, wy] = screenToWorld(e.clientX, e.clientY); G.cam.z = clamp(G.cam.z * (e.deltaY < 0 ? 1.12 : 1 / 1.12), .7, 3.2); const [wx2, wy2] = screenToWorld(e.clientX, e.clientY); G.cam.x += wx - wx2; G.cam.y += wy - wy2; }, { passive: false });
+
+function contextOrder(ms, tile, back, queue) {
+  const map = G.map, m0 = ms.reduce((a, b) => tdist(a.tile, tile) <= tdist(b.tile, tile) ? a : b);
+  // door: walk up and work it
+  const di = map.doorAt[tile];
+  if (di >= 0) {
+    const d = map.doors[di];
+    if (cheb(m0.tile, tile) <= 1 && m0.tile !== tile) { orderDoor(m0, 'toggle', d); UI.flags.door = true; return; }
+    const adj = []; for (const [dx, dy] of DIR4) { const j = (d.y + dy) * G.W + d.x + dx; if (walkT(j) && map.g[j] !== T.DOOR) adj.push(j); }
+    let best = null, bl = 1e9; for (const j of adj) { const p = aStar(m0.tile, j, m0); if (p && p.length < bl) { bl = p.length; best = p; } }
+    if (m0.tile === tile) { tipFlash('Step out of the doorway first.'); return; }
+    if (best) { m0.path = best; m0.pending = { kind: 'door', door: d.id, op: 'toggle' }; m0.lastOrder = G.t; m0.back = false; UI.flags.door = true; say(m0, 'move'); } else Snd.play('err');
+    return;
+  }
+  const it = G.items.find(i => !i.secured && i.carrier < 0 && i.tile === tile);
+  if (it) { if (cheb(m0.tile, tile) <= 1) orderPickup(m0); else if (orderMove([m0], tile, null, false, false)) m0.pending = { kind: 'pickup' }; return; }
+  const v = map.vents.find(v => v.i === tile && v.target && !v.sealed);
+  if (v) { if (cheb(m0.tile, tile) <= 1) startVent(m0, v); else { const nb = []; for (const [dx, dy] of DIR4) { const j = tile + dy * G.W + dx; if (walkT(j)) nb.push(j); } const dest = nb[0] ?? tile; if (orderMove([m0], dest, null, false, false)) m0.pending = { kind: 'vent', v }; } return; }
+  if (orderMove(ms, tile, null, back, queue)) UI.flags.moved = true;
+}
+
+function updateTip(sx, sy) {
+  const tip = $('tip'); if (!G || UI.hover == null || UI.screen !== 'game') { tip.classList.add('hidden'); return; }
+  const i = UI.hover; let s = '';
+  const [wx, wy] = screenToWorld(sx, sy); const m = marineAt(wx, wy);
+  if (m) s = `<b style="color:${m.color}">${m.idx + 1}. ${esc(m.name)}</b> <span class="tr-${m.trait}">${m.trait}</span><br>${WEAP[m.weapon].short}${m.weapon === 'heavy' ? ` · ${m.ammo}+${m.belts} belt` : m.weapon === 'flame' ? ` · fuel ${m.fuel}` : ''} · armour ${m.hp}/${m.maxHp}${m.ow ? '<br>Overwatch: holds arc, +accuracy, jams more' : ''}`;
+  else if (G.map.doorAt[i] >= 0 && G.explored[i]) { const d = G.map.doors[G.map.doorAt[i]]; s = `Door: <b>${d.state}</b>${d.state === 'locked' || d.state === 'welded' ? ` (strength ${Math.max(0, d.hp)})` : ''}<br><span class="muted">Right-click: open/close · E/L/G when adjacent</span>`; }
+  else if (G.map.g[i] === T.VENT && G.explored[i]) { const v = G.map.vents.find(v => v.i === i); s = v && v.sealed ? 'Sealed vent' : `Vent: aliens crawl out of these${v && v.target ? '<br><b>Target: right-click to weld it shut</b>' : ''}`; }
+  else if (G.zone[i] && G.explored[i]) s = 'Extraction zone';
+  if (!s) { tip.classList.add('hidden'); return; }
+  tip.innerHTML = s; tip.classList.remove('hidden'); tip.style.left = Math.min(sx + 16, CW - 270) + 'px'; tip.style.top = Math.min(sy + 16, CH - 80) + 'px';
+}
+
+window.addEventListener('keydown', e => {
+  Snd.init();
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;
+  UI.keys[e.key.toLowerCase()] = true;
+  if (UI.screen !== 'game') { if (e.key === 'Escape' && UI.screen === 'pause') { resumeGame(); } return; }
+  if (!G) return;
+  const k = e.key.toLowerCase();
+  if (e.key === 'F1' || k === '?') { e.preventDefault(); pauseGame('help'); return; }
+  if (e.key === 'Escape') { if (UI.mode !== 'none') { UI.mode = 'none'; refreshActs(); return; } pauseGame(); return; }
+  if (k === ' ') { e.preventDefault(); setFreeze(!G.frz.on); return; }
+  if (/^[1-8]$/.test(k)) {
+    const m = G.marines[+k - 1]; if (!m || !m.alive || m.out) return;
+    const now = performance.now(); if (UI.lastNum.k === +k && now - UI.lastNum.t < 350) { G.cam.x = m.x; G.cam.y = m.y; }
+    UI.lastNum = { k: +k, t: now };
+    selectOnly(m, e.shiftKey); return;
+  }
+  if (k === 'tab') { e.preventDefault(); const live = G.marines.filter(m => m.alive && !m.out); if (!live.length) return; const cur = primary(); const n = live[(live.indexOf(cur) + 1) % live.length]; selectOnly(n, false); G.cam.x = n.x; G.cam.y = n.y; return; }
+  if (k === 'q') { G.sel.clear(); for (const m of G.marines) if (m.alive && !m.out) G.sel.add(m.idx); refreshActs(); return; }
+  if (k === 'r') { armRestart(); return; }
+  if (k === 'm') { Snd.setMute(!Snd.muted); tipFlash(Snd.muted ? 'Sound off' : 'Sound on'); return; }
+  if (k === '+' || k === '=') { G.cam.z = clamp(G.cam.z * 1.15, .7, 3.2); return; }
+  if (k === '-') { G.cam.z = clamp(G.cam.z / 1.15, .7, 3.2); return; }
+  if (k === 'c') { const m = primary(); if (m) { G.cam.x = m.x; G.cam.y = m.y; } return; }
+  act(k);
+});
+window.addEventListener('keyup', e => { UI.keys[e.key.toLowerCase()] = false; });
+
+function act(k) {
+  const ms = selected(); if (!ms.length) return;
+  if (k === 'o') { const on = !ms.every(m => m.ow); for (const m of ms) { m.ow = on; m.holdFace = m.face; m.threat = null; } UI.flags.ow = true; Snd.play('ui'); if (on) say(ms[0], 'Overwatch. Nothing gets through.', null, true); refreshActs(); }
+  else if (k === 'f') { if (UI.hover == null) return; for (const m of ms) { const a = Math.atan2(ty(UI.hover) + .5 - m.y, tx(UI.hover) + .5 - m.x); m.holdFace = a; m.threat = null; m.lastOrder = G.t; if (m.moveTo < 0 && !m.path.length) m.endFace = null; else m.endFace = a; } Snd.play('ui'); }
+  else if (k === 'h') { for (const m of ms) { m.path = []; m.pending = null; m.assist = null; m.holdFace = m.face; m.lastOrder = G.t; if (m.act && m.act.kind !== 'reload') m.act = null; } Snd.play('ui'); }
+  else if (k === 'e') { orderDoor(ms[0], 'toggle'); UI.flags.door = true; }
+  else if (k === 'l') { const d = nearestDoor(ms[0]); if (d && d.state === 'locked') orderDoor(ms[0], 'open', d); else orderDoor(ms[0], 'lock', d); UI.flags.door = true; }
+  else if (k === 'g') { const m = ms[0]; const v = nearestVent(m); const d = nearestDoor(m); if (v && (!d || cheb(v.i, m.tile) <= cheb(d.i, m.tile))) startVent(m, v); else orderDoor(m, 'weld', d); UI.flags.door = true; }
+  else if (k === 'p') { orderPickup(ms[0]); }
+  else if (k === 't') { const m = ms.find(m => m.weapon === 'flame'); if (!m) { tipFlash('Select the marine with the torch flamer.'); return; } if (UI.hover != null && UI.mode !== 'flame') orderFlame(m, UI.hover); else { UI.mode = UI.mode === 'flame' ? 'none' : 'flame'; } refreshActs(); }
+  else return;
+  refreshActs();
+}
+
+// quick restart: R twice, or the button twice, within 2 seconds
+let restartArm = 0;
+function armRestart() {
+  if (!G) return;
+  const now = performance.now(), btn = $('rstBtn');
+  if (now - restartArm < 2000) { restartArm = 0; if (btn) btn.innerHTML = '<kbd>R</kbd>Restart'; restartMission(); return; }
+  restartArm = now; Snd.play('ui');
+  tipFlash('Press R again (or click Restart again) to restart the mission.');
+  if (btn) { btn.innerHTML = '<kbd>R</kbd>Again to confirm'; setTimeout(() => { if (performance.now() - restartArm >= 1900) btn.innerHTML = '<kbd>R</kbd>Restart'; }, 2000); }
+}
+function restartMission() { if (!G) return; const def = G.def, sq = G.squadSnap, mode = G.mode; Snd.ambient(false); launch(def, sq, mode); alertMsg('Mission restarted', 'i'); }
+$('rstBtn').addEventListener('click', e => { e.stopPropagation(); armRestart(); });
+
+// action bar
+let actsSig = '';
+function refreshActs(force) {
+  if (!G) return;
+  const ms = selected(), m = ms[0];
+  const box = $('acts');
+  const sig = ms.map(m => [m.idx, m.ow, m.weapon, m.fuel, m.carry ? 1 : 0, !!nearestDoor(m), !!nearestVent(m), !!G.items.find(i => !i.secured && i.carrier < 0 && cheb(i.tile, m.tile) <= 1)].join()).join('|') + UI.mode + G.welds + G.frz.on;
+  if (sig === actsSig && !force) return; actsSig = sig;
+  if (!m) { box.innerHTML = `<span class="ab" style="cursor:default">No marine selected · click one or press <kbd>1</kbd>-<kbd>${G.marines.length}</kbd> · <kbd>Q</kbd> all</span>`; return; }
+  const door = nearestDoor(m), vent = nearestVent(m), item = G.items.find(i => !i.secured && i.carrier < 0 && cheb(i.tile, m.tile) <= 1);
+  const b = (key, label, on, dis, title) => `<button class="ab${on ? ' on' : ''}" data-k="${key}" ${dis ? 'disabled' : ''} title="${esc(title || '')}"><kbd>${key.toUpperCase()}</kbd>${label}</button>`;
+  const who = ms.length > 1 ? `${ms.length} marines` : `${m.idx + 1}. ${m.name}`;
+  box.innerHTML = `<span class="ab who" style="border-color:${m.color};color:${m.color}">${esc(who)}</span>` +
+    b('o', 'Overwatch', ms.every(x => x.ow), false, 'Hold this arc: +10% accuracy and instant reaction, but jams more. Marines on overwatch stay put unless something gets close.') +
+    b('f', 'Face cursor', false, false, 'Turn to face the tile under the mouse') +
+    b('h', 'Hold', false, false, 'Stop and hold position') +
+    b('e', door && doorOpen(door) ? 'Close door' : 'Open door', false, !door, 'Stand next to a door. Or right-click any door.') +
+    b('l', door && door.state === 'locked' ? 'Unlock' : 'Lock door', false, !door, 'Locked doors take a while to batter down') +
+    b('g', (vent && !vent.sealed ? 'Seal vent' : 'Weld') + ` (${G.welds})`, false, (!door && !(vent && !vent.sealed)) || G.welds <= 0, 'Welded doors hold much longer, but marines must cut them to pass') +
+    (ms.some(x => x.weapon === 'flame') ? b('t', `Torch (${ms.find(x => x.weapon === 'flame').fuel})`, UI.mode === 'flame', ms.find(x => x.weapon === 'flame').fuel <= 0, 'Press T over a tile to burn it. Fire blocks the corridor for a while.') : '') +
+    b('p', m.carry ? 'Drop' : 'Pick up', false, !m.carry && !item, 'Carry objectives back to the green zone') +
+    `<button class="ab${G.frz.on ? ' on' : ''}" data-k=" "><kbd>Space</kbd>${G.frz.on ? 'Resume' : 'Freeze'}</button>`;
+  box.querySelectorAll('button').forEach(el => el.onclick = ev => { ev.stopPropagation(); const k = el.dataset.k; if (k === ' ') setFreeze(!G.frz.on); else if (k === 't') { UI.mode = UI.mode === 'flame' ? 'none' : 'flame'; if (UI.mode === 'flame') tipFlash('Click a tile to burn it (Esc to cancel).'); refreshActs(true); } else act(k); });
+}
+
+// helmet cams
+function buildCams() {
+  const box = $('cams'); box.innerHTML = ''; camData.length = 0;
+  for (const m of G.marines) {
+    const d = document.createElement('div'); d.className = 'cam'; d.style.setProperty('--c', m.color);
+    d.innerHTML = `<canvas width="${CAMW}" height="${CAMH}"></canvas><div class="tag"><span style="color:${m.color}">${m.idx + 1} ${esc(m.name.toUpperCase())}</span><span class="tr-${m.trait}">${m.trait.slice(0, 3).toUpperCase()}</span></div><div class="st"><span class="w"></span><span class="hp"></span></div><div class="big"></div>`;
+    d.onclick = e => { if (m.alive && !m.out) selectOnly(m, e.shiftKey); };
+    d.ondblclick = () => { if (m.alive && !m.out) { G.cam.x = m.x; G.cam.y = m.y; } };
+    box.appendChild(d);
+    const c = d.querySelector('canvas'), cx = c.getContext('2d');
+    camData.push({ m, el: d, cx, img: cx.createImageData(CAMW, CAMH), zb: new Float32Array(CAMW), w: d.querySelector('.w'), hp: d.querySelector('.hp'), big: d.querySelector('.big'), sig: '' });
+  }
+}
+let camRR = 0;
+function updateCams() {
+  if (!camData.length) return;
+  for (let k = 0; k < 2; k++) { const c = camData[camRR++ % camData.length]; renderCam(c.m, c.img, c.zb); c.cx.putImageData(c.img, 0, 0); }
+  for (const c of camData) {
+    const m = c.m;
+    const w = m.weapon === 'heavy' ? `THRESHER ${m.ammo}${m.belts ? '+' + m.belts : ''}` : m.weapon === 'flame' ? `TORCH ${m.fuel}` : m.weapon === 'blade' ? 'ARC BLADE' : 'REPEATER';
+    const big = !m.alive ? 'SIGNAL LOST' : m.out ? 'EXTRACTED' : m.jam > 0 ? 'JAMMED' : m.melee ? 'MELEE' : '';
+    const sig = w + m.hp + big + G.sel.has(m.idx) + (m.carry ? 1 : 0);
+    const danger = m.alive && !m.out && (m.melee || m.jam > 0 || G.t - m.dmgT < 1.5);
+    c.el.classList.toggle('danger', !!danger);
+    if (sig === c.sig) continue; c.sig = sig;
+    c.w.textContent = w + (m.carry ? ' · CARGO' : '');
+    c.hp.innerHTML = Array.from({ length: m.maxHp }, (_, i) => `<i class="${i < m.hp ? '' : 'x'}"></i>`).join('');
+    c.big.textContent = big; c.big.style.color = m.out ? '#8cf2c8' : big === 'JAMMED' ? '#ffd23f' : '#ff4b3e';
+    c.el.classList.toggle('sel', G.sel.has(m.idx));
+  }
+}
+
+let objSig = '';
+function updateHUD(dt) {
+  if (!G) return;
+  const f = G.frz; $('frzm').style.width = (f.v / f.max * 100) + '%'; $('frzs').textContent = f.v.toFixed(f.on ? 1 : 0) + 's / ' + f.max + 's';
+  $('mclock').textContent = fmtT(G.t);
+  const nb = G.nearBlip ?? 99; $('trk').textContent = G.blips.length ? `TRACKER: ${G.blips.length} blip${G.blips.length > 1 ? 's' : ''} · ${Math.round(nb * 2)}m` : 'TRACKER: quiet';
+  $('trk').style.color = nb < 5 ? '#ff4b3e' : nb < 10 ? '#ffd23f' : '';
+  const objs = G.objs.map(o => { const p = o.prog ? o.prog() : null; const done = o.id === 'main' ? p >= 1 : false; const fail = o.bonus && G.stats.lost.length > 0; return `<li class="${done ? 'ok' : fail ? 'fail' : ''}">${esc(o.text())}${p != null ? `<div class="bar"><i style="width:${clamp(p, 0, 1) * 100}%"></i></div>` : ''}</li>`; }).join('');
+  const hdr = `<h2>${esc(G.def.title)}</h2><div class="sub">${esc(G.def.sub || '')} · ${DIFF[G.opts.diff].name}${G.hold && G.hold.paused ? ' · <b style="color:#ff4b3e">WORK HALTED: aliens near the engineers</b>' : ''}</div>`;
+  const sig = hdr + objs; if (sig !== objSig) { objSig = sig; $('obj').innerHTML = hdr + `<ul>${objs}</ul>`; }
+  if (tipTimer > 0) { tipTimer -= dt; if (tipTimer <= 0) $('hint').classList.add('hidden'); }
+  else tutorialTick();
+}
+
+function tutorialTick() {
+  if (!G.def.tutorial || !SET.tips) { return; }
+  const steps = [
+    ['Your squad is at the airlock. <b>Click a marine</b> or press <b>1</b> to <b>4</b> to select one. Drag a box or press <b>Q</b> for everyone.', () => UI.flags.selected],
+    ['<b>Right-click</b> a floor tile to move. Hold the right button and <b>drag</b> to choose which way they face when they arrive.', () => UI.flags.moved],
+    ['Press <b>Space</b> for <b>Command Freeze</b>: time stops while you give orders. The meter refills slowly, so spend it when things go wrong.', () => UI.flags.froze],
+    ['Shaded tiles are each marine\'s <b>firing arc</b>. Press <b>O</b> for <b>Overwatch</b>: they hold that arc and react instantly, but their guns jam more.', () => UI.flags.ow],
+    ['<b>Doors</b> funnel the enemy. Right-click a door to open or close it. Next to one: <b>E</b> open/close, <b>L</b> lock, <b>G</b> weld.', () => UI.flags.door],
+    ['Green pulses are <b>tracker blips</b>: movement you can\'t see yet. One blip can hide several aliens.', () => G.t > 70 || G.aliens.some(a => a.seen)],
+    ['The blue diamond marks the <b>data core</b>. Right-click it to walk over and pick it up (or press <b>P</b> next to it).', () => G.items.some(i => i.carrier >= 0 || i.secured)],
+    ['Carry the core back into the <b>green zone</b> at the airlock. Keep the others covering the carrier.', () => G.items.every(i => i.secured)]
+  ];
+  while (G.hintStep < steps.length && steps[G.hintStep][1]()) G.hintStep++;
+  const h = $('hint');
+  if (G.hintStep >= steps.length) { h.classList.add('hidden'); return; }
+  const html = `<span class="muted small">Training ${G.hintStep + 1}/${steps.length}</span><br>` + steps[G.hintStep][0];
+  if (h.dataset.s !== String(G.hintStep)) { h.dataset.s = G.hintStep; h.innerHTML = html; }
+  h.classList.remove('hidden');
+}
+// ===== settings, save, campaign =====
+const SAVE_KEY = 'gravewake.save.v1';
+const DEF_SET = { diff: 'veteran', speed: 1, autoFreeze: true, tips: true, vol: .6, voice: false, claude: 'auto' };
+let SAVE = Store.get(SAVE_KEY, null) || { v: 1, settings: { ...DEF_SET }, camp: null };
+const SET = Object.assign({}, DEF_SET, SAVE.settings);
+SAVE.settings = SET;
+function persist() { SAVE.settings = SET; Store.set(SAVE_KEY, SAVE); }
+Snd.setVol(SET.vol);
+
+const RENOWN_MULT = { recruit: 1, veteran: 1.5, iron: 2.5 };
+const hasBoard = () => !!window.KGScores;
+function showBoard() { if (window.KGScores) KGScores.show('gravewake', 'renown', { title: 'Gravewake: company renown', sub: 'Best campaign renown per player. Each mission scores 100 the first time it is cleared, plus 25 the first time everyone comes home, times difficulty (Recruit x1, Veteran x1.5, Iron x2.5).', label: 'Renown', fmt: s => s + ' renown', extra: r => r.meta && r.meta.missions != null ? '· ' + r.meta.missions + '/20 missions, ' + (r.meta.diff || '') : '' }); }
+const RANKS = ['Deckhand', 'Breacher', 'Sergeant', 'Warden'], RANK_XP = [0, 10, 25, 45];
+const NAMES = ['Okafor', 'Brandt', 'Varga', 'Ishikawa', 'Moreau', 'Kowalczyk', 'Reyes', 'Haldane', 'Sato', 'Lindqvist', 'Adeyemi', 'Doyle', 'Petrov', 'Achebe', 'Nakamura', 'Quinn', 'Halloran', 'Mbeki', 'Castellan', 'Ruiz', 'Novak', 'Tanaka', 'Ferro', 'Oyelaran', 'Strand', 'Vance', 'Kasprzak', 'Dunmore', 'Iqbal', 'Larsen', 'Abara', 'Whitlock', 'Szabo', 'Mendes', 'Okonkwo', 'Falk'];
+const TRAIT_KEYS = ['steady', 'jumpy', 'veteran', 'reckless'];
+
+const TYPE_INFO = {
+  retrieve: { name: 'Retrieval', tip: 'Send the carrier with an escort. A marine with cargo moves slower; the others should cover the corridors behind and ahead.' },
+  hold: { name: 'Hold', tip: 'Count the approaches into the work room. Lock or weld the ones you cannot cover, and put overwatch arcs down the rest. Work stops whenever an alien gets close to an engineer.' },
+  rescue: { name: 'Rescue', tip: 'Survivors follow the first marine who reaches them. Bring them back through corridors you have already cleared, and keep someone facing behind.' },
+  seal: { name: 'Seal vents', tip: 'Each target vent takes a few seconds of welding with a marine standing next to it. Have a second marine watch the corridor while the welder works.' },
+  purge: { name: 'Purge', tip: 'Nests keep breeding until they die. The torch flamer cooks them fast; gunfire works too. Expect more contacts near each nest.' },
+  escape: { name: 'Rearguard', tip: 'Not everyone has to be the last one out. Leapfrog: one pair holds a corridor on overwatch while the others fall back past them. Close doors behind you.' }
+};
+
+const CAMPAIGN = [
+  { title: 'Cold Entry', type: 'retrieve', size: 's', squad: 4, k: 1, intensity: .12, lurkers: 1, tutorial: true, itemName: 'the flight recorder core', story: 'The Gravewake has taken our docking clamp. Two hundred years of silence and a hull the length of a city. Somewhere past the forward airlock is her flight recorder. Walk in, learn how she breathes, bring the core home.' },
+  { title: 'Bulkhead Nine', type: 'hold', size: 's', squad: 4, holdTime: 140, intensity: .22, story: 'The recorder says the crew sealed themselves in. It does not say what they were sealing out. Our engineers need power in the forward section before we go deeper. Hold the room while they splice.' },
+  { title: 'Lanterns in the Dark', type: 'rescue', size: 's', squad: 4, k: 2, need: 1, intensity: .3, story: 'A claim-jumping crew boarded a week before us. Two of their suit beacons are still pulsing. Whatever else they did, nobody gets left in here.' },
+  { title: 'Grates', type: 'seal', size: 'm', squad: 5, k: 3, intensity: .33, story: 'The rakers move through the ventilation trunks faster than we can walk a corridor. Command wants three of the worst vents in this section welded shut before we push on.' },
+  { title: 'The Choir Deck', type: 'purge', size: 'm', squad: 5, k: 2, intensity: .4, story: 'Thermal shows two warm masses in the old chapel deck. They are breeding grounds. Burn them before the section fills up.' },
+  { title: 'Seed Vault', type: 'retrieve', size: 'm', squad: 5, k: 2, itemKind: 'relic', itemName: 'cryo-seed vaults', intensity: .45, story: 'The colonists carried an archive of frozen seed stock. It is worth more than the ship. Two vault cassettes survived. Carry them out.' },
+  { title: 'Long Walk Home', type: 'escape', size: 'm', squad: 5, need: 3, intensity: .5, story: 'Section six collapsed on the recovery team and the tracker is lit up behind it. You are at the wrong end of the deck. Fall back to the airlock. Three of you must make it.' },
+  { title: 'Pressure Line', type: 'hold', size: 'm', squad: 5, holdTime: 200, intensity: .5, brutes: .1, story: 'The midship pressure doors can cut this ship in half if we restore them. The engineers need time. We have seen bigger contacts on the tracker. Something heavier is waking up.' },
+  { title: 'Ghost Signal', type: 'rescue', size: 'm', squad: 5, k: 3, need: 2, intensity: .5, brutes: .1, story: 'Three new life signs, colonist bio-tags. Two centuries in cold sleep and the pods have failed open. Get them out before the rakers find them.' },
+  { title: 'Spine Junction', type: 'purge', size: 'm', squad: 5, k: 3, intensity: .55, brutes: .12, story: 'Every corridor on the spine junction leads to a nest. Kill all three and the midship goes quiet for a while.' },
+  { title: 'The Archive', type: 'retrieve', size: 'l', squad: 5, k: 3, itemName: 'navigation cores', intensity: .55, brutes: .15, story: 'The ship did not drift here. Someone steered her. The navigation archive will tell us who. Three cores, deep in the stacks.' },
+  { title: 'Weld and Wait', type: 'seal', size: 'l', squad: 6, k: 4, intensity: .6, brutes: .15, story: 'We are opening a second boarding route. Seal four trunk vents along it and we can move people through without losing them.' },
+  { title: 'Hydroponics', type: 'rescue', size: 'l', squad: 6, k: 4, need: 3, intensity: .6, brutes: .15, story: 'The garden decks kept a handful of sleepers alive on their own power. Four signals. Bring at least three home.' },
+  { title: 'Reactor Approach', type: 'hold', size: 'm', squad: 6, holdTime: 240, engineers: 3, intensity: .65, brutes: .18, story: 'The reactor is still warm. If we bring its monitoring back online we will know if the Gravewake can be towed or has to be scuttled. Three engineers, four minutes.' },
+  { title: 'Black Nursery', type: 'purge', size: 'l', squad: 6, k: 4, intensity: .7, brutes: .2, story: 'The navigation logs point to the aft nursery. The colonists raised their children there. Something else uses it now. Four nests.' },
+  { title: "Captain's Key", type: 'retrieve', size: 'l', squad: 6, k: 1, itemKind: 'key', itemName: "the captain's command key", intensity: .7, brutes: .2, story: 'Only the command key can override the helm. The captain carried it to the end, deep aft. Bring it back and the Gravewake answers to us.' },
+  { title: 'Breach', type: 'escape', size: 'l', squad: 6, need: 4, timer: 360, intensity: .75, brutes: .22, story: 'Taking the key woke everything aft. The deck is coming apart and command has armed the section charges. Six minutes. Four marines out, minimum.' },
+  { title: 'Heart of the Ark', type: 'hold', size: 'l', squad: 6, holdTime: 300, intensity: .8, brutes: .22, story: 'The helm is ours if the engineers can bring it up. Every raker on the ship can hear what we are doing. Five minutes. Hold.' },
+  { title: 'The Mother', type: 'purge', size: 'l', squad: 6, k: 3, mother: true, intensity: .85, brutes: .26, story: 'The helm is up, and with it every internal sensor. There is one heat signature larger than all the others, and two nests feeding it. End this.' },
+  { title: 'Last Light', type: 'escape', size: 'l', squad: 6, need: 3, timer: 420, intensity: .9, brutes: .28, story: 'The Gravewake is steering for the trade lanes and will not stop. We take what we came for and scuttle her. Seven minutes on the charges. Get home.' }
+].map((d, i) => ({ ...d, idx: i, seed: hashStr('gravewake-' + i), sub: `Mission ${i + 1} of 20 · ${TYPE_INFO[d.type].name}`, slots: { heavy: d.squad >= 6 ? 2 : 1, flame: 1, blade: d.squad >= 6 ? 2 : 1 } }));
+
+function newMarine(used, r = Math.random) {
+  let name; do { name = pick(NAMES, r); } while (used.has(name) && used.size < NAMES.length); used.add(name);
+  return { id: Math.floor(r() * 1e9), name, trait: pick(TRAIT_KEYS, r), xp: 0, rank: 0, kills: 0, missions: 0, status: 'ready', out: 0, weapon: 'rep' };
+}
+function newCampaign() {
+  const used = new Set(), ros = [];
+  for (let i = 0; i < 10; i++) { const m = newMarine(used); if (i < 4) m.trait = TRAIT_KEYS[i]; ros.push(m); }
+  ros[0].weapon = 'heavy'; ros[1].weapon = 'flame'; ros[2].weapon = 'blade';
+  ros[2].xp = 12; ros[2].rank = 1; ros[0].trait = 'steady';
+  SAVE.camp = { started: Date.now(), next: 0, done: {}, roster: ros, log: [], diff: SET.diff, renown: 0, scored: {} };
+  persist();
+}
+function rosterReady() { return SAVE.camp.roster.filter(m => m.status === 'ready'); }
+function topUpRoster() {
+  const c = SAVE.camp, used = new Set(c.roster.map(m => m.name));
+  c.roster = c.roster.filter(m => m.status !== 'dead');
+  const fresh = [];
+  while (c.roster.filter(m => m.status === 'ready').length < 7) { const m = newMarine(used); c.roster.push(m); fresh.push(m.name); }
+  return fresh;
+}
+
+// ===== Claude (optional) =====
+let SAMPLE = null, claudeState = 'checking';
+(async () => {
+  // the host may attach window.claude a moment after load
+  for (let tries = 0; tries < 20 && !(window.claude && typeof window.claude.use === 'function'); tries++) await new Promise(r => setTimeout(r, 500));
+  try { if (window.claude && typeof window.claude.use === 'function') { SAMPLE = await window.claude.use('sample'); } } catch (e) { SAMPLE = null; }
+  claudeState = SAMPLE ? 'ready' : 'off';
+  document.querySelectorAll('[data-claude]').forEach(el => el.dispatchEvent(new Event('claude')));
+})();
+async function claudeWrite(prompt, el, note) {
+  if (!SAMPLE) return false;
+  const before = el.textContent;
+  note.textContent = 'Receiving transmission (Claude)...';
+  try {
+    const r = await SAMPLE(prompt, { modelTier: 'quick', onText: ({ text }) => { if (text && text !== 'Thinking...') el.textContent = text; } });
+    if (r && r.text) { el.textContent = r.text.trim(); note.textContent = 'Transmission written by Claude. Mission facts are from the game.'; return true; }
+    throw new Error('empty');
+  } catch (e) {
+    el.textContent = before;
+    if (e && e.code === 'not_granted') { SAMPLE = null; note.textContent = 'Claude is not available here. Showing the offline archive.'; }
+    else if (e && e.code === 'rate_limited') note.textContent = 'Uplink busy. Offline archive shown; try again in a minute.';
+    else note.textContent = 'Uplink lost. Offline archive shown.';
+    return false;
+  }
+}
+
+function missionFacts(def, squad) {
+  return { title: def.title, type: TYPE_INFO[def.type].name, objective: objectiveLine(def), story: def.story || '', difficulty: DIFF[SET.diff].name, squad: squad.map(m => `${m.name} (${m.trait}, ${WEAP[m.weapon].short}, ${RANKS[m.rank || 0]})`), threat: def.intensity > .7 ? 'heavy' : def.intensity > .45 ? 'moderate' : 'light', heavyContacts: !!def.brutes, timerSeconds: def.timer || 0 };
+}
+function objectiveLine(def) {
+  switch (def.type) {
+    case 'retrieve': return `Recover ${def.k > 1 ? def.k + ' ' + (def.itemName || 'data cores') : (def.itemName || 'the data core')} and carry it to the extraction zone.`;
+    case 'hold': return `Protect the ${def.engineers || 2} engineers for ${fmtT(def.holdTime || 180)} of uninterrupted work.`;
+    case 'rescue': return `Find ${def.k} survivors and bring at least ${def.need || def.k} to the extraction zone.`;
+    case 'seal': return `Weld shut ${def.k} marked vents.`;
+    case 'purge': return `Destroy ${def.k} brood nests${def.mother ? ', including the mother nest' : ''}.`;
+    case 'escape': return `Fall back to the airlock. At least ${def.need} marines must get out${def.timer ? ` within ${fmtT(def.timer)}` : ''}.`;
+  }
+  return '';
+}
+function offlineBrief(def, squad) {
+  const thr = def.intensity > .7 ? 'heavy' : def.intensity > .45 ? 'moderate' : 'light';
+  const lead = squad.slice().sort((a, b) => (b.rank || 0) - (a.rank || 0))[0];
+  return `${def.story || 'Survey team reports an unmapped section of the derelict.'}\n\nOBJECTIVE: ${objectiveLine(def)}\n\nINTEL: Tracker activity ${thr}.${def.brutes ? ' Heavier contacts reported: brutes soak three hits and hit harder.' : ''} Vents in this section are marked in yellow. Doors can be locked or welded to slow them down.\n\nADVICE: ${TYPE_INFO[def.type].tip}\n\n${lead ? `${lead.name} has point. ` : ''}Lantern Company out.`;
+}
+function claudeBriefPrompt(def, squad) {
+  return `You are Ops Officer Venn of Lantern Company, a salvage-marine outfit boarding the derelict colony ark "Gravewake" (an original setting: never mention any existing game or franchise). Write the spoken radio briefing for the next boarding action, 90 to 140 words, plain text, no markdown, no headings, no lists. Tone: tired, precise, human. Use the story and objective below exactly; do not invent new rules, numbers or objectives. You may address one or two squad members by name. End with a short sign-off.\n\nMISSION FACTS (JSON):\n${JSON.stringify(missionFacts(def, squad))}`;
+}
+function offlineAAR(res, def, extra) {
+  const s = res.stats, mvp = res.marines.slice().sort((a, b) => b.kills - a.kills)[0];
+  const lost = res.marines.filter(m => !m.alive).map(m => m.name);
+  let t = `${res.win ? 'SUCCESS' : 'FAILURE'}: ${def.title}. ${res.reason}\n\n`;
+  t += `Time on deck ${fmtT(res.t)}. ${s.kills} hostiles confirmed killed. ${s.shots} bursts fired at ${s.shots ? Math.round(s.hits / Math.max(1, s.shots * 2) * 100) : 0}% effect, ${s.jams} weapon jam${s.jams === 1 ? '' : 's'}. ${s.welds} weld${s.welds === 1 ? '' : 's'}, ${s.locks} lock${s.locks === 1 ? '' : 's'}, ${s.flames} torch burst${s.flames === 1 ? '' : 's'}. Command freeze used for ${Math.round(s.frzUsed)} seconds.\n\n`;
+  if (mvp && mvp.kills) t += `${mvp.name} led the count with ${mvp.kills}. `;
+  if (lost.length) t += `We lost contact with ${lost.join(', ')}. ${extra || ''}`;
+  else t += res.win ? 'Everyone walked back through the airlock. Mark it.' : 'Everyone made it back. We go again.';
+  return t.trim();
+}
+function claudeAARPrompt(res, def, extra) {
+  const facts = { mission: def.title, result: res.win ? 'success' : 'failure', reason: res.reason, minutes: +(res.t / 60).toFixed(1), kills: res.stats.kills, jams: res.stats.jams, welds: res.stats.welds, torchBursts: res.stats.flames, freezeSecondsUsed: Math.round(res.stats.frzUsed), marines: res.marines.map(m => ({ name: m.name, trait: m.trait, weapon: WEAP[m.weapon].short, kills: m.kills, status: m.alive ? 'returned' : 'down' })), casualtyOutcome: extra || '' };
+  return `You are the quartermaster of Lantern Company, a salvage-marine outfit working the derelict "Gravewake" (an original setting: never mention any existing game or franchise). Write the after-action log entry for this boarding action, 110 to 170 words, plain text, no markdown, no lists. Be honest about failure, specific about who did what, and use only the facts given. If anyone was lost, give them one line of respect.\n\nFACTS (JSON):\n${JSON.stringify(facts)}`;
+}
+
+// ===== screens =====
+function showScreen(name, html, solid = true) {
+  UI.screen = name;
+  const s = $('screen'); s.innerHTML = html; s.classList.remove('hidden'); s.classList.toggle('solid', solid); s.scrollTop = 0;
+  $('hud').classList.toggle('hidden', name !== 'game');
+  $('tip').classList.add('hidden');
+  s.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { Snd.init(); Snd.play('ui'); NAV[b.dataset.go](b.dataset.arg); }));
+}
+function hideScreen() { $('screen').classList.add('hidden'); $('screen').innerHTML = ''; }
+const NAV = {};
+NAV.board = showBoard;
+
+NAV.title = function () {
+  const has = SAVE.camp && SAVE.camp.next < CAMPAIGN.length;
+  const fin = SAVE.camp && SAVE.camp.next >= CAMPAIGN.length;
+  showScreen('title', `<div class="card" style="margin-top:6vh">
+    <h1 class="title">GRAVEWAKE</h1>
+    <p class="tagline">A salvage squad boards a dead colony ark. Something on board is still hungry. Real-time squad tactics with a command freeze.</p>
+    <div class="menu">
+      ${has ? `<button class="btn pri" data-go="camp">Continue campaign · mission ${SAVE.camp.next + 1} of 20</button>` : ''}
+      ${fin ? `<button class="btn pri" data-go="camp">Campaign complete · review</button>` : ''}
+      <button class="btn ${has ? '' : 'pri'}" data-go="newcamp">New campaign</button>
+      <button class="btn" data-go="skirmish">Standalone mission</button>
+      <button class="btn" data-go="help">How to play</button>
+      ${hasBoard() ? '<button class="btn" data-go="board">High scores</button>' : ''}
+      <button class="btn" data-go="settings">Settings and difficulty</button>
+      <button class="btn" data-go="saves">Save data</button>
+    </div>
+    <p class="muted small" style="margin-top:22px">Mouse and keyboard. Difficulty: ${DIFF[SET.diff].name}. ${Store.ok ? 'Progress saves in this browser.' : 'This browser blocks storage: use Save data to keep a save code.'}</p>
+  </div>`, false);
+};
+NAV.newcamp = function () {
+  if (SAVE.camp && SAVE.camp.next > 0 && !NAV._confirmNew) { NAV._confirmNew = true; showScreen('confirm', `<div class="card pnl" style="max-width:520px"><h1>Start over?</h1><p>This replaces your current campaign (mission ${SAVE.camp.next + 1}). Copy a save code first from Save data if you want to keep it.</p><div class="row"><button class="btn pri" data-go="newcamp">Start a new campaign</button><button class="btn" data-go="title">Cancel</button></div></div>`); return; }
+  NAV._confirmNew = false; newCampaign(); NAV.camp();
+};
+NAV.camp = function () {
+  const c = SAVE.camp; if (!c) { newCampaign(); }
+  const C = SAVE.camp;
+  const list = CAMPAIGN.map((d, i) => {
+    const done = C.done[i], cur = i === C.next, lock = i > C.next;
+    return `<button class="mi ${done ? 'done' : ''} ${cur ? 'cur' : ''} ${lock ? 'lock' : ''}" ${lock ? 'disabled' : `data-go="brief" data-arg="${i}"`}><b>${i + 1}. ${esc(d.title)}${done && done.star ? ' ★' : ''}</b><span>${TYPE_INFO[d.type].name} · squad ${d.squad}${done ? ' · done' : cur ? ' · next' : ''}</span></button>`;
+  }).join('');
+  const ros = C.roster.map(m => `<tr><td><b>${esc(m.name)}</b></td><td>${RANKS[m.rank]}</td><td class="tr-${m.trait}">${m.trait}</td><td>${m.kills}</td><td>${m.missions}</td><td>${m.status === 'ready' ? '<span style="color:var(--ph)">Ready</span>' : m.status === 'injured' ? `<span style="color:var(--warn)">Injured (${m.out})</span>` : m.status}</td></tr>`).join('');
+  showScreen('camp', `<div class="card pnl">
+    <div class="row" style="justify-content:space-between"><div><h1>Lantern Company</h1><div class="muted">Boarding the colony ark Gravewake · ${Object.keys(C.done).length} of 20 missions complete · ${DIFF[SET.diff].name} · renown ${C.renown || 0}</div></div><div class="row">${hasBoard() ? '<button class="btn sm" data-go="board">High scores</button>' : ''}<button class="btn sm" data-go="title">Main menu</button>${C.next < 20 ? `<button class="btn sm pri" data-go="brief" data-arg="${C.next}">Next: ${esc(CAMPAIGN[C.next].title)}</button>` : ''}</div></div>
+    ${C.next >= 20 ? `<p class="brief" style="margin-top:14px">The Gravewake burns behind the tug, and the seed vaults ride home in the hold. Lantern Company is paid in full. Replay any mission from the list.</p>` : ''}
+    <div class="grid2" style="margin-top:14px"><div><h3>Missions</h3><div class="mlist">${list}</div></div>
+    <div><h3>Roster</h3><table class="ros"><tr><th>Name</th><th>Rank</th><th>Trait</th><th>Kills</th><th>Ops</th><th>Status</th></tr>${ros}</table>
+    <p class="muted small">Traits: ${TRAIT_KEYS.map(k => `<span class="tr-${k}">${k}</span>: ${TRAITS[k].desc}`).join(' ')}</p>
+    <p class="muted small">Ranks improve accuracy, jam clearing and melee. Injured marines sit out missions. The Combine sends replacements when the roster runs thin.</p></div></div>
+  </div>`);
+};
+
+let BRIEF = null;
+NAV.brief = function (arg) {
+  const i = +arg, def = CAMPAIGN[i], C = SAVE.camp;
+  const ready = rosterReady();
+  // default squad: highest rank first, keep the previous weapon choices
+  const pickN = Math.min(def.squad, ready.length);
+  const chosen = ready.slice().sort((a, b) => b.xp - a.xp).slice(0, pickN).map(m => m.id);
+  BRIEF = { def, mode: 'camp', chosen, pool: ready };
+  renderBrief();
+};
+NAV.skirmish = function () {
+  const s = SAVE.skirm || (SAVE.skirm = { type: 'retrieve', size: 'm', intensity: .5, squad: 5, seed: 'derelict-' + Math.floor(Math.random() * 9999) });
+  const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-k="${key}" data-v="${v}" class="${String(s[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  showScreen('skirmish', `<div class="card pnl" style="max-width:820px">
+    <div class="row" style="justify-content:space-between"><h1>Standalone mission</h1><button class="btn sm" data-go="title">Back</button></div>
+    <p class="muted">Build a one-off boarding action. Uses a contract squad, so nothing here affects your campaign.</p>
+    <div class="opt" style="margin-top:12px">
+      <label>Mission</label>${seg('type', Object.keys(TYPE_INFO).map(k => [k, TYPE_INFO[k].name]))}
+      <label>Section size</label>${seg('size', [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']])}
+      <label>Infestation</label>${seg('intensity', [[.25, 'Light'], [.5, 'Moderate'], [.75, 'Heavy'], [.95, 'Swarming']])}
+      <label>Squad size</label>${seg('squad', [[4, '4'], [5, '5'], [6, '6']])}
+      <label>Ship seed</label><div class="row"><input type="text" id="seed" value="${esc(s.seed)}" maxlength="40"><button class="btn sm" id="reseed">Random</button></div>
+      <label>Difficulty</label><div>${DIFF[SET.diff].name} <span class="muted small">(change in Settings)</span></div>
+    </div>
+    <div class="row" style="margin-top:18px"><button class="btn pri" id="go">Brief and deploy</button></div>
+  </div>`);
+  $('screen').querySelectorAll('.seg button').forEach(b => b.onclick = () => { const k = b.dataset.k; s[k] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; persist(); Snd.play('ui'); NAV.skirmish(); });
+  $('reseed').onclick = () => { s.seed = 'derelict-' + Math.floor(Math.random() * 99999); persist(); NAV.skirmish(); };
+  $('seed').onchange = e => { s.seed = e.target.value || 'derelict'; persist(); };
+  $('go').onclick = () => {
+    s.seed = $('seed').value || s.seed; persist();
+    const k = { retrieve: s.size === 'l' ? 3 : 2, hold: 0, rescue: s.size === 's' ? 2 : 3, seal: s.size === 's' ? 2 : s.size === 'm' ? 3 : 4, purge: s.size === 's' ? 2 : 3, escape: 0 }[s.type];
+    const def = { title: 'Contract: ' + TYPE_INFO[s.type].name, sub: 'Standalone', type: s.type, size: s.size, squad: s.squad, k, need: s.type === 'rescue' ? Math.max(1, k - 1) : s.type === 'escape' ? Math.max(2, s.squad - 2) : 0, holdTime: { s: 150, m: 200, l: 260 }[s.size], intensity: s.intensity, brutes: s.intensity > .45 ? (s.intensity - .35) * .4 : 0, seed: hashStr(s.seed + s.type + s.size), timer: s.type === 'escape' && s.intensity > .7 ? 420 : 0, slots: { heavy: s.squad >= 6 ? 2 : 1, flame: 1, blade: s.squad >= 6 ? 2 : 1 }, story: 'A survey drone mapped this section before something pulled it off the wall. The Combine is paying a bonus for a clean job.' };
+    const r = rng(def.seed); const used = new Set(); const sq = [];
+    for (let j = 0; j < 6; j++) { const m = newMarine(used, r); m.rank = Math.floor(r() * 3); m.xp = RANK_XP[m.rank]; sq.push(m); }
+    sq[0].weapon = 'heavy'; sq[1].weapon = 'flame'; sq[2].weapon = 'blade';
+    BRIEF = { def, mode: 'skirm', chosen: sq.slice(0, s.squad).map(m => m.id), pool: sq };
+    renderBrief();
+  };
+};
+
+function renderBrief() {
+  const { def, pool } = BRIEF;
+  const chosen = BRIEF.chosen.map(id => pool.find(m => m.id === id)).filter(Boolean);
+  for (const w of ['heavy', 'flame', 'blade']) { let n = 0; for (const m of chosen) if (m.weapon === w && ++n > def.slots[w]) m.weapon = 'rep'; }
+  const cnt = w => chosen.filter(m => m.weapon === w).length;
+  const rows = pool.map(m => {
+    const on = BRIEF.chosen.includes(m.id);
+    const opts = ['rep', 'heavy', 'flame', 'blade'].map(w => { const full = w !== 'rep' && m.weapon !== w && on && cnt(w) >= def.slots[w]; return `<option value="${w}" ${m.weapon === w ? 'selected' : ''} ${full ? 'disabled' : ''}>${WEAP[w].short}${w !== 'rep' ? ` (max ${def.slots[w]})` : ''}</option>`; }).join('');
+    return `<tr><td><input type="checkbox" data-id="${m.id}" ${on ? 'checked' : ''} aria-label="Deploy ${esc(m.name)}"></td><td><b>${esc(m.name)}</b><br><span class="muted small">${RANKS[m.rank || 0]}</span></td><td class="tr-${m.trait}">${m.trait}</td><td><select data-w="${m.id}">${opts}</select></td></tr>`;
+  }).join('');
+  const sz = SIZES[def.size];
+  const brief = offlineBrief(def, chosen);
+  showScreen('brief', `<div class="card pnl">
+    <div class="row" style="justify-content:space-between"><div><h1>${esc(def.title)}</h1><div class="muted">${esc(def.sub || TYPE_INFO[def.type].name)} · ${DIFF[SET.diff].name}</div></div><button class="btn sm" data-go="${BRIEF.mode === 'camp' ? 'camp' : 'skirmish'}">Back</button></div>
+    <div class="grid2" style="margin-top:14px">
+      <div><h3>Briefing</h3><div class="brief" id="btext">${esc(brief)}</div>
+        <div class="row" style="margin-top:6px"><span class="muted small" id="bnote" data-claude>Offline archive.</span><button class="btn sm hidden" id="bclaude">Ask Ops for a live briefing (Claude)</button></div>
+        <h3>Objective</h3><p style="margin:0">${esc(objectiveLine(def))}</p>
+      </div>
+      <div><h3>Section schematic</h3><canvas id="mini" width="${sz.w * 4}" height="${sz.h * 4}"></canvas><p class="muted small">Green: your squad. Blue tint: extraction. Yellow: vents. Dots: objectives (blue packages, lime nests, orange survivors, yellow engineers). Orange boxes: vents to seal.</p>
+        <h3>Squad (${chosen.length}/${def.squad})</h3><table class="ros">${rows}</table>
+        <p class="muted small" id="sqerr"></p>
+        <div class="row" style="margin-top:12px"><button class="btn pri" id="deploy" ${chosen.length ? '' : 'disabled'}>Deploy squad</button></div>
+      </div></div></div>`);
+  drawSchematic(def);
+  $('screen').querySelectorAll('input[type=checkbox]').forEach(cb => cb.onchange = () => {
+    const id = +cb.dataset.id;
+    if (cb.checked) { if (BRIEF.chosen.length >= def.squad) { cb.checked = false; $('sqerr').textContent = `This mission takes ${def.squad} marines. Untick someone first.`; return; } BRIEF.chosen.push(id); const m = pool.find(m => m.id === id); if (m.weapon !== 'rep' && BRIEF.chosen.filter(x => pool.find(p => p.id === x).weapon === m.weapon).length > def.slots[m.weapon]) m.weapon = 'rep'; }
+    else BRIEF.chosen = BRIEF.chosen.filter(x => x !== id);
+    renderBrief();
+  });
+  $('screen').querySelectorAll('select[data-w]').forEach(sel => sel.onchange = () => { const m = pool.find(m => m.id === +sel.dataset.w); m.weapon = sel.value; if (BRIEF.mode === 'camp') persist(); renderBrief(); });
+  $('deploy').onclick = () => { Snd.init(); const sq = BRIEF.chosen.map(id => pool.find(m => m.id === id)); launch(def, sq, BRIEF.mode); };
+  const btn = $('bclaude'), note = $('bnote'), el = $('btext');
+  const setup = () => {
+    if (SAMPLE && SET.claude !== 'off') {
+      btn.classList.remove('hidden');
+      btn.onclick = () => { btn.disabled = true; claudeWrite(claudeBriefPrompt(def, chosen), el, note).finally(() => { btn.disabled = false; }); };
+      if (SET.claude === 'auto' && !BRIEF.asked) { BRIEF.asked = true; btn.disabled = true; claudeWrite(claudeBriefPrompt(def, chosen), el, note).finally(() => { btn.disabled = false; }); }
+    } else note.textContent = claudeState === 'checking' ? 'Offline archive. Checking for a live uplink...' : 'Offline archive.';
+  };
+  note.addEventListener('claude', setup); setup();
+}
+
+function drawSchematic(def) {
+  const c = $('mini'); if (!c) return; const x = c.getContext('2d');
+  // build the real mission in a sandbox so the schematic matches what you will find
+  const keep = G; let g;
+  try { g = startMission(def, Array.from({ length: def.squad || 4 }, (_, i) => ({ id: i, name: 'x', trait: 'steady', weapon: 'rep' })), { diff: SET.diff, autoFreeze: false }); } finally { G = keep; }
+  const m = g.map, S = 4; c.width = m.W * S; c.height = m.H * S;
+  x.fillStyle = '#020303'; x.fillRect(0, 0, c.width, c.height);
+  const px = (i, col, sz = S) => { x.fillStyle = col; x.fillRect((i % m.W) * S + (S - sz) / 2, ((i / m.W) | 0) * S + (S - sz) / 2, sz, sz); };
+  for (let i = 0; i < m.N; i++) { const t = m.g[i]; if (t === T.WALL) px(i, '#20302b'); else if (t === T.DOOR) px(i, '#4a5a55'); else if (t === T.VENT) px(i, '#b39220'); if (g.zone[i]) px(i, 'rgba(111,211,255,.35)'); }
+  for (const mm of g.marines) px(mm.tile, '#4ee38a', 6);
+  for (const v of m.vents) if (v.target) { x.strokeStyle = '#ff9a3c'; x.lineWidth = 2; x.strokeRect(v.x * S - 4, v.y * S - 4, S + 8, S + 8); }
+  const dot = (i, col) => { x.fillStyle = col; x.beginPath(); x.arc((i % m.W) * S + S / 2, ((i / m.W) | 0) * S + S / 2, 5, 0, TAU); x.fill(); };
+  for (const it of g.items) dot(it.tile, '#6fd3ff');
+  for (const n of g.nests) dot(n.tile, '#c6e04a');
+  for (const n of g.npcs) dot(n.tile, n.kind === 'eng' ? '#ffe25c' : '#ffb347');
+}
+
+function launch(def, squad, mode) {
+  hideScreen();
+  const opts = { diff: SET.diff, autoFreeze: SET.autoFreeze };
+  startMission(def, squad.map(m => ({ ...m })), opts);
+  G.mode = mode; G.squadIds = squad.map(m => m.id); G.squadSnap = squad;
+  buildLayers(); buildCams();
+  UI.screen = 'game'; UI.flags = {}; UI.mode = 'none'; actsSig = ''; objSig = '';
+  $('hud').classList.remove('hidden'); $('alerts').innerHTML = ''; $('rlog').innerHTML = ''; $('hint').classList.add('hidden'); $('hint').dataset.s = '';
+  $('freezeTint').classList.remove('on'); $('frz').classList.remove('on');
+  Snd.init(); Snd.ambient(true);
+  radio('Ops Venn', def.type === 'escape' ? 'Move! Fall back to the airlock, now!' : 'You are on the deck. Tracker is live. Good hunting.', '#8cf2c8');
+  if (!def.tutorial && SET.tips && !SAVE.tipShown) { SAVE.tipShown = true; persist(); tipFlash('Space: freeze time · Right-click: move · O: overwatch · F1: all controls'); }
+  refreshActs(true);
+}
+
+function onMissionEnd(res) {
+  if (!G) return;
+  const def = G.def, mode = G.mode;
+  let extra = '', promos = [], fresh = [], renownGain = 0;
+  const rows = [];
+  if (mode === 'camp') {
+    const C = SAVE.camp;
+    for (const r of res.marines) {
+      const m = C.roster.find(x => x.id === r.rid); if (!m) continue;
+      m.missions++; m.kills += r.kills;
+      let gain = r.kills + (r.alive ? 3 : 0) + (res.win ? 2 : 0) + (res.win && res.allHome ? 2 : 0);
+      let status = 'Returned';
+      if (!r.alive) {
+        const inj = SET.diff === 'recruit' ? true : SET.diff === 'iron' ? false : Math.random() < .5;
+        if (inj) { m.status = 'injured'; m.out = 1; status = 'Injured: sits out 1 mission'; }
+        else { m.status = 'dead'; status = 'Killed in action'; gain = 0; }
+      }
+      const oldRank = m.rank; m.xp += gain; while (m.rank < 3 && m.xp >= RANK_XP[m.rank + 1]) m.rank++;
+      if (m.rank > oldRank && m.status !== 'dead') promos.push(`${m.name} promoted to ${RANKS[m.rank]}`);
+      rows.push({ name: m.name, trait: m.trait, kills: r.kills, status, gain, alive: r.alive });
+    }
+    // heal those who sat out
+    for (const m of C.roster) if (m.status === 'injured' && !res.marines.some(r => r.rid === m.id)) { m.out--; if (m.out <= 0) { m.status = 'ready'; m.out = 0; } }
+    const dead = rows.filter(r => r.status === 'Killed in action').map(r => r.name);
+    const inj = rows.filter(r => r.status.startsWith('Injured')).map(r => r.name);
+    extra = (dead.length ? `${dead.join(', ')} will not be coming home. ` : '') + (inj.length ? `${inj.join(', ')} ${inj.length > 1 ? 'were' : 'was'} recovered alive and sent to the medbay.` : '');
+    if (res.win) {
+      C.renown = C.renown || 0; C.scored = C.scored || {};
+      const sc = C.scored[def.idx] || (C.scored[def.idx] = {}), mult = RENOWN_MULT[SET.diff] || 1;
+      if (!sc.base) { sc.base = true; renownGain += Math.round(100 * mult); }
+      if (res.allHome && !sc.star) { sc.star = true; renownGain += Math.round(25 * mult); }
+      C.renown += renownGain;
+      C.done[def.idx] = { star: res.allHome || (C.done[def.idx] && C.done[def.idx].star) }; if (def.idx === C.next) C.next++;
+      if (renownGain && window.KGScores) { try { KGScores.submit('gravewake', 'renown', C.renown, { missions: Object.keys(C.done).length, diff: DIFF[SET.diff].name }); } catch (e) {} }
+    }
+    fresh = topUpRoster();
+    C.log.push({ m: def.idx, win: res.win, t: Date.now() });
+    persist();
+  } else for (const r of res.marines) rows.push({ name: r.name, trait: r.trait, kills: r.kills, status: r.alive ? 'Returned' : 'Down', gain: 0, alive: r.alive });
+  const report = offlineAAR(res, def, extra);
+  const s = res.stats;
+  showScreen('aar', `<div class="card pnl" style="max-width:960px">
+    <h1 style="color:${res.win ? 'var(--ph)' : 'var(--bad)'}">${res.win ? 'Mission complete' : 'Mission failed'}</h1><div class="muted">${esc(def.title)} · ${esc(res.reason)}</div>
+    <div class="stat"><div><b>${fmtT(res.t)}</b><span>Time on deck</span></div><div><b>${s.kills}</b><span>Kills</span></div><div><b>${s.jams}</b><span>Jams</span></div><div><b>${s.welds + s.locks}</b><span>Doors sealed</span></div><div><b>${Math.round(s.frzUsed)}s</b><span>Freeze used</span></div><div><b>${res.marines.filter(m => m.alive).length}/${res.marines.length}</b><span>Marines home</span></div></div>
+    <div class="grid2"><div><h3>After-action report</h3><div class="brief" id="atext">${esc(report)}</div><div class="row" style="margin-top:6px"><span class="muted small" id="anote" data-claude>Offline report.</span><button class="btn sm hidden" id="aclaude">Ask the quartermaster (Claude)</button></div></div>
+    <div><h3>Squad</h3><table class="ros"><tr><th>Name</th><th>Kills</th><th>Status</th>${mode === 'camp' ? '<th>XP</th>' : ''}</tr>${rows.map(r => `<tr><td><b>${esc(r.name)}</b> <span class="tr-${r.trait} small">${r.trait}</span></td><td>${r.kills}</td><td style="color:${r.alive ? 'var(--ph)' : r.status.startsWith('Injured') ? 'var(--warn)' : 'var(--bad)'}">${esc(r.status)}</td>${mode === 'camp' ? `<td>+${r.gain}</td>` : ''}</tr>`).join('')}</table>
+    ${promos.length ? `<p style="color:var(--ph)">${promos.map(esc).join('<br>')}</p>` : ''}${mode === 'camp' && res.win ? `<p>Renown ${renownGain ? `<b style="color:var(--ph)">+${renownGain}</b>` : '+0 (already earned)'} · company total <b>${SAVE.camp.renown || 0}</b>${hasBoard() ? ' · <a href="#" id="aboard">High scores</a>' : ''}</p>` : ''}${fresh.length ? `<p class="muted small">Replacements from the Combine: ${fresh.map(esc).join(', ')}.</p>` : ''}</div></div>
+    <div class="row" style="margin-top:16px">${mode === 'camp' ? (res.win ? (SAVE.camp.next < 20 ? `<button class="btn pri" data-go="brief" data-arg="${SAVE.camp.next}">Next mission: ${esc(CAMPAIGN[SAVE.camp.next].title)}</button>` : '') + '<button class="btn" data-go="camp">Campaign</button>' : `<button class="btn pri" id="again">Retry now</button><button class="btn" data-go="brief" data-arg="${def.idx}">Change squad and retry</button><button class="btn" data-go="camp">Campaign</button>`) : `<button class="btn pri" id="again">Play again</button><button class="btn" data-go="skirmish">New standalone mission</button>`}<button class="btn" data-go="title">Main menu</button></div>
+  </div>`);
+  if ($('aboard')) $('aboard').onclick = e => { e.preventDefault(); showBoard(); };
+  if ($('again')) {
+    let sq = G.squadSnap.slice();
+    if (mode === 'camp') {
+      // same squad where possible; fill gaps left by casualties from the ready reserves
+      sq = sq.filter(m => m.status === 'ready');
+      for (const m of rosterReady().sort((a, b) => b.xp - a.xp)) { if (sq.length >= def.squad) break; if (!sq.includes(m)) sq.push(m); }
+      for (const w of ['heavy', 'flame', 'blade']) { let n = 0; for (const m of sq) if (m.weapon === w && ++n > def.slots[w]) m.weapon = 'rep'; }
+    }
+    $('again').onclick = () => sq.length ? launch(def, sq, mode) : NAV.brief(def.idx);
+  }
+  const btn = $('aclaude'), note = $('anote'), el = $('atext');
+  const setup = () => {
+    if (SAMPLE && SET.claude !== 'off') {
+      btn.classList.remove('hidden');
+      const go = () => { btn.disabled = true; claudeWrite(claudeAARPrompt(res, def, extra), el, note).finally(() => { btn.disabled = false; }); };
+      btn.onclick = go; if (SET.claude === 'auto' && !res.asked) { res.asked = true; go(); }
+    }
+  };
+  note.addEventListener('claude', setup); setup();
+  Snd.ambient(false);
+}
+
+function pauseGame(sub) {
+  if (!G || G.over) return;
+  UI.screen = 'pause';
+  const keys = helpHTML();
+  showScreen('pause', `<div class="card pnl" style="max-width:${sub === 'help' ? 900 : 460}px">
+    <h1>${sub === 'help' ? 'Controls' : 'Paused'}</h1>${sub === 'help' ? keys : '<p class="muted">The deck is frozen while this menu is open. You cannot give orders from here.</p>'}
+    <div class="menu" style="margin-top:14px"><button class="btn pri" id="res">Resume</button>${sub === 'help' ? '' : '<button class="btn" id="hlp">Controls</button><button class="btn" id="set">Settings</button><button class="btn" id="rst">Restart mission</button><button class="btn" id="ab">Abort to menu</button>'}</div></div>`);
+  $('res').onclick = resumeGame;
+  if ($('hlp')) $('hlp').onclick = () => pauseGame('help');
+  if ($('set')) $('set').onclick = () => NAV.settings('pause');
+  if ($('rst')) $('rst').onclick = () => { const def = G.def, sq = G.squadSnap, mode = G.mode; launch(def, sq, mode); };
+  if ($('ab')) $('ab').onclick = () => { Snd.ambient(false); G = null; NAV.title(); };
+}
+function resumeGame() { if (!G) return; hideScreen(); UI.screen = 'game'; $('hud').classList.remove('hidden'); }
+
+function helpHTML() {
+  const K = [['Left click', 'Select a marine (Shift adds). Drag a box to select several.'], ['1 to 8, Tab, Q', 'Select marine by number (tap twice to centre), cycle, select all'], ['Right click', 'Move. On a door: walk over and open/close it. On a package: pick it up. On a marked vent: seal it.'], ['Right drag', 'Move, then face the direction you dragged'], ['Shift + right click', 'Add a waypoint'], ['Ctrl + right click', 'Back up while keeping your facing'], ['Space', 'Command freeze: stops time, orders still work. Limited; refills while time runs'], ['O', 'Overwatch: hold the arc, react instantly, +accuracy, more jams'], ['F', 'Face the tile under the cursor'], ['H', 'Hold: stop and cancel orders'], ['E / L / G', 'Next to a door: open-close / lock / weld (G also seals vents)'], ['T', 'Torch flamer: burn the tile under the cursor (blocks the corridor)'], ['P', 'Pick up or drop a package'], ['WASD, arrows, middle drag, wheel', 'Pan and zoom the map. C centres on the selected marine'], ['R twice', 'Restart the mission (also the Restart button, top right)'], ['Esc, F1, M', 'Pause menu, this help, mute']];
+  return `<div class="keys">${K.map(([k, v]) => `<kbd>${esc(k)}</kbd><span>${esc(v)}</span>`).join('')}</div>
+  <h3>How the fight works</h3>
+  <p class="small">Marines are slow and armoured; rakers are three times faster and win most fights at claw's reach, especially from the side or behind. Kill them at range. Each marine fires automatically at anything in their shaded firing arc, and cannot shoot past a squadmate in a corridor. Repeaters never run dry but jam under sustained fire. The thresher hits hard with limited belts. The torch sets tiles burning for several seconds: nothing crosses fire alive. The arc blade has no gun but wins most melee.</p>
+  <p class="small">Green pulses are motion-tracker blips. A blip turns into one or more aliens once a marine sees it. Things that hold still don't show. Closed doors are battered open in a moment, locked doors take a while, welded doors much longer.</p>
+  <p class="small">Your marines think for themselves: they turn toward threats they can see, call for help, cover each other, and react according to their trait. Steady marines hold and calm others; jumpy ones react fastest but may fall back; veterans clear jams quickly; reckless ones charge when it gets bad.</p>`;
+}
+NAV.help = function () { showScreen('help', `<div class="card pnl" style="max-width:900px"><div class="row" style="justify-content:space-between"><h1>How to play</h1><button class="btn sm" data-go="title">Back</button></div>${helpHTML()}</div>`); };
+
+NAV.settings = function (from) {
+  const back = from === 'pause' ? 'pause' : 'title';
+  const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-k="${key}" data-v="${v}" class="${String(SET[key]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  showScreen('settings', `<div class="card pnl" style="max-width:860px">
+    <div class="row" style="justify-content:space-between"><h1>Settings</h1><button class="btn sm" id="sback">Back</button></div>
+    <div class="opt" style="margin-top:12px">
+      <label>Difficulty</label><div>${seg('diff', Object.keys(DIFF).map(k => [k, DIFF[k].name]))}<p class="muted small" style="margin:6px 0 0">${esc(DIFF[SET.diff].desc)} Freeze ${DIFF[SET.diff].frzMax}s, armour ${DIFF[SET.diff].hp}.${from === 'pause' ? ' Applies from the next mission.' : ''}</p></div>
+      <label>Game speed</label>${seg('speed', [[.6, 'Slow (60%)'], [.8, 'Relaxed (80%)'], [1, 'Normal']])}
+      <label>Auto-freeze</label><div>${seg('autoFreeze', [[true, 'On'], [false, 'Off']])}<p class="muted small" style="margin:6px 0 0">Spends freeze time automatically when a marine jams with aliens close, is hit from behind, or goes down.</p></div>
+      <label>Training tips</label>${seg('tips', [[true, 'On'], [false, 'Off']])}
+      <label>Volume</label><input type="range" min="0" max="1" step=".05" value="${SET.vol}" id="vol">
+      <label>Spoken radio</label><div>${seg('voice', [[false, 'Off'], [true, 'On']])}<p class="muted small" style="margin:6px 0 0">Uses your browser's text-to-speech for squad chatter.</p></div>
+      <label>Claude briefings</label><div>${seg('claude', [['auto', 'Automatic'], ['ask', 'On request'], ['off', 'Off']])}<p class="muted small" style="margin:6px 0 0">${SAMPLE ? 'Live uplink available: Claude can write briefings and after-action reports.' : 'No live uplink here. Briefings and reports use the offline archive.'} The game is fully playable either way.</p></div>
+    </div></div>`);
+  $('screen').querySelectorAll('.seg button').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; SET[k] = v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v; if (G && k === 'autoFreeze') G.opts.autoFreeze = SET[k]; persist(); Snd.play('ui'); NAV.settings(from); });
+  $('vol').oninput = e => { SET.vol = +e.target.value; Snd.setVol(SET.vol); persist(); };
+  $('sback').onclick = () => back === 'pause' ? pauseGame() : NAV.title();
+};
+
+NAV.saves = function () {
+  let code = ''; try { code = btoa(unescape(encodeURIComponent(JSON.stringify(SAVE)))); } catch (e) {}
+  showScreen('saves', `<div class="card pnl" style="max-width:760px">
+    <div class="row" style="justify-content:space-between"><h1>Save data</h1><button class="btn sm" data-go="title">Back</button></div>
+    <p>Progress saves automatically in this browser${Store.ok ? '' : ' <b style="color:var(--bad)">(storage is blocked here)</b>'}. To move it, or to keep a backup, copy this code.</p>
+    <textarea id="code" readonly>${esc(code)}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn sm" id="copy">Copy code</button><span class="muted small" id="cmsg"></span></div>
+    <h3>Load a save code</h3><textarea id="imp" placeholder="Paste a save code here"></textarea>
+    <div class="row" style="margin-top:6px"><button class="btn sm" id="load">Load</button><span class="muted small" id="lmsg"></span></div>
+  </div>`);
+  $('copy').onclick = () => { const t = $('code'); t.select(); navigator.clipboard.writeText(t.value).then(() => $('cmsg').textContent = 'Copied.', () => $('cmsg').textContent = 'Select the text and copy it manually.'); };
+  $('load').onclick = () => { try { const o = JSON.parse(decodeURIComponent(escape(atob($('imp').value.trim())))); if (!o || !o.v) throw 0; SAVE = o; Object.assign(SET, DEF_SET, SAVE.settings || {}); SAVE.settings = SET; persist(); $('lmsg').textContent = 'Loaded.'; Snd.play('pickup'); } catch (e) { $('lmsg').textContent = 'That code could not be read.'; Snd.play('err'); } };
+};
+// ===== main loop =====
+let lastT = performance.now();
+function panKeys(dt) {
+  if (!G) return; const k = UI.keys, sp = 14 * dt / G.cam.z * 1.6;
+  if (k['a'] || k['arrowleft']) G.cam.x -= sp; if (k['d'] || k['arrowright']) G.cam.x += sp;
+  if (k['w'] || k['arrowup']) G.cam.y -= sp; if (k['s'] || k['arrowdown']) G.cam.y += sp;
+  G.cam.x = clamp(G.cam.x, 0, G.W); G.cam.y = clamp(G.cam.y, 0, G.H);
+}
+function frame(now) {
+  const dtR = Math.min(.1, (now - lastT) / 1000); lastT = now;
+  try {
+    if (UI.screen === 'game' && G) {
+      panKeys(dtR);
+      G.real += dtR;
+      if (G.frz.on) {
+        G.frz.v -= dtR; G.stats.frzUsed += dtR;
+        if (G.frz.v <= 0) { G.frz.v = 0; setFreeze(false); alertMsg('Freeze exhausted', 'w'); }
+      } else if (!G.over) {
+        G.frz.v = Math.min(G.frz.max, G.frz.v + dtR * G.D.frzRate);
+        let sim = dtR * SET.speed;
+        while (sim > 1e-6) { const s = Math.min(sim, 1 / 60); update(s); sim -= s; if (!G || G.over) break; }
+      }
+      if (G) {
+        for (const m of G.marines) m.sel = G.sel.has(m.idx);
+        render(G.frz.on ? 0 : dtR); updateCams(); updateHUD(dtR); refreshActs();
+      }
+    } else if ((UI.screen === 'pause' || UI.screen === 'settings') && G) render(0);
+    else renderTitle();
+  } catch (e) { console.error(e); }
+  requestAnimationFrame(frame);
+}
+NAV.title();
+requestAnimationFrame(frame);
+window.__gw = { get G() { return G; }, NAV, CAMPAIGN, launch, update, setFreeze, orderMove, act, SET, get SAVE() { return SAVE; } };
+}
+</script>
+</body></html>
