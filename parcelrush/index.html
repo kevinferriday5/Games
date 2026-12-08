@@ -42,6 +42,14 @@ header{display:flex;align-items:center;gap:14px;padding:8px 14px;background:var(
 .speed button.on{background:var(--r);color:#fff}
 .icons{display:flex;gap:4px}
 .icons button{border:0;background:#fff;border-radius:7px;width:34px;height:34px;font-size:16px}
+.icons button.on{background:var(--r);color:#fff}
+.amode{display:flex;gap:3px;flex-wrap:wrap;align-items:center;margin-top:6px;font-size:12px;font-weight:700}
+.amode button{border:2px solid var(--line);background:#fff;border-radius:5px;padding:2px 8px;font-size:12px;font-weight:800}
+.amode button.on{border-color:var(--r);background:var(--r);color:#fff}
+.amode button.on.safe{background:var(--ok);border-color:var(--ok)}
+.amode button.on.mid{background:#ef6c00;border-color:#ef6c00}
+.amode button.on.risky{background:#1d1d1b;border-color:#1d1d1b}
+.abadge{display:inline-block;font-size:10px;font-weight:900;border-radius:4px;padding:0 5px;margin-left:4px;color:#fff;vertical-align:2px}
 main{display:grid;grid-template-columns:1fr 460px;min-height:0}
 #mapwrap{position:relative;min-height:0;background:#ffd84d;overflow:hidden}
 #map{width:100%;height:100%;display:block}
@@ -166,6 +174,7 @@ select{font:inherit;padding:5px;border-radius:6px;border:2px solid var(--line);b
       <button data-s="3" title="Fastest (3)">▶▶▶</button>
     </div>
     <div class="icons">
+      <button id="iAP" title="Auto-pause when a free vehicle can take a job" style="width:auto;padding:0 9px;font-size:12px;font-weight:800">⏸ Auto-pause: Off</button>
       <button id="iHs" class="hidden" title="High scores">🏆</button>
       <button id="iHelp" title="How to play">❓</button>
       <button id="iSnd" title="Sound">🔊</button>
@@ -430,7 +439,66 @@ function plan(v, job) {
   return { ok: true, steps, eta, cost, late: eta > job.limit, risk: risks(v, job) };
 }
 
-function dispatch(vid, jid) {
+/* ---- auto-dispatch: vehicles with a mode pick their own jobs */
+const AUTO_COST = 15000;
+const AUTO = {
+  safe:  { n: 'Safe', c: '#0b8a4a', d: 'Only jobs with no risk at all. No dodgy parcels.' },
+  mid:   { n: 'Mid', c: '#ef6c00', d: 'Jobs up to 15% risk. No dodgy parcels.' },
+  risky: { n: 'Risky', c: '#1d1d1b', d: 'Anything that pays, dodgy parcels included.' },
+};
+const autoOf = v => G.autoD && v.auto && AUTO[v.auto] ? v.auto : null;
+function autoAllows(mode, job, p) {
+  const r = riskTotal(p.risk), dodgy = job.tags.includes('dodgy');
+  if (mode === 'safe') return r === 0 && !dodgy;
+  if (mode === 'mid') return r <= .15 && !dodgy;
+  return true;
+}
+function autoDispatch() {
+  if (!G.autoD) return;
+  for (const v of G.vs) {
+    const mode = autoOf(v);
+    if (!mode || v.status !== 'idle' || v.hold > 0) continue;
+    // book a service when worn out, if the money is there
+    if (v.cond < 50 && G.cash >= repairCost(v) + 500) { repair(v.id, true); }
+    let best = null;
+    for (const j of G.jobs) {
+      const p = plan(v, j);
+      if (!p.ok || p.late || !autoAllows(mode, j, p)) continue;
+      const r = riskTotal(p.risk), profit = (j.pay - p.cost) * (1 - r * .8);
+      if (profit <= 0) continue;
+      const sc = profit / Math.max(.5, p.eta);
+      if (!best || sc > best.sc) best = { j, sc };
+    }
+    if (best) dispatch(v.id, best.j.id, true);
+  }
+}
+
+/* ---- auto-pause: stop the clock when a free (non-auto) vehicle could take a job */
+let autoPause = false, apSeen = {}, apUntil = {};
+function checkAutoPause() {
+  if (!autoPause || speed === 0) return false;
+  const fresh = [];
+  for (const v of G.vs) {
+    if (autoOf(v) || v.status !== 'idle' || v.hold > 0) continue;
+    const cool = apUntil[v.id] > G.t; // this vehicle already paused the game recently
+    for (const j of G.jobs) {
+      const key = v.id + ':' + j.id;
+      if (apSeen[key]) continue;
+      const p = plan(v, j);
+      if (p.ok && !p.late && j.pay > p.cost) { apSeen[key] = 1; if (!cool) fresh.push({ v, j }); }
+    }
+  }
+  if (!fresh.length) return false;
+  fresh.forEach(f => apUntil[f.v.id] = G.t + 3);
+  const names = [...new Set(fresh.map(f => f.v.name))];
+  setSpeed(0);
+  note(`⏸ Paused: ${names.join(', ')} ${names.length > 1 ? 'are' : 'is'} free and there ${fresh.length > 1 ? 'are jobs' : 'is a job'} you can take.`);
+  if (sel.tab !== 'jobs') { sel.tab = 'jobs'; }
+  render();
+  return true;
+}
+
+function dispatch(vid, jid, auto) {
   const v = G.vs.find(x => x.id === vid), job = G.jobs.find(j => j.id === jid);
   if (!v || !job) return;
   const p = plan(v, job); if (!p.ok) return;
@@ -442,10 +510,11 @@ function dispatch(vid, jid) {
   job.out = out;
   v.job = job; v.steps = p.steps; v.si = 0; v.sp = 0; v.status = 'busy';
   v.dropTotal = p.steps.filter(s => s.drop).reduce((s, x) => s + x.h, 0); v.dropDone = 0;
-  sel.job = null; fleetVer++;
-  sfx('go');
-  log(`${VT[v.type].ico} ${v.name} took ${job.cargo} (${C[job.o].n} → ${C[job.d].n}) for ${money(job.pay)}.`);
-  save(); render();
+  if (!auto || sel.job === job.id) sel.job = null;
+  fleetVer++;
+  if (!auto) sfx('go');
+  log(`${auto ? '🤖 ' : ''}${VT[v.type].ico} ${v.name} took ${job.cargo} (${C[job.o].n} → ${C[job.d].n}) for ${money(job.pay)}.`);
+  if (!auto) { save(); render(); }
 }
 
 /* ----------------------------------------------------------- simulation */
@@ -465,6 +534,8 @@ function advance(dt) {
     const step = Math.min(dt, toMid, .25);
     tick(step);
     dt -= step;
+    autoDispatch();
+    if (checkAutoPause()) return;
     if (Math.abs((G.t % 24)) < 1e-6 || G.t % 24 > 23.99999) { G.t = Math.round(G.t); endOfDay(); if (G.over) return; }
   }
 }
@@ -476,7 +547,7 @@ function tick(dt) {
   while (G.genAcc >= 1) { G.genAcc--; genJob(); }
   const n = G.jobs.length;
   G.jobs = G.jobs.filter(j => j.exp > G.t);
-  if (G.jobs.length !== n) { boardVer++; if (sel.job && !G.jobs.find(j => j.id === sel.job)) sel.job = null; }
+  if (G.jobs.length !== n) { boardVer++; for (const k in apSeen) { const id = +k.split(':')[1]; if (!G.jobs.some(j => j.id === id)) delete apSeen[k]; } if (sel.job && !G.jobs.find(j => j.id === sel.job)) sel.job = null; }
 }
 function vehicleTick(v, dt) {
   let rem = dt;
@@ -537,6 +608,7 @@ function fireIncident(v) {
 function repHit(n) { G.rep = Math.max(0, G.rep - n); }
 function repGain(n) { G.rep = Math.min(100, G.rep + n * (1 - G.rep / 115)); }
 function finishJob(v) {
+  delete apUntil[v.id];
   const j = v.job; v.status = 'idle'; v.steps = []; v.si = 0; v.sp = 0; v.job = null; fleetVer++;
   if (!j) return;
   v.city = j.d; v.jobs++;
@@ -600,10 +672,11 @@ function sellVehicle(id) {
     log(`Sold ${v.name} for ${money(p)}.`); save(); render();
   });
 }
-function repair(id) {
-  const v = G.vs.find(x => x.id === id), c = repairCost(v);
+function repair(id, auto) {
+  const v = G.vs.find(x => x.id === id), c = v && repairCost(v);
   if (!v || v.status !== 'idle' || v.hold > 0 || G.cash < c || v.cond >= 99.5) return;
-  spend(c); v.cond = 100; fleetVer++; log(`Serviced ${v.name} for ${money(c)}.`); sfx('go'); save(); render();
+  spend(c); v.cond = 100; fleetVer++; log(`${auto ? '🤖 ' : ''}Serviced ${v.name} for ${money(c)}.`);
+  if (!auto) { sfx('go'); save(); render(); }
 }
 function upgrade(id, k) {
   const v = G.vs.find(x => x.id === id); if (!v) return;
@@ -622,6 +695,7 @@ function buyCo(k) {
   if (k === 'adr' && !G.adr && G.cash >= 7500) { spend(7500); G.adr = true; log('Got the ADR licence: hazardous jobs unlocked.', 'g'); }
   else if (k === 'disp' && G.disp < 3 && G.cash >= DISPATCH[G.disp].c) { spend(DISPATCH[G.disp].c); G.disp++; log(`Built the ${DISPATCH[G.disp - 1].n}. More jobs on the board.`, 'g'); }
   else if (k === 'mkt') { const c = mktCost(); if (G.cash < c) return; spend(c); G.mkt++; repGain(7); log(`Ran an advertising campaign. Reputation up.`, 'g'); }
+  else if (k === 'autod' && !G.autoD && G.cash >= AUTO_COST) { spend(AUTO_COST); G.autoD = true; fleetVer++; log('Installed the auto-dispatch system. Set each vehicle to Safe, Mid or Risky in the Fleet tab.', 'g'); }
   else if (k === 'ins') { G.ins = !G.ins; log(G.ins ? 'Took out fleet insurance.' : 'Cancelled fleet insurance.'); }
   else if (k === 'bribe') { const c = bribeCost(); if (G.cash < c || G.heat < 1) return; spend(c); G.heat = Math.max(0, G.heat - 40); log('Bought a solicitor a very long lunch. Heat down.'); }
   else return;
@@ -720,7 +794,7 @@ function drawVehicles() {
     const col = v.impound ? '#000' : v.hold > 0 ? '#ef6c00' : v.status === 'busy' ? (v.job && v.job.failed ? '#555' : '#D40511') : '#1d1d1b';
     el.firstChild.setAttribute('fill', col);
     el.children[1].textContent = VT[v.type].ico;
-    el.lastChild.textContent = v.name + (v.status === 'busy' && v.job ? ` → ${C[v.job.d].n}` : ' (idle)');
+    el.lastChild.textContent = v.name + (autoOf(v) ? ' 🤖 ' + AUTO[v.auto].n : '') + (v.status === 'busy' && v.job ? ` → ${C[v.job.d].n}` : ' (idle)');
   }
   for (const id in vehEls) if (!seen[id]) { vehEls[id].remove(); delete vehEls[id]; }
   // city badges: number of jobs leaving from there
@@ -813,7 +887,7 @@ function jobsHTML() {
       for (const { v, p } of rows) {
         if (!p.ok) { h += `<div class="vrow no"><div>${VT[v.type].ico} <b>${esc(v.name)}</b> <span class="why">${p.why}</span></div><div></div></div>`; continue; }
         const vr = riskTotal(p.risk), profit = j.pay - p.cost;
-        h += `<div class="vrow"><div>${VT[v.type].ico} <b>${esc(v.name)}</b> <span class="sub">in ${C[v.city].n}</span><br>
+        h += `<div class="vrow"><div>${VT[v.type].ico} <b>${esc(v.name)}</b>${autoOf(v) ? ' 🤖' : ''} <span class="sub">in ${C[v.city].n}</span><br>
           ETA ${hrs(p.eta)} ${p.late ? `<span class="warn">⚠ late, pay cut</span>` : `<span class="good">✓ on time</span>`}
           · fuel${p.steps.some(s => s.fee) ? ' + ferry' : ''} ${money(p.cost)} · profit <b>${money(profit)}</b>${vr > 0 ? ` · <span class="risk">${pct(vr)} risk</span>` : ''}</div>
           <div><button class="btn sm" data-a="send" data-v="${v.id}" data-j="${j.id}">Send</button></div></div>`;
@@ -839,7 +913,8 @@ function fleetHTML() {
     } else status = v.hold > 0 ? `<span class="warn">Held up in ${C[v.city].n}: ${hrs(v.hold)}</span>` : `<span class="good">Idle in ${C[v.city].n}</span>`;
     const rc = repairCost(v), canFix = v.status === 'idle' && !v.hold && v.cond < 99.5;
     const open = sel.upV === v.id;
-    h += `<div class="card fv"><div class="top"><div class="nm">${t.ico} ${esc(v.name)} <span class="sub">${t.n}</span></div><div class="sub">${Math.round(v.odo).toLocaleString('en-GB')} km · ${v.jobs} jobs</div></div>
+    const am = autoOf(v);
+    h += `<div class="card fv"><div class="top"><div class="nm">${t.ico} ${esc(v.name)}${am ? `<span class="abadge" style="background:${AUTO[am].c}">🤖 ${AUTO[am].n}</span>` : ''} <span class="sub">${t.n}</span></div><div class="sub">${Math.round(v.odo).toLocaleString('en-GB')} km · ${v.jobs} jobs</div></div>
       <div style="font-size:13px;margin-top:3px">${status}</div>
       <div class="sub" style="margin-top:4px">Capacity <b>${kg(capOf(v))}</b> · Speed <b>${Math.round(spdOf(v))} km/h</b> · Fuel <b>£${fuelOf(v).toFixed(2)}/km</b> · Upkeep <b>${money(t.upkeep)}/day</b></div>
       <div class="sub" style="margin-top:3px">Condition ${Math.round(v.cond)}%</div><div class="meter"><i style="width:${v.cond}%;background:${v.cond > 70 ? 'var(--ok)' : v.cond > 40 ? '#ef6c00' : 'var(--bad)'}"></i></div>
@@ -847,7 +922,8 @@ function fleetHTML() {
         <button class="btn sm ${open ? 'dark' : ''}" data-a="ups" data-v="${v.id}">${open ? 'Hide upgrades' : '🔧 Upgrades'}</button>
         <button class="btn sm ghost" data-a="fix" data-v="${v.id}" ${canFix && G.cash >= rc ? '' : 'disabled'}>Service ${v.cond < 99.5 ? money(rc) : '(as new)'}</button>
         <button class="btn sm ghost" data-a="sell" data-v="${v.id}" ${v.status === 'idle' && !v.hold && G.vs.length > 1 ? '' : 'disabled'}>Sell ${money(resale(v))}</button>
-      </div>`;
+      </div>
+      ${G.autoD ? `<div class="amode">🤖 Auto jobs: ${['off', 'safe', 'mid', 'risky'].map(m => `<button class="${m} ${(am || 'off') === m ? 'on' : ''}" data-a="auto" data-v="${v.id}" data-m="${m}" title="${m === 'off' ? 'You choose this vehicle’s jobs' : AUTO[m].d}">${m === 'off' ? 'Off' : AUTO[m].n}</button>`).join('')}</div>` : ''}`;
     if (open) {
       h += `<div class="ups">`;
       for (const k in UPS) {
@@ -889,6 +965,8 @@ function companyHTML() {
       ${G.adr ? '' : `<div class="btns"><button class="btn sm" data-a="adr" ${G.cash >= 7500 ? '' : 'disabled'}>Train drivers · ${money(7500)}</button></div>`}</div>
     <div class="card"><b>📡 Dispatch office</b> <span class="pips">${'●'.repeat(G.disp)}${'○'.repeat(3 - G.disp)}</span><br><span class="sub">${G.disp ? DISPATCH[G.disp - 1].n + '. ' : ''}More jobs come in, and the board holds ${boardCap()}${G.disp < 3 ? ` (${boardCap() + 5} next level)` : ''}.</span>
       ${G.disp < 3 ? `<div class="btns"><button class="btn sm" data-a="disp" ${G.cash >= DISPATCH[G.disp].c ? '' : 'disabled'}>Build ${DISPATCH[G.disp].n} · ${money(DISPATCH[G.disp].c)}</button></div>` : ''}</div>
+    <div class="card"><b>🤖 Auto-dispatch system</b> ${G.autoD ? '<span class="good">✓ Installed</span>' : ''}<br><span class="sub">Lets vehicles pick their own jobs while you’re busy. Switch each one to <b>Safe</b> (no risk), <b>Mid</b> (up to 15% risk) or <b>Risky</b> (anything, dodgy parcels too) in the Fleet tab. It only takes jobs it can deliver on time and at a profit, and books a service when a vehicle drops below 50%.</span>
+      ${G.autoD ? `<div class="sub" style="margin-top:4px">${G.vs.filter(v => autoOf(v)).length} of ${G.vs.length} vehicles on auto.</div>` : `<div class="btns"><button class="btn sm" data-a="autod" ${G.cash >= AUTO_COST ? '' : 'disabled'}>Install · ${money(AUTO_COST)}</button></div>`}</div>
     <div class="card"><b>🛡️ Fleet insurance</b> ${G.ins ? '<span class="good">✓ Covered</span>' : ''}<br><span class="sub">Pays 75% of what you owe when high-value cargo is stolen and half of spill clean-ups. Costs about ${money(60 + G.vs.reduce((s, v) => s + v.val, 0) * .0007)} a day.</span>
       <div class="btns"><button class="btn sm ${G.ins ? 'ghost' : ''}" data-a="ins">${G.ins ? 'Cancel insurance' : 'Take out insurance'}</button></div></div>
     <div class="card"><b>📣 Advertising campaign</b><br><span class="sub">Boosts reputation. Higher reputation means more jobs, better pay (×${repMult().toFixed(2)} now), high-value jobs from ⭐20 and air freight from ⭐30.</span>
@@ -919,6 +997,7 @@ $('#pbody').addEventListener('click', e => {
     if (act === 'only') return;
     if (act === 'ups') { sel.upV = sel.upV === vid ? null : vid; render(); return; }
     if (act === 'fix') return repair(vid);
+    if (act === 'auto') { const v = G.vs.find(x => x.id === vid); if (v && G.autoD) { v.auto = a.dataset.m === 'off' ? null : a.dataset.m; fleetVer++; log(`${v.name}: auto-dispatch ${v.auto ? AUTO[v.auto].n : 'off'}.`); save(); render(); } return; }
     if (act === 'sell') return sellVehicle(vid);
     if (act === 'up') return upgrade(vid, a.dataset.k);
     if (act === 'buy') { const s = $(`select[data-dep="${a.dataset.t}"]`); return buyVehicle(a.dataset.t, s ? s.value : G.depots[0]); }
@@ -944,6 +1023,8 @@ document.addEventListener('keydown', e => {
   if (e.key === '0' || e.key === 'p') setSpeed(0);
 });
 let lastSpeed = 1;
+function showAP() { const b = $('#iAP'); b.textContent = '⏸ Auto-pause: ' + (autoPause ? 'On' : 'Off'); b.classList.toggle('on', autoPause); }
+$('#iAP').onclick = () => { autoPause = !autoPause; apSeen = {}; try { localStorage.setItem('parcelrush-ap', autoPause ? '1' : '0'); } catch (e) { } showAP(); if (autoPause) note('⏸ Auto-pause is on: the clock stops when a free vehicle can take a job. Vehicles on 🤖 auto are left alone.'); };
 $('#iSnd').onclick = () => { sound = !sound; $('#iSnd').textContent = sound ? '🔊' : '🔇'; try { localStorage.setItem('parcelrush-snd', sound ? '1' : '0'); } catch (e) { } };
 $('#iHelp').onclick = $('#bHelp').onclick = () => help();
 $('#iMenu').onclick = () => { setSpeed(0); if (G && !G.over) save(); showTitle(); };
@@ -971,6 +1052,8 @@ function help() {
    <li><b>Risky jobs pay more:</b> ⏱️ urgent (tight deadline), 🥚 fragile (might break), 💎 high value (might be stolen), ☢️ hazardous (needs a licence, might spill), ❄️ cold chain (needs a fridge), and 🕶️ <i>no questions asked</i>: ×3 pay, but the police might stop you, and every one raises your 🚨 heat.</li>
    <li><b>Upgrades</b> on each vehicle cut those risks, carry more, go faster and save fuel. Worn vehicles burn more fuel and break down, so service them.</li>
    <li><b>Grow:</b> buy bigger vehicles, open depots, build a dispatch office for more jobs, and get to ⭐30 for air freight. A cargo plane makes serious money.</li>
+   <li><b>⏸ Auto-pause</b> (top right) stops the clock whenever a free vehicle could take a new job.</li>
+   <li><b>🤖 Auto-dispatch</b> (Company tab) lets vehicles find their own jobs. Set each one to Safe, Mid or Risky in the Fleet tab.</li>
    <li>Ferries link Dover–Calais, Liverpool–Dublin and Glasgow–Belfast.</li>
   </ul>
   <p><b>Controls:</b> Space pauses, 1/2/3 sets the speed. Your game saves itself every night.</p>
@@ -1016,7 +1099,7 @@ function save() { try { if (G && !G.over) localStorage.setItem(SAVE, JSON.string
 function hasSave() { try { return !!localStorage.getItem(SAVE); } catch (e) { return false; } }
 function load() { try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s && s.vs) { G = s; return true; } } catch (e) { } return false; }
 function startNew() {
-  G = { t: 6, cash: 6000, loan: 10000, rep: 15, heat: 0, adr: false, ins: false, disp: 0, mkt: 0, depots: ['LON'], vs: [], jobs: [], nid: 1, vid: 1, genAcc: 0,
+  G = { t: 6, cash: 6000, loan: 10000, rep: 15, heat: 0, adr: false, ins: false, disp: 0, mkt: 0, depots: ['LON'], vs: [], jobs: [], nid: 1, vid: 1, genAcc: 0, autoD: false,
     log: [], hist: [], st: { deliv: 0, rev: 0, fails: 0, late: 0, dodgy: 0, busts: 0, best: 0 }, today: { rev: 0, cost: 0 }, over: false };
   addVehicle('van', 'LON'); addVehicle('bike', 'LON');
   for (let i = 0; i < 9; i++) genJob();
@@ -1029,6 +1112,7 @@ function startNew() {
   save(); startPlay(); help();
 }
 function startPlay() {
+  apSeen = {}; apUntil = {};
   $('#title').classList.add('hidden'); $('#game').classList.remove('hidden');
   vehEls = {}; drawMap(); boardVer++; fleetVer++; render(); setSpeed(0);
 }
@@ -1036,6 +1120,8 @@ function showTitle() {
   $('#game').classList.add('hidden'); $('#title').classList.remove('hidden');
   $('#bCont').classList.toggle('hidden', !hasSave());
 }
+try { autoPause = localStorage.getItem('parcelrush-ap') === '1'; } catch (e) { }
+showAP();
 try { sound = localStorage.getItem('parcelrush-snd') !== '0'; $('#iSnd').textContent = sound ? '🔊' : '🔇'; } catch (e) { }
 
 /* ----------------------------------------------------------- loop */
