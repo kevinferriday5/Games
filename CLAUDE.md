@@ -25,6 +25,11 @@ Push straight to `main`; there is no review step.
 - `brand/` — the Kevarcade logo look: `share.jpg` (1200×630 link-preview card used by the og/twitter tags in
   `index.html`), app icons, and their HTML sources in `brand/source/` (rendered with headless Chrome; fonts Bungee,
   Press Start 2P, Fredoka). `site.webmanifest` and `favicon.ico` are at the top level.
+- `shared/guide.js` — Joy the Joystick, the homepage game picker (asks mood, time, depth, solo/mates). Each game's
+  tags are in `TAGS` at the top (mood, len, depth, friends); add a line there when you add a game, or it guesses
+  from the game's section.
+- Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
+  Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
 - `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests.
 - `_server/` — the score service. Not served to the public.
 

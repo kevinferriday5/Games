@@ -131,7 +131,7 @@
     ensureCss();
     el.innerHTML = `
       <h2>💡 Requests</h2>
-      <p class="sub" style="margin:-4px 0 12px">What game, or type of game, would you like to see here? Vote for the ideas you like most.</p>
+      <p class="sub" style="margin:4px 0 12px;color:#9aa1c8">What game, or type of game, would you like to see here? Vote for the ideas you like most.</p>
       <div class="kgf-form">
         <textarea class="kgf-ta" rows="2" maxlength="300" placeholder="e.g. A football manager game, or something like Worms"></textarea>
         <div class="kgf-row"><span class="kgf-x" data-msg></span><span class="sp"></span><button class="kgf-b" data-add>Suggest it</button></div>
@@ -172,11 +172,28 @@
     load();
   }
 
+  // Requests board in a pop-up (opened from the homepage header)
+  function openRequests() {
+    ensureCss();
+    const back = document.createElement('div'); back.className = 'kgf-back';
+    const box = document.createElement('div'); box.className = 'kgf-box'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Game requests');
+    back.appendChild(box); document.body.appendChild(back);
+    const inner = document.createElement('div'); box.appendChild(inner);
+    const row = document.createElement('div'); row.className = 'kgf-row'; row.innerHTML = '<span class="sp"></span><button class="kgf-b g" type="button">Close</button>'; box.appendChild(row);
+    const close = () => { back.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape' && !document.querySelector('.kgs-back')) close(); };
+    document.addEventListener('keydown', onKey);
+    back.addEventListener('mousedown', e => { if (e.target === back) close(); });
+    row.querySelector('button').onclick = close;
+    drawRequests(inner);
+    const ta = inner.querySelector('textarea'); if (ta) setTimeout(() => ta.focus(), 50);
+  }
+
   function init(games, requestsEl) {
     GAMES = games;
     games.forEach(g => { const b = document.getElementById('rate-' + g.id); if (b) b.onclick = () => openReviews(g); });
     refreshSummary();
     if (requestsEl) drawRequests(requestsEl);
   }
-  window.KGFeedback = { init, openReviews };
+  window.KGFeedback = { init, openReviews, openRequests };
 })();

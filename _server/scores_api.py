@@ -4,6 +4,7 @@
 High scores
   GET  /api/scores/<game>/<board>?limit=15&uid=<uid>   top scores, best first
   POST /api/scores/<game>/<board>                      {"uid", "name", "score", "meta"}
+  GET  /api/scores/latest?limit=20                     newest personal bests on any game, with rank
        Each player (uid) keeps one entry per board: their best score.
 
 Reviews (public, one per player per game; posting again replaces it)
@@ -557,6 +558,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if len(p) == 4 and p[:2] == ["api", "scores"] and ID.match(p[2]) and ID.match(p[3]):
                 return self.get_scores(p[2], p[3], q)
+            if p == ["api", "scores", "latest"]:
+                return self.get_latest(q)
             if p == ["api", "reviews"]:
                 return self.review_summary()
             if len(p) == 3 and p[:2] == ["api", "reviews"] and ID.match(p[2]):
@@ -604,6 +607,24 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"ok": True})
 
     # ------------------------------------------------------------ scores
+    def get_latest(self, q):
+        """Newest personal bests across every game (daily boards left out), each with its place on its table."""
+        try:
+            limit = max(1, min(100, int(q.get("limit", ["20"])[0])))
+        except ValueError:
+            limit = 20
+        with lock:
+            rows = con.execute(
+                "SELECT s.game, s.board, s.name, s.score, s.meta, s.ts,"
+                " (SELECT COUNT(*) FROM scores t WHERE t.game=s.game AND t.board=s.board AND t.score>s.score) + 1"
+                " FROM scores s WHERE s.board NOT LIKE 'daily-%' ORDER BY s.ts DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        self.reply(200, {"rows": [
+            {"game": g, "board": b, "name": n, "score": sc, "meta": json.loads(m or "{}"), "ts": ts, "rank": r}
+            for g, b, n, sc, m, ts, r in rows
+        ]})
+
     def get_scores(self, game, board, q):
         try:
             limit = max(1, min(50, int(q.get("limit", ["15"])[0])))
