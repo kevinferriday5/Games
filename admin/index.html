@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin – Kevin's Games</title>
+<style>
+  body { margin:0; min-height:100vh; display:grid; place-items:center; padding:16px; background:#0f1220; color:#e8ebff;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .box { width:min(460px,94vw); background:#1a1f35; border:1px solid #2a3054; border-radius:16px; padding:22px; }
+  h1 { margin:0 0 6px; font-size:22px; }
+  p { color:#8b93b8; line-height:1.45; }
+  code { background:#0e1122; padding:2px 6px; border-radius:6px; color:#cfd5f5; }
+  input { width:100%; box-sizing:border-box; font:inherit; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid #3a4170; background:#0e1122; color:#fff; }
+  .row { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  button, a.b { font:inherit; font-weight:700; cursor:pointer; border:0; border-radius:10px; padding:9px 16px; background:#7c9cff; color:#0c1024; text-decoration:none; }
+  .g { background:transparent !important; color:#cfd5f5 !important; box-shadow: inset 0 0 0 1px #3a4170; }
+  #msg { min-height:1.4em; margin-top:12px; font-weight:600; }
+  .ok { color:#7fe7a6; } .bad { color:#ff8a8a; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>🔑 Site admin</h1>
+  <p>Enter your admin key to get <b>Delete</b> buttons on reviews and requests on the homepage. It's remembered in this browser only.</p>
+  <p>To see your key, run this on the server: <code>cat ~/game-data/admin_key</code></p>
+  <input id="key" type="password" autocomplete="off" placeholder="Admin key">
+  <div class="row"><button id="save">Save key</button><button id="out" class="g">Forget key</button><a class="b g" href="/">Back to the games</a></div>
+  <div id="msg"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id), msg = (t, ok) => { $('msg').textContent = t; $('msg').className = ok ? 'ok' : 'bad'; };
+const get = () => { try { return localStorage.getItem('kg-admin') || ''; } catch (e) { return ''; } };
+async function check(key) {
+  const r = await fetch('/api/admin/check', { headers: { 'X-Admin-Key': key }, cache: 'no-store' });
+  return r.ok && (await r.json()).admin;
+}
+$('save').onclick = async () => {
+  const key = $('key').value.trim(); if (!key) return msg('Type the key first.');
+  try {
+    if (await check(key)) { localStorage.setItem('kg-admin', key); $('key').value = ''; msg('Key saved. Delete buttons will show on the homepage.', true); }
+    else msg('That key is not right.');
+  } catch (e) { msg('Could not reach the server.'); }
+};
+$('out').onclick = () => { try { localStorage.removeItem('kg-admin'); } catch (e) { } msg('Key forgotten on this browser.', true); };
+$('key').addEventListener('keydown', e => { if (e.key === 'Enter') $('save').click(); });
+(async () => { const k = get(); if (k) { try { msg(await check(k) ? 'You are signed in as admin on this browser.' : 'The saved key no longer works.', await check(k)); } catch (e) { } } })();
+</script>
+</body>
+</html>

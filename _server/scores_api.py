@@ -1,19 +1,35 @@
 #!/usr/bin/env python3
-"""High-score service for Kevin's Games. Python standard library only.
+"""Score, review and request service for Kevin's Games. Python standard library only.
 
+High scores
   GET  /api/scores/<game>/<board>?limit=15&uid=<uid>   top scores, best first
   POST /api/scores/<game>/<board>                      {"uid", "name", "score", "meta"}
+       Each player (uid) keeps one entry per board: their best score.
 
-Each player (uid) keeps one entry per board: their best score. Sending a lower
-score only updates their name. Any game can use any board name, for example
-"all" or "daily-2026-12-08".
+Reviews (public, one per player per game; posting again replaces it)
+  GET    /api/reviews/<game>?limit=30&uid=<uid>        {"avg", "count", "rows": [...]}
+  GET    /api/reviews                                  {"<game>": {"avg", "count"}, ...}
+  POST   /api/reviews/<game>                           {"uid", "name", "stars": 1-5, "text"}
+  DELETE /api/reviews/<game>/<id>                      admin only
+
+Game requests (public, anyone can vote once per request)
+  GET    /api/requests?uid=<uid>                       {"rows": [...]} most votes first
+  POST   /api/requests                                 {"uid", "name", "text"}
+  POST   /api/requests/<id>/vote                       {"uid"}  toggles your vote
+  DELETE /api/requests/<id>                            admin only
+
+Admin: send header "X-Admin-Key: <key>". The key is created on first run in
+~/game-data/admin_key (read it on the server with: cat ~/game-data/admin_key).
+  GET    /api/admin/check
 
 The service restarts itself when this file changes, so updates pushed to
 GitHub go live within about a minute (systemd starts it again).
 """
+import hmac
 import json
 import os
 import re
+import secrets
 import sqlite3
 import threading
 import time
@@ -22,19 +38,34 @@ from urllib.parse import parse_qs, urlparse
 
 DB = os.environ.get("SCORES_DB", os.path.expanduser("~/game-data/scores.db"))
 PORT = int(os.environ.get("SCORES_PORT", "8081"))
+DATA_DIR = os.path.dirname(DB)
+KEY_FILE = os.path.join(DATA_DIR, "admin_key")
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 UID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+NUM = re.compile(r"^[0-9]{1,12}$")
 MAX_POSTS_PER_MIN = 30
 
-os.makedirs(os.path.dirname(DB), exist_ok=True)
+os.makedirs(DATA_DIR, exist_ok=True)
+if not os.path.exists(KEY_FILE):
+    with open(os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+        f.write(secrets.token_urlsafe(18))
+with open(KEY_FILE) as f:
+    ADMIN_KEY = f.read().strip()
+
 lock = threading.Lock()
 con = sqlite3.connect(DB, check_same_thread=False)
 con.execute("PRAGMA journal_mode=WAL")
-con.execute(
-    "CREATE TABLE IF NOT EXISTS scores(game TEXT, board TEXT, uid TEXT, name TEXT,"
-    " score REAL, meta TEXT, ts INTEGER, PRIMARY KEY(game, board, uid))"
-)
-con.execute("CREATE INDEX IF NOT EXISTS top ON scores(game, board, score DESC)")
+con.executescript("""
+CREATE TABLE IF NOT EXISTS scores(game TEXT, board TEXT, uid TEXT, name TEXT,
+  score REAL, meta TEXT, ts INTEGER, PRIMARY KEY(game, board, uid));
+CREATE INDEX IF NOT EXISTS top ON scores(game, board, score DESC);
+CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT, uid TEXT,
+  name TEXT, stars INTEGER, text TEXT, ts INTEGER, UNIQUE(game, uid));
+CREATE INDEX IF NOT EXISTS reviews_game ON reviews(game, ts DESC);
+CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, name TEXT,
+  text TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS votes(request INTEGER, uid TEXT, PRIMARY KEY(request, uid));
+""")
 con.commit()
 
 hits = {}
@@ -55,12 +86,23 @@ def clean_name(s):
     return s or "Anonymous"
 
 
+def clean_text(s, limit):
+    s = re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", "", str(s))  # keep line breaks
+    s = re.sub(r"\n{3,}", "\n\n", s).strip()
+    return s[:limit]
+
+
+class Bad(Exception):
+    pass
+
+
 class Handler(BaseHTTPRequestHandler):
-    server_version = "scores/1"
+    server_version = "scores/2"
 
     def log_message(self, *args):
         pass
 
+    # ------------------------------------------------------------ helpers
     def reply(self, code, obj):
         body = json.dumps(obj).encode()
         self.send_response(code)
@@ -70,20 +112,88 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def route(self):
+    def parts(self):
         url = urlparse(self.path)
-        parts = url.path.strip("/").split("/")
-        if len(parts) != 4 or parts[:2] != ["api", "scores"]:
-            return None
-        if not ID.match(parts[2]) or not ID.match(parts[3]):
-            return None
-        return parts[2], parts[3], parse_qs(url.query)
+        return url.path.strip("/").split("/"), parse_qs(url.query)
 
+    def body(self):
+        length = int(self.headers.get("Content-Length", "0") or 0)
+        if length <= 0 or length > 4096:
+            raise Bad("size")
+        data = json.loads(self.rfile.read(length))
+        if not isinstance(data, dict):
+            raise Bad("body")
+        return data
+
+    def uid_of(self, data):
+        uid = str(data.get("uid", ""))
+        if not UID.match(uid):
+            raise Bad("uid")
+        return uid
+
+    def is_admin(self):
+        key = self.headers.get("X-Admin-Key", "")
+        return bool(key) and hmac.compare_digest(key, ADMIN_KEY)
+
+    def limited(self):
+        ip = self.headers.get("X-Real-IP") or self.client_address[0]
+        if too_many(ip):
+            self.reply(429, {"error": "too many posts, slow down"})
+            return True
+        return False
+
+    # ------------------------------------------------------------ routes
     def do_GET(self):
-        r = self.route()
-        if not r:
-            return self.reply(404, {"error": "not found"})
-        game, board, q = r
+        p, q = self.parts()
+        try:
+            if len(p) == 4 and p[:2] == ["api", "scores"] and ID.match(p[2]) and ID.match(p[3]):
+                return self.get_scores(p[2], p[3], q)
+            if p == ["api", "reviews"]:
+                return self.review_summary()
+            if len(p) == 3 and p[:2] == ["api", "reviews"] and ID.match(p[2]):
+                return self.get_reviews(p[2], q)
+            if p == ["api", "requests"]:
+                return self.get_requests(q)
+            if p == ["api", "admin", "check"]:
+                return self.reply(200, {"admin": self.is_admin()})
+        except Bad:
+            return self.reply(400, {"error": "bad request"})
+        self.reply(404, {"error": "not found"})
+
+    def do_POST(self):
+        p, _ = self.parts()
+        if self.limited():
+            return
+        try:
+            if len(p) == 4 and p[:2] == ["api", "scores"] and ID.match(p[2]) and ID.match(p[3]):
+                return self.post_score(p[2], p[3])
+            if len(p) == 3 and p[:2] == ["api", "reviews"] and ID.match(p[2]):
+                return self.post_review(p[2])
+            if p == ["api", "requests"]:
+                return self.post_request()
+            if len(p) == 4 and p[:2] == ["api", "requests"] and NUM.match(p[2]) and p[3] == "vote":
+                return self.vote(int(p[2]))
+        except (Bad, ValueError, KeyError, TypeError, json.JSONDecodeError):
+            return self.reply(400, {"error": "bad request"})
+        self.reply(404, {"error": "not found"})
+
+    def do_DELETE(self):
+        p, _ = self.parts()
+        if not self.is_admin():
+            return self.reply(403, {"error": "admin only"})
+        with lock:
+            if len(p) == 4 and p[:2] == ["api", "reviews"] and ID.match(p[2]) and NUM.match(p[3]):
+                con.execute("DELETE FROM reviews WHERE game=? AND id=?", (p[2], int(p[3])))
+            elif len(p) == 3 and p[:2] == ["api", "requests"] and NUM.match(p[2]):
+                con.execute("DELETE FROM requests WHERE id=?", (int(p[2]),))
+                con.execute("DELETE FROM votes WHERE request=?", (int(p[2]),))
+            else:
+                return self.reply(404, {"error": "not found"})
+            con.commit()
+        self.reply(200, {"ok": True})
+
+    # ------------------------------------------------------------ scores
+    def get_scores(self, game, board, q):
         try:
             limit = max(1, min(50, int(q.get("limit", ["15"])[0])))
         except ValueError:
@@ -100,32 +210,19 @@ class Handler(BaseHTTPRequestHandler):
             for u, n, s, m, t in rows
         ]})
 
-    def do_POST(self):
-        r = self.route()
-        if not r:
-            return self.reply(404, {"error": "not found"})
-        game, board, _ = r
-        ip = self.headers.get("X-Real-IP") or self.client_address[0]
-        if too_many(ip):
-            return self.reply(429, {"error": "too many scores, slow down"})
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            if length <= 0 or length > 4096:
-                raise ValueError("size")
-            data = json.loads(self.rfile.read(length))
-            uid = str(data["uid"])
-            score = float(data["score"])
-            if not UID.match(uid) or score != score or abs(score) > 1e15:
-                raise ValueError("fields")
-            meta = data.get("meta") or {}
-            if not isinstance(meta, dict):
-                raise ValueError("meta")
-            meta = json.dumps(meta)
-            if len(meta) > 1000:
-                raise ValueError("meta size")
-            name = clean_name(data.get("name", ""))
-        except Exception:
-            return self.reply(400, {"error": "bad request"})
+    def post_score(self, game, board):
+        data = self.body()
+        uid = self.uid_of(data)
+        score = float(data["score"])
+        if score != score or abs(score) > 1e15:
+            raise Bad("score")
+        meta = data.get("meta") or {}
+        if not isinstance(meta, dict):
+            raise Bad("meta")
+        meta = json.dumps(meta)
+        if len(meta) > 1000:
+            raise Bad("meta size")
+        name = clean_name(data.get("name", ""))
         now = int(time.time() * 1000)
         with lock:
             cur = con.execute(
@@ -133,16 +230,103 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone()
             best = cur is None or score > cur[0]
             if best:
-                con.execute(
-                    "INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?)",
-                    (game, board, uid, name, score, meta, now),
-                )
+                con.execute("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?)",
+                            (game, board, uid, name, score, meta, now))
             else:
-                con.execute(
-                    "UPDATE scores SET name=? WHERE game=? AND board=? AND uid=?", (name, game, board, uid)
-                )
+                con.execute("UPDATE scores SET name=? WHERE game=? AND board=? AND uid=?",
+                            (name, game, board, uid))
             con.commit()
         self.reply(200, {"ok": True, "best": best})
+
+    # ------------------------------------------------------------ reviews
+    def review_summary(self):
+        with lock:
+            rows = con.execute("SELECT game, AVG(stars), COUNT(*) FROM reviews GROUP BY game").fetchall()
+        self.reply(200, {g: {"avg": round(a, 2), "count": c} for g, a, c in rows})
+
+    def get_reviews(self, game, q):
+        try:
+            limit = max(1, min(100, int(q.get("limit", ["30"])[0])))
+        except ValueError:
+            limit = 30
+        me = q.get("uid", [""])[0]
+        with lock:
+            avg, count = con.execute("SELECT AVG(stars), COUNT(*) FROM reviews WHERE game=?", (game,)).fetchone()
+            rows = con.execute(
+                "SELECT id, uid, name, stars, text, ts FROM reviews WHERE game=? ORDER BY ts DESC LIMIT ?",
+                (game, limit),
+            ).fetchall()
+            mine = con.execute("SELECT stars, text FROM reviews WHERE game=? AND uid=?", (game, me)).fetchone() if me else None
+        self.reply(200, {
+            "avg": round(avg, 2) if avg else 0, "count": count,
+            "mine": {"stars": mine[0], "text": mine[1]} if mine else None,
+            "rows": [{"id": i, "name": n, "stars": s, "text": t, "ts": ts, "me": bool(me) and u == me}
+                     for i, u, n, s, t, ts in rows],
+        })
+
+    def post_review(self, game):
+        data = self.body()
+        uid = self.uid_of(data)
+        stars = int(data["stars"])
+        if not 1 <= stars <= 5:
+            raise Bad("stars")
+        text = clean_text(data.get("text", ""), 600)
+        name = clean_name(data.get("name", ""))
+        now = int(time.time() * 1000)
+        with lock:
+            con.execute(
+                "INSERT INTO reviews(game, uid, name, stars, text, ts) VALUES (?,?,?,?,?,?)"
+                " ON CONFLICT(game, uid) DO UPDATE SET name=excluded.name, stars=excluded.stars,"
+                " text=excluded.text, ts=excluded.ts",
+                (game, uid, name, stars, text, now),
+            )
+            con.commit()
+        self.reply(200, {"ok": True})
+
+    # ------------------------------------------------------------ requests
+    def get_requests(self, q):
+        me = q.get("uid", [""])[0]
+        with lock:
+            rows = con.execute(
+                "SELECT r.id, r.uid, r.name, r.text, r.ts, COUNT(v.uid),"
+                " SUM(CASE WHEN v.uid=? THEN 1 ELSE 0 END)"
+                " FROM requests r LEFT JOIN votes v ON v.request=r.id"
+                " GROUP BY r.id ORDER BY COUNT(v.uid) DESC, r.ts DESC LIMIT 100",
+                (me,),
+            ).fetchall()
+        self.reply(200, {"rows": [
+            {"id": i, "name": n, "text": t, "ts": ts, "votes": v, "voted": bool(mv), "me": bool(me) and u == me}
+            for i, u, n, t, ts, v, mv in rows
+        ]})
+
+    def post_request(self):
+        data = self.body()
+        uid = self.uid_of(data)
+        text = clean_text(data.get("text", ""), 300)
+        if len(text) < 3:
+            raise Bad("text")
+        name = clean_name(data.get("name", ""))
+        now = int(time.time() * 1000)
+        with lock:
+            cur = con.execute("INSERT INTO requests(uid, name, text, ts) VALUES (?,?,?,?)", (uid, name, text, now))
+            con.execute("INSERT OR IGNORE INTO votes VALUES (?,?)", (cur.lastrowid, uid))
+            con.commit()
+        self.reply(200, {"ok": True})
+
+    def vote(self, rid):
+        data = self.body()
+        uid = self.uid_of(data)
+        with lock:
+            if not con.execute("SELECT 1 FROM requests WHERE id=?", (rid,)).fetchone():
+                return self.reply(404, {"error": "not found"})
+            if con.execute("SELECT 1 FROM votes WHERE request=? AND uid=?", (rid, uid)).fetchone():
+                con.execute("DELETE FROM votes WHERE request=? AND uid=?", (rid, uid))
+                voted = False
+            else:
+                con.execute("INSERT INTO votes VALUES (?,?)", (rid, uid))
+                voted = True
+            con.commit()
+        self.reply(200, {"ok": True, "voted": voted})
 
 
 def restart_when_changed():

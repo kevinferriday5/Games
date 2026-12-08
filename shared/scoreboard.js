@@ -136,5 +136,5 @@
     return o;
   }
 
-  window.KGScores = { submit, show, top, getName, setName, askName };
+  window.KGScores = { submit, show, top, getName, setName, askName, uid };
 })();

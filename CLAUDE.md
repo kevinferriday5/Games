@@ -13,6 +13,9 @@ Push straight to `main`; there is no review step.
   Served at `http://77.216.203.145/<game>/`.
 - `thumbs/<game>.jpg` — the homepage picture for each game, 640×400 JPEG.
 - `shared/scoreboard.js` — the shared online high-score table (see below).
+- `shared/feedback.js` — player reviews (1–5 stars + comment, one per player per game) on every homepage card,
+  and the Requests board under the games. Works for any game in `SECTIONS` automatically.
+- `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests.
 - `_server/` — the score service. Not served to the public.
 
 ## Games
@@ -70,3 +73,9 @@ KGScores.show('mygame', 'board', { title, sub, label, fmt: s => ..., extra: r =>
 ```
 
 The player's name is asked for once and remembered in the browser. Higher scores rank first.
+
+## Reviews and requests
+
+Same service (`_server/scores_api.py`): `/api/reviews`, `/api/reviews/<game>`, `/api/requests`,
+`/api/requests/<id>/vote`. Deleting needs the header `X-Admin-Key`; the key lives in
+`~/game-data/admin_key` on the server (created on first run). Never put the key in this repository.
