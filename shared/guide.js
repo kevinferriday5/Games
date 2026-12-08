@@ -23,6 +23,7 @@
     coldfall:        { mood: ['conquer'], len: 'long', depth: 3 },
     rimefall:        { mood: ['conquer', 'build'], len: 'long', depth: 3 },
     warcrafting:     { mood: ['conquer', 'build'], len: 'long', depth: 3, friends: 'online' },
+    neonmandate:     { mood: ['conquer', 'action'], len: 'long', depth: 3 },
     geckogobble:     { mood: ['action'], len: 'quick', depth: 1 },
     horsearcher:     { mood: ['action'], len: 'quick', depth: 2 },
     earthshapers:    { mood: ['build', 'conquer'], len: 'medium', depth: 2 },

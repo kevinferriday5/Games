@@ -30,7 +30,7 @@
     grandprix: ['gpm.'], gravewake: ['gravewake.'], hollowgate: ['hollowgate_'], horsearcher: ['horsearcher-'], knucklealley: ['knucklealley-'],
     parcelrush: ['parcelrush-'], portallords: ['portal-lords-'], ringwarden: ['ringwarden-'], rimefall: ['rimefall.'], rugbyclub: ['rugbyclub.', 'rugby.'],
     shellstorm: ['shellstorm'], snake: ['snake-'], spellwrack: ['sw-', 'spellwrack'], sproutfall: ['sproutfall-'],
-    tattoriches: ['tattoriches-'], tennisclub: ['tennisclub-'], warcrafting: ['wc.'], wordwood: ['wordwood-'],
+    tattoriches: ['tattoriches-'], tennisclub: ['tennisclub-'], warcrafting: ['wc.'], neonmandate: ['neonmandate.'], wordwood: ['wordwood-'],
   };
   const mine0 = PREFIX[game] || [game];
   const theirs = Object.entries(PREFIX).filter(([g]) => g !== game).flatMap(([, p]) => p);
