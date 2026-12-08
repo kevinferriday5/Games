@@ -27,6 +27,7 @@ Push straight to `main`; there is no review step.
 | `caferush` | Café Rush | Diner Dash | Own table on board `day`: best single day's coins |
 | `snake` | Snake | Snake | none |
 | `archerclub` | Archer Club: Tower Defence | Tower defence mazing games | `wave`: highest wave cleared in Free build (not counted if the test panel was used) |
+| `spellwrack` | Spellwrack | Chaos (1985) | `victory`: best win vs computer wizards (60/100/150 per wizard beaten by skill, +5 per round to spare) |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 

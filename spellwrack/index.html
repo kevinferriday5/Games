@@ -1,0 +1,2110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spellwrack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&family=Pixelify+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a late-night 8-bit duel, cheeky and tense.
+   IDEA: a wizard's arcade cabinet: the arena is the screen, the side panel is the control deck.
+   PICTURE: the 15x10 arena itself, hand-drawn 16px sprites, filling the first screen.
+   COLOUR and TYPE: deep violet housing, black arena, law blue vs chaos red, gold for what to do next; Silkscreen + Pixelify Sans.
+   LAYOUT: arena left, deck right on desktop; arena on top, deck below on phones. */
+:root{color-scheme:dark;--bg:#140b22;--panel:#211337;--panel2:#2c1a48;--line:#4a2f72;--ink:#f4ecff;--dim:#b9a8d9;--gold:#ffec27;--law:#29adff;--chaos:#ff3b5c;--good:#00e436}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 "Pixelify Sans",system-ui,sans-serif;overflow-x:clip}
+body{min-height:100vh;background:radial-gradient(120% 80% at 50% -10%,#2b1550 0,var(--bg) 60%) fixed}
+button,input,select{font:inherit;color:inherit}
+img{image-rendering:pixelated}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;gap:10px;padding:10px max(2vw,12px);border-bottom:2px solid var(--line);background:#170c29}
+.logo{font:700 22px/1 Silkscreen,monospace;color:var(--gold);letter-spacing:.02em;text-shadow:2px 2px 0 #7e2553;margin-right:auto}
+#round{color:var(--dim);font-size:15px;white-space:nowrap}
+.hb{background:none;border:2px solid var(--line);border-radius:0;padding:6px 10px;min-height:40px;cursor:pointer;font-size:15px}
+.hb:hover,.hb:focus-visible{border-color:var(--gold);outline:none}
+.game{display:grid;gap:14px;padding:14px max(2vw,12px);max-width:1500px;margin:0 auto;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.game{grid-template-columns:minmax(0,1fr) 340px;align-items:start}}
+.board-wrap{display:flex;justify-content:center;align-items:flex-start}
+#cv{display:block;background:#000;box-shadow:0 0 0 2px #000,0 0 0 6px var(--line),0 14px 40px #000a;cursor:pointer;touch-action:manipulation}
+.side{display:flex;flex-direction:column;gap:10px}
+.panel,.status,.info,.world,.wizards,.log{background:var(--panel);border:2px solid var(--line)}
+.status{padding:12px 14px;min-height:64px;font-size:18px;border-color:var(--gold)}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.actions:empty{display:none}
+.btn{background:var(--gold);color:#1a0d2e;border:0;border-radius:0;padding:10px 16px;min-height:44px;cursor:pointer;font-weight:600;box-shadow:inset -3px -3px 0 #c9a800,inset 3px 3px 0 #fff7a8}
+.btn:hover{filter:brightness(1.08)}.btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.btn:active{box-shadow:inset 3px 3px 0 #c9a800}
+.btn.alt{background:var(--law);color:#05121f;box-shadow:inset -3px -3px 0 #1679b4,inset 3px 3px 0 #a8e6ff}
+.btn.ghost{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.btn.ghost:hover{box-shadow:inset 0 0 0 2px var(--gold)}
+.btn.big{font-size:18px;padding:12px 20px}
+.btn.sq{min-width:44px;padding:0 10px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.world{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;gap:10px}
+.world.small{background:none;border:0;padding:0}
+.marks{display:flex;gap:4px}.marks i{width:12px;height:12px;background:#000;box-shadow:inset 0 0 0 2px var(--line)}
+.marks i.law{background:var(--law);box-shadow:none}.marks i.chaos{background:var(--chaos);box-shadow:none}
+.wl{color:var(--dim)}
+.info{padding:12px 14px;min-height:96px}
+.ih{display:flex;gap:12px;align-items:center}.ih img{width:48px;height:48px;background:#000;flex:none}
+.ih b{display:block;font-size:18px}.ih small{display:block;color:var(--dim);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;margin:10px 0 0}
+.stats div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px dotted var(--line);font-size:14px}
+.stats dt{color:var(--dim)}.stats dd{margin:0;font-weight:600;text-align:right;white-space:nowrap}
+.eq{margin:8px 0 0;font-size:14px;color:var(--gold)}
+.hint{color:var(--dim);font-size:14px;margin:6px 0}
+.wizards{list-style:none;margin:0;padding:6px}
+.wizards li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:8px;padding:5px 6px;align-items:center}
+.wizards li img{grid-row:span 2;width:28px;height:28px}
+.wizards li.cur{background:var(--panel2);box-shadow:inset 3px 0 0 var(--gold)}
+.wizards li.dead{opacity:.4}.wizards li.dead .nm{text-decoration:line-through}
+.wizards .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wizards .mt{grid-column:2;font-size:13px;color:var(--dim)}
+.wizards .tg{grid-column:3;grid-row:1/3;font-size:13px;color:var(--dim);text-align:right}
+.log{list-style:none;margin:0;padding:8px 12px;max-height:170px;overflow:auto;font-size:14px;color:var(--dim)}
+.log li:first-child{color:var(--ink)}
+@media(max-width:899px){.side{display:grid;grid-template-columns:minmax(0,1fr)}.status{order:-2}.actions{order:-1}.actions .btn{flex:1}.top .logo{font-size:18px}#round{display:none}}
+</style>
+<header class="top"><div class="logo">Spellwrack</div><span id="round"></span>
+<button class="hb" id="btn-rules">Rules</button><button class="hb" id="btn-sound" aria-pressed="true">Sound on</button><button class="hb" id="btn-menu">Menu</button></header>
+<main class="game">
+  <section class="board-wrap"><canvas id="cv" width="248" height="168" aria-label="Battle arena"></canvas></section>
+  <aside class="side">
+    <div id="status" class="status" aria-live="polite">Choose a battle from the menu.</div>
+    <div id="actions" class="actions"></div>
+    <div id="world" class="world"></div>
+    <div id="info" class="info"></div>
+    <ul id="wizards" class="wizards"></ul>
+    <ol id="log" class="log"></ol>
+  </aside>
+</main>
+<style>
+.overlay{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:14px;background:#0b0514d9;z-index:10;overflow:auto}
+.overlay.on{display:flex}
+.card{background:var(--panel);border:2px solid var(--line);box-shadow:0 0 0 4px #000,0 20px 60px #000c;padding:20px clamp(16px,3vw,28px);width:min(680px,100%);max-height:calc(100vh - 28px);overflow:auto}
+.card h1,.card h2,.card h3{font-family:Silkscreen,monospace;line-height:1.1;margin:0 0 10px;text-wrap:balance}
+.card h2{font-size:24px}.card h3{font-size:16px;color:var(--gold);margin-top:16px}
+.title{font-size:clamp(36px,8vw,52px);color:var(--gold);text-shadow:3px 3px 0 #7e2553,6px 6px 0 #000;margin:4px 0 6px}
+.tag{color:var(--dim);margin:0 0 12px}
+#parade{width:100%;height:auto;aspect-ratio:10/1;image-rendering:pixelated;background:#000;border:2px solid var(--line);margin-bottom:14px}
+.modes{display:grid;gap:10px}
+.mode{display:grid;text-align:left;gap:2px;background:var(--panel2);border:2px solid var(--line);padding:12px 14px;cursor:pointer;min-height:56px}
+.mode b{font-family:Silkscreen,monospace;font-size:17px;color:var(--gold)}.mode span{color:var(--dim);font-size:15px}
+.mode:hover,.mode:focus-visible{border-color:var(--gold);outline:none}
+.prow{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.count{display:flex;align-items:center;gap:10px;margin:6px 0 12px}.count b{font:700 22px Silkscreen,monospace;min-width:28px;text-align:center}
+.seats{display:grid;gap:8px}
+.seat{display:grid;grid-template-columns:40px minmax(0,1fr) 120px 130px;gap:8px;align-items:center}
+.seat img{width:40px;height:40px;background:#000;cursor:pointer;border:2px solid var(--line)}
+.seat input,.seat select,.fld input{background:#120a20;border:2px solid var(--line);padding:8px;min-height:44px;font-size:16px;width:100%}
+.seat input:focus,.seat select:focus,.fld input:focus{border-color:var(--gold);outline:none}
+.who{color:var(--gold);font-weight:600}
+@media(max-width:560px){.seat{grid-template-columns:40px minmax(0,1fr) minmax(0,1fr)}.seat>:last-child{grid-column:2/4}}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px;color:var(--dim)}.chk input{width:20px;height:20px}
+.fld{display:grid;gap:4px;color:var(--dim);font-size:15px;margin:8px 0}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:560px){.split{grid-template-columns:1fr}}
+.warn{color:var(--chaos)}
+.code{font-size:18px}.code b{font:700 30px Silkscreen,monospace;color:var(--gold);letter-spacing:.15em;margin-left:8px}
+.lobby{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
+.lobby li{display:flex;align-items:center;gap:10px;background:var(--panel2);padding:6px 8px}.lobby img{width:32px;height:32px}.lobby small{color:var(--dim);margin-left:auto}
+.pass,.over{text-align:center}.pass .btn,.over .prow{justify-content:center}
+img.big{width:96px;height:96px;background:#000;border:2px solid var(--line);margin-bottom:8px}
+.picker{width:min(860px,100%)}
+.ph{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:baseline}
+.pgrid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:14px}
+@media(max-width:700px){.pgrid{grid-template-columns:1fr}.spells{max-height:44vh}}
+.spells{display:grid;gap:4px;max-height:60vh;overflow:auto;padding-right:4px}
+.spell{display:grid;grid-template-columns:32px minmax(0,1fr) auto 48px;gap:10px;align-items:center;background:#120a20;border:2px solid transparent;padding:4px 8px;cursor:pointer;text-align:left;min-height:44px}
+.spell img{width:32px;height:32px}.spell .pc{text-align:right;font-weight:600}
+.spell:hover,.spell:focus-visible{border-color:var(--line);outline:none}.spell.sel{border-color:var(--gold);background:var(--panel2)}
+.c5{color:#fff1e8}.c4{color:#ffec27}.c3{color:#ffa300}.c2{color:#ff77a8}.c1{color:#a596c4}
+.al{font-size:13px;letter-spacing:-1px}.al.law{color:var(--law)}.al.chaos{color:var(--chaos)}.al.neu{color:var(--dim)}
+.sdetail{background:#120a20;padding:12px;border:2px solid var(--line);align-self:start}
+.sdetail p{margin:8px 0}
+.overlay.peek{background:transparent;pointer-events:none;align-items:flex-end}
+.overlay.peek .card{pointer-events:auto;background:transparent;box-shadow:none;border:0;padding:0;width:auto}
+.overlay.peek .card>:not(.prow){display:none}.overlay.peek .prow>:not(#peek):not(#seeb){display:none}
+.rules p{margin:6px 0}
+</style>
+<div id="overlay" class="overlay" role="dialog" aria-modal="true"></div>
+<script src="/shared/scoreboard.js"></script>
+<script>
+'use strict';
+// ===================== SPELLWRACK ENGINE =====================
+// Host-authoritative rules engine. Every change goes through act(seat, action).
+const BW = 15, BH = 10;
+
+// key|name|combat|ranged|range|defence|move|manoeuvre|magicRes|chance|alignment|flags(F fly, M mount, U undead)
+const CDEF = `rat|Marsh Rat|1|0|0|1|3|2|2|100|0|
+viper|Rock Viper|4|0|0|1|1|6|1|90|1|
+hound|Ash Hound|3|0|0|2|3|7|2|80|-1|
+gnarl|Gnarl Grunt|2|0|0|1|1|4|4|90|-1|
+imp|Bog Imp|2|0|0|4|1|4|4|90|-1|
+lizard|Mire Lizard|5|0|0|6|1|2|2|80|0|
+thornling|Thornling|3|0|0|2|1|7|8|80|-1|
+suncat|Sun Cat|6|0|0|4|4|3|8|60|1|
+archer|Glade Archer|1|2|6|2|1|5|7|70|2|
+bruin|Old Bruin|6|0|0|7|2|6|2|70|1|
+ape|Ridge Ape|6|0|0|5|1|4|2|70|0|
+troll|Hill Troll|4|0|0|7|1|3|6|70|-1|
+knot|Knotwyrm|7|0|0|8|1|4|6|50|-1|
+colossus|Stone Colossus|9|0|0|7|2|5|6|40|1|
+pony|Moor Pony|1|0|0|3|4|8|1|90|1|M
+starhorn|Starhorn|5|0|0|4|4|9|7|70|2|M
+hoofbow|Hoofbow|1|2|4|3|4|5|5|70|1|M
+skymare|Skymare|2|0|0|4|5|7|6|60|2|FM
+talonback|Talonback|3|0|0|5|5|5|6|60|1|FM
+stingwing|Stingwing|3|1|3|6|5|6|8|50|-1|FM
+flitter|Dusk Flitter|1|0|0|1|5|9|4|90|-1|F
+shrieker|Shrieker|4|0|0|2|5|5|5|70|-1|F
+kite|Storm Kite|3|0|0|3|6|2|6|70|1|F
+mossdrake|Moss Drake|5|4|6|8|3|4|4|30|-1|F
+emberdrake|Ember Drake|7|3|5|9|3|4|5|20|-2|F
+sunwyrm|Sun Wyrm|9|5|4|9|3|5|5|10|2|F
+bloodlord|Bloodlord|6|0|0|8|4|6|5|30|-2|FU
+wisp|Grave Wisp|1|0|0|3|2|9|6|80|-1|FU
+shade|Shade|4|0|0|2|1|6|5|70|-1|U
+dread|Dread Shroud|5|0|0|5|2|4|5|60|-1|U
+rattler|Bone Rattler|3|0|0|2|1|3|4|80|-1|U
+shambler|Shambler|1|0|0|1|1|2|3|90|-1|U`;
+const CR = {};
+CDEF.split('\n').forEach(l => {
+  const p = l.trim().split('|');
+  CR[p[0]] = { k: p[0], n: p[1], c: +p[2], rc: +p[3], rg: +p[4], d: +p[5], m: +p[6], man: +p[7], mr: +p[8], ch: +p[9], al: +p[10],
+    fly: p[11].includes('F'), mount: p[11].includes('M'), und: p[11].includes('U'), fire: /drake|wyrm/.test(p[0]) };
+});
+// objects: defence when attacked (0 = cannot be attacked)
+const OBJ = { ooze: { n: 'Creeping Ooze', d: 1 }, fire: { n: 'Wildfire', d: 5 }, gtree: { n: 'Wishing Tree', d: 5 }, ttree: { n: 'Gloom Thicket', c: 2, d: 5, mr: 4 },
+  keep: { n: 'Bright Keep', d: 0 }, tower: { n: 'Grim Tower', d: 0 }, wall: { n: 'Stone Wall', d: 0 } };
+
+// key|name|kind|chance|alignment|extra   (kinds: cr unmask world spread grove thicket keep wall bolt curse sub raise self upheaval)
+const SDEF = `unmask|Unmask|unmask|100|0|Reveal an enemy creature. If it is an illusion it vanishes. Always in your hand.
+order|Rite of Order|world|90|2|Tilts the world toward Law.
+order2|Grand Order|world|60|4|Tilts the world strongly toward Law.
+discord|Rite of Discord|world|90|-2|Tilts the world toward Chaos.
+discord2|Grand Discord|world|60|-4|Tilts the world strongly toward Chaos.
+ooze|Creeping Ooze|spread|80|-1|A living slime that spreads, smothering enemies. Wizards it covers die.
+fire|Wildfire|spread|80|-1|Magic flame that spreads and burns enemies to nothing. Burns out at random.
+grove|Wishing Grove|grove|80|1|Up to 8 wishing trees spring up nearby. Shelter in one and it may grant a new spell.
+thicket|Gloom Thicket|thicket|80|-1|Place up to 8 dark trees that strike at adjacent enemies.
+keep|Bright Keep|keep|50|1|A fortress beside you. Step inside and nothing can touch you. May crumble.
+tower|Grim Tower|keep|50|-1|A dark fortress beside you. Step inside and nothing can touch you. May crumble.
+wall|Stone Wall|wall|80|0|Place up to 4 wall blocks. Flyers pass over them.
+dart|Spark Dart|bolt|100|0|Strength 3 bolt, range 6. Hurts undead.
+thunder|Thunderstroke|bolt|100|0|Strength 6 bolt, range 4. Hurts undead.
+hex|Hex|curse|80|-1|Destroy one creature that fails its magic resistance. On a wizard: destroys all their creatures.
+edict|Edict|curse|80|1|Destroy one creature that fails its magic resistance. On a wizard: destroys all their creatures.
+doom|Doomstorm|curse|50|-2|As Hex, but three strikes.
+verdict|Verdict|curse|50|2|As Edict, but three strikes.
+turncoat|Turncoat|sub|100|0|Turn an enemy creature to your side if it fails its magic resistance. Range 7.
+gravecall|Grave Call|raise|60|-1|Raise a corpse as your undead servant. Range 4.
+ironskin|Iron Skin|self|50|1|Your defence +4.
+ward|Warding Shield|self|70|1|Your defence +2.
+dagger|Bright Dagger|self|80|1|Your combat +2; you can strike undead.
+runeblade|Rune Blade|self|40|1|Your combat +4; you can strike undead.
+bow|Hunter's Bow|self|50|1|Gives you a ranged attack: strength 3, range 6.
+wings|Feather Cloak|self|60|0|You fly, 6 squares a turn.
+smoke|Smoke Form|self|80|0|Defence +3, move 3. Lost when you attack.
+upheaval|Upheaval|upheaval|100|-2|Scatters everything on the field. Only granted by wishing trees.`;
+const SP = [];
+SDEF.split('\n').forEach(l => { const p = l.split('|'); SP.push({ k: p[0], n: p[1], kind: p[2], ch: +p[3], al: +p[4], txt: p[5] }); });
+Object.values(CR).forEach(c => SP.push({ k: c.k, n: c.n, kind: 'cr', ch: c.ch, al: c.al }));
+const SPI = {}; SP.forEach((s, i) => SPI[s.k] = i);
+const DECK = SP.map((s, i) => i).filter(i => !['unmask', 'upheaval'].includes(SP[i].k));
+const TYPES = [...Object.keys(CR), 'wiz', ...Object.keys(OBJ)];
+const TI = {}; TYPES.forEach((t, i) => TI[t] = i);
+
+const START = {
+  2: [[1, 4], [13, 5]], 3: [[7, 1], [1, 8], [13, 8]], 4: [[1, 1], [13, 1], [1, 8], [13, 8]],
+  5: [[7, 0], [0, 3], [14, 3], [3, 9], [11, 9]], 6: [[7, 0], [1, 2], [13, 2], [1, 7], [13, 7], [7, 9]],
+  7: [[7, 0], [2, 1], [12, 1], [0, 6], [14, 6], [4, 9], [10, 9]], 8: [[0, 0], [7, 0], [14, 0], [0, 4], [14, 5], [0, 9], [7, 9], [14, 9]]
+};
+
+let G = null;
+const rnd = n => Math.floor(Math.random() * n);
+const d10 = () => 1 + rnd(10);
+const inB = (x, y) => x >= 0 && y >= 0 && x < BW && y < BH;
+const cheb = (a, b, c, d) => Math.max(Math.abs(a - c), Math.abs(b - d));
+function dist(a, b, c, d) { const dx = Math.abs(a - c), dy = Math.abs(b - d); return Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2); }
+function pKill(a, d) { let w = 0; for (let i = 1; i <= 10; i++) for (let j = 1; j <= 10; j++) if (a + i > d + j) w++; return w / 100; }
+
+function newGame(seats, opts = {}) {
+  const n = seats.length;
+  G = { v: 1, round: 1, maxRound: 12 + 4 * n, world: 0, phase: 'select', cur: -1, nid: 1, wz: [], u: [], co: {}, sel: null, cast: null,
+    fx: [], fxs: 0, log: [], ls: 0, over: false, win: -1, steps: 0 };
+  seats.forEach((s, i) => {
+    const hand = []; const hs = 12 + rnd(4);
+    for (let k = 0; k < hs; k++) hand.push(DECK[rnd(DECK.length)]);
+    hand.sort((a, b) => SP[a].kind === SP[b].kind ? SP[b].ch - SP[a].ch : (SP[a].kind === 'cr' ? -1 : SP[b].kind === 'cr' ? 1 : SP[a].kind < SP[b].kind ? -1 : 1));
+    const w = { nm: s.nm, col: i, ctrl: s.ctrl, peer: s.peer || null, lvl: s.lvl ?? 1, look: s.look ?? (i % 4), alive: true,
+      c: 1 + rnd(3), d: 1 + rnd(3), man: 3 + rnd(3), mr: 6 + rnd(3), arm: 0, wpn: 0, bow: 0, wings: 0, smoke: 0,
+      hand, pick: null, picked: false, uid: 0 };
+    if (w.lvl >= 2 && w.ctrl === 'ai') { w.c++; w.d++; }
+    const [x, y] = START[n][i];
+    const u = spawn('wiz', i, x, y); w.uid = u.id;
+    G.wz.push(w);
+  });
+  log('The arena opens. ' + n + ' wizards enter.');
+  return G;
+}
+function spawn(t, o, x, y, extra) { const u = Object.assign({ id: G.nid++, t, o, x, y }, extra || {}); G.u.push(u); return u; }
+function log(t) { G.log.push({ s: ++G.ls, t }); if (G.log.length > 40) G.log.shift(); }
+function fx(k, x, y, x2, y2, t) { G.fx.push({ s: ++G.fxs, k, x, y, x2, y2, t }); if (G.fx.length > 14) G.fx.shift(); }
+const W = i => G.wz[i];
+const uid = id => G.u.find(u => u.id === id);
+function unitAt(x, y) { for (const u of G.u) if (!u.hid && u.x === x && u.y === y) return u; return null; }
+function corpseAt(x, y) { return G.co[x + y * BW]; }
+function isCr(u) { return !!CR[u.t]; }
+function isFighter(u) { return isCr(u) || u.t === 'wiz' || u.t === 'ttree'; }
+function undead(u) { return isCr(u) && (CR[u.t].und || !!u.und); }
+function nameOf(u) {
+  if (u.t === 'wiz') return W(u.o).nm;
+  const b = CR[u.t] ? CR[u.t].n : OBJ[u.t].n; return u.und && !CR[u.t].und ? 'Risen ' + b : b;
+}
+function stats(u) {
+  if (u.t === 'wiz') {
+    const w = W(u.o);
+    return { c: w.c + w.wpn, rc: w.bow ? 3 : 0, rg: w.bow ? 6 : 0, d: w.d + w.arm + (w.smoke ? 3 : 0), m: w.wings ? 6 : w.smoke ? 3 : 1,
+      man: w.man, mr: w.mr, fly: !!w.wings, mount: false, und: false };
+  }
+  if (isCr(u)) { const c = CR[u.t]; return { c: c.c, rc: c.rc, rg: c.rg, d: c.d, m: c.m, man: c.man, mr: c.mr, fly: c.fly, mount: c.mount, und: undead(u) }; }
+  const o = OBJ[u.t]; return { c: o.c || 0, rc: 0, rg: 0, d: o.d, m: 0, man: 0, mr: o.mr || 9, fly: false, mount: false, und: false };
+}
+function los(x1, y1, x2, y2) {
+  let dx = Math.abs(x2 - x1), dy = -Math.abs(y2 - y1), sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1, e = dx + dy, x = x1, y = y1;
+  for (;;) {
+    if (x === x2 && y === y2) return true;
+    if (!(x === x1 && y === y1) && unitAt(x, y)) return false;
+    const e2 = 2 * e; if (e2 >= dy) { e += dy; x += sx; } if (e2 <= dx) { e += dx; y += sy; }
+  }
+}
+function wizPos(i) { const u = uid(W(i).uid); return u ? [u.x, u.y] : null; }
+function castChance(seat, si, ill) {
+  if (ill) return 100; const s = SP[si]; let c = s.ch;
+  if ((s.al > 0 && G.world > 0) || (s.al < 0 && G.world < 0)) c += 10 * worldLevel();
+  return Math.min(100, c);
+}
+function worldLevel() { return Math.min(5, Math.floor(Math.abs(G.world) / 3)); }
+function shiftWorld(a) { G.world = Math.max(-30, Math.min(30, G.world + a)); }
+function aliveSeats() { return G.wz.map((w, i) => w.alive ? i : -1).filter(i => i >= 0); }
+
+// ---------- removal / death ----------
+function removeUnit(u) { const i = G.u.indexOf(u); if (i >= 0) G.u.splice(i, 1); }
+function release(u) { // free whatever is inside / riding / trapped
+  if (u.rider) { const r = uid(u.rider); if (r) { r.hid = false; r.on = 0; r.x = u.x; r.y = u.y; } }
+  if (u.occ) { const r = uid(u.occ); if (r) { r.hid = false; r.inn = 0; r.x = u.x; r.y = u.y; } }
+  if (u.under) { const t = u.under; t.x = u.x; t.y = u.y; G.u.push(t); }
+}
+function kill(u, how) {
+  if (!G.u.includes(u)) return;
+  fx(how === 'burn' ? 'burn' : 'die', u.x, u.y);
+  if (u.t === 'wiz') { wizardDies(u.o); return; }
+  removeUnit(u); release(u);
+  if (isCr(u) && !u.ill && !undead(u) && how !== 'burn' && how !== 'banish') G.co[u.x + u.y * BW] = u.t;
+}
+function wizardDies(o) {
+  const w = W(o); if (!w.alive) return;
+  w.alive = false; w.pick = null; w.picked = true;
+  const wu = uid(w.uid);
+  if (wu) { fx('wizdie', wu.x, wu.y); if (wu.inn) { const c = uid(wu.inn); if (c) c.occ = 0; } if (wu.on) { const m = uid(wu.on); if (m) m.rider = 0; } }
+  const mine = G.u.filter(u => u.o === o);
+  for (const u of mine) { removeUnit(u); if (u !== wu) { if (u.under) { const t = u.under; if (t.o !== o) { t.x = u.x; t.y = u.y; G.u.push(t); } } if (u.occ && u.occ !== w.uid) release(u); if (u.rider && u.rider !== w.uid) release(u); fx('vanish', u.x, u.y); } }
+  log(w.nm + ' is destroyed! All their creations vanish.');
+  if (G.sel && !uid(G.sel.id)) G.sel = null;
+  checkWin();
+}
+function checkWin() {
+  const a = aliveSeats();
+  if (a.length <= 1 && !G.over) { G.over = true; G.win = a.length ? a[0] : -1; G.phase = 'over'; G.sel = null; G.cast = null; log(a.length ? W(a[0]).nm + ' is the last wizard standing!' : 'No wizard survives.'); }
+}
+
+// ---------- actions ----------
+function act(seat, a) {
+  if (!G || G.over || !a) return false;
+  if (a.k === 'pick') return doPick(seat, a);
+  if (seat !== G.cur || !W(seat) || !W(seat).alive) return false;
+  if (G.phase === 'cast') {
+    if (a.k === 'cell') return castAt(a.x, a.y);
+    if (a.k === 'skip') { if (G.cast && G.cast.rolled) log(W(seat).nm + ' stops.'); else log(W(seat).nm + ' lets the spell go.'); endCast(); return true; }
+    return false;
+  }
+  if (G.phase === 'move') {
+    if (a.k === 'cell') return moveCell(a.x, a.y);
+    if (a.k === 'done') return doneUnit();
+    if (a.k === 'ride') return rideChoice(!!a.v);
+    if (a.k === 'endturn') { G.sel = null; nextMover(); return true; }
+  }
+  return false;
+}
+
+function doPick(seat, a) {
+  const w = W(seat); if (G.phase !== 'select' || !w || !w.alive || w.picked) return false;
+  if (a.h === -2) w.pick = { h: -2, s: SPI.unmask, ill: false };
+  else if (a.h >= 0 && a.h < w.hand.length) w.pick = { h: a.h, s: w.hand[a.h], ill: !!a.ill && SP[w.hand[a.h]].kind === 'cr' };
+  else w.pick = null;
+  w.picked = true;
+  if (G.wz.every(x => !x.alive || x.picked)) { G.phase = 'cast'; G.cur = -1; nextCaster(); }
+  return true;
+}
+function nextCaster() {
+  for (let i = G.cur + 1; i < G.wz.length; i++) { const w = W(i); if (w.alive && w.pick) { beginCast(i); return; } }
+  startMove();
+}
+function beginCast(i) {
+  G.cur = i; const w = W(i), p = w.pick, s = SP[p.s];
+  if (p.h >= 0) w.hand.splice(p.h, 1);
+  G.cast = { s: p.s, ill: p.ill, n: { wall: 4, thicket: 8, curse: (s.k === 'doom' || s.k === 'verdict') ? 3 : 1 }[s.kind] || 1, rolled: false, ok: false };
+  log(w.nm + ' casts ' + s.n + (s.kind === 'cr' ? '' : '') + '.');
+  if (['self', 'world', 'grove', 'upheaval'].includes(s.kind)) { resolveUntargeted(); return; }
+  if (!castTargets().length) { log('No target in reach. The spell is lost.'); endCast(); }
+}
+function endCast() { const w = W(G.cur); if (w) w.pick = null; G.cast = null; nextCaster(); }
+function rollCast(x, y) {
+  const c = G.cast, s = SP[c.s]; c.rolled = true;
+  c.ok = c.ill || Math.random() * 100 < castChance(G.cur, c.s, c.ill);
+  if (!c.ok) { log('The spell fails.'); fx('fail', x, y, 0, 0, 'FAILS'); return false; }
+  if (s.al) shiftWorld(s.al);
+  fx('cast', x, y, 0, 0, s.kind === 'unmask' ? '' : 'SUCCESS'); return true;
+}
+function resolveUntargeted() {
+  const c = G.cast, s = SP[c.s], w = W(G.cur), [wx, wy] = wizPos(G.cur);
+  if (!rollCast(wx, wy)) { endCast(); return; }
+  if (s.kind === 'self') {
+    const k = s.k;
+    if (k === 'ironskin') w.arm = Math.max(w.arm, 4); if (k === 'ward') w.arm = Math.max(w.arm, 2);
+    if (k === 'dagger') w.wpn = Math.max(w.wpn, 2); if (k === 'runeblade') w.wpn = Math.max(w.wpn, 4);
+    if (k === 'bow') w.bow = 1; if (k === 'wings') w.wings = 1; if (k === 'smoke') w.smoke = 1;
+    log(w.nm + ' is empowered: ' + s.n + '.');
+  } else if (s.kind === 'world') log('The world tilts toward ' + (s.al > 0 ? 'Law.' : 'Chaos.'));
+  else if (s.kind === 'grove') {
+    const cells = []; for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) if (!unitAt(x, y) && cheb(x, y, wx, wy) <= 4) cells.push([x, y, dist(x, y, wx, wy) + Math.random() * 0.5]);
+    cells.sort((a, b) => a[2] - b[2]); let n = 0;
+    for (const [x, y] of cells) { if (n >= 8) break; if (G.u.some(u => u.t === 'gtree' && cheb(u.x, u.y, x, y) <= 1)) continue; spawn('gtree', G.cur, x, y); fx('cast', x, y); n++; }
+    log(n + ' wishing trees take root.');
+  } else if (s.kind === 'upheaval') {
+    const movers = G.u.filter(u => !u.hid); const free = [];
+    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) free.push([x, y]);
+    for (let i = free.length - 1; i > 0; i--) { const j = rnd(i + 1); [free[i], free[j]] = [free[j], free[i]]; }
+    movers.forEach((u, i) => { const [x, y] = free[i]; u.x = x; u.y = y; for (const id of [u.rider, u.occ]) if (id) { const r = uid(id); if (r) { r.x = x; r.y = y; } } fx('cast', x, y); });
+    log('Upheaval! Everything is flung across the arena.');
+  }
+  endCast();
+}
+function castTargets() {
+  const c = G.cast; if (!c) return []; const s = SP[c.s], me = G.cur, wp = wizPos(me); if (!wp) return [];
+  const [wx, wy] = wp, out = [];
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) if (validCast(x, y, s, wx, wy, me)) out.push([x, y]);
+  return out;
+}
+function validCast(x, y, s, wx, wy, me) {
+  const u = unitAt(x, y), d = dist(x, y, wx, wy);
+  switch (s.kind) {
+    case 'cr': case 'keep': return !u && cheb(x, y, wx, wy) === 1;
+    case 'spread': return !u && d <= 6 && los(wx, wy, x, y);
+    case 'wall': return !u && d <= 6 && los(wx, wy, x, y) && !(x === wx && y === wy);
+    case 'thicket': return !u && d <= 8 && los(wx, wy, x, y) && !G.u.some(t => t.t === 'ttree' && cheb(t.x, t.y, x, y) <= 1);
+    case 'bolt': return !!u && u.o !== me && stats(u).d > 0 && d <= (s.k === 'thunder' ? 4 : 6) && los(wx, wy, x, y);
+    case 'curse': return !!u && u.o !== me && (isCr(u) || u.t === 'wiz' || ((u.t === 'keep' || u.t === 'tower' || u.t === 'gtree') && u.occ && uid(u.occ) && uid(u.occ).o !== me));
+    case 'sub': return !!u && u.o !== me && isCr(u) && !u.rider && d <= 7 && los(wx, wy, x, y);
+    case 'raise': return !u && corpseAt(x, y) && d <= 4 && los(wx, wy, x, y);
+    case 'unmask': return !!u && u.o !== me && isCr(u);
+  }
+  return false;
+}
+function castAt(x, y) {
+  const c = G.cast; if (!c) return false; const s = SP[c.s], me = G.cur, [wx, wy] = wizPos(me);
+  if (!inB(x, y) || !validCast(x, y, s, wx, wy, me)) return false;
+  if (!c.rolled && !rollCast(x, y)) { endCast(); return true; }
+  const u = unitAt(x, y), w = W(me);
+  switch (s.kind) {
+    case 'cr': spawn(s.k, me, x, y, c.ill ? { ill: 1 } : null); log(s.n + ' appears.'); break;
+    case 'spread': spawn(s.k, me, x, y); if (s.k === 'fire') delete G.co[x + y * BW]; break;
+    case 'wall': spawn('wall', me, x, y); break;
+    case 'thicket': spawn('ttree', me, x, y); break;
+    case 'keep': spawn(s.k, me, x, y); log(s.n + ' rises beside ' + w.nm + '.'); break;
+    case 'bolt': {
+      const pw = s.k === 'thunder' ? 6 : 3; fx('bolt', wx, wy, x, y);
+      if (pw + d10() > stats(u).d + d10()) { log(nameOf(u) + ' is struck down.'); kill(u, 'magic'); } else { log(nameOf(u) + ' withstands the bolt.'); fx('miss', x, y, 0, 0, 'RESISTS'); }
+      break;
+    }
+    case 'curse': {
+      let t = u; if (!isCr(t) && t.t !== 'wiz') t = uid(t.occ);
+      const mr = stats(t).mr; fx('curse', x, y);
+      if (d10() > mr) {
+        if (t.t === 'wiz') { const vict = G.u.filter(v => v.o === t.o && isCr(v)); vict.forEach(v => kill(v, 'banish')); log('The curse rips through ' + W(t.o).nm + "'s creatures: " + vict.length + ' destroyed.'); }
+        else { log(nameOf(t) + ' is destroyed.'); kill(t, 'banish'); }
+      } else { log(nameOf(t) + ' resists the curse.'); fx('miss', x, y, 0, 0, 'RESISTS'); }
+      break;
+    }
+    case 'sub': if (d10() > stats(u).mr) { u.o = me; u.moved = 0; log(nameOf(u) + ' turns coat and joins ' + w.nm + '!'); fx('cast', x, y, 0, 0, 'TURNED'); } else { log(nameOf(u) + ' stays loyal.'); fx('miss', x, y, 0, 0, 'RESISTS'); } break;
+    case 'raise': { const t = corpseAt(x, y); delete G.co[x + y * BW]; spawn(t, me, x, y, { und: 1 }); log('The ' + CR[t].n + ' rises from the dead.'); break; }
+    case 'unmask':
+      if (u.ill) { log('Unmasked! The ' + nameOf(u) + ' was an illusion.'); fx('unmask', x, y, 0, 0, 'ILLUSION!'); kill(u, 'banish'); }
+      else { u.tested = (u.tested || 0) | (1 << me); log('The ' + nameOf(u) + ' is real.'); fx('miss', x, y, 0, 0, 'REAL'); }
+      break;
+  }
+  c.n--;
+  if (G.cast === c && (c.n <= 0 || !castTargets().length)) endCast();
+  return true;
+}
+
+// ---------- movement phase ----------
+function startMove() {
+  G.phase = 'move'; G.cast = null; G.cur = -1;
+  G.u.forEach(u => { u.moved = 0; u.eng = 0; });
+  nextMover();
+}
+function nextMover() {
+  G.sel = null; G.steps = 0;
+  for (let i = G.cur + 1; i < G.wz.length; i++) if (W(i).alive) { G.cur = i; log(W(i).nm + ' moves.'); return; }
+  endRound();
+}
+function enemiesAdj(u) {
+  const out = [];
+  for (const v of G.u) if (!v.hid && v.o !== u.o && isFighter(v) && cheb(v.x, v.y, u.x, u.y) === 1) out.push(v);
+  return out;
+}
+function canHit(att, tgt) {
+  if (!tgt || tgt.o === att.o || tgt.hid) return false;
+  if (!(isFighter(tgt) || ['ooze', 'fire', 'gtree'].includes(tgt.t))) return false;
+  if (tgt.t === 'gtree' && tgt.occ) return false;
+  if (undead(tgt) && !undead(att) && !(att.t === 'wiz' && W(att.o).wpn > 0)) return false;
+  return true;
+}
+function canShoot(att, tgt) {
+  if (!tgt || tgt.o === att.o || tgt.hid || !(isFighter(tgt) || ['ooze', 'fire', 'gtree'].includes(tgt.t))) return false;
+  if (tgt.t === 'gtree' && tgt.occ) return false;
+  if (undead(tgt) && att.t !== 'wiz') return false; // only the wizard's magic bow harms the dead
+  return true;
+}
+function mover() { return G.sel ? uid(G.sel.id) : null; }
+function selectable(u) { return u && u.o === G.cur && !u.moved && (isCr(u) || u.t === 'wiz' || u.t === 'ttree'); }
+function selectUnit(u, from) {
+  const st = stats(u); let mode, eng = false;
+  if (!from && u.t !== 'ttree' && enemiesAdj(u).length) {
+    if (!u.eng) u.eng = d10() > st.man ? 2 : 1; // rolled once per turn
+    eng = u.eng === 2;
+  }
+  if (u.t === 'ttree') mode = 'attack'; else if (eng) mode = 'attack'; else mode = st.fly ? 'fly' : 'walk';
+  G.sel = { id: u.id, mode, left: st.fly ? 1 : st.m, fresh: 1, from: from || 0, eng: eng ? 1 : 0 };
+  if (eng) fx('miss', u.x, u.y, 0, 0, 'ENGAGED');
+  return true;
+}
+function moveCell(x, y) {
+  if (!inB(x, y)) return false;
+  if (!G.sel) {
+    const u = unitAt(x, y); if (!u || u.o !== G.cur) return false;
+    if ((u.t === 'keep' || u.t === 'tower' || u.t === 'gtree') && u.occ) { const r = uid(u.occ); if (r && r.o === G.cur && !r.moved) return selectUnit(r, u.id); return false; }
+    if (u.rider) {
+      const r = uid(u.rider);
+      if (!u.moved && r && !r.moved) { G.sel = { id: u.id, ask: 1 }; return true; }
+      if (!u.moved) return selectUnit(u);
+      if (r && !r.moved) return selectUnit(r, u.id);
+      return false;
+    }
+    if (selectable(u)) return selectUnit(u);
+    return false;
+  }
+  const s = G.sel; if (s.ask) return false;
+  const u = mover(); if (!u) { G.sel = null; return false; }
+  const ux = u.x, uy = u.y, t = unitAt(x, y);
+  if (x === ux && y === uy && !s.from) return doneUnit();
+  const opt = moveOptions().find(o => o[0] === x && o[1] === y);
+  if (!opt) {
+    // switch to another fresh unit
+    if (s.fresh && t && t.o === G.cur && t !== u) { G.sel = null; return moveCell(x, y); }
+    return false;
+  }
+  const kind = opt[2];
+  if (kind === 'shoot') { shoot(u, t); unitDone(u); return true; }
+  if (s.from) leaveContainer(u, s.from);
+  s.fresh = 0;
+  if (kind === 'attack') { melee(u, t); unitDone(u); return true; }
+  if (kind === 'mount') { u.hid = 1; u.on = t.id; t.rider = u.id; u.x = t.x; u.y = t.y; log(W(u.o).nm + ' mounts the ' + nameOf(t) + '.'); unitDone(u, true); return true; }
+  if (kind === 'enter') { u.hid = 1; u.inn = t.id; t.occ = u.id; u.x = t.x; u.y = t.y; log(W(u.o).nm + ' shelters in the ' + nameOf(t) + '.'); unitDone(u, true); return true; }
+  // plain move
+  place(u, x, y); fx('step', x, y);
+  if (s.mode === 'fly') { finishMove(u); return true; }
+  s.left--;
+  if (enemiesAdj(u).length && d10() > stats(u).man) { s.mode = 'attack'; fx('miss', x, y, 0, 0, 'ENGAGED'); return true; }
+  if (s.left <= 0) finishMove(u);
+  return true;
+}
+function place(u, x, y) { u.x = x; u.y = y; if (u.rider) { const r = uid(u.rider); if (r) { r.x = x; r.y = y; } } }
+function leaveContainer(u, cid) {
+  const c = uid(cid); u.hid = 0;
+  if (c) { if (c.occ === u.id) c.occ = 0; if (c.rider === u.id) c.rider = 0; }
+  u.inn = 0; u.on = 0; G.sel.from = 0;
+}
+function moveOptions() {
+  const s = G.sel; if (!s || s.ask) return []; const u = mover(); if (!u) return [];
+  const st = stats(u), out = [];
+  if (s.mode === 'shoot') {
+    for (const v of G.u) if (canShoot(u, v) && dist(u.x, u.y, v.x, v.y) <= st.rg && los(u.x, u.y, v.x, v.y)) out.push([v.x, v.y, 'shoot']);
+    return out;
+  }
+  const isW = u.t === 'wiz' && !u.on;
+  const reach = s.mode === 'fly' ? (x, y) => dist(x, y, u.x, u.y) <= st.m : (x, y) => cheb(x, y, u.x, u.y) === 1;
+  if (s.mode !== 'fly' && s.left <= 0 && s.mode !== 'attack') return out;
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) {
+    if (x === u.x && y === u.y) continue;
+    if (s.mode === 'attack' && cheb(x, y, u.x, u.y) !== 1) continue;
+    if (!reach(x, y)) continue;
+    const t = unitAt(x, y);
+    if (!t) { if (s.mode !== 'attack') out.push([x, y, 'move']); continue; }
+    if (canHit(u, t)) { out.push([x, y, 'attack']); continue; }
+    if (s.mode === 'attack') continue;
+    if (isW && t.o === u.o && isCr(t) && CR[t.t].mount && !t.rider) out.push([x, y, 'mount']);
+    else if (isW && !u.inn && ((t.o === u.o && (t.t === 'keep' || t.t === 'tower')) || t.t === 'gtree') && !t.occ) out.push([x, y, 'enter']);
+  }
+  return out;
+}
+function finishMove(u) {
+  const st = stats(u);
+  if (st.rc > 0) { G.sel.mode = 'shoot'; G.sel.fresh = 0; if (moveOptions().length) return; }
+  unitDone(u);
+}
+function unitDone(u, keepMount) {
+  u.moved = 1;
+  if (u.rider) { const r = uid(u.rider); if (r) r.moved = 1; }
+  G.sel = null;
+}
+function doneUnit() {
+  const s = G.sel; if (!s) return false; if (s.ask) { G.sel = null; return true; }
+  const u = mover(); if (!u) { G.sel = null; return true; }
+  if (s.mode === 'shoot' || s.mode === 'attack') { unitDone(u); return true; }
+  if (s.from) { G.sel = null; return true; } // stayed inside: may still act later
+  finishMove(u); return true;
+}
+function rideChoice(ride) {
+  const s = G.sel; if (!s || !s.ask) return false; const m = uid(s.id); if (!m) { G.sel = null; return false; }
+  if (ride) return selectUnit(m);
+  const r = uid(m.rider); return selectUnit(r, m.id);
+}
+function melee(a, t) {
+  const A = stats(a), D = stats(t);
+  if (a.t === 'wiz' && W(a.o).smoke) W(a.o).smoke = 0;
+  fx('hit', t.x, t.y, a.x, a.y);
+  if (A.c + d10() > D.d + d10()) {
+    const tx = t.x, ty = t.y, hadRider = !!t.rider, was = nameOf(t);
+    log(nameOf(a) + ' defeats ' + was + '.');
+    kill(t, 'melee');
+    if (!hadRider && G.u.includes(a) && a.t !== 'ttree' && !unitAt(tx, ty) && G.phase === 'move') place(a, tx, ty);
+  } else { log(nameOf(t) + ' survives the attack.'); fx('miss', t.x, t.y, 0, 0, 'BLOCKED'); }
+}
+function shoot(a, t) {
+  const A = stats(a), D = stats(t);
+  fx(CR[a.t] && CR[a.t].fire ? 'flame' : 'arrow', a.x, a.y, t.x, t.y);
+  if (A.rc + d10() > D.d + d10()) { log(nameOf(a) + ' shoots down ' + nameOf(t) + '.'); kill(t, 'shot'); }
+  else { log(nameOf(a) + ' misses ' + nameOf(t) + '.'); fx('miss', t.x, t.y, 0, 0, 'MISS'); }
+}
+
+// ---------- end of round: spreading, crumbling, wishing ----------
+function endRound() {
+  G.sel = null; G.cur = -1;
+  const spreaders = G.u.filter(u => u.t === 'ooze' || u.t === 'fire');
+  for (const s of spreaders) {
+    if (!G.u.includes(s)) continue;
+    if (s.t === 'fire' && Math.random() < 0.1) { removeUnit(s); fx('vanish', s.x, s.y); continue; }
+    const count = G.u.filter(u => u.t === 'ooze' || u.t === 'fire').length;
+    if (count >= 36 || Math.random() > (s.t === 'fire' ? 0.35 : 0.3)) continue;
+    const dirs = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+    const [dx, dy] = dirs[rnd(8)], x = s.x + dx, y = s.y + dy;
+    if (!inB(x, y)) continue;
+    const t = unitAt(x, y);
+    if (!t) { spawn(s.t, s.o, x, y); if (s.t === 'fire') delete G.co[x + y * BW]; fx('spread', x, y); continue; }
+    if (t.o === s.o || !(isCr(t) || t.t === 'wiz')) continue;
+    if (s.t === 'fire') {
+      log('Wildfire engulfs ' + nameOf(t) + '.'); kill(t, 'burn'); if (G.over) return;
+      if (!unitAt(x, y)) { spawn('fire', s.o, x, y); delete G.co[x + y * BW]; }
+    } else {
+      if (t.t === 'wiz') { log('The ooze smothers ' + nameOf(t) + '!'); kill(t, 'burn'); if (G.over) return; if (!unitAt(x, y) && W(s.o).alive) spawn('ooze', s.o, x, y); }
+      else {
+        if (t.rider) { const r = uid(t.rider); if (r) { log('The ooze smothers ' + nameOf(r) + '!'); t.rider = 0; wizardDies(r.o); if (G.over) return; } }
+        if (!G.u.includes(t) || !W(s.o).alive) continue;
+        removeUnit(t); spawn('ooze', s.o, x, y, { under: t }); log('The ooze engulfs ' + nameOf(t) + '.'); fx('spread', x, y);
+      }
+    }
+  }
+  for (const k of G.u.filter(u => u.t === 'keep' || u.t === 'tower')) if (Math.random() < 0.1) { log('The ' + nameOf(k) + ' crumbles away.'); removeUnit(k); release(k); fx('vanish', k.x, k.y); }
+  for (const t of G.u.filter(u => u.t === 'gtree' && u.occ)) {
+    if (Math.random() < 0.2) {
+      const r = uid(t.occ); if (!r) continue; const w = W(r.o);
+      const gift = Math.random() < 0.25 ? SPI.upheaval : DECK[rnd(DECK.length)];
+      w.hand.push(gift); log('A wishing tree grants ' + w.nm + ' a new spell.'); removeUnit(t); release(t); fx('cast', t.x, t.y, 0, 0, 'NEW SPELL');
+    }
+  }
+  G.round++;
+  if (G.round > G.maxRound) { G.over = true; G.phase = 'over'; G.win = -1; log('The arena fades. The battle ends in a draw.'); return; }
+  G.phase = 'select';
+  G.wz.forEach(w => { w.picked = !w.alive; w.pick = null; });
+  log('Round ' + G.round + '.');
+}
+
+// ---------- packing for the network (fits in a 4 KB presence slot) ----------
+function packUnit(u) {
+  const f = (u.ill ? 1 : 0) | (u.und ? 2 : 0) | (u.moved ? 4 : 0) | (u.hid ? 8 : 0);
+  const a = [u.id, TI[u.t], u.o, u.x, u.y, f];
+  if (u.rider || u.occ || u.on || u.inn || u.under || u.tested || u.eng) a.push(u.rider || 0, u.occ || 0, u.on || 0, u.inn || 0, u.under ? packUnit(u.under) : 0, u.tested || 0, u.eng || 0);
+  return a;
+}
+function unpackUnit(a) {
+  const u = { id: a[0], t: TYPES[a[1]], o: a[2], x: a[3], y: a[4] };
+  if (a[5] & 1) u.ill = 1; if (a[5] & 2) u.und = 1; if (a[5] & 4) u.moved = 1; if (a[5] & 8) u.hid = 1;
+  if (a.length > 6) { if (a[6]) u.rider = a[6]; if (a[7]) u.occ = a[7]; if (a[8]) u.on = a[8]; if (a[9]) u.inn = a[9]; if (a[10]) u.under = unpackUnit(a[10]); if (a[11]) u.tested = a[11]; if (a[12]) u.eng = a[12]; }
+  return u;
+}
+const B36 = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
+function pack(g) {
+  return {
+    r: g.round, mr: g.maxRound, w: g.world, p: g.phase, c: g.cur, n: g.nid, o: g.over ? 1 : 0, wn: g.win,
+    z: g.wz.map(w => [w.nm, w.ctrl === 'ai' ? 1 : 0, w.peer || 0, w.look, w.alive ? 1 : 0, w.c, w.d, w.man, w.mr, w.arm, w.wpn, w.bow, w.wings, w.smoke,
+      w.hand.map(h => B36[h]).join(''), w.picked ? 1 : 0, w.uid, w.pick ? [w.pick.h, w.pick.s, w.pick.ill ? 1 : 0] : 0]),
+    u: g.u.map(packUnit), k: Object.entries(g.co).map(([i, t]) => [+i, TI[t]]),
+    s: g.sel ? [g.sel.id, g.sel.mode || '', g.sel.left || 0, g.sel.fresh || 0, g.sel.from || 0, g.sel.ask || 0] : 0,
+    a: g.cast ? [g.cast.s, g.cast.ill ? 1 : 0, g.cast.n, g.cast.rolled ? 1 : 0] : 0,
+    f: g.fx.slice(-6).map(e => [e.s, e.k, e.x, e.y, e.x2 || 0, e.y2 || 0, e.t || '']), fs: g.fxs,
+    l: g.log.slice(-4).map(e => [e.s, e.t]), ls: g.ls
+  };
+}
+function unpack(p) {
+  const g = { v: 1, round: p.r, maxRound: p.mr, world: p.w, phase: p.p, cur: p.c, nid: p.n, over: !!p.o, win: p.wn, steps: 0,
+    wz: p.z.map(a => ({ nm: a[0], ctrl: a[1] ? 'ai' : 'remote', peer: a[2] || null, look: a[3], alive: !!a[4], c: a[5], d: a[6], man: a[7], mr: a[8], arm: a[9], wpn: a[10], bow: a[11], wings: a[12], smoke: a[13],
+      hand: [...a[14]].map(ch => B36.indexOf(ch)), picked: !!a[15], uid: a[16], pick: a[17] ? { h: a[17][0], s: a[17][1], ill: !!a[17][2] } : null, col: 0 })),
+    u: p.u.map(unpackUnit), co: {}, sel: p.s ? { id: p.s[0], mode: p.s[1], left: p.s[2], fresh: p.s[3], from: p.s[4], ask: p.s[5] } : null,
+    cast: p.a ? { s: p.a[0], ill: !!p.a[1], n: p.a[2], rolled: !!p.a[3] } : null,
+    fx: p.f.map(e => ({ s: e[0], k: e[1], x: e[2], y: e[3], x2: e[4], y2: e[5], t: e[6] })), fxs: p.fs,
+    log: p.l.map(e => ({ s: e[0], t: e[1] })), ls: p.ls };
+  g.wz.forEach((w, i) => w.col = i);
+  p.k.forEach(([i, t]) => g.co[i] = TYPES[t]);
+  return g;
+}
+// ===================== COMPUTER WIZARDS =====================
+function crValue(t) { const c = CR[t]; return c.c + c.d + c.m * 0.6 + c.rc * 1.5 + (c.fly ? 2 : 0) + (c.und ? 1 : 0) + c.mr * 0.2; }
+function unitValue(u) {
+  if (u.t === 'wiz') return 40;
+  if (isCr(u)) return crValue(u.t);
+  return { ooze: 3, fire: 4, gtree: 1, ttree: 3 }[u.t] || 0;
+}
+function enemyUnits(me) { return G.u.filter(u => !u.hid && u.o !== me); }
+function enemyWizards(me) { return G.wz.map((w, i) => i).filter(i => i !== me && W(i).alive).map(i => uid(W(i).uid)).filter(Boolean); }
+function nearestEnemyWizard(me, x, y) {
+  let best = null, bd = 99;
+  for (const u of enemyWizards(me)) { const d = cheb(u.x, u.y, x, y); if (d < bd) { bd = d; best = u; } }
+  return best;
+}
+function suspicious(u, me) { return isCr(u) && !(u.tested & (1 << me)) && !u.und && CR[u.t].ch <= 70; }
+function threatNear(me, r) { const p = wizPos(me); if (!p) return 0; return enemyUnits(me).filter(u => isFighter(u) && dist(u.x, u.y, p[0], p[1]) <= r).length; }
+
+function aiPick(seat) {
+  const w = W(seat), [wx, wy] = wizPos(seat), lvl = w.lvl;
+  const foes = enemyUnits(seat), foeCr = foes.filter(isCr);
+  let best = { h: -1, sc: 0.5, ill: false };
+  const consider = (h, sc, ill) => { sc *= 1 + (Math.random() - 0.5) * (lvl === 0 ? 0.9 : lvl === 1 ? 0.4 : 0.15); if (sc > best.sc) best = { h, sc, ill }; };
+  w.hand.forEach((si, h) => {
+    const s = SP[si], ch = castChance(seat, si, false) / 100;
+    switch (s.kind) {
+      case 'cr': {
+        const v = crValue(s.k);
+        consider(h, v * ch, false);
+        if (ch < 0.65) consider(h, v * (lvl >= 1 ? 0.55 : 0.7), true);
+        break;
+      }
+      case 'bolt': { const r = s.k === 'thunder' ? 4 : 6; const t = foes.filter(u => stats(u).d > 0 && dist(u.x, u.y, wx, wy) <= r && los(wx, wy, u.x, u.y)); if (t.length) consider(h, Math.max(...t.map(u => unitValue(u) * pKill(s.k === 'thunder' ? 6 : 3, stats(u).d))), false); break; }
+      case 'curse': { const n = s.k === 'doom' || s.k === 'verdict' ? 3 : 1; const vs = foeCr.map(u => crValue(u.t) * (10 - CR[u.t].mr) / 10).sort((a, b) => b - a); const sc = vs.slice(0, n).reduce((a, b) => a + b, 0); if (sc) consider(h, sc * ch, false); break; }
+      case 'sub': { const t = foeCr.filter(u => !u.rider && dist(u.x, u.y, wx, wy) <= 7 && los(wx, wy, u.x, u.y)); if (t.length) consider(h, Math.max(...t.map(u => crValue(u.t) * (10 - CR[u.t].mr) / 10)) * 1.2, false); break; }
+      case 'raise': { const cs = Object.entries(G.co).filter(([i]) => { const x = i % BW, y = Math.floor(i / BW); return dist(x, y, wx, wy) <= 4 && !unitAt(x, y) && los(wx, wy, x, y); }); if (cs.length) consider(h, Math.max(...cs.map(([, t]) => crValue(t))) * ch, false); break; }
+      case 'self': {
+        const k = s.k, have = (k === 'ironskin' && w.arm >= 4) || (k === 'ward' && w.arm >= 2) || (k === 'dagger' && w.wpn >= 2) || (k === 'runeblade' && w.wpn >= 4) || (k === 'bow' && w.bow) || (k === 'wings' && w.wings) || (k === 'smoke' && w.smoke);
+        if (!have) consider(h, ({ ironskin: 6, ward: 4, dagger: 3, runeblade: 5, bow: 5, wings: 6, smoke: 4 }[k]) * ch * (threatNear(seat, 4) ? 1.4 : 0.9), false); break;
+      }
+      case 'keep': consider(h, (threatNear(seat, 4) ? 10 : 3) * ch, false); break;
+      case 'grove': consider(h, 4 * ch, false); break;
+      case 'spread': consider(h, (s.k === 'fire' ? 5.5 : 5) * ch * (foes.length ? 1 : 0.3), false); break;
+      case 'thicket': consider(h, 4 * ch, false); break;
+      case 'wall': consider(h, threatNear(seat, 5) ? 3 : 1, false); break;
+      case 'world': { const same = w.hand.filter(x => Math.sign(SP[x].al) === Math.sign(s.al) && SP[x].ch < 70).length; consider(h, 1 + same * 0.8, false); break; }
+      case 'upheaval': consider(h, threatNear(seat, 3) ? 7 : 1, false); break;
+    }
+  });
+  // Unmask: worth it if a suspicious creature is coming for us
+  const sus = foeCr.filter(u => suspicious(u, seat)).map(u => crValue(u.t) * (1 - CR[u.t].ch / 100) * (dist(u.x, u.y, wx, wy) <= 7 ? 1.3 : 0.5));
+  if (sus.length && lvl > 0) consider(-2, Math.max(...sus) * 0.9, false);
+  act(seat, { k: 'pick', h: best.h, ill: best.ill });
+}
+
+function aiCastTarget(seat) {
+  const c = G.cast, s = SP[c.s], ts = castTargets(); if (!ts.length) return { k: 'skip' };
+  const [wx, wy] = wizPos(seat), foe = nearestEnemyWizard(seat, wx, wy);
+  const score = ([x, y]) => {
+    const u = unitAt(x, y);
+    switch (s.kind) {
+      case 'cr': case 'spread': case 'thicket': return foe ? -dist(x, y, foe.x, foe.y) + Math.random() * 0.3 : Math.random();
+      case 'keep': return foe ? dist(x, y, foe.x, foe.y) : 0;
+      case 'wall': return foe ? -Math.abs(dist(x, y, wx, wy) - 2) - dist(x, y, foe.x, foe.y) * 0.3 : 0;
+      case 'bolt': return unitValue(u) * pKill(s.k === 'thunder' ? 6 : 3, stats(u).d);
+      case 'curse': { let t = u; if (!isCr(t) && t.t !== 'wiz') t = uid(t.occ); const p = (10 - stats(t).mr) / 10; if (t.t === 'wiz') return p * G.u.filter(v => v.o === t.o && isCr(v)).reduce((a, v) => a + crValue(v.t), 0); return p * crValue(t.t); }
+      case 'sub': return crValue(u.t) * (10 - CR[u.t].mr) / 10;
+      case 'raise': return crValue(corpseAt(x, y));
+      case 'unmask': return (suspicious(u, seat) ? 10 : 0) + crValue(u.t) * (1 - CR[u.t].ch / 100) - dist(x, y, wx, wy) * 0.2;
+    }
+    return 0;
+  };
+  let best = ts[0], bs = -1e9; for (const t of ts) { const v = score(t); if (v > bs) { bs = v; best = t; } }
+  if ((s.kind === 'wall' || s.kind === 'thicket') && c.rolled && bs < -6) return { k: 'skip' };
+  return { k: 'cell', x: best[0], y: best[1] };
+}
+
+function aiMove(seat) {
+  G.steps++;
+  if (G.steps > 160) return { k: 'endturn' };
+  const s = G.sel;
+  if (s) {
+    if (s.ask) return { k: 'ride', v: true };
+    const u = mover(); if (!u) return { k: 'done' };
+    const opts = moveOptions(), st = stats(u);
+    // attacks & shots
+    let best = null, bs = 0;
+    for (const [x, y, k] of opts) {
+      if (k !== 'attack' && k !== 'shoot') continue;
+      const t = unitAt(x, y); const p = k === 'shoot' ? pKill(st.rc, stats(t).d) : pKill(st.c, stats(t).d);
+      let v = p * unitValue(t);
+      if (u.t === 'wiz' && k === 'attack' && t.t !== 'wiz' && p < 0.6) v *= 0.2; // wizards are precious
+      if (v > bs) { bs = v; best = [x, y]; }
+    }
+    if (best && bs > 0.4) return { k: 'cell', x: best[0], y: best[1] };
+    if (s.mode === 'shoot' || s.mode === 'attack') return { k: 'done' };
+    const isWiz = u.t === 'wiz' && !u.on;
+    if (isWiz) {
+      const shelter = opts.find(o => o[2] === 'enter') || (threatNear(seat, 6) ? opts.find(o => o[2] === 'mount') : null) || opts.find(o => o[2] === 'mount' && Math.random() < 0.5);
+      if (shelter && threatNear(seat, 7)) return { k: 'cell', x: shelter[0], y: shelter[1] };
+      const foes = enemyUnits(seat).filter(isFighter);
+      const danger = (x, y) => foes.reduce((a, f) => a + (dist(f.x, f.y, x, y) <= stats(f).m + 1 ? stats(f).c : 0), 0);
+      const here = danger(u.x, u.y); let mv = null, md = here;
+      for (const [x, y, k] of opts) if (k === 'move') { const d = danger(x, y) + Math.random() * 0.2; if (d < md - 0.5) { md = d; mv = [x, y]; } }
+      if (mv) return { k: 'cell', x: mv[0], y: mv[1] };
+      return { k: 'done' };
+    }
+    const goal = nearestEnemyWizard(seat, u.x, u.y) || enemyUnits(seat).filter(isFighter)[0];
+    if (!goal) return { k: 'done' };
+    let mv = null, md = dist(u.x, u.y, goal.x, goal.y);
+    for (const [x, y, k] of opts) if (k === 'move') { const d = dist(x, y, goal.x, goal.y) + Math.random() * 0.3; if (d < md) { md = d; mv = [x, y]; } }
+    if (mv) return { k: 'cell', x: mv[0], y: mv[1] };
+    return { k: 'done' };
+  }
+  // choose next unit
+  const mine = G.u.filter(u => u.o === seat && !u.hid && !u.moved && (isCr(u) || u.t === 'ttree' || u.t === 'wiz'));
+  const contained = G.u.filter(u => (u.occ || u.rider) && uid(u.occ || u.rider) && uid(u.occ || u.rider).o === seat && !uid(u.occ || u.rider).moved && (u.o === seat || u.t === 'gtree'));
+  const order = [...mine.filter(u => u.t !== 'wiz' && !u.rider), ...mine.filter(u => u.rider), ...mine.filter(u => u.t === 'wiz'), ...contained.filter(c => !c.rider)];
+  for (const u of order) {
+    if (u.occ) { const r = uid(u.occ); if (r) r.moved = 1; continue; } // a sheltered computer wizard stays put
+    return { k: 'cell', x: u.x, y: u.y };
+  }
+  return { k: 'endturn' };
+}
+function aiAction(seat) {
+  if (G.phase === 'cast' && G.cur === seat) return aiCastTarget(seat);
+  if (G.phase === 'move' && G.cur === seat) return aiMove(seat);
+  return null;
+}
+// ===================== PIXEL ART (16x16, drawn for this game) =====================
+const PAL = { k: '#000000', 1: '#1d2b53', 2: '#7e2553', 3: '#008751', 4: '#ab5236', 5: '#5f574f', 6: '#c2c3c7', 7: '#fff1e8', 8: '#ff004d', 9: '#ffa300', a: '#ffec27', b: '#00e436', c: '#29adff', d: '#83769c', e: '#ff77a8', f: '#ffccaa', g: '#8a4b2a', h: '#3b6e3f', i: '#a8e6ff' };
+const SPR = {
+rat: `
+................
+................
+................
+................
+................
+................
+................
+..........66....
+.........6556...
+.....555555558e.
+...e5555555555555
+..e.55555555555.
+.e..5555555555..
+.e...5.5...5.5..
+..ee.6.6...6.6..`,
+viper: `
+................
+.........bbb....
+........bkbbb...
+........bbbbb8..
+.........bbb.8..
+..........bb....
+.........bb.....
+........bb......
+...bbbbbbb......
+..bbaaaaabbb....
+.bbabbbbbaabb...
+.bbabbbbbbbabb..
+..bbaaaaaaabb...
+...bbbbbbbbb....`,
+hound: `
+................
+................
+..55............
+..555.......5...
+.55855......55..
+555555.....555..
+.5555555555555..
+...555555555555.
+...55555555555..
+...5555555555...
+...55.....5.55..
+...5.5....5..5..
+..55.55..55.55..`,
+gnarl: `
+................
+.....bbbb.......
+....bbbbbb......
+....b8bb8b...6..
+....bbbbbb..666.
+.....b77b....4..
+...44444444..4..
+..b.444444.b.4..
+..b.444444..b4..
+....444444...4..
+....555555......
+....5....5......
+....5....5......
+...55....55.....`,
+imp: `
+................
+.....3..3.......
+.....3333.......
+....33a33a......
+.....3333....6..
+......33.....6..
+....999999...6..
+...3.9999.3..6..
+...3.9999..3.6..
+.....9999....6..
+.....3..3....4..
+.....3..3.......
+....33..33......`,
+lizard: `
+................
+................
+................
+................
+................
+................
+.....3.3.3.3....
+...33333333333..
+..3333333333333bb7
+.333b3333333333bbb
+3333.33333333.bbb7
+3...333333333....
+....33..33..33...
+...33..33..33....`,
+thornling: `
+....6....6......
+.....6..6.......
+.....ffff.......
+....fkffkf......
+.....ffff.......
+......ff........
+....ffffff......
+...f.ffff.f.....
+...f.ffff.f.....
+.....4444.......
+.....4..4.......
+.....4..4.......
+....4...4.......
+....5...5.......`,
+suncat: `
+................
+................
+..999...........
+.99a99..........
+99aka9a.........
+99aaaa9aaaaaaa..
+.99aa99aaaaaaaa.
+..99aaaaaaaaaaa9
+...aaaaaaaaaa..9
+...aa.aa..aa.a..
+...a..a...a..a..
+..aa.aa..aa.aa..`,
+archer: `
+......33........
+.....3333.......
+.....3ff3...4...
+......ff.....4..
+....33333.....4.
+...3.333.3....4.
+...f.333..f66664
+.....333......4.
+.....333.....4..
+.....3.3....4...
+.....3.3........
+....44.44.......`,
+bruin: `
+................
+.44....44.......
+.444444444......
+.44k4444k4......
+..4444444.......
+..444f4444......
+.4444444444.....
+44444444444.....
+44444444444.....
+.444444444......
+.44.444.44......
+.44.....44......
+444....444......`,
+ape: `
+.....5555.......
+....555555......
+....5f55f5......
+....5ffff5......
+..5555ff5555....
+.555555555555...
+55.55555555.55..
+55.55555555.55..
+5f..555555..f5..
+....55..55......
+....55..55......
+...555..555.....`,
+troll: `
+....hhhh........
+...hhhhhh.......
+...hkhhkh....4..
+...hhhhhh...444.
+....h77h.....4..
+..hh4444hh...4..
+.h.444444.h..4..
+.h.444444..h44..
+.hh444444.......
+...hh..hh.......
+...hh..hh.......
+..hhh..hhh......`,
+knot: `
+.b.....b.....b..
+bkb...bkb...bkb.
+.bb....bb...bb..
+..bb...bb..bb...
+...bb..bb.bb....
+....bb.bbbb.....
+.....bbbbbb.....
+....bbbbbbbb....
+...bbbbbbbbbb...
+...bbb3bb3bbb...
+....bb....bb....
+...bb......bb...`,
+colossus: `
+......66........
+.....6666.......
+.....6k6k.......
+.....6666.......
+...6666666666...
+..66.666666.66..
+..66.666666.66..
+..66.666666.66..
+..6..666666..6..
+.....66..66.....
+.....66..66.....
+.....66..66.....
+....666..666....`,
+pony: `
+................
+............44..
+...........4444.
+..........44k4..
+..........4444..
+...44444444444..
+..4444444444....
+.4.444444444....
+...44444444.....
+...4.4...4.4....
+...4.4...4.4....
+...5.5...5.5....`,
+starhorn: `
+..............a.
+.............a..
+............77..
+...........7777.
+..........77k7..
+..........7777..
+...7777777777...
+..777777777.....
+.7.77777777.....
+...7.7...7.7....
+...7.7...7.7....
+...6.6...6.6....`,
+hoofbow: `
+.....ff.........
+.....ff.....4...
+....3333.....4..
+...f3333f6666646
+.....33......4..
+.....44.....4...
+..44444444......
+.444444444......
+4.44444444......
+..4.4...4.4.....
+..4.4...4.4.....
+..5.5...5.5.....`,
+skymare: `
+.....ii.........
+....iii.....77..
+...iiii....7777.
+..iiiii...77k7..
+.iiii7ii..7777..
+...7777777777...
+..777777777.....
+.7.77777777.....
+...7.7...7.7....
+...7.7...7.7....
+...6.6...6.6....`,
+talonback: `
+....99..........
+...999.....77...
+..9999....777a..
+.99999...77k77a.
+..999a...7777...
+....aaaaaaaaa...
+...aaaaaaaaa....
+..a.aaaaaaa.....
+....aaaaaaa.....
+....a.a..a.a....
+...99.9..9.99...`,
+stingwing: `
+.2.........2....
+.22.......22....
+.222.....222....
+..2222222222....
+...2222222...e..
+....88888...e...
+...ffff8888e....
+..fkffk88888....
+..ffff888888....
+...ff.8.8.8.8...
+......8.8.8.8...`,
+flitter: `
+................
+................
+................
+2.............2.
+22...2..2....22.
+222..2222...222.
+2222.2828..2222.
+.22222222222222.
+..222222222222..
+...2...22...2...
+.......22.......`,
+shrieker: `
+................
+4...........4...
+44...ff.....44..
+444.fkfk...444..
+4444.ff..4444...
+.444444444444...
+..4.4eee4.444...
+....4eee4.......
+.....444........
+.....9.9........
+....9...9.......`,
+kite: `
+................
+................
+c.............c.
+cc....77.....cc.
+ccc..7k77...ccc.
+cccc.7799..cccc.
+.cccccccccccccc.
+..ccccccccccccc.
+....cccccccc....
+.....cc..cc.....
+.....99..99.....`,
+drake: `
+...........XXX..
+..........XXkXX.
+.YY......XXXXXX9
+.YYY....XXX.....
+.YYYY..XXX......
+.YYYYYXXXX......
+..YYYXXXXXX.....
+...XXXXZZXXX....
+..XXXXZZZZXXX...
+.XXX.XZZZZX.XX..
+XX...XX..XX..X..
+X....X....X.....
+....XX...XX.....`,
+bloodlord: `
+.....kkkk.......
+....k6666k......
+....66886.......
+....6666........
+..22.6666.22....
+.2228888882222..
+22222888822222..
+.22.288882.22...
+....288882......
+....222222......
+....22..22......
+....22..22......
+...k2....2k.....`,
+wisp: `
+.....7777.......
+....777777......
+...77k77k77.....
+...77777777.....
+...777kk777.....
+...77777777.....
+..7777777777....
+..7777777777....
+..777777777.7...
+..77.777.77.....
+..7...7...7.....`,
+shade: `
+.....dddd.......
+....dddddd......
+....d1dd1d......
+....dddddd......
+...dddddddd.....
+..dd.dddd.dd....
+.dd..dddd..dd...
+.....dddd.......
+....dddddd......
+...dd.dd.dd.....
+..d...d...d.....`,
+dread: `
+.....5555.......
+....555555......
+....5a55a5......
+....555555......
+...55555555.....
+..5555555555....
+..5.555555.5....
+..6.555555.6....
+....555555......
+...55555555.....
+..555555555.....
+..5.5.5.5.5.....`,
+rattler: `
+.....777........
+....77777.......
+....7k7k7.......
+.....777........
+......7.........
+....77777...6...
+...7.777.7.6....
+...7.7.7..76....
+.....777...7....
+.....7.7........
+.....7.7........
+....77.77.......`,
+shambler: `
+.....333........
+....33333.......
+....3k3k3.......
+....33333.......
+.....333........
+..3334443333....
+......444.......
+......444.......
+......444.......
+......4.4.......
+......3.3.......
+.....33.33......`,
+wiz0: `
+.......P........
+......PP........
+.....PPP........
+....PPPPa.......
+...PPPPPPP......
+..QQQQQQQQQ.....
+....ffff........
+....fkfk...a....
+....7777..aea...
+...P7777P..a....
+..P.PPPP.Pf4....
+.f..PPPP....4...
+....PPPP....4...
+...PPPPPP...4...
+..PPPPPPPP..4...
+..QQQQQQQQ......`,
+wiz1: `
+.....QQQQ.......
+....QPPPPQ......
+...QPPPPPPQ.....
+...QPffffPQ.....
+...QPkffkPQ.....
+...QPffffPQ..c..
+....PPPPPP..ccc.
+...PPPPPPPP..4..
+..P.PPPPPP.Pf4..
+.f..PPPPPP...4..
+....PPPPPP...4..
+...PPPPPPPP..4..
+..PPPPPPPPPP.4..
+..QQQQQQQQQQ....`,
+wiz2: `
+....a.a.a.......
+....aaaaa.......
+....a8a8a.......
+....ffff........
+....fkfk........
+....ffff....9...
+...PPffPP..999..
+..PPPPPPPP..4...
+.f.PPQQPP.Pf4...
+...PPQQPP...4...
+...PPPPPP...4...
+..PPPPPPPP..4...
+..QQQQQQQQ..4...
+..QQ....QQ......`,
+wiz3: `
+...6......6.....
+...66....66.....
+....666666......
+....6kffk6......
+....6ffff6......
+.....7777.......
+...PP7777PP..e..
+..P.PPPPPP.Pfe..
+.f..PPPPPP...4..
+....QQQQQQ...4..
+....PPPPPP...4..
+...PPPPPPPP..4..
+...PP....PP..4..
+..QQQ....QQQ....`,
+ooze: `
+................
+................
+................
+................
+................
+......bbb.......
+....bbbbbbb.....
+...bb7bbbbbb....
+..bbbbbbbbbbb...
+..bbbbbbbbbbbb..
+.bbbbbbbbbbbbb..
+.bbbbbbbbbbbbbb.
+bbbbbbbbbbbbbbbb
+.3333333333333..`,
+fire: `
+................
+.......8........
+......88........
+.....898..8.....
+..8..898.88.....
+..88.8998898....
+.889.89a9898....
+.89989aa99a98...
+.89a99aaa9aa98..
+89aaaaaa7aaa998.
+89aa77aa77aaa98.
+.9aa777777aa98..
+..99aaaaaaa99...`,
+gtree: `
+................
+.....bbbbb......
+...bbbabbbbb....
+..bbbbbbbabbb...
+.bbabbbbbbbbbb..
+.bbbbbb3bbbabb..
+..bb3bbbbbbbb...
+...bbbb44bbb....
+......44........
+......44........
+......44........
+.....4444.......
+....44..44......`,
+ttree: `
+................
+....3...3.......
+..3.33.33.3.....
+...3.333.3......
+..33.3k3k.33....
+.....33333......
+......444.......
+.....44844......
+......444.......
+...4..444..4....
+....4.444.4.....
+.....44444......
+...444...444....`,
+keep: `
+...c............
+...cc...........
+...4............
+.6.4.6.6...6.6..
+.666666...66666.
+.666666...66666.
+.66k666666666k6.
+.66666666666666.
+.66666666666666.
+.666666kk666666.
+.66666kkkk66666.
+.66666kkkk66666.`,
+tower: `
+......8.........
+......88........
+......2.........
+.....222........
+....22222.......
+.2.2222222.2.2..
+.222222222222...
+.22k2222222k2...
+.222222222222...
+.2222222222222..
+.22222kkk22222..
+.2222kkkkk2222..`,
+wall: `
+5555555555555555
+6665666666656666
+6665666666656666
+6665666666656666
+5555555555555555
+6666666566666665
+6666666566666665
+6666666566666665
+5555555555555555
+6665666666656666
+6665666666656666
+6665666666656666
+5555555555555555
+6666666566666665
+6666666566666665
+5555555555555555`
+};
+const DRAKE = { mossdrake: { X: 'b', Y: '3', Z: 'a' }, emberdrake: { X: '8', Y: '9', Z: 'a' }, sunwyrm: { X: 'a', Y: '9', Z: '7' } };
+const WIZCOL = ['#ff3b5c', '#29adff', '#00e436', '#ffec27', '#ff77a8', '#ffa300', '#e8e8f0', '#b07cff'];
+function shade(hex, f) { const n = parseInt(hex.slice(1), 16); const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; const c = v => Math.max(0, Math.min(255, Math.round(v * f))); return '#' + [c(r), c(g), c(b)].map(v => v.toString(16).padStart(2, '0')).join(''); }
+function rows(src) { const r = src.split('\n').filter((l, i) => i > 0 || l.trim()); while (r.length < 16) r.unshift(''); return r.slice(-16).map(l => (l + '................').slice(0, 16)); }
+const sprCache = {};
+function makeSprite(key, opts = {}) {
+  const ck = key + '|' + JSON.stringify(opts); if (sprCache[ck]) return sprCache[ck];
+  let src = SPR[key] || (DRAKE[key] ? SPR.drake : SPR.rat), map = Object.assign({}, PAL);
+  if (DRAKE[key]) for (const [a, b] of Object.entries(DRAKE[key])) map[a] = PAL[b];
+  if (opts.col) { map.P = opts.col; map.Q = shade(opts.col, 0.55); }
+  const cv = document.createElement('canvas'); cv.width = cv.height = 16; const x = cv.getContext('2d');
+  rows(src).forEach((l, y) => [...l].forEach((ch, i) => {
+    if (ch === '.' || !map[ch]) return; let c = map[ch];
+    if (opts.tint === 'dead') c = shade('#8a8a9a', 0.35 + 0.65 * (parseInt(c.slice(1, 3), 16) / 255));
+    if (opts.tint === 'und') c = shade(c, 0.7);
+    x.fillStyle = c; x.fillRect(i, y, 1, 1);
+  }));
+  if (opts.tint === 'und') { x.globalCompositeOperation = 'source-atop'; x.fillStyle = 'rgba(120,255,170,.28)'; x.fillRect(0, 0, 16, 16); }
+  let out = cv;
+  if (opts.tint === 'dead') { const r = document.createElement('canvas'); r.width = r.height = 16; const rx = r.getContext('2d'); rx.translate(0, 16); rx.scale(1, -0.55); rx.drawImage(cv, 0, 0); out = r; }
+  sprCache[ck] = out; return out;
+}
+Object.assign(SPR, {
+icon_bolt: `
+................
+.........aa.....
+........aa......
+.......aa.......
+......aaaaa.....
+.........aa.....
+........aa......
+.......aa.......
+......a.........`,
+icon_curse: `
+................
+.....222222.....
+....28888882....
+...2882222882...
+...2828888282...
+...2828228282...
+...2828888282...
+...2882222882...
+....28888882....
+.....222222.....`,
+icon_eye: `
+................
+................
+.....777777.....
+...7766666677...
+..776ccccc6677..
+.776cc1k1cc677..
+..776ccccc6677..
+...7766666677...
+.....777777.....`,
+icon_rune: `
+................
+.......c........
+......ccc.......
+.....c.c.c......
+....c..c..c.....
+.......c........
+.....ccccc......
+.......c........
+.......c........
+......c.c.......`,
+icon_chaos: `
+................
+.......8........
+...8...8...8....
+....8..8..8.....
+.....8.8.8......
+.88888888888....
+.....8.8.8......
+....8..8..8.....
+...8...8...8....
+.......8........`,
+icon_skull: `
+................
+.....77777......
+....7777777.....
+....7k77k77.....
+....7777777.....
+.....7k7k7......
+.....77777......
+......7.7.......`,
+icon_swap: `
+................
+...e........9...
+..eee......999..
+.e.e........9...
+...e........9...
+...e........9...
+...e......9.9.9.
+...e.......999..
+...e........9...`,
+icon_storm: `
+................
+..d...d....d....
+...dd....dd.....
+.....dddd.......
+....d.aa.d......
+...d..aa..d.....
+....d.aa.d......
+.....dddd.......
+...dd....dd.....
+..d...d....d....`
+});
+const KIND_ICON = { unmask: 'icon_eye', bolt: 'icon_bolt', curse: 'icon_curse', sub: 'icon_swap', raise: 'icon_skull', self: 'icon_rune', upheaval: 'icon_storm', grove: 'gtree', thicket: 'ttree', wall: 'wall' };
+function spellIcon(s) { if (s.kind === 'cr') return s.k; if (s.kind === 'world') return s.al > 0 ? 'icon_rune' : 'icon_chaos'; if (s.kind === 'spread' || s.kind === 'keep') return s.k; return KIND_ICON[s.kind] || 'icon_rune'; }
+// ===================== INTERFACE =====================
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const NAMES = ['Orrin', 'Velka', 'Mott', 'Ishara', 'Baltho', 'Zephine', 'Grumwald', 'Cass'];
+const C = { fxSeen: 0, logSeen: 0, pos: {}, face: {}, effects: [], hover: null, info: null, sound: true, passed: {}, aiT: 0, ovKey: '', mode: 'ai',
+  setup: null, lastCfg: null, fast: false, pickSel: null };
+let NETS = null; // online state lives in net.js
+
+function loadSetup() {
+  let s = null; try { s = JSON.parse(localStorage.getItem('sw-setup') || 'null'); } catch (e) {}
+  if (!s || !Array.isArray(s.seats)) s = { n: 4, seats: NAMES.map((nm, i) => ({ nm, type: i === 0 ? 'human' : 'ai', lvl: 1, look: i % 4 })) };
+  C.setup = s;
+}
+function saveSetup() { try { localStorage.setItem('sw-setup', JSON.stringify(C.setup)); } catch (e) {} }
+
+function isMine(i) { const w = G && G.wz[i]; if (!w) return false; if (NETS && NETS.role === 'guest') return !!w.peer && w.peer === NETS.me; return w.ctrl === 'local'; }
+function mySeats() { return G ? G.wz.map((w, i) => i).filter(isMine) : []; }
+function viewer() { const m = mySeats(); return m.length === 1 ? m[0] : -1; }
+function canAct(seat) { return G && !G.over && seat >= 0 && isMine(seat) && W(seat).alive; }
+
+// ---------- sound ----------
+let AC = null;
+function beep(f, dur = 0.08, type = 'square', slide = 0, vol = 0.05) {
+  if (!C.sound) return; try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const t = AC.currentTime;
+    const o = AC.createOscillator(), g = AC.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+const SFX = { cast: () => { beep(440, .09); setTimeout(() => beep(660, .09), 70); setTimeout(() => beep(990, .12), 140); }, fail: () => beep(200, .25, 'sawtooth', -150), hit: () => beep(120, .07, 'square', 80),
+  die: () => beep(300, .3, 'sawtooth', -260), wizdie: () => { beep(500, .6, 'sawtooth', -470, .07); }, burn: () => beep(160, .25, 'triangle', -100), vanish: () => beep(700, .15, 'sine', -500, .03),
+  bolt: () => beep(1200, .2, 'sawtooth', -1000), arrow: () => beep(900, .08, 'triangle', -500), flame: () => beep(150, .25, 'sawtooth', 60), curse: () => beep(90, .4, 'square', 40),
+  unmask: () => { beep(880, .1); setTimeout(() => beep(1320, .15), 90); }, miss: () => beep(260, .05, 'square', 0, .03), step: () => beep(1800, .02, 'square', 0, .02), spread: () => beep(110, .1, 'triangle', 0, .03) };
+
+// ---------- state change plumbing ----------
+function send(seat, a) {
+  if (NETS && NETS.role === 'guest') { netSend(a); return; }
+  if (act(seat, a)) changed();
+}
+function changed() {
+  processFx();
+  if (NETS && NETS.role === 'host') netPublish();
+  renderUI();
+}
+function processFx() {
+  if (!G) return;
+  const now = performance.now();
+  for (const e of G.fx) if (e.s > C.fxSeen) {
+    C.fxSeen = e.s; const dur = { wizdie: 1300, cast: 700, fail: 700, bolt: 450, arrow: 320, flame: 380, curse: 700, unmask: 800, die: 650, burn: 650, vanish: 500 }[e.k] || 400;
+    C.effects.push(Object.assign({ t0: now, dur }, e)); if (e.t) { const busy = C.effects.filter(f => f.k === 'text' && f.x === e.x && f.y === e.y && f.t0 > now - 600).length; C.effects.push({ k: 'text', x: e.x, y: e.y, t: e.t, t0: now + busy * 450, dur: 1000, col: e.k === 'fail' || e.k === 'miss' ? '#ffccaa' : '#ffec27' }); }
+    (SFX[e.k] || (() => {}))();
+  }
+  const ol = $('#log');
+  for (const e of G.log) if (e.s > C.logSeen) { C.logSeen = e.s; const li = document.createElement('li'); li.textContent = e.t; ol.prepend(li); while (ol.children.length > 60) ol.lastChild.remove(); }
+}
+
+// ---------- driver: computer wizards & local flow ----------
+function tick() {
+  if (!G || G.over || (NETS && NETS.role === 'guest')) return;
+  const now = performance.now();
+  if (G.phase === 'select') {
+    let any = false; G.wz.forEach((w, i) => { if (w.alive && !w.picked && w.ctrl === 'ai') { aiPick(i); any = true; } });
+    if (any) changed();
+    return;
+  }
+  const w = W(G.cur); if (!w || w.ctrl !== 'ai') return;
+  const delay = C.fast ? 0 : (G.sel ? 260 : 420);
+  if (now - C.aiT < delay) return;
+  C.aiT = now;
+  const a = aiAction(G.cur);
+  if (!a || !act(G.cur, a)) {
+    if (G.phase === 'move') act(G.cur, G.sel ? { k: 'done' } : { k: 'endturn' }); else if (G.phase === 'cast') act(G.cur, { k: 'skip' });
+  }
+  changed();
+}
+
+// ---------- canvas ----------
+const cv = $('#cv'), ctx = cv.getContext('2d');
+const buf = document.createElement('canvas'); buf.width = BW * 16 + 8; buf.height = BH * 16 + 8; const bx = buf.getContext('2d');
+let K = 3, DPR = 1;
+function fitCanvas() {
+  const wrap = $('.board-wrap'); DPR = window.devicePixelRatio || 1;
+  const w = wrap.clientWidth, hmax = window.innerWidth > 900 ? window.innerHeight - 120 : window.innerHeight * 0.62;
+  K = Math.max(1, Math.floor(Math.min(w * DPR / buf.width, hmax * DPR / buf.height)));
+  if (K * buf.width / DPR < w * 0.85 && w * DPR / buf.width > 1) K = Math.min(w * DPR / buf.width, hmax * DPR / buf.height); // fractional when integer is too small
+  cv.width = Math.round(buf.width * K); cv.height = Math.round(buf.height * K);
+  cv.style.width = cv.width / DPR + 'px'; cv.style.height = cv.height / DPR + 'px';
+}
+function cellFromEvent(e) {
+  const r = cv.getBoundingClientRect(); const px = (e.clientX - r.left) / r.width * buf.width, py = (e.clientY - r.top) / r.height * buf.height;
+  const x = Math.floor((px - 4) / 16), y = Math.floor((py - 4) / 16); return inB(x, y) ? [x, y] : null;
+}
+function spriteFor(u) {
+  if (u.t === 'wiz') return makeSprite('wiz' + (W(u.o).look % 4), { col: WIZCOL[u.o] });
+  if (isCr(u)) return makeSprite(u.t, undead(u) && !CR[u.t].und ? { tint: 'und' } : {});
+  return makeSprite(u.t);
+}
+function drawBoard(now) {
+  const b = bx; b.imageSmoothingEnabled = false;
+  b.fillStyle = '#000'; b.fillRect(0, 0, buf.width, buf.height);
+  // frame: law blue / chaos red pixel rope tinted by world
+  const wl = G ? G.world : 0, fc = wl > 2 ? '#29adff' : wl < -2 ? '#ff3b5c' : '#83769c';
+  for (let i = 0; i < buf.width; i += 4) { b.fillStyle = (i / 4) % 2 ? fc : '#1d2b53'; b.fillRect(i, 0, 4, 2); b.fillRect(i, buf.height - 2, 4, 2); }
+  for (let i = 0; i < buf.height; i += 4) { b.fillStyle = (i / 4) % 2 ? fc : '#1d2b53'; b.fillRect(0, i, 2, 4); b.fillRect(buf.width - 2, i, 2, 4); }
+  b.fillStyle = '#0c0717'; for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) if ((x + y) % 2) b.fillRect(4 + x * 16, 4 + y * 16, 16, 16);
+  if (!G) return;
+  b.save(); b.translate(4, 4);
+  // corpses
+  for (const [i, t] of Object.entries(G.co)) { const x = i % BW, y = Math.floor(i / BW); b.drawImage(makeSprite(t, { tint: 'dead' }), x * 16, y * 16); }
+  // highlights under units
+  const hl = highlights();
+  const blink = Math.floor(now / 260) % 2;
+  for (const [x, y, k] of hl) {
+    const col = { move: '#29adff', attack: '#ff3b5c', shoot: '#ffa300', mount: '#00e436', enter: '#00e436', cast: '#ffec27', ready: '#fff1e8' }[k];
+    b.fillStyle = col; const X = x * 16, Y = y * 16;
+    if (k === 'move') { b.globalAlpha = 0.35; b.fillRect(X + 1, Y + 1, 14, 14); b.globalAlpha = 1; b.fillRect(X + 7, Y + 7, 2, 2); }
+    else if (k === 'ready') { if (blink) { b.fillRect(X, Y, 3, 1); b.fillRect(X, Y, 1, 3); b.fillRect(X + 13, Y + 15, 3, 1); b.fillRect(X + 15, Y + 13, 1, 3); } }
+    else { b.globalAlpha = k === 'cast' ? 0.25 : 0.2; b.fillRect(X, Y, 16, 16); b.globalAlpha = 1; for (const [cx, cy] of [[0, 0], [12, 0], [0, 12], [12, 12]]) { b.fillRect(X + cx, Y + cy + (cy ? 3 : 0), 4, 1); b.fillRect(X + cx + (cx ? 3 : 0), Y + cy, 1, 4); } }
+  }
+  // units
+  const vw = viewer();
+  for (const u of G.u) {
+    if (u.hid) continue;
+    let p = C.pos[u.id]; if (!p) p = C.pos[u.id] = { x: u.x, y: u.y };
+    const dx = u.x - p.x; if (Math.abs(dx) > 0.01) C.face[u.id] = dx < 0 ? -1 : 1;
+    p.x += (u.x - p.x) * 0.3; p.y += (u.y - p.y) * 0.3; if (Math.abs(u.x - p.x) < 0.02) p.x = u.x; if (Math.abs(u.y - p.y) < 0.02) p.y = u.y;
+    const X = Math.round(p.x * 16), Y = Math.round(p.y * 16);
+    let face = C.face[u.id]; if (face == null) { face = u.x < BW / 2 ? 1 : -1; C.face[u.id] = face; }
+    const ph = Math.floor(now / (isCr(u) && CR[u.t].fly ? 220 : 420) + u.id) % 2;
+    let oy = isCr(u) || u.t === 'wiz' ? -ph : 0;
+    const spr = spriteFor(u);
+    b.save();
+    if (u.t === 'wiz' && W(u.o).smoke) b.globalAlpha = 0.55 + 0.2 * ph;
+    if (u.t === 'fire') { if (ph) { b.translate(X + 16, Y); b.scale(-1, 1); b.drawImage(spr, 0, 0); } else b.drawImage(spr, X, Y); }
+    else if (u.t === 'ooze') b.drawImage(spr, X - ph, Y + ph, 16 + ph * 2, 16 - ph);
+    else if ((isCr(u) || u.t === 'wiz') && face < 0) { b.translate(X + 16, Y + oy); b.scale(-1, 1); b.drawImage(spr, 0, 0); }
+    else b.drawImage(spr, X, Y + oy);
+    b.restore();
+    if (u.t === 'wiz' && W(u.o).wings) { b.fillStyle = '#a8e6ff'; const wy = Y + 7 + oy; b.fillRect(X, wy - ph, 3, 1); b.fillRect(X + 1, wy + 1 - ph, 2, 1); b.fillRect(X + 13, wy - ph, 3, 1); b.fillRect(X + 13, wy + 1 - ph, 2, 1); }
+    if (u.rider) { const r = uid(u.rider); if (r) b.drawImage(makeSprite('wiz' + (W(r.o).look % 4), { col: WIZCOL[r.o] }), X + 3, Y - 5 + oy, 10, 10); }
+    if (u.occ) { const r = uid(u.occ); if (r) { b.fillStyle = WIZCOL[r.o]; b.fillRect(X + 12, Y, 3, 2); b.fillRect(X + 12, Y + 2, 1, 4); if (u.t === 'gtree' && ph) { b.fillStyle = '#ffec27'; b.fillRect(X + 3 + (now / 90 | 0) % 10, Y + 3, 1, 1); } } }
+    if (u.t !== 'wiz' && u.t !== 'wall') { b.fillStyle = WIZCOL[u.o]; b.fillRect(X, Y + 14, 2, 2); }
+    if (u.under) { b.fillStyle = '#ffffff'; b.globalAlpha = 0.6; b.fillRect(X + 7, Y + 9, 2, 2); b.globalAlpha = 1; }
+    if (u.ill && vw === u.o && isCr(u)) { b.fillStyle = '#e8b6ff'; b.fillRect(X + 14, Y + 14, 2, 2); b.fillRect(X + 13, Y + 15, 1, 1); }
+  }
+  // selection & hover
+  const m = G.sel ? uid(G.sel.id) : null;
+  if (m && blink) { const p = C.pos[m.id] || m; strokeBox(b, Math.round(p.x * 16), Math.round(p.y * 16), '#fff1e8'); }
+  if (C.hover && !('ontouchstart' in window)) strokeBox(b, C.hover[0] * 16, C.hover[1] * 16, '#5f574f');
+  if (C.info) { const u = uid(C.info); if (u && !u.hid) strokeBox(b, u.x * 16, u.y * 16, '#ffec27', true); }
+  drawEffects(b, now);
+  b.restore();
+}
+function strokeBox(b, X, Y, col, dash) { b.fillStyle = col; for (let i = 0; i < 16; i += dash ? 3 : 1) { b.fillRect(X + i, Y, 1, 1); b.fillRect(X + i, Y + 15, 1, 1); b.fillRect(X, Y + i, 1, 1); b.fillRect(X + 15, Y + i, 1, 1); } }
+function highlights() {
+  const out = []; if (!G || G.over || !canAct(G.cur)) return out;
+  if (G.phase === 'cast' && G.cast) return castTargets().map(([x, y]) => [x, y, 'cast']);
+  if (G.phase === 'move') {
+    if (G.sel) return moveOptions();
+    for (const u of G.u) {
+      if (u.hid) continue;
+      if (selectable(u) && !u.rider) out.push([u.x, u.y, 'ready']);
+      else if (u.rider && uid(u.rider) && uid(u.rider).o === G.cur && (!u.moved || !uid(u.rider).moved)) out.push([u.x, u.y, 'ready']);
+      else if (u.occ && uid(u.occ) && uid(u.occ).o === G.cur && !uid(u.occ).moved) out.push([u.x, u.y, 'ready']);
+    }
+  }
+  return out;
+}
+const PCOL = ['#ff004d', '#ffa300', '#ffec27', '#fff1e8', '#29adff', '#00e436', '#ff77a8', '#83769c'];
+function drawEffects(b, now) {
+  C.effects = C.effects.filter(e => now - e.t0 < e.dur);
+  for (const e of C.effects) {
+    if (now < e.t0) continue;
+    const k = (now - e.t0) / e.dur, X = e.x * 16 + 8, Y = e.y * 16 + 8;
+    switch (e.k) {
+      case 'cast': case 'spread': for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283 + k * 3, r = 2 + k * 12; b.fillStyle = PCOL[(i + (now / 60 | 0)) % 8]; b.fillRect(X + Math.cos(a) * r | 0, Y + Math.sin(a) * r | 0, 1, 1); } break;
+      case 'fail': for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, r = 10 * (1 - k); b.fillStyle = '#5f574f'; b.fillRect(X + Math.cos(a) * r | 0, Y + Math.sin(a) * r | 0, 2, 2); } break;
+      case 'hit': if (k < 0.5) { b.fillStyle = '#fff1e8'; b.fillRect(X - 6, Y, 12, 1); b.fillRect(X, Y - 6, 1, 12); b.fillRect(X - 4, Y - 4, 2, 2); b.fillRect(X + 3, Y + 3, 2, 2); } break;
+      case 'die': case 'burn': case 'vanish': case 'wizdie': {
+        const n = e.k === 'wizdie' ? 40 : 18, R = e.k === 'wizdie' ? 30 : 12;
+        for (let i = 0; i < n; i++) { const a = i * 2.39, r = k * R * (0.5 + (i % 5) / 8); b.fillStyle = e.k === 'burn' ? ['#ff004d', '#ffa300', '#ffec27'][i % 3] : e.k === 'vanish' ? '#83769c' : PCOL[i % 8]; b.fillRect(X + Math.cos(a) * r | 0, Y + Math.sin(a) * r | 0, e.k === 'wizdie' ? 2 : 1, e.k === 'wizdie' ? 2 : 1); }
+        break;
+      }
+      case 'bolt': { const X2 = e.x2 * 16 + 8, Y2 = e.y2 * 16 + 8, n = 10; b.fillStyle = (now / 50 | 0) % 2 ? '#fff1e8' : '#29adff'; let px = X, py = Y; for (let i = 1; i <= n; i++) { const tx = X + (X2 - X) * i / n + (i < n ? (Math.random() * 6 - 3) : 0), ty = Y + (Y2 - Y) * i / n + (i < n ? (Math.random() * 6 - 3) : 0); line(b, px, py, tx, ty); px = tx; py = ty; } break; }
+      case 'arrow': case 'flame': { const X2 = e.x2 * 16 + 8, Y2 = e.y2 * 16 + 8, px = X + (X2 - X) * k, py = Y + (Y2 - Y) * k; if (e.k === 'arrow') { b.fillStyle = '#fff1e8'; b.fillRect(px | 0, py | 0, 2, 2); b.fillStyle = '#ab5236'; b.fillRect(px - (X2 - X) * .04 | 0, py - (Y2 - Y) * .04 | 0, 1, 1); } else for (let i = 0; i < 6; i++) { b.fillStyle = ['#ffec27', '#ffa300', '#ff004d'][i % 3]; b.fillRect(px - (X2 - X) * i * .025 + (Math.random() * 3 - 1) | 0, py - (Y2 - Y) * i * .025 + (Math.random() * 3 - 1) | 0, 2, 2); } break; }
+      case 'curse': for (let i = 0; i < 20; i++) { const a = i * 0.6 + k * 10, r = 12 * (1 - k) * (i / 20); b.fillStyle = i % 2 ? '#7e2553' : '#ff004d'; b.fillRect(X + Math.cos(a) * r | 0, Y + Math.sin(a) * r | 0, 1, 1); } break;
+      case 'unmask': if ((now / 80 | 0) % 2) { b.fillStyle = '#e8b6ff'; b.globalAlpha = 1 - k; b.fillRect(X - 8, Y - 8, 16, 16); b.globalAlpha = 1; } break;
+      case 'step': b.fillStyle = '#5f574f'; b.fillRect(X - 3 - k * 3 | 0, Y + 6, 1, 1); b.fillRect(X + 2 + k * 3 | 0, Y + 6, 1, 1); break;
+    }
+  }
+}
+function line(b, x0, y0, x1, y1) { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) | 0; for (let i = 0; i <= n; i++) b.fillRect(x0 + (x1 - x0) * i / (n || 1) | 0, y0 + (y1 - y0) * i / (n || 1) | 0, 1, 1); }
+function frame(now) {
+  drawBoard(now);
+  ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height);
+  ctx.drawImage(buf, 0, 0, cv.width, cv.height);
+  // floating words drawn crisp at screen resolution
+  const s = cv.width / buf.width;
+  ctx.textAlign = 'center'; ctx.font = Math.max(10, Math.round(s * 6)) + 'px Silkscreen, monospace';
+  for (const e of C.effects) if (e.k === 'text') {
+    if (now < e.t0) continue;
+    const k = (now - e.t0) / e.dur, X = (4 + Math.min(Math.max(e.x * 16 + 8, 14), BW * 16 - 14)) * s, Y = (4 + Math.max(e.y * 16 + 2 - k * 10, 7)) * s;
+    ctx.globalAlpha = Math.min(1, 2 - k * 2); ctx.fillStyle = '#000'; ctx.fillText(e.t, X + s * 0.6, Y + s * 0.6); ctx.fillStyle = e.col; ctx.fillText(e.t, X, Y); ctx.globalAlpha = 1;
+  }
+  requestAnimationFrame(frame);
+}
+
+// ---------- input ----------
+cv.addEventListener('pointermove', e => { C.hover = cellFromEvent(e); if (C.hover && e.pointerType === 'mouse' && G) { const u = unitAt(C.hover[0], C.hover[1]); if (u && !(G.sel)) showInfo(u.id, true); } });
+cv.addEventListener('pointerleave', () => { C.hover = null; });
+cv.addEventListener('click', e => { const c = cellFromEvent(e); if (c) onCell(c[0], c[1]); });
+function onCell(x, y) {
+  if (!G) return; const u = unitAt(x, y), seat = G.cur;
+  const info = () => { showInfo(u ? u.id : null); if (!u && corpseAt(x, y)) showCorpse(x, y); };
+  if (G.over || !canAct(seat)) return info();
+  if (G.phase === 'cast' && G.cast) { if (castTargets().some(c => c[0] === x && c[1] === y)) send(seat, { k: 'cell', x, y }); else info(); return; }
+  if (G.phase === 'move') {
+    if (G.sel) {
+      if (G.sel.ask) return info();
+      const m = mover(), opts = moveOptions();
+      if (opts.some(o => o[0] === x && o[1] === y) || (m && m.x === x && m.y === y && !G.sel.from) || (u && u.o === seat && G.sel.fresh)) { send(seat, { k: 'cell', x, y }); return; }
+      return info();
+    }
+    if (u && (u.o === seat || (u.occ && uid(u.occ) && uid(u.occ).o === seat))) { send(seat, { k: 'cell', x, y }); C.info = u.id; return; }
+  }
+  info();
+}
+document.addEventListener('keydown', e => {
+  if (!G || e.target.tagName === 'INPUT' || $('#overlay').classList.contains('on')) return;
+  if (e.key === 'Escape' || e.key === ' ') { const b = $('#actions [data-a="done"]') || $('#actions [data-a="skip"]'); if (b) { b.click(); e.preventDefault(); } }
+  if (e.key === 'Enter') { const b = $('#actions [data-a="endturn"]'); if (b) b.click(); }
+});
+
+// ---------- side panel ----------
+function showInfo(id, hover) { C.info = id; renderInfo(); }
+function showCorpse(x, y) { const t = corpseAt(x, y); $('#info').innerHTML = `<div class="ih"><img src="${makeSprite(t, { tint: 'dead' }).toDataURL()}" alt=""><div><b>Remains of a ${esc(CR[t].n)}</b><small>A corpse. Grave Call can raise it.</small></div></div>`; }
+function statGrid(st, extra) {
+  const cells = [['Combat', st.c], ['Ranged', st.rc ? st.rc + ' / range ' + st.rg : '—'], ['Defence', st.d], ['Move', st.m + (st.fly ? ' flying' : '')], ['Manoeuvre', st.man], ['Magic res.', st.mr]];
+  if (extra) cells.push(...extra);
+  return '<dl class="stats">' + cells.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('') + '</dl>';
+}
+function renderInfo() {
+  const el = $('#info'); const u = C.info && G ? uid(C.info) : null;
+  if (!u) { el.innerHTML = '<p class="hint">Tap any creature or wizard to examine it.</p>'; return; }
+  const w = W(u.o), spr = spriteFor(u).toDataURL();
+  let body = '';
+  if (u.t === 'wiz') {
+    const eq = [w.arm === 4 ? 'Iron Skin' : w.arm === 2 ? 'Warding Shield' : '', w.wpn === 4 ? 'Rune Blade' : w.wpn === 2 ? 'Bright Dagger' : '', w.bow ? "Hunter's Bow" : '', w.wings ? 'Feather Cloak' : '', w.smoke ? 'Smoke Form' : ''].filter(Boolean);
+    body = statGrid(stats(u), [['Spells', w.hand.length + ' + Unmask']]) + (eq.length ? `<p class="eq">${eq.map(esc).join(' · ')}</p>` : '');
+  } else if (isCr(u)) {
+    const st = stats(u), tags = [st.fly && 'Flying', st.mount && 'Mount', st.und && 'Undead', CR[u.t].fire && 'Breathes fire', u.rider && 'Ridden by ' + W(uid(u.rider).o).nm, u.ill && viewer() === u.o && 'Your illusion', (u.tested & (1 << viewer())) && 'Proven real'].filter(Boolean);
+    body = statGrid(st) + (tags.length ? `<p class="eq">${tags.map(esc).join(' · ')}</p>` : '');
+  } else {
+    const d = { ooze: 'Spreads at the end of each round, smothering enemies.', fire: 'Spreads and burns enemies. May burn out.', gtree: u.occ ? 'A wizard shelters here, hoping for a gift.' : 'A wizard who shelters here may be granted a spell.', ttree: 'Strikes at adjacent enemies. Combat 2.', keep: u.occ ? 'A wizard hides inside, untouchable.' : 'Its owner can step inside to be safe.', tower: u.occ ? 'A wizard hides inside, untouchable.' : 'Its owner can step inside to be safe.', wall: 'Blocks walking and sight. Flyers pass over.' }[u.t];
+    body = `<p class="eq">${esc(d)}</p>` + (OBJ[u.t].d ? `<p class="eq">Defence ${OBJ[u.t].d}</p>` : '');
+  }
+  el.innerHTML = `<div class="ih"><img src="${spr}" alt=""><div><b>${esc(nameOf(u))}</b><small style="color:${WIZCOL[u.o]}">${u.t === 'wiz' ? 'Wizard' : 'Belongs to ' + esc(w.nm)}</small></div></div>${body}`;
+}
+function worldHTML() {
+  const lv = worldLevel(), sym = G.world > 0 ? 'law' : 'chaos';
+  let marks = ''; for (let i = 0; i < 5; i++) marks += `<i class="${i < lv ? sym : ''}"></i>`;
+  return `<span class="wl">${G.world === 0 ? 'Balanced' : (G.world > 0 ? 'Law' : 'Chaos') + (lv ? ' +' + lv * 10 + '%' : '')}</span><span class="marks">${marks}</span>`;
+}
+function statusText() {
+  if (!G) return '';
+  if (G.over) return G.win >= 0 ? `${esc(W(G.win).nm)} wins the battle!` : 'The battle ends in a draw.';
+  const cw = W(G.cur);
+  if (G.phase === 'select') {
+    const wait = G.wz.filter(w => w.alive && !w.picked).map(w => esc(w.nm));
+    return mySeats().some(i => W(i).alive && !W(i).picked) ? 'Choose your spell for this round.' : 'Waiting for ' + wait.join(', ') + ' to choose…';
+  }
+  if (G.phase === 'cast' && G.cast) {
+    const s = SP[G.cast.s];
+    if (canAct(G.cur)) return G.cast.rolled ? `Place the next ${esc(s.n)} (${G.cast.n} left), or stop.` : `Cast ${esc(s.n)}${G.cast.ill ? ' (illusion)' : ''} — tap a glowing square. Chance ${castChance(G.cur, G.cast.s, G.cast.ill)}%.`;
+    return `<b style="color:${WIZCOL[G.cur]}">${esc(cw.nm)}</b> is casting ${esc(s.n)}…`;
+  }
+  if (G.phase === 'move') {
+    if (!canAct(G.cur)) return `<b style="color:${WIZCOL[G.cur]}">${esc(cw.nm)}</b> is moving…`;
+    if (!G.sel) return 'Your move: tap a flashing unit, or end your turn.';
+    if (G.sel.ask) return 'Ride your mount, or dismount and walk?';
+    const u = mover(), n = nameOf(u);
+    if (G.sel.mode === 'shoot') return `${esc(n)}: tap a target to shoot, or Done.`;
+    if (G.sel.mode === 'attack') return `${esc(n)} is engaged — attack an adjacent enemy, or Done.`;
+    if (G.sel.mode === 'fly') return `${esc(n)} flies up to ${stats(u).m}: tap where to land or whom to strike.`;
+    return `${esc(n)}: ${G.sel.left} move${G.sel.left === 1 ? '' : 's'} left. Tap the unit again when done.`;
+  }
+  return '';
+}
+function renderUI() {
+  if (!G) return;
+  $('#status').innerHTML = statusText();
+  $('#round').textContent = G.over ? 'Battle over' : `Round ${G.round} of ${G.maxRound}`;
+  $('#world').innerHTML = worldHTML();
+  // actions
+  const A = []; const me = canAct(G.cur);
+  if (me && G.phase === 'cast') A.push(['skip', G.cast && G.cast.rolled ? 'Stop placing' : 'Skip this spell']);
+  if (me && G.phase === 'move') {
+    if (G.sel && G.sel.ask) { A.push(['ride1', 'Ride mount']); A.push(['ride0', 'Dismount']); A.push(['done', 'Cancel']); }
+    else if (G.sel) A.push(['done', G.sel.mode === 'shoot' ? 'No shot' : 'Done with unit']);
+    A.push(['endturn', 'End turn']);
+  }
+  $('#actions').innerHTML = A.map(([a, l]) => `<button class="btn ${a === 'endturn' ? 'alt' : ''}" data-a="${a}">${l}</button>`).join('');
+  // wizards
+  $('#wizards').innerHTML = G.wz.map((w, i) => {
+    const n = G.u.filter(u => u.o === i && isCr(u)).length;
+    const tag = !w.alive ? 'fallen' : G.phase === 'select' ? (w.picked ? 'ready' : 'choosing') : (i === G.cur ? (G.phase === 'cast' ? 'casting' : 'moving') : '');
+    return `<li class="${w.alive ? '' : 'dead'} ${i === G.cur && !G.over ? 'cur' : ''}"><img src="${makeSprite('wiz' + (w.look % 4), { col: WIZCOL[i] }).toDataURL()}" alt=""><span class="nm" style="color:${WIZCOL[i]}">${esc(w.nm)}</span><span class="mt">${w.alive ? n + ' creatures · ' + w.hand.length + ' spells' : ''}</span><span class="tg">${tag}${w.ctrl === 'ai' ? ' · cpu' : ''}${isMine(i) && mySeats().length < G.wz.length ? ' · you' : ''}</span></li>`;
+  }).join('');
+  renderInfo();
+  ensureOverlay();
+}
+$('#actions').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !G) return; const a = b.dataset.a, s = G.cur;
+  if (a === 'skip') send(s, { k: 'skip' }); if (a === 'done') send(s, { k: 'done' }); if (a === 'endturn') send(s, { k: 'endturn' });
+  if (a === 'ride1') send(s, { k: 'ride', v: true }); if (a === 'ride0') send(s, { k: 'ride', v: false });
+});
+
+// ---------- overlays ----------
+const OV = $('#overlay');
+function openOv(key, html, cls) { if (C.ovKey === key) return; C.ovKey = key; OV.className = 'overlay on ' + (cls || ''); OV.innerHTML = html; const f = OV.querySelector('[autofocus]'); if (f) f.focus(); }
+function closeOv() { C.ovKey = ''; OV.className = 'overlay'; OV.innerHTML = ''; }
+function ensureOverlay() {
+  if (!G) return;
+  if (/^(menu|setup|net|rules)/.test(C.ovKey)) return;
+  if (G.over) { showGameOver(); return; }
+  if (G.phase === 'select') {
+    const mine = mySeats().filter(i => W(i).alive && !W(i).picked);
+    if (mine.length) {
+      const s = mine[0], hot = mySeats().length > 1, pk = G.round + ':' + s;
+      if (hot && !C.passed[pk]) { showPass(s, pk); return; }
+      showPicker(s); return;
+    }
+  }
+  if (C.ovKey.startsWith('pick') || C.ovKey.startsWith('pass')) closeOv();
+}
+function showPass(s, pk) {
+  openOv('pass' + pk, `<div class="card pass"><img class="big" src="${makeSprite('wiz' + (W(s).look % 4), { col: WIZCOL[s] }).toDataURL()}" alt=""><h2>Pass to <span style="color:${WIZCOL[s]}">${esc(W(s).nm)}</span></h2><p>Everyone else, look away: spells and illusions are secret.</p><button class="btn big" id="passok" autofocus>I'm ${esc(W(s).nm)} — show my spells</button></div>`);
+  $('#passok').onclick = () => { C.passed[pk] = 1; C.ovKey = ''; ensureOverlay(); };
+}
+function chanceClass(c) { return c >= 90 ? 'c5' : c >= 70 ? 'c4' : c >= 50 ? 'c3' : c >= 30 ? 'c2' : 'c1'; }
+function alGlyph(al) { return al > 0 ? `<span class="al law" title="Law">${'▲'.repeat(Math.min(2, al))}</span>` : al < 0 ? `<span class="al chaos" title="Chaos">${'✶'.repeat(Math.min(2, -al))}</span>` : '<span class="al neu" title="Neutral">·</span>'; }
+function showPicker(s) {
+  const w = W(s), key = 'pick' + G.round + ':' + s + ':' + w.hand.length;
+  const rowsH = [[-2, SPI.unmask], ...w.hand.map((si, h) => [h, si])].map(([h, si]) => {
+    const sp = SP[si], ch = castChance(s, si, false);
+    return `<button class="spell ${chanceClass(ch)}" data-h="${h}"><img src="${makeSprite(spellIcon(sp)).toDataURL()}" alt=""><span class="sn">${esc(sp.n)}</span>${alGlyph(sp.al)}<span class="pc">${ch}%</span></button>`;
+  }).join('');
+  openOv(key, `<div class="card picker"><div class="ph"><h2><span style="color:${WIZCOL[s]}">${esc(w.nm)}</span>, choose a spell</h2><div class="world small">${worldHTML()}</div></div>
+   <div class="pgrid"><div class="spells">${rowsH}</div><div class="sdetail" id="sdetail"><p class="hint">Brighter spells are likelier to work. Tap one to read it.</p></div></div>
+   <div class="prow"><button class="btn ghost" id="nospell">Cast nothing this round</button><button class="btn ghost" id="peek">Look at the board</button></div></div>`, 'picker-ov');
+  OV.querySelector('.spells').onclick = e => { const b = e.target.closest('.spell'); if (!b) return; OV.querySelectorAll('.spell').forEach(x => x.classList.toggle('sel', x === b)); detail(s, +b.dataset.h); };
+  $('#nospell').onclick = () => { closeOv(); send(s, { k: 'pick', h: -1 }); };
+  $('#peek').onclick = () => { OV.classList.toggle('peek'); $('#peek').textContent = OV.classList.contains('peek') ? 'Back to my spells' : 'Look at the board'; };
+}
+function detail(s, h) {
+  const si = h === -2 ? SPI.unmask : W(s).hand[h], sp = SP[si], ch = castChance(s, si, false), el = $('#sdetail');
+  let html = `<div class="ih"><img src="${makeSprite(spellIcon(sp)).toDataURL()}" alt=""><div><b>${esc(sp.n)}</b><small>${sp.al > 0 ? 'Law' : sp.al < 0 ? 'Chaos' : 'Neutral'} · ${ch}% to cast</small></div></div>`;
+  if (sp.kind === 'cr') {
+    const c = CR[sp.k];
+    html += statGrid({ c: c.c, rc: c.rc, rg: c.rg, d: c.d, m: c.m, man: c.man, mr: c.mr, fly: c.fly }) + `<p class="eq">${[c.fly && 'Flying', c.mount && 'Mount (your wizard can ride it)', c.und && 'Undead: only undead, magic blades and spells can hurt it', c.fire && 'Breathes fire'].filter(Boolean).join(' · ') || 'Summoned beside you.'}</p>
+      <div class="prow"><button class="btn" data-real>Cast for real · ${ch}%</button><button class="btn alt" data-ill>Cast as illusion · 100%</button></div><p class="hint">An illusion always appears and fights like the real thing, but an enemy's Unmask destroys it.</p>`;
+  } else html += `<p>${esc(sp.txt)}</p><div class="prow"><button class="btn" data-real>Choose · ${ch}%</button></div>`;
+  el.innerHTML = html;
+  if (window.innerWidth <= 700) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  el.querySelector('[data-real]').onclick = () => { closeOv(); send(s, { k: 'pick', h, ill: false }); };
+  const il = el.querySelector('[data-ill]'); if (il) il.onclick = () => { closeOv(); send(s, { k: 'pick', h, ill: true }); };
+}
+// High scores (KGScores, board 'victory'): your best win against computer wizards.
+// Each computer wizard beaten is worth 60 / 100 / 150 by skill, plus 5 per round to spare.
+const SKILL_PTS = [60, 100, 150];
+function victoryScore() {
+  if (!G || !G.over || G.win < 0 || NETS) return 0;
+  const humans = G.wz.filter(w => w.ctrl === 'local');
+  if (humans.length !== 1 || G.wz[G.win].ctrl !== 'local') return 0;
+  const foes = G.wz.filter(w => w.ctrl === 'ai');
+  if (!foes.length) return 0;
+  return foes.reduce((a, w) => a + SKILL_PTS[w.lvl ?? 1], 0) + 5 * Math.max(0, G.maxRound - G.round);
+}
+function showHighScores() { if (window.KGScores) KGScores.show('spellwrack', 'victory', { title: 'Spellwrack high scores', sub: 'Best win against computer wizards: 60, 100 or 150 points per wizard beaten (Apprentice, Adept, Archmage), plus 5 per round to spare.', label: 'Points', fmt: s => s + ' pts', extra: r => r.meta && r.meta.foes ? '\u00b7 beat ' + r.meta.foes + ' in ' + r.meta.rounds + ' rounds' : '' }); }
+function submitVictory() {
+  if (C.scored === G) return; C.scored = G;
+  const sc = victoryScore(); if (!sc || !window.KGScores) return 0;
+  KGScores.submit('spellwrack', 'victory', sc, { foes: G.wz.filter(w => w.ctrl === 'ai').length, rounds: G.round }, W(G.win).nm);
+  return sc;
+}
+function showGameOver() {
+  const w = G.win >= 0 ? W(G.win) : null;
+  const pts = victoryScore(); if (C.ovKey !== 'over' + G.win) submitVictory();
+  openOv('over' + G.win, `<div class="card over">${w ? `<img class="big" src="${makeSprite('wiz' + (w.look % 4), { col: WIZCOL[G.win] }).toDataURL()}" alt=""><h2><span style="color:${WIZCOL[G.win]}">${esc(w.nm)}</span> is the last wizard standing</h2>` : '<h2>Nobody holds the arena</h2>'}
+    <p>${G.round > G.maxRound ? 'The arena faded after ' + G.maxRound + ' rounds.' : 'Battle over in round ' + G.round + '.'}${pts ? ' You score <b>' + pts + ' points</b>.' : ''}</p><div class="prow">${NETS && NETS.role === 'guest' ? '' : '<button class="btn" id="again">Fight again</button>'}<button class="btn ghost" id="tomenu">Main menu</button><button class="btn ghost" id="seeb">See the board</button>${window.KGScores ? '<button class="btn ghost" id="hs">High scores</button>' : ''}</div></div>`);
+  const hs = $('#hs'); if (hs) hs.onclick = showHighScores;
+  const a = $('#again'); if (a) a.onclick = () => { closeOv(); startGame(C.lastCfg); };
+  $('#tomenu').onclick = () => showMenu();
+  $('#seeb').onclick = () => { OV.classList.toggle('peek'); };
+}
+// ===================== MENUS & SETUP =====================
+const LEVELS = ['Apprentice', 'Adept', 'Archmage'];
+function showMenu() {
+  C.ovKey = '';
+  openOv('menu', `<div class="card menu"><h1 class="title">Spellwrack</h1><p class="tag">Two to eight wizards. One arena. Summon beasts, bluff with illusions, call out the liars.</p>
+   <canvas id="parade" width="240" height="24"></canvas>
+   <div class="modes">
+    <button class="mode" data-m="ai"><b>Versus computer</b><span>You against up to seven computer wizards.</span></button>
+    <button class="mode" data-m="hot"><b>Hotseat</b><span>Share one screen and pass it round. Mix in computer wizards.</span></button>
+    <button class="mode" data-m="net"><b>Online</b><span>Host a battle and share its code, or join a friend's.</span></button>
+   </div>
+   <div class="prow"><button class="btn ghost" id="m-rules">How to play</button>${window.KGScores ? '<button class="btn ghost" id="m-hs">High scores</button>' : ''}${G && !G.over ? '<button class="btn ghost" id="m-resume">Back to battle</button>' : ''}</div></div>`, 'menu-ov');
+  OV.querySelector('.modes').onclick = e => { const b = e.target.closest('.mode'); if (!b) return; b.dataset.m === 'net' ? showOnline() : showSetup(b.dataset.m); };
+  $('#m-rules').onclick = showRules;
+  const hs = $('#m-hs'); if (hs) hs.onclick = showHighScores;
+  const r = $('#m-resume'); if (r) r.onclick = () => { closeOv(); renderUI(); };
+  parade();
+}
+function parade() {
+  const c = $('#parade'); if (!c) return; const x = c.getContext('2d'); x.imageSmoothingEnabled = false;
+  const keys = Object.keys(CR); const list = Array.from({ length: 9 }, (_, i) => keys[(i * 7 + Date.now() / 1000 | 0) % keys.length]);
+  const t0 = performance.now();
+  (function f(now) {
+    if (!document.body.contains(c)) return;
+    x.clearRect(0, 0, 240, 24); const off = ((now - t0) / 40) % 32;
+    list.forEach((k, i) => { const X = i * 32 - 32 + off, b = Math.floor(now / 300 + i) % 2; x.drawImage(makeSprite(k), X | 0, 4 - b); });
+    requestAnimationFrame(f);
+  })(t0);
+}
+function showSetup(mode) {
+  C.mode = mode; const S = C.setup;
+  if (mode === 'ai') S.seats.forEach((s, i) => s.type = i === 0 ? 'human' : 'ai');
+  if (mode === 'hot' && S.seats.filter((s, i) => i < S.n && s.type === 'human').length < 2) { S.seats[0].type = 'human'; S.seats[1].type = 'human'; }
+  C.ovKey = '';
+  const rowsH = () => S.seats.slice(0, S.n).map((s, i) => `<div class="seat"><img data-look="${i}" src="${makeSprite('wiz' + (s.look % 4), { col: WIZCOL[i] }).toDataURL()}" alt="Change look" title="Change look">
+     <input data-nm="${i}" value="${esc(s.nm)}" maxlength="12" aria-label="Name">
+     ${mode === 'ai' && i === 0 ? '<span class="who">You</span>' : `<select data-type="${i}" aria-label="Player type"><option value="human" ${s.type === 'human' ? 'selected' : ''}>Human</option><option value="ai" ${s.type === 'ai' ? 'selected' : ''}>Computer</option></select>`}
+     ${s.type === 'ai' && !(mode === 'ai' && i === 0) ? `<select data-lvl="${i}" aria-label="Skill">${LEVELS.map((l, j) => `<option value="${j}" ${s.lvl === j ? 'selected' : ''}>${l}</option>`).join('')}</select>` : '<span></span>'}</div>`).join('');
+  openOv('setup' + mode, `<div class="card setup"><h2>${mode === 'ai' ? 'Versus computer' : 'Hotseat battle'}</h2>
+    <div class="count"><span>Wizards</span><button class="btn sq" id="nminus" aria-label="Fewer">−</button><b id="ncount">${S.n}</b><button class="btn sq" id="nplus" aria-label="More">+</button></div>
+    <div class="seats" id="seats">${rowsH()}</div>
+    <label class="chk"><input type="checkbox" id="fastai" ${C.fast ? 'checked' : ''}> Quick computer turns</label>
+    <div class="prow"><button class="btn big" id="go">Enter the arena</button><button class="btn ghost" id="back">Back</button></div></div>`, 'menu-ov');
+  const redraw = () => { $('#seats').innerHTML = rowsH(); $('#ncount').textContent = S.n; };
+  $('#nminus').onclick = () => { S.n = Math.max(2, S.n - 1); redraw(); };
+  $('#nplus').onclick = () => { S.n = Math.min(8, S.n + 1); redraw(); };
+  $('#seats').oninput = e => { const t = e.target; if (t.dataset.nm != null) S.seats[+t.dataset.nm].nm = t.value; };
+  $('#seats').onchange = e => { const t = e.target; if (t.dataset.type != null) { S.seats[+t.dataset.type].type = t.value; redraw(); } if (t.dataset.lvl != null) S.seats[+t.dataset.lvl].lvl = +t.value; };
+  $('#seats').onclick = e => { const t = e.target; if (t.dataset.look != null) { S.seats[+t.dataset.look].look = (S.seats[+t.dataset.look].look + 1) % 4; redraw(); } };
+  $('#fastai').onchange = e => C.fast = e.target.checked;
+  $('#back').onclick = showMenu;
+  $('#go').onclick = () => {
+    saveSetup();
+    const seats = S.seats.slice(0, S.n).map((s, i) => ({ nm: (s.nm || NAMES[i]).trim().slice(0, 12) || NAMES[i], ctrl: s.type === 'ai' ? 'ai' : 'local', lvl: s.lvl, look: s.look }));
+    if (!seats.some(s => s.ctrl === 'local')) seats[0].ctrl = 'local';
+    netLeave(); closeOv(); startGame({ seats });
+  };
+}
+function startGame(cfg) {
+  if (NETS && NETS.role === 'host') NETS.gid++;
+  C.lastCfg = cfg; C.fxSeen = 0; C.logSeen = 0; C.pos = {}; C.face = {}; C.effects = []; C.info = null; C.passed = {};
+  $('#log').innerHTML = '';
+  newGame(cfg.seats.map(s => Object.assign({}, s)));
+  document.body.classList.add('playing');
+  fitCanvas(); changed();
+}
+function showRules() {
+  C.ovKey = '';
+  openOv('rules', `<div class="card rules"><h2>How to play</h2>
+  <p>Each round has three parts. <b>Choose:</b> every wizard secretly picks one spell from a random hand. <b>Cast:</b> in turn, each wizard casts it. <b>Move:</b> in turn, each wizard moves every creature they own, then ends their turn. The last wizard alive wins.</p>
+  <h3>Real or illusion</h3><p>Creature spells can fail. Cast one as an illusion instead and it always appears and fights just like the real thing, but any opponent can spend their spell on <b>Unmask</b>, which never runs out: an illusion vanishes, a real creature shrugs it off.</p>
+  <h3>Law and Chaos</h3><p>Every Law spell cast tips the world toward Law and makes later Law spells likelier to work; Chaos the same. The bar beside the board shows the tilt and the bonus.</p>
+  <h3>Fighting</h3><p>Move into an enemy to attack: combat plus a d10 against defence plus a d10; the higher wins and the loser dies. A unit that starts or stops next to an enemy may be <b>engaged</b> and can then only attack; high manoeuvre helps it slip away. Flyers leap their whole move at once. Archers and drakes shoot after moving, if they can see the target. Undead can only be hurt by undead, magic blades and spells.</p>
+  <h3>Wizards</h3><p>Kill a wizard and every creature and creation they made vanishes. Wizards can ride their own mounts, shelter in their keeps and towers, or sit in a wishing tree hoping for a new spell. Ooze and wildfire spread each round; ooze that reaches a wizard kills them.</p>
+  <h3>Controls</h3><p>Tap or click a flashing unit to select it, then a glowing square. Tap the unit again (or press Esc) when it's done; Enter ends your turn. Tap anything to examine it.</p>
+  <div class="prow"><button class="btn" id="rclose">Got it</button></div></div>`, 'menu-ov');
+  $('#rclose').onclick = () => { C.ovKey = ''; if (G) { closeOv(); renderUI(); } else showMenu(); };
+}
+$('#btn-menu').onclick = showMenu;
+$('#btn-rules').onclick = showRules;
+$('#btn-sound').onclick = () => { C.sound = !C.sound; $('#btn-sound').textContent = C.sound ? 'Sound on' : 'Sound off'; $('#btn-sound').setAttribute('aria-pressed', C.sound); };
+window.addEventListener('resize', () => { fitCanvas(); });
+// ===================== ONLINE: host-authoritative play over the page's live room =====================
+// The host runs the rules and the computer wizards and shares the packed battle in its presence;
+// guests put their numbered actions in theirs. Presence is re-sent to newcomers, so nothing is lost.
+let ROOM = null, roomReady = false;
+(async () => {
+  try { if (window.claude && typeof window.claude.use === 'function') ROOM = await window.claude.use('room'); } catch (e) { ROOM = null; }
+  roomReady = true; if (C.ovKey.startsWith('net')) { C.ovKey = ''; showOnline(); }
+})();
+const CODE_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+const badCh = c => { const n = c.codePointAt(0); return n < 32 || (n >= 127 && n < 160) || (n >= 0x200b && n <= 0x200f) || (n >= 0x2028 && n <= 0x202e) || (n >= 0x2066 && n <= 0x2069) || n === 0xfeff; };
+const cleanName = s => [...String(s || '')].filter(c => !badCh(c)).join('').trim().slice(0, 12) || 'Wizard';
+function myName() { return cleanName(C.setup.seats[0].nm); }
+function netLeave() { if (!NETS) return; try { NETS.unsub && NETS.unsub(); NETS.room && NETS.room.leave(); } catch (e) {} NETS = null; }
+
+function showOnline(msg) {
+  C.ovKey = '';
+  if (!roomReady) { openOv('net-wait', `<div class="card"><h2>Online</h2><p>Connecting to the live room…</p><div class="prow"><button class="btn ghost" id="back">Back</button></div></div>`, 'menu-ov'); $('#back').onclick = showMenu; return; }
+  if (!ROOM) { openOv('net-none', `<div class="card"><h2>Online play is coming soon</h2><p>Online battles aren't switched on for this site yet. For now, play versus the computer or hotseat.</p><div class="prow"><button class="btn" id="back">Back</button></div></div>`, 'menu-ov'); $('#back').onclick = showMenu; return; }
+  openOv('net-home', `<div class="card online"><h2>Online battle</h2>
+    ${msg ? `<p class="warn">${esc(msg)}</p>` : ''}
+    <label class="fld">Your wizard's name<input id="nn" maxlength="12" value="${esc(myName())}"></label>
+    <div class="split"><div><h3>Host</h3><p>Start a lobby and share its four-letter code.</p><button class="btn big" id="host">Host a battle</button></div>
+    <div><h3>Join</h3><label class="fld">Battle code<input id="cc" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="ABCD"></label><button class="btn big alt" id="join">Join</button></div></div>
+    <p class="hint">Everyone needs this page shared with them on claude.ai. The host's device runs the battle and any computer wizards, so the host should keep the page open.</p>
+    <div class="prow"><button class="btn ghost" id="back">Back</button></div></div>`, 'menu-ov');
+  const nm = () => { C.setup.seats[0].nm = cleanName($('#nn').value); saveSetup(); return C.setup.seats[0].nm; };
+  $('#back').onclick = showMenu;
+  $('#host').onclick = () => netHost(nm());
+  $('#join').onclick = () => { const c = $('#cc').value.toUpperCase().replace(/[^A-Z]/g, ''); if (c.length !== 4) { $('#cc').focus(); return; } netJoin(c, nm()); };
+}
+async function netOpen(code) {
+  netLeave();
+  const room = await ROOM.join('sw-' + code.toLowerCase());
+  return room;
+}
+async function netHost(name) {
+  const code = Array.from({ length: 4 }, () => CODE_CH[rnd(CODE_CH.length)]).join('');
+  try {
+    const room = await netOpen(code);
+    NETS = { role: 'host', code, name, room, me: null, last: {}, started: false, gid: 0, lob: { code, seats: [{ nm: name, peer: 'HOST' }] } };
+    NETS.unsub = room.onPeers(netPeers);
+    netPublish(); showLobby();
+  } catch (e) { showOnline('Could not open a room (' + (e && e.code || 'error') + ').'); }
+}
+async function netJoin(code, name) {
+  try {
+    const room = await netOpen(code);
+    NETS = { role: 'guest', code, name, room, me: null, q: [], seq: 0, started: false, gid: -1, lastSt: '', hostSeen: false, lob: null };
+    NETS.unsub = room.onPeers(netPeers);
+    room.presence({ g: 1, nm: name, q: [] }).catch(() => {});
+    showLobby();
+    setTimeout(() => { if (NETS && NETS.role === 'guest' && !NETS.hostSeen) showOnline('No battle found with code ' + code + '. Check the code with your host.'); }, 9000);
+  } catch (e) { showOnline('Could not join (' + (e && e.code || 'error') + ').'); }
+}
+function netSend(a) {
+  if (!NETS) return; NETS.seq++; NETS.q.push([NETS.seq, a]); if (NETS.q.length > 12) NETS.q.shift();
+  NETS.room.presence({ q: NETS.q }).catch(() => {});
+}
+function netPublish() {
+  if (!NETS || NETS.role !== 'host' || NETS.pend) return; NETS.pend = 1;
+  setTimeout(() => {
+    if (!NETS) return; NETS.pend = 0;
+    const pres = { h: 1, code: NETS.code, lob: NETS.started ? { started: 1 } : NETS.lob, ack: NETS.last, gid: NETS.gid };
+    if (NETS.started && G) {
+      const st = pack(G); pres.st = st;
+      const size = () => new TextEncoder().encode(JSON.stringify(pres)).length;
+      if (size() > 4000) { st.f = st.f.slice(-2); st.l = st.l.slice(-1); }
+      if (size() > 4000) { st.f = []; st.l = []; }
+    }
+    NETS.room.presence(pres).catch(e => console.warn('presence', e && e.message));
+  }, 40);
+}
+function sanitize(a) {
+  const ok = ['pick', 'cell', 'skip', 'done', 'ride', 'endturn']; if (!a || !ok.includes(a.k)) return null;
+  return { k: a.k, x: a.x | 0, y: a.y | 0, h: a.h | 0, ill: !!a.ill, v: !!a.v };
+}
+function netPeers(ch) {
+  if (!NETS) return;
+  const me = ch.peers.find(p => p.isMe && p.sameTab); if (me) NETS.me = me.peer;
+  if (NETS.role === 'host') {
+    if (NETS.me) NETS.lob.seats.forEach(s => { if (s.peer === 'HOST') s.peer = NETS.me; });
+    let dirty = false;
+    if (!NETS.started) {
+      const guests = ch.peers.filter(p => !p.sameTab && p.presence && p.presence.g);
+      const before = JSON.stringify(NETS.lob.seats);
+      NETS.lob.seats = NETS.lob.seats.filter(s => s.ai || s.peer === NETS.me || s.peer === 'HOST' || guests.some(g => g.peer === s.peer));
+      for (const g of guests) { const nm = cleanName(g.presence.nm); const s = NETS.lob.seats.find(s => s.peer === g.peer); if (!s) { if (NETS.lob.seats.length < 8) NETS.lob.seats.push({ nm, peer: g.peer }); } else s.nm = nm; }
+      if (JSON.stringify(NETS.lob.seats) !== before) { netPublish(); if (C.ovKey.startsWith('net-lobby')) { C.ovKey = ''; showLobby(); } }
+      else netPublish();
+      return;
+    }
+    if (!G) return;
+    for (const p of ch.peers) {
+      if (p.sameTab || !p.presence || !Array.isArray(p.presence.q)) continue;
+      const seat = G.wz.findIndex(w => w.peer === p.peer && w.ctrl === 'remote'); if (seat < 0) continue;
+      for (const it of p.presence.q) {
+        if (!Array.isArray(it) || typeof it[0] !== 'number' || it[0] <= (NETS.last[p.peer] || 0)) continue;
+        NETS.last[p.peer] = it[0]; const a = sanitize(it[1]); if (a && act(seat, a)) dirty = true;
+      }
+    }
+    for (const p of ch.left) {
+      const seat = G.wz.findIndex(w => w.peer === p.peer && w.ctrl === 'remote');
+      if (seat >= 0 && !ch.peers.some(q => q.peer === p.peer)) { G.wz[seat].ctrl = 'ai'; log(G.wz[seat].nm + ' left. A computer wizard takes their place.'); dirty = true; }
+    }
+    if (dirty) changed(); else netPublish();
+    return;
+  }
+  // guest
+  const host = ch.peers.find(p => !p.sameTab && p.presence && p.presence.h);
+  if (!host) { if (NETS.hostSeen && ch.left.some(p => p.peer === NETS.hostPeer)) { const n = NETS; netLeave(); openOv('net-gone', `<div class="card"><h2>The host has left</h2><p>The battle ended when ${esc(n.lob && n.lob.seats ? n.lob.seats[0].nm : 'the host')} closed the page.</p><div class="prow"><button class="btn" id="back">Main menu</button></div></div>`, 'menu-ov'); $('#back').onclick = showMenu; } return; }
+  NETS.hostSeen = true; NETS.hostPeer = host.peer;
+  const pr = host.presence; if (pr.lob && pr.lob.seats) NETS.lob = pr.lob;
+  if (pr.ack && NETS.me && pr.ack[NETS.me]) { const n = NETS.q.length; NETS.q = NETS.q.filter(([s]) => s > pr.ack[NETS.me]); if (n !== NETS.q.length) NETS.room.presence({ q: NETS.q }).catch(() => {}); }
+  if (pr.st) {
+    const js = JSON.stringify(pr.st); if (js === NETS.lastSt) return; NETS.lastSt = js;
+    let g; try { g = unpack(pr.st); } catch (e) { return; }
+    if (pr.gid !== NETS.gid) { NETS.gid = pr.gid; C.fxSeen = g.fxs; C.logSeen = 0; C.pos = {}; C.face = {}; C.effects = []; C.info = null; $('#log').innerHTML = ''; NETS.started = true; document.body.classList.add('playing'); C.ovKey = ''; closeOv(); G = g; fitCanvas(); }
+    G = g; changed();
+  } else if (C.ovKey.startsWith('net-lobby')) { C.ovKey = ''; showLobby(); }
+}
+function showLobby() {
+  const host = NETS.role === 'host', L = NETS.lob;
+  const seats = L && L.seats ? L.seats : [];
+  openOv('net-lobby', `<div class="card online"><h2>Lobby</h2><p class="code">Battle code <b>${esc(NETS.code)}</b></p>
+    <ol class="lobby">${seats.map((s, i) => `<li><img src="${makeSprite('wiz' + (i % 4), { col: WIZCOL[i] }).toDataURL()}" alt=""><span style="color:${WIZCOL[i]}">${esc(s.nm)}</span><small>${i === 0 ? 'host' : s.ai ? 'computer · ' + LEVELS[s.lvl] : 'online'}${s.peer && s.peer === NETS.me ? ' · you' : ''}</small>${host && s.ai ? `<button class="btn sq" data-rm="${i}" aria-label="Remove">×</button>` : ''}</li>`).join('')}</ol>
+    ${host ? `<p class="hint">Share the code. Friends appear here as they join.</p><div class="prow"><button class="btn ghost" id="addai" ${seats.length >= 8 ? 'disabled' : ''}>Add computer wizard</button><button class="btn big" id="start" ${seats.length < 2 ? 'disabled' : ''}>Start battle</button></div>` : '<p class="hint">Waiting for the host to start the battle…</p>'}
+    <div class="prow"><button class="btn ghost" id="leave">Leave</button></div></div>`, 'menu-ov');
+  $('#leave').onclick = () => { netLeave(); showMenu(); };
+  if (!host) return;
+  $('#addai').onclick = () => { if (L.seats.length < 8) { L.seats.push({ nm: NAMES[L.seats.length], ai: 1, lvl: 1 }); netPublish(); C.ovKey = ''; showLobby(); } };
+  OV.querySelector('.lobby').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; L.seats.splice(+b.dataset.rm, 1); netPublish(); C.ovKey = ''; showLobby(); };
+  $('#start').onclick = () => {
+    const seats = L.seats.map((s, i) => ({ nm: s.nm, ctrl: i === 0 ? 'local' : s.ai ? 'ai' : 'remote', peer: s.ai ? null : (i === 0 ? NETS.me : s.peer), lvl: s.lvl ?? 1, look: i % 4 }));
+    NETS.started = true; closeOv(); startGame({ seats });
+  };
+}
+// ===================== BOOT =====================
+loadSetup(); fitCanvas(); requestAnimationFrame(frame); setInterval(tick, 50); showMenu();
+document.fonts && document.fonts.ready.then(() => fitCanvas());
+window.__sw = { get G() { return G; }, set G(v) { G = v; }, act, aiAction, aiPick, C, startGame, pack, unpack, changed, tick, moveOptions, castTargets, mySeats, get NETS() { return NETS; }, netHost, netJoin };
+</script>
+
+</body>
+</html>
