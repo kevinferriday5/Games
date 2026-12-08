@@ -1,6 +1,7 @@
 # Kevin's Games
 
-This repository is Kevin's games website. The server (77.216.203.145, Ubuntu, Nginx) pulls `main`
+This repository is Kevin's games website, live at https://kevarcade.uk (HTTPS via Let's Encrypt; the old
+address http://77.216.203.145 redirects there). The server (77.216.203.145, Ubuntu, Nginx) pulls `main`
 from GitHub every minute, so anything pushed to `main` is live about a minute later.
 Push straight to `main`; there is no review step.
 
@@ -12,7 +13,8 @@ Push straight to `main`; there is no review step.
   Each section has its own look (colours, heading font, background), set in `THEMES` just below
   `SECTIONS`; a new section needs a `THEMES` entry and a `.t-<name>` style.
 - `<game>/index.html` — one folder per game, each a single self-contained HTML file.
-  Served at `http://77.216.203.145/<game>/`.
+  Served at `https://kevarcade.uk/<game>/`. Use relative or https links only, never `http://`,
+  or browsers will block them on the HTTPS site.
 - `thumbs/<game>.jpg` — the homepage picture for each game, 640×400 JPEG.
 - `shared/scoreboard.js` — the shared online high-score table (see below).
 - `shared/three.module.min.js` — three.js r170 (MIT), for 3D games: `import * as THREE from '/shared/three.module.min.js'` in a `<script type="module">`.
