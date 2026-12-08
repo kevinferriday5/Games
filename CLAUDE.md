@@ -24,6 +24,7 @@ Push straight to `main`; there is no review step.
 | `earthshapers` | Earthshapers | Populous | none |
 | `earthshapers2` | Earthshapers II: The Ascent | Populous II | none |
 | `ashvale` | Crown of Ashvale | Majesty | none |
+| `hollowgate` | Hollowgate | Exodus Borealis | `glory`: best colony, (100 × nights survived + demons slain) × map difficulty (×1 to ×2.5). Sent at each dawn (once a name is set) and at the end screen |
 | `sproutfall` | Sproutfall | Lemmings | `levels`: highest level cleared |
 | `caferush` | Café Rush | Diner Dash | Own table on board `day`: best single day's coins |
 | `snake` | Snake | Snake | none |
