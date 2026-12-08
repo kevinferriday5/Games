@@ -771,9 +771,11 @@ function stepWorm(w, dt) {
     break;
   }
   if (Math.hypot(w.vx, w.vy) < 30 && onGround(w.x, w.y + 1)) { w.slowT += dt; if (w.slowT > .35) landWorm(w, 0); } else w.slowT = 0;
+  w.airT = w.air ? (w.airT || 0) + dt : 0;
+  if (w.airT > 4 && Math.hypot(w.vx, w.vy) < 160 && (onGround(w.x, w.y + 2) || bodyHit(w.x, w.y + 2))) landWorm(w, 0);
 }
 function landWorm(w, imp) {
-  w.air = false; w.knock = false; w.noFall = false; w.vx = w.vy = 0; w.slowT = 0;
+  w.air = false; w.knock = false; w.noFall = false; w.vx = w.vy = 0; w.slowT = 0; w.airT = 0;
   let k = 0; while (bodyHit(w.x, w.y) && k++ < 14) w.y--;
   k = 0; while (!onGround(w.x, w.y) && k++ < 3) w.y++;
   if (imp > 120) emit({ k: 's', s: 'land' });
@@ -1340,7 +1342,7 @@ function camFollow(rdt) {
   let T = null;
   const w = curWorm();
   const fly = S.Q.filter(q => !q.dead && (q.k !== 'mine' || !q.rest) && !(q.rest && q.fuse == null) && q.k !== 'clet' && q.k !== 'mchunk');
-  const knocked = S.worms.find(x => !x.dead && x.air && x.knock);
+  const knocked = S.worms.find(x => !x.dead && x.air && x.knock && (x.vx == null || Math.hypot(x.vx, x.vy) > 60));
   if (S.phase === 'end') { const r = S.results; const ws = r && r.win >= 0 ? aliveWorms(r.win) : []; if (ws[0]) T = { x: ws[0].x, y: ws[0].y }; }
   else if (fly.length) { const q = fly[fly.length - 1]; T = { x: q.x, y: q.y }; CAM.free = 0; }
   else if (knocked) T = { x: knocked.x, y: knocked.y };
@@ -1358,6 +1360,7 @@ function render(now, rdt) {
   const c = ctx, cw = cv.width, ch = cv.height, dpr = cw / innerWidth;
   if (!S || !S.teams.length && !S.demo) { c.fillStyle = '#0b1830'; c.fillRect(0, 0, cw, ch); return; }
   camFollow(rdt);
+  SHAKE = Math.max(0, SHAKE - rdt * 30);
   if (V3.on) {
     render3D(now, rdt); render3DOverlay(c, now, rdt);
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1366,7 +1369,6 @@ function render(now, rdt) {
   }
   const th = THEMES[S.theme] || THEMES[0], s = CAM.s;
   if (HILLTH !== S.seed * 10 + S.theme) makeHills();
-  SHAKE = Math.max(0, SHAKE - rdt * 30);
   const shx = (Math.random() - .5) * SHAKE * dpr, shy = (Math.random() - .5) * SHAKE * dpr;
   // sky
   c.setTransform(1, 0, 0, 1, 0, 0);
