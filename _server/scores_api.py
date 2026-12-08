@@ -22,7 +22,9 @@ Game requests (public, anyone can vote once per request)
 Play time (anonymous; each browser has a random ID, no names or personal details)
   POST   /api/play                                     {"uid", "game", "sid", "add"}  active seconds since last report
   GET    /api/me?uid=<uid>                             that browser's time per game and best scores
-  GET    /api/stats                                    admin only: per-game players, sessions, time, returning players
+  GET    /api/stats?who=others|me|all                  admin only: per-game players, sessions, time, returning players,
+                                                       playing now, players (names they typed), hours, devices, reviews
+  POST   /api/admin/me                                 admin only {"uid"}: mark this browser as Kev's own
 
 Admin: send header "X-Admin-Key: <key>". The key is created on first run in
 ~/game-data/admin_key (read it on the server with: cat ~/game-data/admin_key).
@@ -107,7 +109,12 @@ CREATE TABLE IF NOT EXISTS votes(request INTEGER, uid TEXT, PRIMARY KEY(request,
 CREATE TABLE IF NOT EXISTS plays(sid TEXT PRIMARY KEY, uid TEXT, game TEXT, started INTEGER, last INTEGER, seconds INTEGER);
 CREATE INDEX IF NOT EXISTS plays_uid ON plays(uid);
 CREATE INDEX IF NOT EXISTS plays_game ON plays(game, started);
+CREATE TABLE IF NOT EXISTS admin_me(uid TEXT PRIMARY KEY, ts INTEGER);
 """)
+try:
+    con.execute("ALTER TABLE plays ADD COLUMN dev TEXT")   # phone / tablet / desktop
+except sqlite3.OperationalError:
+    pass
 con.commit()
 
 hits = {}
@@ -594,7 +601,7 @@ class Handler(BaseHTTPRequestHandler):
             if p == ["api", "me"]:
                 return self.get_me(q)
             if p == ["api", "stats"]:
-                return self.get_stats() if self.is_admin() else self.reply(403, {"error": "admin only"})
+                return self.get_stats(q) if self.is_admin() else self.reply(403, {"error": "admin only"})
             if p == ["api", "admin", "check"]:
                 return self.reply(200, {"admin": self.is_admin()})
         except Bad:
@@ -613,6 +620,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.post_play()
             except (Bad, ValueError, KeyError, TypeError, json.JSONDecodeError):
                 return self.reply(400, {"error": "bad request"})
+        if p == ["api", "admin", "me"]:   # mark this browser as Kev's own, so his plays can be shown apart
+            if not self.is_admin():
+                return self.reply(403, {"error": "admin only"})
+            try:
+                uid = self.uid_of(self.body())
+            except (Bad, ValueError, json.JSONDecodeError):
+                return self.reply(400, {"error": "bad request"})
+            with lock:
+                con.execute("INSERT OR REPLACE INTO admin_me VALUES (?,?)", (uid, int(time.time() * 1000)))
+                con.commit()
+                n = con.execute("SELECT COUNT(*) FROM admin_me").fetchone()[0]
+            return self.reply(200, {"ok": True, "browsers": n})
         if self.limited():
             return
         try:
@@ -777,11 +796,13 @@ class Handler(BaseHTTPRequestHandler):
         if not ID.match(game) or game in NOT_GAMES or not SID.match(sid) or not os.path.isdir(os.path.join(SITE_ROOT, game)):
             raise Bad("game")
         add = max(0, min(60, int(float(data.get("add", 0)))))
+        dev = str(data.get("dev", ""))
+        dev = dev if dev in ("phone", "tablet", "desktop") else None
         now = int(time.time() * 1000)
         with lock:
             cur = con.execute("SELECT uid FROM plays WHERE sid=?", (sid,)).fetchone()
             if cur is None:
-                con.execute("INSERT INTO plays VALUES (?,?,?,?,?,?)", (sid, uid, game, now, now, add))
+                con.execute("INSERT INTO plays(sid, uid, game, started, last, seconds, dev) VALUES (?,?,?,?,?,?,?)", (sid, uid, game, now, now, add, dev))
             elif cur[0] == uid:
                 con.execute("UPDATE plays SET last=?, seconds=seconds+? WHERE sid=?", (now, add, sid))
             con.commit()
@@ -800,37 +821,76 @@ class Handler(BaseHTTPRequestHandler):
             "scores": [{"game": g, "board": b, "score": v, "ts": t} for g, b, v, t in sc],
         })
 
-    def get_stats(self):
-        """Admin only: how each game is played, for deciding what to make next."""
+    def get_stats(self, q):
+        """Admin only: how games are played, for deciding what to make next.
+        ?who=others (default: everyone but Kev's marked browsers), me (just Kev) or all."""
+        who = q.get("who", ["others"])[0]
+        mine = "(SELECT uid FROM admin_me)"
+        f = {"others": f" AND uid NOT IN {mine}", "me": f" AND uid IN {mine}"}.get(who, "")
+        fp = {"others": f" AND p.uid NOT IN {mine}", "me": f" AND p.uid IN {mine}"}.get(who, "")
         now = int(time.time() * 1000)
         week, day = now - 7 * 86400000, 86400000
         with lock:
             per = con.execute(
                 "SELECT game, COUNT(DISTINCT uid), COUNT(*), SUM(seconds), MAX(last),"
                 " COUNT(DISTINCT CASE WHEN started>=? THEN uid END), SUM(CASE WHEN started>=? THEN 1 ELSE 0 END),"
-                " SUM(CASE WHEN started>=? THEN seconds ELSE 0 END)"
-                " FROM plays WHERE seconds>=10 GROUP BY game", (week, week, week)).fetchall()
+                " SUM(CASE WHEN started>=? THEN seconds ELSE 0 END),"
+                " SUM(CASE WHEN dev IN ('phone','tablet') THEN seconds ELSE 0 END)"
+                " FROM plays WHERE seconds>=10" + f + " GROUP BY game", (week, week, week)).fetchall()
             back = dict(con.execute(
-                "SELECT game, COUNT(*) FROM (SELECT game, uid FROM plays WHERE seconds>=10 GROUP BY game, uid"
+                "SELECT game, COUNT(*) FROM (SELECT game, uid FROM plays WHERE seconds>=10" + f + " GROUP BY game, uid"
                 " HAVING COUNT(*)>=2 AND MAX(started)-MIN(started)>3600000) GROUP BY game").fetchall())
-            scorers = dict(con.execute("SELECT game, COUNT(DISTINCT uid) FROM scores WHERE board NOT LIKE 'daily-%' GROUP BY game").fetchall())
+            scorers = dict(con.execute("SELECT game, COUNT(DISTINCT uid) FROM scores WHERE board NOT LIKE 'daily-%'" + f + " GROUP BY game").fetchall())
             revs = {g: (a, c) for g, a, c in con.execute("SELECT game, AVG(stars), COUNT(*) FROM reviews GROUP BY game").fetchall()}
             daily = con.execute(
-                "SELECT (started/?)*?, COUNT(DISTINCT uid), COUNT(*), SUM(seconds) FROM plays"
-                " WHERE started>=? AND seconds>=10 GROUP BY started/? ORDER BY 1", (day, day, now - 14 * day, day)).fetchall()
+                "SELECT (p.started/?)*?, COUNT(DISTINCT p.uid), COUNT(*), SUM(p.seconds),"
+                " COUNT(DISTINCT CASE WHEN f.first/? = p.started/? THEN p.uid END)"
+                " FROM plays p JOIN (SELECT uid, MIN(started) AS first FROM plays WHERE seconds>=10 GROUP BY uid) f ON f.uid = p.uid"
+                " WHERE p.started>=? AND p.seconds>=10" + fp + " GROUP BY p.started/? ORDER BY 1",
+                (day, day, day, day, now - 14 * day, day)).fetchall()
             tot = con.execute(
                 "SELECT COUNT(DISTINCT uid), COUNT(*), SUM(seconds), COUNT(DISTINCT CASE WHEN started>=? THEN uid END)"
-                " FROM plays WHERE seconds>=10", (week,)).fetchone()
+                " FROM plays WHERE seconds>=10" + f, (week,)).fetchone()
+            hours = con.execute("SELECT (started/3600000)%24, COUNT(*), SUM(seconds) FROM plays WHERE seconds>=10" + f + " GROUP BY 1").fetchall()
+            devs = con.execute("SELECT COALESCE(dev,'unknown'), COUNT(DISTINCT uid), COUNT(*), SUM(seconds) FROM plays WHERE seconds>=10" + f + " GROUP BY 1").fetchall()
+            me_set = {r[0] for r in con.execute("SELECT uid FROM admin_me").fetchall()}
+            # a player's name is whatever they typed for a high score, review or request (newest wins)
+            names = {}
+            for tbl, col in (("requests", "ts"), ("reviews", "ts"), ("scores", "ts")):
+                for u, n in con.execute(f"SELECT uid, name FROM {tbl} ORDER BY {col}"):
+                    names[u] = n
+            nowp = con.execute("SELECT uid, game, seconds, started, dev FROM plays WHERE last>=? ORDER BY last DESC LIMIT 50", (now - 120000,)).fetchall()
+            players = con.execute(
+                "SELECT uid, COUNT(*), SUM(seconds), COUNT(DISTINCT game), MIN(started), MAX(last), GROUP_CONCAT(DISTINCT dev)"
+                " FROM plays WHERE seconds>=10" + f + " GROUP BY uid ORDER BY MAX(last) DESC LIMIT 300").fetchall()
+            tops = {}
+            for u, g, sec in con.execute("SELECT uid, game, SUM(seconds) FROM plays WHERE seconds>=10" + f + " GROUP BY uid, game"):
+                if sec > tops.get(u, ("", -1))[1]:
+                    tops[u] = (g, sec)
+            reviews = con.execute("SELECT game, name, stars, text, ts FROM reviews ORDER BY ts DESC LIMIT 10").fetchall()
+            mine_n = len(me_set)
+
+        def label(u):
+            return names.get(u) or ("You" if u in me_set else "Anonymous · " + u[:4])
         games = []
-        for g, players, sessions, secs, last, p7, s7, secs7 in per:
+        for g, players_n, sessions, secs, last, p7, s7, secs7, touch in per:
             r = revs.get(g)
-            games.append({"game": g, "players": players, "sessions": sessions, "seconds": secs or 0, "last": last,
+            games.append({"game": g, "players": players_n, "sessions": sessions, "seconds": secs or 0, "last": last,
                           "players7": p7, "sessions7": s7 or 0, "seconds7": secs7 or 0, "returning": back.get(g, 0),
-                          "scorers": scorers.get(g, 0), "rating": round(r[0], 2) if r else None, "reviews": r[1] if r else 0})
+                          "touch": touch or 0, "scorers": scorers.get(g, 0),
+                          "rating": round(r[0], 2) if r else None, "reviews": r[1] if r else 0})
         self.reply(200, {
+            "who": who, "myBrowsers": mine_n,
             "totals": {"players": tot[0] or 0, "sessions": tot[1] or 0, "seconds": tot[2] or 0, "players7": tot[3] or 0},
             "games": sorted(games, key=lambda x: -x["seconds"]),
-            "daily": [{"day": d, "players": p, "sessions": n, "seconds": s or 0} for d, p, n, s in daily],
+            "daily": [{"day": d, "players": p, "sessions": n, "seconds": sec or 0, "new": nw} for d, p, n, sec, nw in daily],
+            "hours": [{"hour": h, "sessions": n, "seconds": sec or 0} for h, n, sec in hours],
+            "devices": [{"dev": d, "players": p, "sessions": n, "seconds": sec or 0} for d, p, n, sec in devs],
+            "now": [{"name": label(u), "me": u in me_set, "game": g, "seconds": sec, "started": st, "dev": dv} for u, g, sec, st, dv in nowp],
+            "players": [{"name": label(u), "me": u in me_set, "named": u in names, "sessions": n, "seconds": sec or 0, "games": ng,
+                         "first": fs, "last": ls, "devices": [d for d in (dv or "").split(",") if d], "top": tops.get(u, ("", 0))[0]}
+                        for u, n, sec, ng, fs, ls, dv in players],
+            "reviews": [{"game": g, "name": n, "stars": st, "text": t, "ts": ts} for g, n, st, t, ts in reviews],
         })
 
     def post_request(self):

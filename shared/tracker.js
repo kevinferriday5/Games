@@ -23,6 +23,9 @@
   }
   const hex = n => Array.from((window.crypto && crypto.getRandomValues) ? crypto.getRandomValues(new Uint8Array(n)) : Array.from({ length: n }, () => Math.random() * 256 | 0)).map(b => (b | 0).toString(16).padStart(2, '0')).join('');
   const sid = hex(8);
+  // phone / tablet / desktop, from the screen size and touch (for the admin stats only)
+  const small = Math.min(screen.width || 9999, screen.height || 9999), touch = (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window;
+  const dev = touch && small < 600 ? 'phone' : touch && small < 1100 ? 'tablet' : 'desktop';
 
   const IDLE_MS = 180000;          // no input for 3 minutes = not playing
   let active = 0, lastTick = Date.now(), lastInput = Date.now();
@@ -35,7 +38,7 @@
   function send(beacon) {
     tick();
     const add = Math.min(60, Math.round(active / 1000)); active -= add * 1000;
-    const body = JSON.stringify({ uid, game, sid, add });
+    const body = JSON.stringify({ uid, game, sid, add, dev });
     try {
       if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/play', new Blob([body], { type: 'application/json' }));
       else fetch('/api/play', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => { });

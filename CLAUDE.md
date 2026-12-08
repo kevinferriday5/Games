@@ -38,7 +38,11 @@ Push straight to `main`; there is no review step.
   scores) and the moods in `shared/guide.js` `TAGS`.
 - `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests, and the
   admin page shows Insights from `/api/stats` (players, plays, time, returning players per game, by section and by
-  Joy mood, daily players, top requests, and a plain-English 'what to make next' summary).
+  Joy mood, daily players, top requests, and a plain-English 'what to make next' summary). Opening the admin page
+  marks that browser as Kev's (`POST /api/admin/me`), so the stats can show everyone else, just Kev, or everyone
+  (`/api/stats?who=others|me|all`). It also shows who is playing now, a players list (names are whatever players typed
+  for a score, review or request), hours of the day, phone/tablet/computer (the tracker sends `dev`), new vs returning
+  players and the latest reviews.
 - `_server/` — the score service. Not served to the public.
 
 ## Games
