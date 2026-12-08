@@ -37,6 +37,7 @@ Push straight to `main`; there is no review step.
 | `rugbyclub` | Rugby Club | Rugby union management games | `season`: best finished league season, tier × 1000 + league points (a higher tier always beats a lower one). Sent when a league season finishes, and re-checked on load |
 | `wordwood` | Wordwood | Baba Is You (2019) | `lamps`: lamps lit, i.e. puzzles solved, out of 42 (37 on the map + 5 optional Thicket levels). Sent after each solved puzzle (asks for a name the first time) and re-sent quietly on load once a name is set. The hook is `sendScore()` in the game script, guarded by `window.KGScores`; saves stay in the browser (`wordwood-save-v1`) |
 | `gravewake` | Gravewake | Space Hulk (1993 video game) | `renown`: campaign renown. Each mission scores 100 the first time it is cleared, plus 25 the first time everyone comes home, × difficulty (Recruit ×1, Veteran ×1.5, Iron ×2.5). Sent after each campaign win that earns renown |
+| `coldfall` | Coldfall | Midwinter (1989) | `resistance`: best campaign, won or lost. 100 per recruit (not counting the starting captain) + 50 per sabotage + 200 per enemy commander killed + 75 per prisoner freed + 5 per enemy soldier + 100 per full day held, + max(1,000, 5,000 − 25 × game hours taken) for a win. Sent at each dawn (once a name is set) and once at the end screen. The optional Claude voices and account saves only work as an artifact, so here it plays with offline voices and saves in the browser |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 
