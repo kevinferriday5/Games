@@ -23,7 +23,7 @@
 
   const PREFIX = {
     archerclub: ['archertd_'], ashvale: ['ashvale_'], athleticsclub: ['athleticsclub'], basketballclub: ['basketballclub-'],
-    bullsbears: ['bbbi-', 'bullsbears'], burstbuddies: ['burstbuddies-'], caferush: ['cafeRush.'], clonebreak: ['clonebreak-'],
+    blastlings: ['blastlings.'], bullsbears: ['bbbi-', 'bullsbears'], burstbuddies: ['burstbuddies-'], caferush: ['cafeRush.'], clonebreak: ['clonebreak-'],
     coldfall: ['coldfall-'], crumblekeep: ['crumblekeep'], crunchkings: ['crunchkings-'], deepkeep: ['deepkeep-'], dopewars: ['dw-'],
     earthshapers: ['earthshapers-'], earthshapers2: ['earthshapers2-'], emberwood: ['emberwood-'], flickstar: ['flickstar-'],
     fragrantharbour: ['fragrantharbour.'], fruitmerge: ['fruitmerge.'], geckogobble: ['geckogobble-'], godspan: ['godspan.'],
