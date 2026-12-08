@@ -34,6 +34,7 @@ Push straight to `main`; there is no review step.
 | `grandprix` | Paddock Boss '87 | 1980s ZX Spectrum Grand Prix management games | `season`: most points one team scores in a season (sent when a season ends) |
 | `godspan` | Godspan | Mega-lo-Mania (1991) | `conquest`: islands conquered in one campaign (out of 28; the Summit counts as one) × difficulty (Gentle ×1, Fair ×2, Fierce ×3). Sent after each island won |
 | `athleticsclub` | Athletics Club | Football Manager (club management sims) | `rating`: best club rating. Best division reached (Premier 7,000, Div 1 4,500, Div 2 2,500, Div 3 1,000, Div 4 0) + a league title is worth 600 in Division 4 up to 3,000 in the Premier (600 per level) + 40 per Championship gold + 500 per world record. Sent at the start of each week when it rises; not sent from a save that used the dev panel (`?dev`). Built from a separate source project (the hooks live in its `scores.js`); saves stay in the browser, with backup download/load in Settings |
+| `rugbyclub` | Rugby Club | Rugby union management games | `season`: best finished league season, tier × 1000 + league points (a higher tier always beats a lower one). Sent when a league season finishes, and re-checked on load |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 
