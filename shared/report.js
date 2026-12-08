@@ -32,12 +32,13 @@
   function gamesList() { try { return SECTIONS.flatMap(s => s.games); } catch (e) { return []; } }
 
   // shrink a picture to a JPEG data URL that fits the upload limit
-  // (the web server takes at most 1 MB per upload, so aim well under: ~600 KB of base64)
-  const LIMIT = 620000;
+  // Pictures are sent in 256 KB pieces (the web server takes at most 1 MB per request), so they can be big:
+  // up to 2560 px on the long side and ~6 MB.
+  const LIMIT = 8000000;
   async function toJpeg(src, limit) {
     limit = limit || LIMIT;
     const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
-    for (const [max, q] of [[1600, .8], [1400, .72], [1200, .66], [1000, .6], [800, .55], [640, .5]]) {
+    for (const [max, q] of [[2560, .9], [2560, .82], [1920, .8], [1600, .75], [1200, .7], [1000, .6], [800, .55], [640, .5]]) {
       const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
       const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
@@ -170,13 +171,23 @@
         const r = await fetch('/api/issues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), name, game: g, text, device, info }) });
         const j = await r.json(); if (!r.ok) throw new Error(j.error || 'failed');
         let sent = 0, why = '';
-        const up = d => fetch(`/api/issues/${j.id}/shot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), data: d }) });
+        const PIECE = 262144;          // base64 characters per request (a multiple of 4, so each piece decodes on its own)
+        const up = async (d, slot) => {
+          const b64 = d.split(',').pop(); let r = null;
+          for (let part = 0, at = 0; at < b64.length; part++, at += PIECE) {
+            const final = at + PIECE >= b64.length;
+            r = await fetch(`/api/issues/${j.id}/shot`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ uid: uid(), slot, part, final, data: b64.slice(at, at + PIECE) }) });
+            if (!r.ok) return r;
+          }
+          return r;
+        };
         for (let i = 0; i < shots.length; i++) {
           msg(`Sending pictures… ${i + 1} of ${shots.length}`);
           let rr = null;
-          try { rr = await up(shots[i]); } catch (e) { }
+          try { rr = await up(shots[i], i + 1); } catch (e) { }
           if (!rr || !rr.ok) {        // try once more with a smaller copy (too big, or the connection hiccuped)
-            try { rr = await up(await toJpeg(shots[i], 300000)); } catch (e) { why = why || (e && e.message) || 'no connection'; }
+            try { rr = await up(await toJpeg(shots[i], 700000), i + 1); } catch (e) { why = why || (e && e.message) || 'no connection'; }
           }
           if (rr && rr.ok) sent++;
           else if (rr) { let t = ''; try { t = (await rr.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); } catch (e) { } why = why || `${rr.status}${t ? ' ' + t : ''}`; }

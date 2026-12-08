@@ -181,7 +181,8 @@ CLAIM_MAX_PER_10MIN = 12    # pass code tries per address (codes are 40 bits, so
 PASS_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # no 0/O, 1/I
 SAVE_KEY_RE = re.compile(r"^[\x20-\x7e]{1,120}$")
 save_hits, claim_hits = {}, {}
-issue_hits = {}
+issue_hits, shot_hits = {}, {}
+SHOT_MAX = 8_000_000          # bytes per picture, sent in pieces so Nginx's 1 MB request limit doesn't matter
 SHOT_DIR = os.path.join(DATA_DIR, "issue-shots")
 os.makedirs(SHOT_DIR, exist_ok=True)
 
@@ -743,7 +744,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(429, {"error": "Lots of reports from here just now. Try again in a few minutes."})
                     return self.post_issue(self.big_body(30000))
                 if len(p) == 4 and NUM.match(p[2]) and p[3] == "shot":
-                    if hit_limit(issue_hits, ip, 600, 40):
+                    if hit_limit(shot_hits, ip, 600, 400):
                         return self.reply(429, {"error": "slow down"})
                     return self.post_shot(int(p[2]), self.big_body())
                 if len(p) == 4 and NUM.match(p[2]) and p[3] == "status":
@@ -900,17 +901,40 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"ok": True, "id": cur.lastrowid})
 
     def post_shot(self, iid, data):
+        """A picture can come in pieces: {"slot": 1-4, "part": 0.., "final": true/false, "data": base64 piece}.
+        Without "part" it is one whole picture (older pages)."""
         uid = self.uid_of(data)
         raw = base64.b64decode(str(data.get("data", "")).split(",")[-1], validate=False)
-        if not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n") or len(raw) > 900000:
-            raise Bad("image")
+        part = int(data.get("part", 0) or 0)
+        final = bool(data.get("final", True)) if "part" in data else True
+        slot = int(data.get("slot", 0) or 0)
+        if not 0 <= slot <= 4 or part < 0 or part > 60:
+            raise Bad("slot")
         with lock:
             row = con.execute("SELECT uid, ts, shots FROM issues WHERE id=?", (iid,)).fetchone()
             if not row or row[0] != uid or time.time() * 1000 - row[1] > 2 * 3600 * 1000 or row[2] >= 4:
                 return self.reply(403, {"error": "can't add a picture to that report"})
-            n = row[2] + 1
-            with open(os.path.join(SHOT_DIR, "%d-%d.img" % (iid, n)), "wb") as f:
+            tmp = os.path.join(SHOT_DIR, "%d-tmp-%d.part" % (iid, slot))
+            have = os.path.getsize(tmp) if part > 0 and os.path.exists(tmp) else 0
+            if part > 0 and not os.path.exists(tmp):
+                raise Bad("missing first piece")
+            if have + len(raw) > SHOT_MAX:
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+                return self.reply(413, {"error": "picture too big (8 MB max)"})
+            with open(tmp, "ab" if part > 0 else "wb") as f:
                 f.write(raw)
+            if not final:
+                return self.reply(200, {"ok": True, "part": part})
+            with open(tmp, "rb") as f:
+                head = f.read(8)
+            if not (head[:3] == b"\xff\xd8\xff" or head[:8] == b"\x89PNG\r\n\x1a\n"):
+                os.remove(tmp)
+                raise Bad("image")
+            n = row[2] + 1
+            os.replace(tmp, os.path.join(SHOT_DIR, "%d-%d.img" % (iid, n)))
             con.execute("UPDATE issues SET shots=? WHERE id=?", (n, iid))
             con.commit()
         self.reply(200, {"ok": True, "n": n})

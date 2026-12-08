@@ -101,8 +101,9 @@ Push straight to `main`; there is no review step.
   (phone/tablet/computer + model), up to 4 pictures (drop, paste, pick, or "picture of the game screen" from the
   biggest readable canvas), plus browser, screen, page and recent script errors (`window.KG_ERRORS`, collected by
   `shared/tracker.js`). The form switches between "🐞 Something's wrong" and "💬 Feedback or an idea" (`kind`, stored
-  in the report's info; `KGReport.open({ kind: 'feedback' })`); `onSent` is called after sending. Pictures are shrunk
-  to ~600 KB of base64 (Nginx allows 1 MB per request) and a failed one is retried once smaller; the thank-you note
+  in the report's info; `KGReport.open({ kind: 'feedback' })`); `onSent` is called after sending. Pictures are kept big
+  (up to 2560 px, ~8 MB max) and sent in 256 KB base64 pieces (`slot`, `part`, `final`; the server appends them to
+  `<id>-tmp-<slot>.part`), because Nginx allows only 1 MB per request; a failed one is retried once smaller; the thank-you note
   says why any didn't make it. Opened from the "🐞 Report a problem" button under every game's back tab (it shows
   when the tab is hovered or tapped open), the 🐞 on each homepage card, the footer, and Joy ("🐞 Report a problem" /
   "💬 Give feedback": pick a recent game, another game from a list, or the site, then the form opens filled in). Server: `POST /api/issues`, then
