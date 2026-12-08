@@ -28,6 +28,13 @@ Push straight to `main`; there is no review step.
 - `shared/guide.js` — Joy the Joystick, the homepage game picker (asks mood, time, depth, solo/mates). Each game's
   tags are in `TAGS` at the top (mood, len, depth, friends); add a line there when you add a game, or it guesses
   from the game's section.
+- The logo joystick on the homepage is a toy: drag it side to side (or press ← → in turn when it has focus) and a meter
+  shows RPM (full left-right waggles a minute, from turns of 14°+ in the last 1.6 s; peak counts after 2 full waggles,
+  capped at 1,200). The best goes on high-score game `joystick`, board `rpm` (not a game in `SECTIONS`, so it's left out
+  of Latest high scores), sent when it beats `kg-waggle-best` and is 100+; the line under the logo shows the High waggler.
+- `shared/sfx.js` — `KGSfx`: arcade sounds made with Web Audio (no files, original tunes). The homepage plays a random
+  start-up jingle on the first tap/click/key (browsers block sound before that), blips on card hover, revs and clicks
+  for the joystick, and a fanfare for a new best. The 🔊/🔇 button top right mutes it (`kg-sound` = `off`).
 - Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
   Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
 - `shared/tracker.js` — anonymous play-time counter on every game page (random browser ID, no names). It is loaded
