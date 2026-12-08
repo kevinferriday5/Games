@@ -279,6 +279,32 @@
   .lt tr.mine td { background: rgba(255,210,63,.12) !important; } .lt .you { font-size: .62rem; padding: 1px 6px; border-radius: 6px; background: #ffd23f; color: #2a1d00; vertical-align: 2px; }
   @media (max-width: 600px) { .lt-new { display: none; } .lt-more { font-size: .7rem; padding: 4px 9px; } .lt .mv { font-size: .6rem; } .lbx-head h2 { font-size: .7rem; } }
   @media (prefers-reduced-motion: reduce) { .live::before, .lt tr.enter, .lt tr.enter td, .lt tr.bump td { animation: none; } }
+
+  /* ---- Online now + activity line ---- */
+  .online-row { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 14px; }
+  .online-pill { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: .9rem; color: #d8ffe6; cursor: pointer; padding: 7px 16px; border-radius: 999px;
+    background: rgba(8,40,20,.65); border: 1.5px solid rgba(61,220,132,.7); }
+  .online-pill:hover, .online-pill:focus-visible { background: rgba(8,40,20,.9); outline: none; border-color: #3ddc84; }
+  .online-pill b { color: #fff; }
+  .odot { width: 9px; height: 9px; border-radius: 50%; background: #3ddc84; box-shadow: 0 0 0 0 rgba(61,220,132,.7); animation: kg-opulse 1.8s infinite; flex: none; }
+  @keyframes kg-opulse { 70% { box-shadow: 0 0 0 9px rgba(61,220,132,0); } 100% { box-shadow: 0 0 0 0 rgba(61,220,132,0); } }
+  .ticker { min-height: 1.5em; max-width: min(760px, 94vw); font-size: .9rem; color: var(--page-text); display: flex; gap: 8px; align-items: baseline; justify-content: center; text-align: center; }
+  .ticker b { color: #fff; } .ticker i { font-style: normal; opacity: .7; font-size: .8rem; } .ticker .st { color: var(--gold); }
+  .ticker.in .tk-msg { animation: kg-tick .5s ease-out; }
+  @keyframes kg-tick { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .pic .onb { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px 3px 20px; border-radius: 999px; font-size: .72rem; font-weight: 800; color: #eafff1;
+    background: rgba(6,30,14,.85); border: 1px solid rgba(61,220,132,.8); }
+  .pic .onb::before { content: ""; position: absolute; left: 8px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: #3ddc84; animation: kg-opulse 1.8s infinite; }
+  .onl .lbx-x { margin-left: auto; }
+  .onl .lbx-body { padding: 10px 14px 14px; } .onl .hint { color: #8b93b8; font-size: .82rem; }
+  .onrow { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 12px; text-decoration: none; color: inherit; border: 1px solid #22274a; margin-bottom: 8px; background: #141833; }
+  .onrow:hover { border-color: #3ddc84; } .onrow img { width: 84px; aspect-ratio: 16/10; object-fit: cover; border-radius: 8px; flex: none; }
+  .onrow div { flex: 1; min-width: 0; } .onrow b { display: block; color: #fff; } .onrow span { color: #b9c0e0; font-size: .88rem; }
+  .onrow .join { flex: none; padding: 7px 14px; border-radius: 999px; background: #3ddc84; color: #062612; font-weight: 800; font-size: .82rem; }
+  .onfoot { color: #cfd5f5; margin: 10px 2px 4px; }
+  @media (max-width: 600px) { .online-pill { font-size: .78rem; padding: 6px 12px; } .ticker { font-size: .76rem; } .pic .onb { font-size: .6rem; left: 5px; bottom: 5px; padding: 2px 7px 2px 16px; } .pic .onb::before { left: 6px; width: 6px; height: 6px; margin-top: -3px; }
+    .onrow img { width: 60px; } .onrow .join { padding: 5px 10px; font-size: .72rem; } }
+  @media (prefers-reduced-motion: reduce) { .odot, .pic .onb::before, .ticker.in .tk-msg { animation: none; } }
 </style>
 </head>
 <body>
@@ -305,10 +331,12 @@
     <button type="button" class="hb joy" id="hbJoy">🕹️ Can't decide? Ask Joy</button>
     <button type="button" class="hb" id="hbReq">💡 Request a game</button>
   </div>
+  <div class="online-row"><button type="button" class="online-pill" id="onlinePill" hidden><span class="odot"></span><span id="onlineText"></span></button>
+    <div class="ticker" id="ticker" aria-live="polite"></div></div>
 </header>
 <main id="list"></main>
 <footer>
-  <p>Kevarcade counts which games you play and for how long, with no names or personal details, to pick games for you and to decide what to make next.
+  <p>Kevarcade counts which games you play and for how long, with no names or personal details, to pick games for you, show who’s online and decide what to make next. If you’ve picked a name for the high scores, it shows in “Online now” while you play.
   <button type="button" id="noTrack" class="nt">Don’t count my plays</button></p>
   <p>Updated automatically from GitHub</p>
 </footer>
@@ -447,7 +475,7 @@ document.getElementById('list').innerHTML = `<div class="top-row">` + (NEWEST ? 
   </section></div><div id="forYou"></div>` + SECTIONS.filter(sec => sec.games.length).map(sec => `
   <section class="sec ${(THEMES[sec.name] || {}).cls || ''}"><div class="sec-head">${THEMES[sec.name] ? `<span class="ico" aria-hidden="true">${THEMES[sec.name].ico}</span>` : ''}<h2>${esc(sec.name)}</h2>${THEMES[sec.name] ? `<span class="tagline">${esc(THEMES[sec.name].tagline)}</span>` : ''}</div><div class="grid">${sec.games.map(g => `
     <div class="card"><a class="cover" href="/${g.id}/">
-      <div class="pic"><img src="/thumbs/${g.id}.jpg" alt="" loading="lazy">${NEWEST && g.id === NEWEST.id ? '<span class="nbadge">NEW</span>' : ''}<span class="play">Play ▶</span></div>
+      <div class="pic"><img src="/thumbs/${g.id}.jpg" alt="" loading="lazy"><span class="onb" data-on="${g.id}" hidden></span>${NEWEST && g.id === NEWEST.id ? '<span class="nbadge">NEW</span>' : ''}<span class="play">Play ▶</span></div>
       <div class="body">
         <h3>${g.emoji} ${esc(g.title)}</h3>
         <p>${esc(g.blurb)}</p>
@@ -557,6 +585,64 @@ async function openBoard(pick) {
   sel.onchange = show; if (pick) sel.value = pick; show(); sel.focus();
 }
 document.getElementById('ltMore').onclick = () => openBoard();
+
+// Online now: who's here, what they're playing, and a line of recent activity.
+// Only names players chose themselves are shown; everyone else is just counted. Opted-out players aren't counted.
+const ONLINE = { data: null, tick: 0, items: [] };
+const noTrack = () => { try { return localStorage.getItem('kg-notrack') === '1'; } catch (e) { return false; } };
+const myId = () => (window.KGScores && KGScores.uid) ? KGScores.uid() : '';
+function hereNow() {
+  if (noTrack() || document.visibilityState !== 'visible') return;
+  fetch('/api/here', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: myId() }) }).catch(() => { });
+}
+const others = (n, names) => { const k = names.length, rest = n - k; if (!k) return n === 1 ? '1 player' : n + ' players';
+  const list = rest > 0 ? names.join(', ') + ` and ${rest} other${rest > 1 ? 's' : ''}` : (k > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[k - 1] : names[0]); return list; };
+function tickerItems(d) {
+  return (d.recent || []).map(x => { const g = BYID[x.game];
+    if (x.kind === 'score' && g) { const fmt = g.scores && (g.scores.board === x.board || (g.scores.also || []).includes(x.board)) ? g.scores.fmt(x.score, x.board) : Math.round(x.score).toLocaleString('en-GB');
+      return `🏆 <b>${esc(x.name)}</b> set a new best on ${g.emoji} ${esc(g.title)}: <b>${esc(fmt)}</b> <i>${ago(x.ts)}</i>`; }
+    if (x.kind === 'review' && g) return `⭐ <b>${esc(x.name)}</b> rated ${g.emoji} ${esc(g.title)} <span class="st">${'★'.repeat(x.stars)}</span> <i>${ago(x.ts)}</i>`;
+    if (x.kind === 'request') return `💡 <b>${esc(x.name)}</b> asked for “${esc(x.text)}” <i>${ago(x.ts)}</i>`;
+    return ''; }).filter(Boolean)
+    .concat(d.newToday > 1 ? [`👋 <b>${d.newToday}</b> new players joined Kevarcade today`] : []);
+}
+function showTicker() {
+  const t = document.getElementById('ticker'); if (!ONLINE.items.length) { t.innerHTML = ''; return; }
+  const html = '<span class="tk-lab">📣</span><span class="tk-msg">' + ONLINE.items[ONLINE.tick % ONLINE.items.length] + '</span>';
+  t.classList.remove('in'); void t.offsetWidth; t.innerHTML = html; t.classList.add('in'); ONLINE.tick++;
+}
+async function loadOnline() {
+  try {
+    const r = await fetch('/api/online?uid=' + encodeURIComponent(myId()), { cache: 'no-store' }); if (!r.ok) return;
+    const d = ONLINE.data = await r.json(), pill = document.getElementById('onlinePill');
+    const meHere = noTrack() ? 0 : 1, total = Math.max(d.total, meHere), top = d.games.find(x => BYID[x.game]);
+    document.getElementById('onlineText').innerHTML = total <= 1 ? 'Just you here right now' :
+      `<b>${total}</b> online now` + (top ? ` · <b>${top.players}</b> playing ${BYID[top.game].emoji} ${esc(BYID[top.game].title)}` : '');
+    pill.hidden = false;
+    document.querySelectorAll('.onb').forEach(b => { const g = d.games.find(x => x.game === b.dataset.on);
+      if (g) { b.hidden = false; b.textContent = `${g.players} playing`; } else b.hidden = true; });
+    ONLINE.items = tickerItems(d); if (!document.getElementById('ticker').innerHTML) showTicker();
+  } catch (e) { }
+}
+function openOnline() {
+  const d = ONLINE.data; if (!d) return;
+  const back = document.createElement('div'); back.className = 'lbx-back';
+  const games = d.games.filter(x => BYID[x.game]);
+  back.innerHTML = `<div class="lbx onl" role="dialog" aria-label="Online now"><div class="lbx-head"><h2>🟢 Online now</h2><span class="hint">${Math.max(d.total, 1)} on Kevarcade</span><button type="button" class="lbx-x" aria-label="Close">✕</button></div>
+    <div class="lbx-body">${games.length ? games.map(x => { const g = BYID[x.game], others_n = x.players - (x.me ? 1 : 0);
+      return `<a class="onrow" href="/${g.id}/"><img src="/thumbs/${g.id}.jpg" alt=""><div><b>${g.emoji} ${esc(g.title)}</b><span>${x.me ? (others_n ? 'You and ' + others(others_n, x.names) : 'Just you') : others(x.players, x.names)} playing</span></div><span class="join">${x.me ? 'Back in ▶' : 'Join in ▶'}</span></a>`; }).join('')
+      : '<p class="lt-empty">Nobody is in a game right this minute.</p>'}
+      <p class="onfoot">${d.browsing ? `👀 <b>${d.browsing}</b> browsing the arcade` : ''}${d.newToday ? `${d.browsing ? ' · ' : ''}👋 <b>${d.newToday}</b> new player${d.newToday > 1 ? 's' : ''} today` : ''}</p>
+      <p class="hint">Names show only for players who picked one for a high score or review. Everyone else is just counted.</p></div></div>`;
+  document.body.appendChild(back);
+  const close = () => { back.remove(); document.removeEventListener('keydown', onKey); }, onKey = e => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey); back.addEventListener('mousedown', e => { if (e.target === back) close(); }); back.querySelector('.lbx-x').onclick = close;
+}
+document.getElementById('onlinePill').onclick = openOnline;
+hereNow(); loadOnline();
+setInterval(hereNow, 30000);
+setInterval(() => { if (document.visibilityState === 'visible') loadOnline(); }, 20000);
+setInterval(() => { if (document.visibilityState === 'visible' && ONLINE.items.length > 1) showTicker(); }, 6000);
 
 // Reviews on every card; the requests board and Joy (the game picker) open from the header buttons
 KGFeedback.init(SECTIONS.flatMap(s => s.games), null);

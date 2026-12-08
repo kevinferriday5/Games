@@ -22,6 +22,8 @@ Game requests (public, anyone can vote once per request)
 Play time (anonymous; each browser has a random ID, no names or personal details)
   POST   /api/play                                     {"uid", "game", "sid", "add"}  active seconds since last report
   GET    /api/me?uid=<uid>                             that browser's time per game and best scores
+  POST   /api/here                                     {"uid"}  someone is on the homepage (memory only)
+  GET    /api/online?uid=<uid>                         public: players online now (counts + chosen names only), recent activity
   GET    /api/stats?who=others|me|all                  admin only: per-game players, sessions, time, returning players,
                                                        playing now, players (names they typed), hours, devices, reviews
   POST   /api/admin/me                                 admin only {"uid"}: mark this browser as Kev's own
@@ -131,6 +133,8 @@ def too_many(ip):
 
 
 play_hits = {}
+here = {}          # homepage visitors: uid -> last seen (ms), memory only
+online_cache = {"t": 0, "data": None}
 PLAY_MAX_PER_MIN = 240   # a household on one address, several players, a ping every 30 s each
 
 
@@ -598,6 +602,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.get_reviews(p[2], q)
             if p == ["api", "requests"]:
                 return self.get_requests(q)
+            if p == ["api", "online"]:
+                return self.get_online(q)
             if p == ["api", "me"]:
                 return self.get_me(q)
             if p == ["api", "stats"]:
@@ -612,6 +618,20 @@ class Handler(BaseHTTPRequestHandler):
         if self.live():
             return
         p, _ = self.parts()
+        if p == ["api", "here"]:   # someone is on the homepage (for "online now"); memory only
+            ip = self.headers.get("X-Real-IP") or self.client_address[0]
+            if play_too_many(ip):
+                return self.reply(429, {"error": "slow down"})
+            try:
+                uid = self.uid_of(self.body())
+            except (Bad, ValueError, json.JSONDecodeError):
+                return self.reply(400, {"error": "bad request"})
+            now = int(time.time() * 1000)
+            here[uid] = now
+            if len(here) > 20000:
+                for k in [k for k, t in here.items() if now - t > 90000]:
+                    del here[k]
+            return self.reply(200, {"ok": True})
         if p == ["api", "play"]:   # play-time pings have their own allowance, so they never block scores
             ip = self.headers.get("X-Real-IP") or self.client_address[0]
             if play_too_many(ip):
@@ -807,6 +827,48 @@ class Handler(BaseHTTPRequestHandler):
                 con.execute("UPDATE plays SET last=?, seconds=seconds+? WHERE sid=?", (now, add, sid))
             con.commit()
         self.reply(200, {"ok": True})
+
+    def get_online(self, q):
+        """Public: who is on Kevarcade right now, plus recent activity.
+        Only names players chose themselves (for a score, review or request) are shown; everyone else is counted."""
+        now = int(time.time() * 1000)
+        me = q.get("uid", [""])[0]
+        if online_cache["data"] is None or now - online_cache["t"] > 5000:
+            with lock:
+                live = con.execute("SELECT uid, game, MAX(last) FROM plays WHERE last>=? GROUP BY uid ORDER BY MAX(last) DESC", (now - 90000,)).fetchall()
+                names = {}
+                for tbl in ("requests", "reviews", "scores"):
+                    for u, n in con.execute(f"SELECT uid, name FROM {tbl} ORDER BY ts"):
+                        names[u] = n
+                sc = con.execute("SELECT game, board, name, score, ts FROM scores WHERE board NOT LIKE 'daily-%' ORDER BY ts DESC LIMIT 8").fetchall()
+                rv = con.execute("SELECT game, name, stars, ts FROM reviews ORDER BY ts DESC LIMIT 4").fetchall()
+                rq = con.execute("SELECT name, text, ts FROM requests ORDER BY ts DESC LIMIT 3").fetchall()
+                newp = con.execute("SELECT COUNT(*) FROM (SELECT uid FROM plays GROUP BY uid HAVING MIN(started)>=?)", (now - 86400000,)).fetchone()[0]
+            playing = {u: g for u, g, _ in live}
+            browsing = [u for u, t in here.items() if now - t <= 90000 and u not in playing]
+            recent = ([{"kind": "score", "game": g, "board": b, "name": n, "score": v, "ts": t} for g, b, n, v, t in sc]
+                      + [{"kind": "review", "game": g, "name": n, "stars": st, "ts": t} for g, n, st, t in rv]
+                      + [{"kind": "request", "name": n, "text": tx[:80], "ts": t} for n, tx, t in rq])
+            recent.sort(key=lambda x: -x["ts"])
+            online_cache["t"], online_cache["data"] = now, (playing, browsing, names, recent[:10], newp)
+        playing, browsing, names, recent, newp = online_cache["data"]
+        games = {}
+        for u, g in playing.items():
+            o = games.setdefault(g, {"game": g, "players": 0, "names": [], "me": False})
+            o["players"] += 1
+            if u == me:
+                o["me"] = True
+            elif u in names and len(o["names"]) < 6:
+                o["names"].append(names[u])
+        self.reply(200, {
+            "total": len(playing) + len(browsing),
+            "playing": len(playing), "browsing": len(browsing),
+            "games": sorted(games.values(), key=lambda x: -x["players"]),
+            "people": [{"name": names[u], "game": g} for u, g in playing.items() if u != me and u in names][:12],
+            "you": {"playing": playing.get(me), "named": me in names},
+            "newToday": newp,
+            "recent": recent,
+        })
 
     def get_me(self, q):
         """One browser's own history: time per game and best scores. Used for 'Picked for you'."""

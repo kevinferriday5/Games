@@ -49,4 +49,31 @@
   send(false);                                       // "started playing"
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') send(true); });
   addEventListener('pagehide', () => send(true));
+
+  // "Others are playing this right now": a small note that shows for a few seconds and never blocks the game
+  let lastOthers = -1;
+  function toast(text) {
+    if (!document.body) return;
+    let st = document.getElementById('kg-on-css');
+    if (!st) { st = document.createElement('style'); st.id = 'kg-on-css'; st.textContent = '.kg-on{position:fixed;left:50%;top:12px;transform:translate(-50%,-20px);z-index:2147482000;pointer-events:none;opacity:0;transition:opacity .35s,transform .35s;font:600 14px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#eafff1;background:rgba(6,30,14,.92);border:1.5px solid #3ddc84;border-radius:999px;padding:7px 16px 7px 30px;box-shadow:0 6px 20px rgba(0,0,0,.45);max-width:90vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.kg-on:before{content:"";position:absolute;left:12px;top:50%;width:9px;height:9px;margin-top:-4.5px;border-radius:50%;background:#3ddc84}.kg-on.show{opacity:1;transform:translate(-50%,0)}'; document.head.appendChild(st); }
+    const el = document.createElement('div'); el.className = 'kg-on'; el.textContent = text; document.body.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, 5500);
+  }
+  async function checkOthers() {
+    if (document.visibilityState !== 'visible') return;
+    try {
+      const r = await fetch('/api/online?uid=' + encodeURIComponent(uid), { cache: 'no-store' }); if (!r.ok) return;
+      const d = await r.json(), g = (d.games || []).find(x => x.game === game);
+      const n = g ? g.players - (g.me ? 1 : 0) : 0, title = (document.title || '').split(/ [–|-] /)[0] || 'this game';
+      if (lastOthers < 0 ? n > 0 : n > lastOthers) {
+        const who = g.names.length ? (g.names.length === 1 && n === 1 ? g.names[0] + ' is' : g.names.slice(0, 2).join(' and ') + (n > g.names.slice(0, 2).length ? ` and ${n - g.names.slice(0, 2).length} other${n - g.names.slice(0, 2).length > 1 ? 's' : ''}` : '') + ' are')
+          : (n === 1 ? '1 other player is' : n + ' other players are');
+        toast(lastOthers < 0 ? `${who} playing ${title} right now` : `${who} now playing ${title} too`);
+      }
+      lastOthers = n;
+    } catch (e) { }
+  }
+  setTimeout(checkOthers, 4000);
+  setInterval(checkOthers, 60000);
 })();

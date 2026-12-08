@@ -39,6 +39,11 @@ Push straight to `main`; there is no review step.
   1 under 30 min, 2 under 1.5 h, 3 under 4 h, never more than 4), weak matches are dropped, and the headline says what
   they love: one game if it has 60%+ of their time, else a homepage section if it has half their time across 2+ games,
   else a mood, else "a bit of everything".
+- Online now: the homepage pings `POST /api/here` (memory only) and game pages are counted from their play pings;
+  `GET /api/online?uid=` (public, cached 5 s) gives counts per game, names players chose for a score, review or request
+  (never anyone else's), homepage browsers, new players today and recent activity (scores, reviews, requests). The
+  homepage shows a "N online now" pill (opens a panel with Join in buttons), "N playing" badges on cards and a 📣 activity
+  line; `shared/tracker.js` shows a short "X is playing this right now" note inside games. Opted-out players are not counted.
 - `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests, and the
   admin page shows Insights from `/api/stats` (players, plays, time, returning players per game, by section and by
   Joy mood, daily players, top requests, and a plain-English 'what to make next' summary). Opening the admin page
