@@ -1,0 +1,1513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Drug Wars</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Barlow:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>/*
+VOICE: a 1984 New York street game with a wink: tabloid headlines, neon, and a loan shark who means it.
+IDEA: a dealer's night on the town: asphalt-dark panels like subway steel, taxi-yellow buttons, a red-and-white tabloid strip for the news.
+PICTURE: the live street scene of the current neighbourhood fills the top; the price board and errands sit below it.
+COLOUR and TYPE: asphalt #17171c, subway steel #2a2b33, taxi yellow #f2c230, siren red #e2453a, tabloid white #f4f2ea; Bungee headings, Barlow body.
+LAYOUT: HUD strip on top, canvas street, price board + errands + log along the bottom; stacks below 860px.
+*/
+:root{color-scheme:dark;--parch:#f4f2ea;--parch2:#b9bac4;--brass:#f2c230;--verm:#e2453a;--ink:#f4f2ea;--shadow:0 6px 18px rgba(0,0,0,.55)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#121216;color:var(--ink);font:16px/1.4 "Barlow",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+canvas#cv{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.hidden{display:none!important}
+h1,h2,h3{font-family:"Bungee",Impact,sans-serif;font-weight:400;margin:0;line-height:1.05}
+.plate{background:linear-gradient(180deg,rgba(44,45,54,.97),rgba(28,28,34,.97));border:1px solid #44454f;border-radius:6px;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.07)}
+.btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:8px 14px;border-radius:5px;background:linear-gradient(180deg,#ffd34a,#e6b020);color:#16161a;font-weight:800;box-shadow:0 3px 0 #8a6a10,0 4px 10px rgba(0,0,0,.4);transition:transform .08s,filter .12s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:translateY(1px)}
+.btn.ghost{background:rgba(244,242,234,.05);color:var(--parch);box-shadow:inset 0 0 0 1px rgba(244,242,234,.25)}
+.btn.red{background:linear-gradient(180deg,#f05a48,#c0302a);color:#fff;box-shadow:0 3px 0 #6a1612}
+.btn.green{background:linear-gradient(180deg,#6fd08a,#3aa058);color:#0c1a10;box-shadow:0 3px 0 #1e5a30}
+.btn.small{min-height:32px;padding:4px 10px;font-size:13px;border-radius:7px}
+.btn[disabled]{filter:grayscale(.8) brightness(.6);cursor:not-allowed;transform:none}
+.key{display:inline-block;min-width:18px;padding:0 5px;border-radius:4px;background:rgba(0,0,0,.35);border:1px solid rgba(244,242,234,.3);font-size:11px;font-weight:800;line-height:16px;text-align:center;color:var(--parch2)}
+.btn:not(.ghost):not(.red) .key{background:rgba(0,0,0,.12);border-color:rgba(0,0,0,.3);color:#3a2e08}
+.coin{display:inline-block;width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3b0,#e0a83a 45%,#94621a);box-shadow:inset 0 0 0 1px #6e4a14;vertical-align:-2px;margin-right:4px;flex:none}
+.bar{height:8px;border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden;box-shadow:inset 0 1px 2px rgba(0,0,0,.5)}
+.bar>i{display:block;height:100%;border-radius:6px;background:linear-gradient(180deg,#7ee08e,#3aa058);transition:width .35s}
+.bar.red>i{background:linear-gradient(180deg,#e2777a,#a8323a)}
+.bar.st>i{background:linear-gradient(180deg,#ffe58a,#d6a73c)}
+.mini{font-size:12px;color:var(--parch2)}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<style>
+#hud{position:fixed;left:8px;right:8px;top:8px;z-index:5;display:flex;align-items:center;gap:6px;padding:6px 8px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+#hud::-webkit-scrollbar{display:none}
+.st{display:flex;flex-direction:column;justify-content:center;padding:2px 10px;border-right:1px solid rgba(244,242,234,.1);flex:none}
+.st:last-of-type{border-right:0}
+.st .lb{font-size:11px;font-weight:800;color:var(--parch2);opacity:.85;line-height:1.1}
+.st .vl{font-size:17px;font-weight:900;line-height:1.2;display:flex;align-items:center}
+.st.debt .vl{color:#ff8a6e}.st.bank .vl{color:#9fe0b0}
+.brand{font-family:"Bungee",sans-serif;font-size:18px;color:var(--brass);padding:0 8px 0 4px;line-height:1;flex:none}
+.brand small{display:block;font-family:"Barlow";font-size:11px;color:var(--parch2);font-weight:700}
+#hud .sp{flex:1}
+#hud .btn.small{min-height:30px}
+@media(max-width:1100px){.brand{display:none}}
+</style>
+<div id="hud" class="plate hidden">
+  <div class="brand">Drug Wars<small>New York, 1984</small></div>
+  <div class="st"><span class="lb" id="hLoc">The Bronx</span><span class="vl num" id="hDay">Day 1 of 30</span><div class="bar st" style="width:90px"><i id="hDayB" style="width:3%"></i></div></div>
+  <div class="st"><span class="lb">Cash</span><span class="vl num" id="hCash"></span></div>
+  <div class="st bank"><span class="lb">Bank</span><span class="vl num" id="hBank"></span></div>
+  <div class="st debt"><span class="lb">Debt, +10% a day</span><span class="vl num" id="hDebt"></span></div>
+  <div class="st"><span class="lb">Health <span id="hHpN" class="num"></span></span><div class="bar" style="width:84px;margin-top:5px"><i id="hHp"></i></div></div>
+  <div class="st"><span class="lb">Guns</span><span class="vl" id="hGuns" style="font-size:14px">None</span></div>
+  <div class="st"><span class="lb">Coat <span id="hBagN" class="num"></span></span><div class="bar st" style="width:84px;margin-top:5px"><i id="hBag"></i></div></div>
+  <div class="sp"></div>
+  <button class="btn ghost small" id="bSound" title="Sound (M)">Sound on</button>
+  <button class="btn ghost small" id="bHelp" title="Help (H)">Help <span class="key">H</span></button>
+  <button class="btn ghost small" id="bQuit" title="Save and quit to title">Quit</button>
+</div>
+
+<style>
+#crier{position:fixed;z-index:4;left:16px;max-width:min(560px,70vw);padding:10px 16px 10px 14px;border-radius:3px;background:#f4f2ea;color:#16161a;box-shadow:0 6px 16px rgba(0,0,0,.45);border-top:6px solid #e2453a;font-weight:800;font-size:16px;line-height:1.3;transform-origin:left bottom;transition:opacity .3s,transform .3s}
+#crier b{color:#e2453a!important;font-family:"Bungee",sans-serif;font-weight:400;font-size:13px!important;color:#8a2b1a;display:block;font-size:13px;margin-bottom:2px}
+#crier.off{opacity:0;transform:scale(.9) translateY(8px);pointer-events:none}
+#crier.pop{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{transform:scale(.6) rotate(-3deg);opacity:0}to{transform:none;opacity:1}}
+#panel{position:fixed;left:8px;right:8px;bottom:8px;z-index:5;height:clamp(320px,50vh,450px);display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:8px}
+#market{display:flex;flex-direction:column;padding:10px 12px;overflow:hidden}
+.mhead{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;flex-wrap:wrap}
+.mhead h2{font-size:26px;color:var(--brass)}
+.mhead .mini{flex:1}
+.tbl{overflow:auto;flex:1;scrollbar-width:thin}
+table.mk{width:100%;border-collapse:collapse;font-size:14px}
+table.mk th{position:sticky;top:0;background:#26272e;text-align:left;color:var(--parch2);font-size:12px;font-weight:800;padding:5px 6px;border-bottom:1px solid rgba(242,194,48,.3);z-index:1}
+table.mk th.n,table.mk td.n{text-align:right}
+table.mk td{padding:4px 6px;border-bottom:1px solid rgba(244,242,234,.07);vertical-align:middle}
+table.mk tr.gr{cursor:pointer;transition:background .12s}
+table.mk tr.gr:hover{background:rgba(244,242,234,.05)}
+table.mk tr.gr.sel{background:rgba(242,194,48,.12);box-shadow:inset 3px 0 0 var(--brass)}
+table.mk tr.na td{opacity:.45}
+.gd{display:flex;align-items:center;gap:8px}
+.gd img{width:34px;height:34px;flex:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.4))}
+.gd b{display:block;font-weight:800;line-height:1.15;white-space:nowrap}
+.gd span{font-size:12px;color:var(--parch2);white-space:nowrap}
+.pr{font-weight:900;font-size:15px}
+.rng{width:70px;height:5px;border-radius:3px;background:linear-gradient(90deg,#5fa144,#c9b45a,#c0492e);margin:3px 0 0 auto;position:relative}
+.rng i{position:absolute;top:-3px;width:4px;height:11px;border-radius:2px;background:#fff;box-shadow:0 0 0 1px #2a1d0c;transform:translateX(-2px)}
+.tag{display:inline-block;font-size:11px;font-weight:900;padding:0 6px;border-radius:999px;margin-left:4px;vertical-align:1px}
+.tag.hi{background:#b83a22;color:#fff3e6}.tag.lo{background:#4f8f3f;color:#10200c}
+.pf{font-size:12px;font-weight:800}.pf.up{color:#a8e07c}.pf.dn{color:#ff8a6e}
+.acts2{display:flex;gap:4px;justify-content:flex-end}
+.acts2 .btn{min-height:30px;padding:3px 9px;font-size:13px}
+#side{display:flex;flex-direction:column;gap:8px;min-height:0}
+#errands{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+#errands h3{font-size:19px;color:var(--brass)}
+#errands .btn{justify-content:space-between;min-height:42px;width:100%;white-space:normal;text-align:left;line-height:1.2}
+#errands .btn small{display:block;font-weight:700;opacity:.75;font-size:12px}
+#gossip{flex:1;padding:10px 12px;overflow:auto;min-height:0}
+#gossip h3{font-size:19px;color:var(--brass);margin-bottom:4px}
+#gossip p{margin:0 0 6px;font-size:13px;line-height:1.35;color:var(--parch2)}
+#gossip p:first-of-type{color:var(--parch)}
+#gossip p b{color:var(--brass)}
+@media(max-width:860px){#panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:clamp(340px,56vh,480px)}#side{order:-1}#gossip{display:none}#errands{flex-direction:row;flex-wrap:wrap;padding:6px}#errands h3{display:none}#errands .btn{width:auto;flex:1 1 150px;min-height:38px}}
+@media(max-width:600px){.hide-s{display:none}.gd span{display:none}.gd img{width:28px;height:28px}}
+</style>
+<div id="crier" class="off"><b>Extra! Extra!</b><span id="crierT"></span></div>
+<div id="panel" class="hidden">
+  <section id="market" class="plate">
+    <div class="mhead"><h2 id="mTitle">Market</h2><span class="mini" id="mSub">Click a row or use the arrow keys. <span class="key">B</span> buy, <span class="key">S</span> sell, Shift for max.</span></div>
+    <div class="tbl"><table class="mk"><thead><tr><th>Drug</th><th class="n">Price today</th><th class="n">In stock</th><th class="n">You hold</th><th class="n hide-s">Paid, avg</th><th class="n"></th></tr></thead><tbody id="mBody"></tbody></table></div>
+  </section>
+  <aside id="side">
+    <section id="errands" class="plate"></section>
+    <section id="gossip" class="plate"><h3>What happened</h3><div id="log"></div></section>
+  </aside>
+</div>
+
+<style>
+.screen{position:fixed;inset:0;display:grid;place-items:center;z-index:20;background:radial-gradient(ellipse at 50% 40%,rgba(18,18,24,.35),rgba(6,6,9,.82));padding:12px}
+.screen.clear{background:transparent;pointer-events:none}.screen.clear>*{pointer-events:auto}
+.sheet{width:min(560px,94vw);max-height:92vh;overflow:auto;padding:22px}
+.sheet.wide{width:min(860px,96vw)}
+.sheet h2{font-size:30px;color:var(--brass);margin-bottom:8px}
+.sheet h3{font-size:17px;color:var(--brass);margin:14px 0 6px}
+.sheet p{margin:6px 0 10px}
+.sheet.pop{animation:pop .35s cubic-bezier(.2,1.4,.4,1)}
+.port{display:block;width:100%;height:190px;border-radius:9px;margin:-4px 0 12px;box-shadow:inset 0 0 0 1px rgba(242,194,48,.35);background:#111}
+.chs{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.chs .btn{justify-content:space-between;min-height:46px;font-size:15px}
+.chs .btn small{font-weight:700;opacity:.8}
+.qty{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;margin:10px 0}
+.qty input[type=range]{width:100%;accent-color:var(--brass)}
+.qty input[type=number],.inp{width:110px;min-height:40px;border-radius:8px;border:1px solid rgba(244,242,234,.3);background:#121216;color:var(--parch);font:800 16px "Barlow";padding:4px 10px}
+.inp.wide{width:100%}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.kv{display:grid;grid-template-columns:1fr auto;gap:2px 14px;font-size:14px;margin:8px 0}
+.kv b{text-align:right}
+.fightlog{background:rgba(0,0,0,.25);border-radius:8px;padding:8px 10px;font-size:14px;min-height:64px;max-height:120px;overflow:auto}
+.fightlog p{margin:0 0 4px}
+.fightlog p:last-child{color:var(--brass);font-weight:800}
+table.hof{width:100%;border-collapse:collapse;font-size:14px}
+table.hof th{text-align:left;color:var(--parch2);font-size:12px;padding:4px 6px;border-bottom:1px solid rgba(242,194,48,.3)}
+table.hof td{padding:6px;border-bottom:1px solid rgba(244,242,234,.08)}
+table.hof td.n,table.hof th.n{text-align:right}
+table.hof tr.me td{color:var(--brass);font-weight:800}
+.tabs{display:flex;gap:6px;margin:6px 0 10px}
+.tabs .btn.on{box-shadow:inset 0 0 0 2px var(--brass)}
+.help{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px}
+.shopi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(244,242,234,.08)}
+.shopi b{display:block}.shopi span{font-size:13px;color:var(--parch2)}
+#toasts{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+.toast{padding:8px 14px;border-radius:9px;background:rgba(28,28,34,.96);border:1px solid #f2c230;font-weight:800;box-shadow:var(--shadow);animation:pop .3s ease-out}
+.toast.bad{border-color:#d8492c;color:#ffc2b0}
+</style>
+<div id="toasts"></div>
+
+<style>
+.tsheet{width:min(520px,94vw);padding:22px 24px;text-align:center}
+.logo h1{font-size:clamp(44px,8vw,76px);font-weight:400;color:#f2c230!important;text-shadow:0 4px 0 #8a1e18,0 0 30px rgba(242,194,48,.35)!important;color:var(--parch);text-shadow:0 4px 0 #3a2a15,0 10px 40px rgba(0,0,0,.6);letter-spacing:.01em}
+.logo .sub{font-family:"Barlow",sans-serif;font-weight:800;font-size:clamp(16px,2.4vw,22px);color:var(--brass);margin-top:6px}
+.logo .tag2{font-weight:800;color:var(--parch2);margin:10px 0 14px}
+.tsheet .stackb{display:flex;flex-direction:column;gap:9px;margin-top:12px}
+.tsheet .stackb .btn{min-height:48px;font-size:17px}
+.tsheet label{display:block;text-align:left;font-weight:800;font-size:13px;color:var(--parch2);margin-bottom:4px}
+.opts{text-align:left;margin-top:8px;font-size:14px}.opts summary{cursor:pointer;color:var(--parch2);font-weight:800;margin-bottom:6px}
+</style>
+<div id="title" class="screen">
+  <div class="tsheet plate">
+    <div class="logo"><h1>Drug Wars</h1><div class="sub">A game based on the New York drug market</div><div class="tag2">You owe Dishonest Harry $5,500. You have $2,000, a trenchcoat and thirty days.</div><div class="mini" style="margin-top:-6px;margin-bottom:12px">A tribute to the 1984 original by John E. Dell.</div></div>
+    <label for="nameIn">Your name on the street</label>
+    <input id="nameIn" class="inp wide" maxlength="22" value="Nameless Dealer" autocomplete="off">
+    <details class="opts"><summary>Game options</summary>
+      <label for="copIn">Name the cop (he won't mind)</label><input id="copIn" class="inp wide" maxlength="18" value="Hardass" autocomplete="off">
+      <label for="seedIn" style="margin-top:8px">Game number, to replay a city exactly (optional)</label><input id="seedIn" class="inp wide" maxlength="16" placeholder="Leave blank for a fresh city" autocomplete="off">
+    </details>
+    <div class="stackb">
+      <button class="btn hidden" id="bCont">Continue, day <span id="contDay"></span> <span class="key">C</span></button>
+      <button class="btn" id="bNew">Hit the streets <span class="key">Enter</span></button>
+      <button class="btn red" id="bDaily">Daily Deal: same city for everyone today</button>
+      <div class="row" style="justify-content:center"><button class="btn ghost" id="bHall">High scores</button><button class="btn ghost" id="bHow">How to play</button></div>
+    </div>
+  </div>
+</div>
+
+<style>
+#title{z-index:15;background:transparent;place-items:center start;padding-left:max(16px,6vw)}
+@media(max-width:760px){#title{place-items:center;padding-left:12px}}
+#modal.bottomm{align-content:end;background:linear-gradient(180deg,rgba(6,6,9,0) 30%,rgba(6,6,9,.72))}
+#mapHead{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:6;display:flex;align-items:center;gap:12px;padding:8px 10px 8px 16px;max-width:96vw}
+#mapHead h2{flex:none;font-size:20px;color:var(--brass);white-space:nowrap}
+#mapHead .mini{max-width:420px}
+#mapTip{position:fixed;z-index:7;width:280px;padding:10px 12px;font-size:14px;pointer-events:none}
+@media(max-width:700px){#mapHead .mini{display:none}}
+</style>
+<div id="mapHead" class="plate hidden"><h2>Take the subway</h2><span class="mini" id="mapDay"></span><button class="btn ghost small" id="bMapBack">Stay here <span class="key">Esc</span></button></div>
+<div id="mapTip" class="plate hidden"></div>
+<div id="modal" class="screen hidden"><div id="msheet" class="sheet plate"></div></div>
+<script>
+{
+// ============================================================ helpers
+const TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+let RNGf = Math.random; const RNG = () => RNGf();
+const rnd = (a, b) => a + RNG() * (b - a), ri = (a, b) => Math.floor(rnd(a, b + 1));
+const pick = a => a[Math.floor(RNG() * a.length)];
+function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulb(seed) { let a = seed | 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, f) => a + (b - a) * f;
+const fmt = n => Math.round(n).toLocaleString('en-GB');
+const money = n => `${n < 0 ? '−' : ''}$${fmt(Math.abs(n))}`;
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+function shade(hex, f) {
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const tt = f < 0 ? 0 : 255, p = Math.abs(f);
+  r = Math.round((tt - r) * p + r); g = Math.round((tt - g) * p + g); b = Math.round((tt - b) * p + b);
+  return `rgb(${r},${g},${b})`;
+}
+function rr(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
+function circ(c, x, y, r) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+function ell(c, x, y, rx, ry, rot = 0) { c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, TAU); c.fill(); }
+function shadowE(c, x, y, w) { c.fillStyle = 'rgba(0,0,0,.28)'; ell(c, x, y, w, w * 0.26); }
+function seeded(seed) { return () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }; }
+
+// ============================================================ sound: tiny synth
+const Snd = {
+  ctx: null, vol: 0.55, on: true, last: {},
+  init() { if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; } try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.master = this.ctx.createGain(); this.master.gain.value = this.on ? this.vol : 0; this.master.connect(this.ctx.destination); this.nb = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate); const d = this.nb.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } catch (e) { this.ctx = null; } },
+  toggle() { this.on = !this.on; if (this.master) this.master.gain.value = this.on ? this.vol : 0; try { localStorage.setItem('dw-sound', this.on ? '1' : '0'); } catch (e) { } },
+  env(g, t, a, peak, dur) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); },
+  tone(f, dur, type, peak, f2, delay = 0) { const c = this.ctx, t = c.currentTime + delay, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur); this.env(g, t, 0.006, peak, dur); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.03); },
+  noise(dur, freq, q, peak, type = 'bandpass', delay = 0) { const c = this.ctx, t = c.currentTime + delay, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; s.playbackRate.value = 0.7 + Math.random() * 0.6; f.type = type; f.frequency.value = freq; f.Q.value = q; this.env(g, t, 0.004, peak, dur); s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + dur + 0.03); },
+  play(name) {
+    if (!this.ctx || !this.on) return;
+    const n = this.ctx.currentTime; if (this.last[name] && n - this.last[name] < 0.04) return; this.last[name] = n;
+    const T = (f, d, ty, p, f2, dl) => this.tone(f, d, ty, p, f2, dl), N = (d, f, q, p, ty, dl) => this.noise(d, f, q, p, ty, dl);
+    switch (name) {
+      case 'click': T(900, 0.04, 'square', 0.03); break;
+      case 'coin': T(1300, 0.07, 'square', 0.04); T(1950, 0.12, 'square', 0.03, null, 0.06); break;
+      case 'buy': N(0.08, 500, 1, 0.18, 'lowpass'); T(1100, 0.07, 'square', 0.03, null, 0.04); T(1650, 0.1, 'square', 0.025, null, 0.1); break;
+      case 'sell': for (let i = 0; i < 4; i++) T(1200 + i * 220, 0.09, 'square', 0.03, null, i * 0.055); break;
+      case 'bell': T(988, 0.9, 'triangle', 0.12, 980); T(1976, 0.5, 'sine', 0.04); T(988, 0.8, 'triangle', 0.1, 980, 0.32); T(1976, 0.4, 'sine', 0.03, null, 0.32); break;
+      case 'cart': for (let i = 0; i < 6; i++) { N(0.05, 260, 2, 0.12, 'bandpass', i * 0.16); T(i % 2 ? 520 : 440, 0.05, 'triangle', 0.05, null, i * 0.16 + 0.02); } N(1.0, 120, 0.5, 0.06, 'lowpass'); break;
+      case 'quack': for (let i = 0; i < 2; i++) { T(620, 0.16, 'sawtooth', 0.07, 330, i * 0.22); N(0.14, 1100, 3, 0.06, 'bandpass', i * 0.22); } break;
+      case 'ogre': T(92, 0.7, 'sawtooth', 0.09, 58); N(0.6, 220, 0.7, 0.08, 'lowpass'); break;
+      case 'lute': [392, 494, 587, 784, 587, 494].forEach((f, i) => T(f, 0.35, 'triangle', 0.07, null, i * 0.11)); break;
+      case 'fanfare': [523, 659, 784, 1047].forEach((f, i) => { T(f, 0.3, 'square', 0.04, null, i * 0.13); T(f / 2, 0.3, 'triangle', 0.06, null, i * 0.13); }); T(1047, 0.9, 'square', 0.04, null, 0.55); break;
+      case 'doom': T(110, 1.6, 'sawtooth', 0.06, 104); T(131, 1.6, 'sawtooth', 0.04, 123, 0.05); T(55, 2, 'sine', 0.2, 50); break;
+      case 'clash': N(0.14, 3400, 6, 0.16); T(1500, 0.12, 'square', 0.03, 900); break;
+      case 'hit': N(0.1, 420, 1, 0.24, 'lowpass'); break;
+      case 'hurt': T(300, 0.25, 'square', 0.06, 120); N(0.15, 600, 1, 0.12, 'lowpass'); break;
+      case 'whistle': T(1800, 0.6, 'sine', 0.1, 1500); T(1800, 0.5, 'sine', 0.1, 1400, 0.65); break;
+      case 'page': N(0.18, 3000, 0.8, 0.06, 'highpass'); break;
+      case 'thud': T(90, 0.25, 'sine', 0.28, 50); N(0.12, 300, 1, 0.1, 'lowpass'); break;
+      case 'heal': [523, 659, 784, 988, 1175].forEach((f, i) => T(f, 0.25, 'sine', 0.06, f * 1.02, i * 0.07)); break;
+      case 'magic': for (let i = 0; i < 7; i++) T(1400 + Math.random() * 1600, 0.18, 'sine', 0.04, null, i * 0.05); break;
+      case 'run': for (let i = 0; i < 5; i++) N(0.04, 700, 2, 0.12, 'bandpass', i * 0.09); break;
+      case 'bolt': N(0.12, 2200, 2, 0.1, 'bandpass'); T(700, 0.1, 'triangle', 0.05, 200); break;
+      case 'deny': T(220, 0.15, 'square', 0.05); T(180, 0.2, 'square', 0.05, null, 0.12); break;
+      case 'train': for (let i = 0; i < 8; i++) { N(0.07, 180, 1.5, 0.12, 'lowpass', i * 0.13); N(0.05, 900, 3, 0.04, 'bandpass', i * 0.13 + 0.06); } T(660, 0.5, 'square', 0.025, 640, 0.9); T(554, 0.6, 'square', 0.025, 540, 1.3); break;
+      case 'siren': for (let i = 0; i < 3; i++) { T(700, 0.3, 'sawtooth', 0.04, 1100, i * 0.6); T(1100, 0.3, 'sawtooth', 0.04, 700, i * 0.6 + 0.3); } break;
+      case 'shot': N(0.18, 1200, 0.5, 0.35, 'lowpass'); N(0.05, 4000, 1, 0.2, 'highpass'); T(140, 0.2, 'sine', 0.2, 50); break;
+      case 'extra': T(523, 0.12, 'square', 0.04); T(659, 0.12, 'square', 0.04, null, 0.12); T(784, 0.25, 'square', 0.04, null, 0.24); break;
+      case 'cash': T(1600, 0.06, 'square', 0.04); T(2100, 0.25, 'triangle', 0.05, null, 0.06); N(0.12, 3000, 1, 0.08, 'highpass'); break;
+      case 'sneeze': N(0.08, 1500, 1, 0.08, 'bandpass'); N(0.3, 2600, 0.6, 0.12, 'highpass', 0.18); break;
+    }
+  },
+};
+try { Snd.on = localStorage.getItem('dw-sound') !== '0'; } catch (e) { }
+
+// ============================================================ art: figures
+// fig(): a chunky storybook person, feet at (x,y). About 58 units tall at s=1.
+function fig(c, x, y, s, o, t) {
+  o = o || {}; const w = o.w || 1, skin = o.skin || '#e9c4a0', body = o.body || '#6b4f33';
+  c.save(); c.translate(x, y); c.scale(o.flip ? -s : s, s);
+  c.fillStyle = 'rgba(0,0,0,.28)'; ell(c, 0, 0, 13 * w, 3.4);
+  const wk = o.walk ? Math.sin(t * 13 + (o.ph || 0)) : 0, bob = o.walk ? -Math.abs(wk) * 1.6 : Math.sin(t * 2.4 + (o.ph || 0)) * 0.7;
+  const top = -40, bot = o.robe ? 0 : -13, tw = 9 * w, bw = (o.robe ? 13 : 11) * w, hy = -49;
+  if (!o.robe) {
+    for (const [lx, d] of [[-4 * w, wk], [4 * w, -wk]]) {
+      c.fillStyle = o.legs || '#3e2c1e'; rr(c, lx - 2.6 + d * 2, -15, 5.2, 13, 2); c.fill();
+      c.fillStyle = o.boots || '#2a1d14'; rr(c, lx - 3 + d * 2.4, -4, 7, 4, 2); c.fill();
+    }
+  }
+  c.translate(0, bob);
+  if (o.sack) {
+    const r = 5 + o.sack * 9, bx = -tw - 1, by = top + 12;
+    const g = c.createLinearGradient(bx - r, 0, bx + r, 0); g.addColorStop(0, '#4a4a5a'); g.addColorStop(1, '#25252e');
+    c.fillStyle = g; rr(c, bx - r, by - r * 0.7, r * 2, r * 1.4, r * 0.5); c.fill();
+    c.strokeStyle = '#1a1a20'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(bx - r * 0.6, by - r * 0.7); c.quadraticCurveTo(bx, by - r * 1.6, bx + r * 0.6, by - r * 0.7); c.stroke();
+    c.fillStyle = '#c0392b'; c.fillRect(bx - r, by - 1, r * 2, 2);
+  }
+  if (o.hat === 'hood' || o.cape) { c.fillStyle = shade(o.hood || body, -0.25); c.beginPath(); c.moveTo(-tw - 1, top - 1); c.lineTo(tw + 1, top - 1); c.lineTo(bw + 2, bot - 2); c.lineTo(-bw - 2, bot - 2); c.fill(); }
+  const g = c.createLinearGradient(-bw, 0, bw, 0); g.addColorStop(0, shade(body, 0.22)); g.addColorStop(0.55, body); g.addColorStop(1, shade(body, -0.35));
+  c.fillStyle = g; c.beginPath(); c.moveTo(-tw, top + 4); c.quadraticCurveTo(-tw, top, -tw + 4, top); c.lineTo(tw - 4, top); c.quadraticCurveTo(tw, top, tw, top + 4);
+  c.lineTo(bw, bot); c.quadraticCurveTo(0, bot + 3, -bw, bot); c.closePath(); c.fill();
+  c.strokeStyle = 'rgba(255,240,210,.22)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(-tw + 1, top + 4); c.lineTo(-bw + 1, bot - 1); c.stroke();
+  if (o.trim) { c.fillStyle = o.trim; c.fillRect(-1.6, top, 3.2, bot - top); }
+  if (o.apron) { c.fillStyle = o.apron; rr(c, -tw + 2, top + 12, 2 * tw - 4, bot - top - 12, 3); c.fill(); }
+  if (!o.robe && !o.apron) { c.fillStyle = o.belt || '#3a2616'; c.fillRect(-tw - 0.4, -22, 2 * tw + 0.8, 3); c.fillStyle = '#e2b955'; c.fillRect(-1.5, -22, 3, 3); }
+  if (o.plate) { c.fillStyle = '#b9bec6'; rr(c, -tw + 1, top + 1, 2 * tw - 2, 15, 4); c.fill(); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-tw + 3, top + 3, 3, 10); }
+  else if (o.mail) { c.fillStyle = 'rgba(160,166,176,.55)'; rr(c, -tw + 1, top + 1, 2 * tw - 2, 16, 4); c.fill(); }
+  // arms
+  const sl = shade(body, -0.12), swing = o.walk ? wk * 3 : 0;
+  c.fillStyle = sl; rr(c, -tw - 4, top + 2 + swing * 0.3, 4.6, 17, 2.2); c.fill();
+  c.fillStyle = skin; circ(c, -tw - 1.7, top + 20 + swing * 0.3, 2.6);
+  const arm = o.armUp ? -1 : 0;
+  c.save(); c.translate(tw + 1.8, top + 3); c.rotate(arm ? -2.3 + Math.sin(t * 18) * 0.25 : -swing * 0.04);
+  c.fillStyle = sl; rr(c, -2.3, -1, 4.6, 17, 2.2); c.fill(); c.fillStyle = skin; circ(c, 0, 17, 2.6);
+  if (o.item) item(c, o.item, 0, 17, t, o);
+  c.restore();
+  if (o.chain) { c.strokeStyle = '#f2c230'; c.lineWidth = 1.2; c.beginPath(); c.arc(0, top - 2, 6, 0.3, Math.PI - 0.3); c.stroke(); }
+  if (o.tie) { c.fillStyle = o.tie; c.beginPath(); c.moveTo(-1.5, top); c.lineTo(1.5, top); c.lineTo(2.4, top + 14); c.lineTo(0, top + 17); c.lineTo(-2.4, top + 14); c.fill(); }
+  if (o.lapel) { c.fillStyle = o.lapel; c.beginPath(); c.moveTo(-tw + 2, top); c.lineTo(-1, top + 14); c.lineTo(-5, top); c.fill(); c.beginPath(); c.moveTo(tw - 2, top); c.lineTo(1, top + 14); c.lineTo(5, top); c.fill(); }
+  if (o.badge) { c.fillStyle = '#f2c230'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, rr2 = i % 2 ? 1.2 : 2.6; c.lineTo(-4 + Math.cos(a) * rr2, top + 8 + Math.sin(a) * rr2); } c.fill(); }
+  if (o.bowtie) { c.fillStyle = '#c0392b'; c.beginPath(); c.moveTo(0, top + 1); c.lineTo(-5, top - 2); c.lineTo(-5, top + 4); c.closePath(); c.moveTo(0, top + 1); c.lineTo(5, top - 2); c.lineTo(5, top + 4); c.fill(); }
+  // head
+  if (o.hat === 'hood') { c.fillStyle = shade(o.hood || body, -0.08); circ(c, 0, hy, 11.5); }
+  if (o.hat === 'afro') { c.fillStyle = o.hair || '#1d1612'; circ(c, 0, hy - 4, 12.5); }
+  if (o.hair) { c.fillStyle = o.hair; circ(c, 0, hy - 1, 9.6); }
+  if (o.ears) { c.fillStyle = skin; for (const sx of [-1, 1]) { c.beginPath(); c.moveTo(sx * 7, hy - 2); c.lineTo(sx * 17, hy - 7); c.lineTo(sx * 7, hy + 3); c.fill(); } }
+  c.fillStyle = skin; circ(c, 0, hy, 8.5);
+  c.fillStyle = 'rgba(255,255,255,.16)'; circ(c, -2.6, hy - 3, 3.6);
+  const blink = ((t + (o.ph || 0) * 3) % 3.9) < 0.12;
+  c.fillStyle = '#21160e';
+  if (blink) { c.fillRect(-4.4, hy - 0.6, 3, 1); c.fillRect(1.6, hy - 0.6, 3, 1); }
+  else { circ(c, -2.9, hy - 0.3, o.bigEyes ? 1.9 : 1.35); circ(c, 3.1, hy - 0.3, o.bigEyes ? 1.9 : 1.35); c.fillStyle = '#fff'; circ(c, -2.5, hy - 0.8, 0.45); circ(c, 3.5, hy - 0.8, 0.45); }
+  if (o.brow) { c.strokeStyle = '#21160e'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-5, hy - 4.5 + (o.brow === 'cross' ? -1 : 0)); c.lineTo(-1.5, hy - 3.2 + (o.brow === 'cross' ? 1 : 0)); c.moveTo(5.2, hy - 4.5 + (o.brow === 'cross' ? -1 : 0)); c.lineTo(1.7, hy - 3.2 + (o.brow === 'cross' ? 1 : 0)); c.stroke(); }
+  c.fillStyle = shade(skin, -0.16); circ(c, 1.6, hy + 2.2, o.nose || 1.8);
+  if (o.specs) { c.strokeStyle = '#e2b955'; c.lineWidth = 0.8; c.beginPath(); c.arc(-2.9, hy - 0.3, 2.4, 0, TAU); c.moveTo(5.5, hy - 0.3); c.arc(3.1, hy - 0.3, 2.4, 0, TAU); c.stroke(); }
+  c.strokeStyle = '#5a2a1a'; c.lineWidth = 1;
+  if (o.grin) { c.beginPath(); c.arc(0.6, hy + 3.6, 3, 0.15, Math.PI - 0.15); c.stroke(); }
+  else if (o.frown) { c.beginPath(); c.arc(0.6, hy + 7.2, 2.6, Math.PI + 0.4, -0.4); c.stroke(); }
+  else { c.beginPath(); c.moveTo(-1, hy + 5); c.lineTo(2.6, hy + 4.6); c.stroke(); }
+  if (o.tusks) { c.fillStyle = '#fff6dc'; for (const sx of [-2.8, 3.6]) { c.beginPath(); c.moveTo(sx - 1, hy + 5.4); c.lineTo(sx + 1, hy + 5.4); c.lineTo(sx, hy + 2); c.fill(); } }
+  if (o.stache) { c.fillStyle = o.stache; c.beginPath(); c.moveTo(1, hy + 3.4); c.quadraticCurveTo(-3, hy + 2.6, -6, hy + 1); c.quadraticCurveTo(-3, hy + 5, 1, hy + 4.4); c.quadraticCurveTo(5, hy + 5, 8, hy + 1); c.quadraticCurveTo(5, hy + 2.6, 1, hy + 3.4); c.fill(); }
+  if (o.beard) { c.fillStyle = o.beard; c.beginPath(); c.moveTo(-7.6, hy + 1); c.quadraticCurveTo(-6, hy + 15, 0.5, hy + (o.longBeard ? 22 : 14)); c.quadraticCurveTo(7, hy + 15, 8.2, hy + 1); c.quadraticCurveTo(0.5, hy + 7, -7.6, hy + 1); c.fill(); }
+  if (o.shades) { c.fillStyle = '#111'; rr(c, -6, hy - 2.4, 5.2, 3.2, 1.2); c.fill(); rr(c, 1, hy - 2.4, 5.2, 3.2, 1.2); c.fill(); c.fillRect(-1, hy - 1.6, 2, 0.9); c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(-5, hy - 2, 1.4, 1); c.fillRect(2, hy - 2, 1.4, 1); }
+  if (o.cigar) { c.fillStyle = '#6b4a2c'; c.fillRect(2.5, hy + 4, 7, 1.8); c.fillStyle = `rgba(255,120,40,${0.7 + Math.sin(t * 6) * 0.3})`; c.fillRect(9.5, hy + 4, 1.2, 1.8); for (let i = 0; i < 3; i++) { const f = (t * 0.5 + i / 3) % 1; c.fillStyle = `rgba(220,220,220,${0.4 * (1 - f)})`; circ(c, 11 + f * 6, hy + 3 - f * 16, 1 + f * 3); } }
+  hat(c, o, hy, t, body);
+  c.restore();
+}
+function hat(c, o, hy, t, body) {
+  const h = o.hat;
+  if (h === 'hood') { c.fillStyle = o.hood || body; c.beginPath(); c.moveTo(-10.5, hy + 4); c.quadraticCurveTo(-12, hy - 13, 0, hy - 13); c.quadraticCurveTo(12, hy - 13, 10.5, hy + 4); c.quadraticCurveTo(9, hy - 5, 0, hy - 6); c.quadraticCurveTo(-9, hy - 5, -10.5, hy + 4); c.fill(); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(-7, hy - 6, 14, 3); }
+  else if (h === 'helm') { const g = c.createLinearGradient(-9, 0, 9, 0); g.addColorStop(0, '#dfe3e8'); g.addColorStop(1, '#7d8590'); c.fillStyle = g; c.beginPath(); c.arc(0, hy - 3, 9, Math.PI, 0); c.fill(); ell(c, 0, hy - 3, 13, 2.8); if (o.plume) { c.fillStyle = o.plume; ell(c, 2, hy - 14, 3, 6, 0.4 + Math.sin(t * 3) * 0.1); } }
+  else if (h === 'mitre') { c.fillStyle = '#f7f1e3'; c.beginPath(); c.moveTo(-7, hy - 5); c.lineTo(-7, hy - 17); c.quadraticCurveTo(0, hy - 30, 7, hy - 17); c.lineTo(7, hy - 5); c.fill(); c.fillStyle = '#e2b955'; c.fillRect(-7, hy - 8, 14, 2.4); c.fillRect(-1.2, hy - 24, 2.4, 17); c.fillRect(-4, hy - 17, 8, 2.2); }
+  else if (h === 'wizard') { c.fillStyle = o.hatC || '#5b3b8c'; c.beginPath(); c.moveTo(-9, hy - 5); c.lineTo(9, hy - 5); c.lineTo(3, hy - 22); c.quadraticCurveTo(5, hy - 33, 12, hy - 31); c.quadraticCurveTo(2, hy - 30, -2, hy - 22); c.closePath(); c.fill(); ell(c, 0, hy - 5, 13, 2.8); c.fillStyle = '#ffe27a'; circ(c, -1, hy - 12, 1.2); circ(c, 3, hy - 18, 0.9); }
+  else if (h === 'tricorn') { c.fillStyle = '#2b2622'; c.beginPath(); c.moveTo(-13, hy - 5); c.quadraticCurveTo(0, hy - 2, 13, hy - 5); c.lineTo(8, hy - 13); c.quadraticCurveTo(0, hy - 17, -8, hy - 13); c.fill(); c.fillStyle = '#e2b955'; c.fillRect(-11, hy - 6, 22, 1.6); c.fillStyle = o.plume || '#d8492c'; ell(c, -7, hy - 15, 2.5, 7, -0.8 + Math.sin(t * 4) * 0.12); }
+  else if (h === 'crown') { c.fillStyle = '#e8c34a'; c.beginPath(); c.moveTo(-8, hy - 5); c.lineTo(-8, hy - 15); c.lineTo(-4, hy - 10); c.lineTo(0, hy - 17); c.lineTo(4, hy - 10); c.lineTo(8, hy - 15); c.lineTo(8, hy - 5); c.fill(); c.fillStyle = '#d8492c'; circ(c, 0, hy - 8, 1.6); c.fillStyle = '#3d7dd8'; circ(c, -5, hy - 8, 1.2); circ(c, 5, hy - 8, 1.2); }
+  else if (h === 'gnome') { c.fillStyle = '#c0392b'; c.beginPath(); c.moveTo(-9, hy - 4); c.lineTo(9, hy - 4); c.quadraticCurveTo(4, hy - 24, -2, hy - 34); c.quadraticCurveTo(-4, hy - 18, -9, hy - 4); c.fill(); c.fillStyle = 'rgba(255,255,255,.18)'; c.fillRect(-7, hy - 7, 14, 2); }
+  else if (h === 'cap') { c.fillStyle = o.hatC || '#2f6b4a'; ell(c, 0, hy - 6, 11, 5, -0.15); c.strokeStyle = o.plume || '#f3ead2'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(4, hy - 9); c.quadraticCurveTo(14, hy - 22 + Math.sin(t * 4) * 2, 20, hy - 14); c.stroke(); }
+  else if (h === 'bun') { c.fillStyle = o.hair || '#1d1a1e'; c.beginPath(); c.arc(0, hy - 2, 9.4, Math.PI * 1.05, -0.05); c.fill(); circ(c, 0, hy - 14, 5.5); c.fillStyle = '#e2b955'; c.fillRect(-6, hy - 15, 12, 1.2); }
+  else if (h === 'tophat') { c.fillStyle = '#1f1a1c'; rr(c, -7, hy - 24, 14, 18, 1.5); c.fill(); ell(c, 0, hy - 6, 12, 2.6); c.fillStyle = '#7a2533'; c.fillRect(-7, hy - 10, 14, 3); }
+  else if (h === 'feather') { c.fillStyle = '#2d6a46'; c.beginPath(); c.moveTo(-12, hy - 4); c.quadraticCurveTo(-2, hy - 20, 12, hy - 5); c.closePath(); c.fill(); c.fillStyle = '#e2b955'; ell(c, 2, hy - 18, 2.4, 9, 1.0 + Math.sin(t * 3) * 0.1); }
+  else if (h === 'fedora') { c.fillStyle = o.hatC || '#2a2420'; ell(c, 0, hy - 5, 13.5, 3); c.beginPath(); c.moveTo(-8, hy - 5); c.quadraticCurveTo(-8, hy - 17, 0, hy - 15); c.quadraticCurveTo(8, hy - 17, 8, hy - 5); c.fill(); c.fillStyle = o.band || '#7a2533'; c.fillRect(-8, hy - 8, 16, 2.4); }
+  else if (h === 'cop') { c.fillStyle = '#1e2a4a'; c.beginPath(); c.moveTo(-10, hy - 6); c.lineTo(10, hy - 6); c.lineTo(11, hy - 14); c.quadraticCurveTo(0, hy - 19, -11, hy - 14); c.closePath(); c.fill(); c.fillStyle = '#111'; ell(c, 2, hy - 5.5, 10, 2.2, 0.05); c.fillStyle = '#f2c230'; circ(c, 0, hy - 11, 2); }
+  else if (h === 'bball') { c.fillStyle = o.hatC || '#c0392b'; c.beginPath(); c.arc(0, hy - 4, 9, Math.PI, 0); c.fill(); ell(c, 7, hy - 4, 8, 2); c.fillStyle = '#fff'; circ(c, 0, hy - 12.6, 1.2); }
+  else if (h === 'slick') { c.fillStyle = o.hair || '#141414'; c.beginPath(); c.arc(0, hy - 2, 9.2, Math.PI * 1.05, -0.05); c.fill(); c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(-4, hy - 10, 6, 1.2); }
+  else if (h === 'beanie') { c.fillStyle = o.hatC || '#2f6b4a'; c.beginPath(); c.arc(0, hy - 3, 9.4, Math.PI, 0); c.fill(); c.fillRect(-9.6, hy - 5, 19.2, 3); c.fillStyle = o.hatC2 || '#f2c230'; circ(c, 0, hy - 13, 2.4); }
+  else if (h === 'afro') { c.fillStyle = o.hair || '#1d1612'; circ(c, 0, hy - 5, 12.5); }
+  else if (h === 'visor') { c.fillStyle = 'rgba(60,160,90,.85)'; ell(c, 4, hy - 6, 10, 2.4); c.fillStyle = '#ddd'; c.fillRect(-8, hy - 8, 16, 2); }
+  else if (h === 'cowl') { c.fillStyle = o.hood || '#6b4b2e'; c.beginPath(); c.arc(0, hy - 1, 10, Math.PI * 1.02, -0.02); c.fill(); c.fillStyle = shade(skin_(o), 0.1); circ(c, 0, hy - 6, 4); }
+}
+const skin_ = o => o.skin || '#e9c4a0';
+function item(c, it, x, y, t, o) {
+  c.save(); c.translate(x, y);
+  if (it === 'bell') { c.rotate(Math.sin(t * (o.ring ? 22 : 3)) * (o.ring ? 0.7 : 0.15)); c.fillStyle = '#4a3222'; c.fillRect(-1, -6, 2, 6); c.fillStyle = '#e2b955'; c.beginPath(); c.moveTo(-3, 0); c.quadraticCurveTo(-4, 8, -6, 10); c.lineTo(6, 10); c.quadraticCurveTo(4, 8, 3, 0); c.fill(); c.fillStyle = '#9c7422'; circ(c, 0, 11, 1.5); }
+  else if (it === 'halberd') { c.fillStyle = '#6b4a2c'; c.fillRect(-1, -46, 2.2, 58); c.fillStyle = '#c8ccd6'; c.beginPath(); c.moveTo(1, -42); c.quadraticCurveTo(10, -38, 9, -28); c.lineTo(1, -32); c.fill(); c.beginPath(); c.moveTo(-1, -46); c.lineTo(0.1, -54); c.lineTo(1.2, -46); c.fill(); }
+  else if (it === 'lute') { c.rotate(-0.9); c.fillStyle = '#9a6233'; ell(c, -2, -2, 6, 8); c.fillStyle = '#4a3222'; circ(c, -2, -3, 1.8); c.fillStyle = '#6b4a2c'; c.fillRect(-3, -20, 2.4, 12); }
+  else if (it === 'staff') { c.fillStyle = '#6b4a2c'; c.fillRect(-1, -40, 2.2, 52); c.fillStyle = `rgba(160,255,200,${0.5 + Math.sin(t * 5) * 0.3})`; circ(c, 0, -42, 4.5); c.fillStyle = '#fff'; circ(c, -1, -43, 1.4); }
+  else if (it === 'ledger') { c.fillStyle = '#7a2533'; rr(c, -5, -4, 11, 13, 1.5); c.fill(); c.fillStyle = '#f3ead2'; c.fillRect(5, -3, 1.2, 11); }
+  else if (it === 'teacup') { c.fillStyle = '#f7f1e3'; rr(c, -3, -5, 6, 5, 1.5); c.fill(); ell(c, 0, 0.4, 5, 1.2); c.strokeStyle = '#f7f1e3'; c.lineWidth = 1; c.beginPath(); c.arc(3.5, -3, 1.6, -1.5, 1.5); c.stroke(); }
+  else if (it === 'flask') { c.fillStyle = 'rgba(140,200,255,.8)'; ell(c, 0, 1, 4.4, 5); c.fillStyle = '#8a6a44'; c.fillRect(-1, -6, 2, 3); }
+  else if (it === 'ladle') { c.fillStyle = '#b8bec8'; c.fillRect(-0.8, -16, 1.6, 18); ell(c, 0, -17, 3.2, 2.2); }
+  else if (it === 'xbow') { c.fillStyle = '#6b4a2c'; c.fillRect(-1.5, -10, 3, 16); c.strokeStyle = '#3e2c1e'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, -4, 9, Math.PI * 1.15, Math.PI * 1.85); c.stroke(); }
+  else if (it === 'wand') { c.fillStyle = '#3e2c1e'; c.fillRect(-0.8, -14, 1.6, 16); c.fillStyle = `rgba(255,${150 + Math.sin(t * 9) * 60},60,.9)`; circ(c, 0, -15, 2.4 + Math.sin(t * 9) * 0.6); }
+  else if (it === 'scroll') { c.fillStyle = '#f3ead2'; c.fillRect(-4, -3, 8, 12); c.fillStyle = '#c9b48a'; ell(c, 0, -3, 4.5, 1.5); ell(c, 0, 9, 4.5, 1.5); }
+  else if (it === 'gun') { c.fillStyle = '#26262a'; c.fillRect(-2, -3, 11, 3.4); c.fillRect(-2, -3, 3.4, 8); c.fillStyle = '#4a3222'; c.fillRect(-1.6, 1, 2.6, 4); }
+  else if (it === 'stick') { c.save(); c.rotate(0.5); c.fillStyle = '#1b1b1f'; rr(c, -1.4, -4, 2.8, 20, 1); c.fill(); c.restore(); }
+  else if (it === 'paper') { c.fillStyle = '#ecebe4'; c.fillRect(-6, -6, 12, 14); c.fillStyle = '#222'; c.fillRect(-5, -4.5, 10, 2.2); for (let i = 0; i < 4; i++) c.fillRect(-5, -1 + i * 2.2, 10 - (i % 2) * 3, 0.8); }
+  else if (it === 'boombox') { c.fillStyle = '#c8ccd6'; rr(c, -10, -6, 20, 11, 2); c.fill(); c.fillStyle = '#2a2a30'; const p = 2.8 + Math.abs(Math.sin(t * 8)) * 0.6; circ(c, -5.5, 0, p); circ(c, 5.5, 0, p); c.fillStyle = '#e84a8a'; c.fillRect(-2, -4, 4, 2); c.strokeStyle = '#555'; c.lineWidth = 1; c.beginPath(); c.moveTo(-7, -6); c.lineTo(-5, -10); c.lineTo(5, -10); c.lineTo(7, -6); c.stroke(); }
+  else if (it === 'briefcase') { c.fillStyle = '#5a3a22'; rr(c, -7, -1, 14, 10, 1.5); c.fill(); c.fillStyle = '#f2c230'; c.fillRect(-1, 0, 2, 2); c.strokeStyle = '#3a2614'; c.lineWidth = 1.2; c.beginPath(); c.arc(0, -1, 2.6, Math.PI, 0); c.stroke(); }
+  else if (it === 'clipboard') { c.fillStyle = '#8a6a44'; c.fillRect(-5, -4, 10, 13); c.fillStyle = '#fff'; c.fillRect(-4, -2, 8, 10); }
+  else if (it === 'fan') { c.fillStyle = '#d8492c'; c.rotate(Math.sin(t * 8) * 0.5); c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, 13, -2.2, -0.9); c.fill(); }
+  c.restore();
+}
+
+// ============================================================ data: the 1984 New York drug market
+const GOODS = [
+  { id: 'coke', name: 'Cocaine', note: 'Peruvian, allegedly', lo: 15000, hi: 29000 },
+  { id: 'heroin', name: 'Heroin', note: 'Cut with who knows what', lo: 5500, hi: 13000 },
+  { id: 'acid', name: 'Acid', note: 'Blotter with smiley faces', lo: 1000, hi: 4400 },
+  { id: 'mda', name: 'MDA', note: 'The love drug, it says here', lo: 1500, hi: 4400 },
+  { id: 'pcp', name: 'PCP', note: 'Angel dust, devil prices', lo: 1000, hi: 2500 },
+  { id: 'hash', name: 'Hashish', note: 'Via the Marrakesh Express', lo: 480, hi: 1280 },
+  { id: 'shrooms', name: 'Shrooms', note: 'Not the pizza kind', lo: 630, hi: 1300 },
+  { id: 'opium', name: 'Opium', note: 'Very 19th century', lo: 540, hi: 1250 },
+  { id: 'weed', name: 'Weed', note: 'Smells like a dorm room', lo: 315, hi: 890 },
+  { id: 'peyote', name: 'Peyote', note: 'Ask a cactus', lo: 220, hi: 700 },
+  { id: 'speed', name: 'Speed', note: 'Gone before you know it', lo: 90, hi: 250 },
+  { id: 'ludes', name: 'Ludes', note: 'Disco never died', lo: 11, hi: 60 },
+];
+const GI = {}; GOODS.forEach((g, i) => { GI[g.id] = g; g.i = i; });
+const DIST = [
+  { id: 'bronx', name: 'The Bronx', blurb: 'Home turf, under the El. Dishonest Harry the loan shark, the bank and your stash are all here.', bias: { weed: 0.95 }, risk: 0 },
+  { id: 'ghetto', name: 'The Ghetto', blurb: 'Burnt-out blocks and cheap stock. Dan\u2019s House of Guns is round the back.', bias: { heroin: 0.85, ludes: 0.85, speed: 0.9, pcp: 0.85 }, risk: 0.03 },
+  { id: 'park', name: 'Central Park', blurb: 'Joggers, pigeons, and the old lady who knows things. Mostly nonsense, sometimes gold.', bias: { weed: 0.9, acid: 1.08, shrooms: 0.9 }, risk: 0.02 },
+  { id: 'manhattan', name: 'Manhattan', blurb: 'Wall Street money, Midtown cops, Sal\u2019s Surplus and the hospital. Cocaine sells best here.', bias: { coke: 1.12, heroin: 1.05, mda: 1.08 }, risk: 0.07 },
+  { id: 'coney', name: 'Coney Island', blurb: 'The boardwalk, the Cyclone, and a shell game that is definitely fair.', bias: { acid: 0.88, speed: 1.08, peyote: 0.85 }, risk: 0.01 },
+  { id: 'brooklyn', name: 'Brooklyn', blurb: 'Brownstones, the bridge, and the Rusty Nail, where rumours cost a round.', bias: { ludes: 1.1, coke: 0.96, hash: 0.9, opium: 1.1 }, risk: 0.02 },
+];
+const GUNS = [
+  { id: 'ruger', name: 'Ruger', cost: 2900, acc: 0.5 },
+  { id: 'baretta', name: 'Baretta', cost: 3000, acc: 0.55 },
+  { id: 'sns', name: 'Saturday Night Special', cost: 3100, acc: 0.62 },
+  { id: 'special', name: '.38 Special', cost: 3500, acc: 0.7 },
+];
+const GUN_SPACE = 4;
+const GEAR = [
+  { id: 'backpack', name: 'Backpack', note: '+20 space. Has a Smurf on it.', cost: 450, add: 20, max: 3 },
+  { id: 'coat', name: 'Bigger trenchcoat', note: '+40 space. The lining has pockets in its pockets.', cost: 1500, add: 40, max: 2 },
+  { id: 'chest', name: 'Steamer chest on wheels', note: '+90 space. Squeaks. Harder to run with.', cost: 6500, add: 90, max: 1 },
+  { id: 'sneakers', name: 'Air sneakers', note: 'Run from the cops much more easily.', cost: 900, max: 1 },
+  { id: 'treats', name: 'Doggie treats (3)', note: 'Distract police dogs so you keep your stash.', cost: 300, max: 99 },
+  { id: 'pager', name: 'Pager', note: 'Your connect beeps you a hot tip every few days.', cost: 2500, max: 1 },
+  { id: 'walkman', name: 'Walkman', note: 'Does absolutely nothing. Looks incredible.', cost: 200, max: 1 },
+];
+const DANS = [
+  { id: 'vest', name: 'Bulletproof vest', note: 'Stops 40% of the hurt. Mostly.', cost: 4000 },
+];
+const LADY = [
+  'Did you know pigeons can\u2019t read? I\u2019ve tested this extensively.', 'My late husband was a parking meter. Lovely man.', 'Never trust a man who irons his jeans.',
+  'I once saw Sinatra buy a hot dog. He paid in quarters.', 'The moon is closer on Tuesdays. Look it up.', 'You have the eyes of a very honest accountant.',
+  'I keep my savings in a cat. The cat knows.', 'They put fluoride in the subway. That\u2019s why it\u2019s so shiny.', 'Disco isn\u2019t dead, dear. It\u2019s hiding in Queens.',
+  'If you hum the Mets song backwards, it\u2019s a recipe for meatloaf.', 'Young man, your aura needs a haircut.', 'I was a dancer at the Copacabana. And a lifeguard. At the same time.',
+];
+const ACH = [
+  { id: 'paid', name: 'Square with Harry', note: 'Pay off the loan shark' },
+  { id: 'mill', name: 'Millionaire', note: 'Finish with $1,000,000' },
+  { id: 'ten', name: 'Ten Million Club', note: 'Finish with $10,000,000' },
+  { id: 'beat', name: 'Beat the Game', note: 'Score 100 out of 100' },
+  { id: 'hardass', name: 'Hardass Down', note: 'Beat the cops in a fight' },
+  { id: 'runner', name: 'Hot Feet', note: 'Outrun the cops three times' },
+  { id: 'full', name: 'Pockets Full', note: 'Fill every inch of your coat' },
+  { id: 'big', name: 'Big Score', note: 'Make $100,000 in a single sale' },
+  { id: 'lucky', name: 'Boardwalk Shark', note: 'Win the shell game three times' },
+  { id: 'walkman', name: 'Totally Tubular', note: 'Buy the Walkman. Why?' },
+  { id: 'close', name: 'By a Thread', note: 'Finish the game with under 10 health' },
+  { id: 'clean', name: 'Never Borrowed', note: 'Finish without borrowing a cent extra' },
+];
+const RANKS = [
+  { min: -Infinity, name: 'Owes Money to Very Large Men', epi: 'You finished the month still owing the loan shark. His boys have offered you swimming lessons in the East River. The shoes are provided, and they are made of cement.' },
+  { min: 1, name: 'Small Fry', epi: 'You cleared {net}. That buys a used Pinto and a very small apartment above a very loud bodega. Your mother still thinks you sell insurance.' },
+  { min: 50000, name: 'Street Dealer', epi: 'A pager, a gold chain and a Camaro with one working door. People on the block nod at you now. Mostly to keep you away.' },
+  { min: 250000, name: 'Neighbourhood Big Shot', epi: 'You buy the bodega. Then the building. The pigeons on your roof answer to you now.' },
+  { min: 1000000, name: 'Kingpin', epi: 'A penthouse on the Upper East Side, a white suit, and a doorman who pretends not to know your name. It is very tasteful. Mostly.' },
+  { min: 10000000, name: 'Drug Lord of New York', epi: 'You own half of Manhattan and rent the other half to Wall Street. The mayor returns your calls before you make them.' },
+  { min: 50000000, name: 'Beat the Game', epi: 'A perfect hundred out of a hundred. You retire to a private island, buy the loan shark’s debt, and send him a very small invoice. With interest.' },
+];
+const NEWS_IDLE = [
+  'Subway fare rises to 90 cents! Riders furious, muggers delighted.', 'Giant rat spotted on the A train. Rat refuses to comment.', 'Mayor says crime is down. Mayor’s car found up on blocks.',
+  'Local man pays cabbie with exact change. Cabbie treated for shock.', 'Garbage strike? No, it always smells like this.', 'Breakdancer spins for 9 hours in Times Square, cannot stop.',
+  'Mets lose again. City shrugs.', 'Man in Central Park claims to have invented the Walkman. Sony unavailable for comment.', 'Pigeon population now outnumbers voters.',
+  'Just Say No, says the First Lady. Dealers say: how about maybe?', 'Heat wave! Fire hydrants opened across the Bronx. Fire department opens own hydrant, joins in.',
+];
+const SPIKE = {
+  coke: ['Cops made a big bust! Cocaine prices are outrageous!', 'Wall Street bonuses just landed! Cocaine prices go through the roof!'],
+  heroin: ['Cops made a big bust! Heroin prices are outrageous!', 'Addicts are buying Heroin at outrageous prices!'],
+  acid: ['A rock festival hits town! Acid prices are sky-high!', 'Addicts are buying Acid at outrageous prices!'],
+  weed: ['Feds torched a field upstate! Weed prices are outrageous!', 'Dry spell on the street! Weed prices up!'],
+  speed: ['Finals week at NYU! Speed prices are outrageous!', 'Truckers’ strike is over! Everybody wants Speed!'],
+  ludes: ['Disco revival night! Ludes are going for crazy money!', 'Addicts are buying Ludes at outrageous prices!'],
+  mda: ['Big warehouse party in Chelsea! MDA prices are outrageous!'], pcp: ['Cops made a big bust! PCP prices are outrageous!'], hash: ['Customs seized a shipment! Hashish is scarce!'],
+  shrooms: ['Dry summer upstate! Shrooms are going for crazy money!'], opium: ['Addicts are buying Opium at outrageous prices!', 'Cops made a big bust! Opium prices are outrageous!'], peyote: ['A poetry festival hits the Village! Peyote prices go cosmic!'],
+};
+const CRASH = {
+  coke: ['A plane-load just landed in Miami! Cocaine prices have crashed!'],
+  heroin: ['Pigs are selling cheap Heroin from last week’s raid!'],
+  acid: ['The market has been flooded with cheap home-made Acid!'],
+  weed: ['A Colombian freighter dusted the Coast Guard! Weed prices have bottomed out!'],
+  speed: ['A trucker dumped his stash on the expressway! Speed is dirt cheap!'],
+  ludes: ['Rival dealers raided a pharmacy and are selling cheap Ludes!'],
+  mda: ['A chemistry teacher got laid off. MDA prices have crashed!'], pcp: ['Somebody cooked a whole bathtub of PCP! Prices are rock bottom!'], hash: ['The Marrakesh Express has arrived! Hashish is cheap!'],
+  shrooms: ['Wet week in Central Park! Shrooms are popping up everywhere!'], opium: ['A tea clipper docked with a secret cargo! Opium prices fall!'], peyote: ['A cactus shipment fell off a truck! Peyote is dirt cheap!'],
+};
+
+// ============================================================ people of 1984 New York
+const PPL = {
+  player: () => ({ body: '#a8875a', hat: 'fedora', hatC: '#3a2f26', band: '#1a1410', shades: true, lapel: '#8a6a40', legs: '#2f2f38', grin: true }),
+  shark: { body: '#2d2d36', w: 1.45, hat: 'slick', hair: '#1a1a1a', lapel: '#45455a', tie: '#b8322a', cigar: true, chain: true, brow: 'cross', skin: '#e0b896', nose: 2.6 },
+  goon: { body: '#1d1d22', w: 1.3, hat: 'none', shades: true, frown: true, skin: '#d9a97e', chain: true },
+  teller: { body: '#3d5a6a', hat: 'visor', tie: '#7a2533', specs: true, item: 'clipboard', skin: '#f0c9a8' },
+  cop: { body: '#2c3e6b', hat: 'cop', badge: true, item: 'stick', frown: true, legs: '#1e2a4a', boots: '#111' },
+  hardass: { body: '#2c3e6b', hat: 'cop', badge: true, item: 'gun', shades: true, stache: '#4a3222', brow: 'cross', w: 1.2, legs: '#1e2a4a', boots: '#111' },
+  newsboy: { body: '#6b5a44', hat: 'beanie', hatC: '#7a6a5a', hatC2: '#7a6a5a', item: 'paper', grin: true, w: 0.9, legs: '#3a3a44' },
+  breaker: { body: '#c0392b', hat: 'bball', hatC: '#f2c230', item: 'boombox', grin: true, skin: '#8a5a3a', legs: '#2a2a90' },
+  vendor: { body: '#e8e2d4', apron: '#ffffff', hat: 'bball', hatC: '#c0392b', stache: '#2a1d14', grin: true, w: 1.25, skin: '#e9c4a0' },
+  jogger: { body: '#e84a8a', hat: 'none', grin: true, legs: '#3ad0d8', skin: '#f0c9a8' },
+  yuppie: { body: '#3a3a48', lapel: '#55556a', tie: '#c0392b', hat: 'slick', hair: '#8a5a2a', item: 'briefcase', grin: true },
+  tourist: { body: '#e8c34a', hat: 'bball', hatC: '#3d7dd8', grin: true, w: 1.3, skin: '#f4c8b0', legs: '#e8e2d4' },
+  mugger: { body: '#2a2a2e', hat: 'beanie', hatC: '#1a1a1e', hatC2: '#1a1a1e', item: 'gun', frown: true, brow: 'cross' },
+  dealer: { body: '#5a3a6a', hat: 'afro', hair: '#1d1612', chain: true, shades: true, skin: '#7a4a2e', grin: true, item: 'briefcase' },
+  doctor: { body: '#f2f2ee', robe: true, hat: 'none', specs: true, item: 'clipboard', skin: '#f0c9a8', grin: true },
+  hippie: { body: '#7a8a3a', hat: 'afro', hair: '#8a5a2a', beard: '#8a5a2a', grin: true, skin: '#f0c9a8' },
+  dan: { body: '#5a4a3a', w: 1.35, hat: 'bball', hatC: '#2f5a3c', beard: '#6a4a30', item: 'gun', grin: true, skin: '#e0b896', apron: '#3a2e24' },
+  sal: { body: '#6a7a4a', hat: 'cop', w: 1.15, stache: '#5a3f28', item: 'clipboard', grin: true, skin: '#e9c4a0' },
+  oldlady: { body: '#8a5a7a', robe: true, hat: 'afro', hair: '#d8d4cc', specs: true, grin: true, skin: '#f0c9a8', w: 1.1 },
+  bartender: { body: '#e8e2d4', apron: '#3a2e24', hat: 'slick', hair: '#2a1d14', stache: '#2a1d14', tie: '#111', grin: true },
+  carny: { body: '#c0392b', hat: 'fedora', hatC: '#e8c34a', band: '#c0392b', stache: '#111', grin: true, item: 'paper', lapel: '#f2c230' },
+  friend: { body: '#3d7dd8', hat: 'bball', hatC: '#f2c230', grin: true, skin: '#d9a97e' },
+  tailor: { body: '#4a4a52', cape: true, hat: 'fedora', hatC: '#222', shades: true, grin: true, item: 'briefcase' },
+};
+function playerOpts(G) {
+  const o = PPL.player();
+  if (!G) return o;
+  o.sack = clamp(load() / Math.max(1, G.cap), 0, 1) * 0.8;
+  if (G.guns && G.guns.length) o.item = 'gun';
+  return o;
+}
+
+// ============================================================ city critters and props
+function dog(c, x, y, s, t, run) { c.save(); c.translate(x, y); c.scale(s, s); const st = run ? Math.sin(t * 16) : 0; c.fillStyle = 'rgba(0,0,0,.25)'; ell(c, 0, 0, 14, 3); c.fillStyle = '#5a3f22'; for (const [lx, d] of [[-8, st], [-4, -st], [6, st], [10, -st]]) c.fillRect(lx + d * 2, -10, 3, 10); c.fillStyle = '#7a5532'; ell(c, 0, -13, 14, 7); c.fillStyle = '#2a1d10'; ell(c, -3, -15, 8, 5); c.fillStyle = '#7a5532'; ell(c, 14, -20, 6.5, 6); ell(c, 19, -18, 5, 3.4); c.fillStyle = '#2a1d10'; ell(c, 11, -25, 2.4, 5, -0.3); c.fillStyle = '#111'; circ(c, 23, -18.6, 1.3); circ(c, 15.5, -21.5, 1); c.strokeStyle = '#7a5532'; c.lineWidth = 2.4; c.beginPath(); c.moveTo(-13, -15); c.lineTo(-19, -21 + Math.sin(t * 14) * 2); c.stroke(); c.fillStyle = '#2c3e6b'; c.fillRect(8, -17, 6, 2.4); c.restore(); }
+function rat(c, x, y, s, t, run) { c.save(); c.translate(x, y); c.scale(s, s); c.fillStyle = 'rgba(0,0,0,.25)'; ell(c, 0, 0, 9, 2); c.fillStyle = '#5a5258'; ell(c, 0, -4, 8, 4); ell(c, 7, -5, 4, 3); c.fillStyle = '#e59a96'; circ(c, 10.5, -5, 1); circ(c, 5, -8.5, 1.8); c.strokeStyle = '#e59a96'; c.lineWidth = 1; c.beginPath(); c.moveTo(-8, -3); c.quadraticCurveTo(-14, -6 + Math.sin(t * 8) * 2, -18, -2); c.stroke(); c.fillStyle = '#111'; circ(c, 8, -6, 0.8); c.restore(); }
+function pigeon(c, x, y, s, t, ph) { const pk = Math.max(0, Math.sin(t * 4 + ph)) * 2; c.fillStyle = '#8a8c96'; ell(c, x, y - 4 * s, 6 * s, 4 * s); ell(c, x + 5 * s, y - 7 * s + pk, 2.8 * s, 2.8 * s); c.fillStyle = '#6a7a8a'; ell(c, x + 4 * s, y - 5 * s + pk, 2 * s, 1.6 * s); c.fillStyle = '#e8862a'; circ(c, x + 7.5 * s, y - 7 * s + pk, 0.9 * s); }
+function taxi(c, x, y, s, t) {
+  c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(0,0,0,.3)'; ell(c, 0, 0, 34, 4);
+  c.fillStyle = '#f2c230'; rr(c, -32, -18, 64, 13, 3); c.fill(); c.beginPath(); c.moveTo(-18, -18); c.lineTo(-11, -29); c.lineTo(13, -29); c.lineTo(20, -18); c.fill();
+  c.fillStyle = '#9fc6d8'; c.beginPath(); c.moveTo(-15, -19); c.lineTo(-10, -27); c.lineTo(0, -27); c.lineTo(0, -19); c.fill(); c.beginPath(); c.moveTo(2, -19); c.lineTo(2, -27); c.lineTo(12, -27); c.lineTo(17, -19); c.fill();
+  c.fillStyle = '#222'; c.fillRect(-32, -11, 64, 2); for (let i = 0; i < 6; i++) c.fillRect(-28 + i * 10, -16, 5, 2);
+  c.fillStyle = '#fff'; c.fillRect(-4, -33, 8, 4); c.fillStyle = '#fffbe0'; ell(c, 31, -13, 2, 2.4);
+  for (const wx of [-19, 19]) { c.fillStyle = '#1a1a1a'; circ(c, wx, -4, 6); c.fillStyle = '#9a9aa0'; circ(c, wx, -4, 2.4); }
+  c.restore();
+}
+function trainCar(c, x, y, w, h, t, seed) {
+  const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#c8ccd2'); g.addColorStop(1, '#8a8e96'); c.fillStyle = g; rr(c, x, y, w, h, 4); c.fill();
+  const r = seeded(seed || 3), cols = ['#e84a8a', '#3ad0d8', '#f2c230', '#8ae04a', '#ff7a3a', '#b05ae8'];
+  c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip();
+  for (let i = 0; i < 9; i++) { c.strokeStyle = cols[Math.floor(r() * 6)]; c.lineWidth = 3 + r() * 5; c.beginPath(); const sx = x + r() * w, sy = y + h * (0.4 + r() * 0.6); c.moveTo(sx, sy); c.bezierCurveTo(sx + 20, sy - 20 * r(), sx + 30, sy + 10, sx + 50 + r() * 40, sy - 10 * r()); c.stroke(); }
+  c.restore();
+  c.fillStyle = 'rgba(30,40,50,.85)'; for (let i = 0; i < Math.floor(w / 36); i++) rr(c, x + 10 + i * 36, y + h * 0.15, 22, h * 0.3, 2), c.fill();
+  c.fillStyle = '#5a5e66'; c.fillRect(x, y + h - 3, w, 3);
+}
+
+// ============================================================ drug icons (packaging only)
+function drawIcon(c, id) {
+  c.clearRect(0, 0, 64, 64); c.save(); c.lineJoin = 'round';
+  c.fillStyle = 'rgba(0,0,0,.28)'; ell(c, 32, 56, 18, 4);
+  const baggie = (fill, top) => { c.fillStyle = 'rgba(235,240,245,.55)'; rr(c, 14, 16, 36, 38, 4); c.fill(); c.fillStyle = top || '#c0392b'; c.fillRect(14, 16, 36, 4); c.fillStyle = fill; rr(c, 17, 30, 30, 21, 4); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(18, 22, 3, 24); };
+  if (id === 'coke') { baggie('#f6f6f2', '#3d7dd8'); c.fillStyle = '#e6e6e0'; ell(c, 32, 33, 13, 4); }
+  else if (id === 'heroin') { baggie('#a8875a', '#c0392b'); c.fillStyle = '#8a6a40'; ell(c, 32, 33, 13, 4); }
+  else if (id === 'acid') { c.fillStyle = '#fffbe8'; rr(c, 12, 14, 40, 40, 2); c.fill(); c.strokeStyle = 'rgba(0,0,0,.15)'; c.lineWidth = 1; for (let i = 1; i < 4; i++) { c.beginPath(); c.moveTo(12 + i * 10, 14); c.lineTo(12 + i * 10, 54); c.moveTo(12, 14 + i * 10); c.lineTo(52, 14 + i * 10); c.stroke(); } for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const x = 17 + i * 10, y = 19 + j * 10; c.fillStyle = '#f2c230'; circ(c, x, y, 3.6); c.fillStyle = '#222'; circ(c, x - 1.2, y - 0.8, 0.5); circ(c, x + 1.2, y - 0.8, 0.5); c.strokeStyle = '#222'; c.lineWidth = 0.6; c.beginPath(); c.arc(x, y + 0.2, 1.8, 0.3, Math.PI - 0.3); c.stroke(); } }
+  else if (id === 'weed') { c.fillStyle = 'rgba(235,240,245,.55)'; rr(c, 12, 18, 40, 36, 4); c.fill(); c.fillStyle = '#2f6b2a'; c.fillRect(12, 18, 40, 4); c.save(); c.translate(32, 42); c.fillStyle = '#4f9a3a'; for (let i = -3; i <= 3; i++) { c.save(); c.rotate(i * 0.42); ell(c, 0, -10 + Math.abs(i) * 1.6, 2.6, 11 - Math.abs(i) * 2); c.restore(); } c.fillStyle = '#3a7a2a'; c.fillRect(-0.8, -2, 1.6, 10); c.restore(); }
+  else if (id === 'speed') { c.fillStyle = '#e8862a'; rr(c, 20, 16, 24, 36, 4); c.fill(); c.fillStyle = '#fff'; c.fillRect(20, 12, 24, 7); c.fillStyle = '#fff6dc'; rr(c, 23, 26, 18, 14, 2); c.fill(); c.fillStyle = '#c0392b'; c.font = '900 9px sans-serif'; c.textAlign = 'center'; c.fillText('Rx', 32, 36); for (const [x, y] of [[50, 50], [14, 52], [48, 42]]) { c.fillStyle = '#f6f6f2'; circ(c, x, y, 3.4); } }
+  else if (id === 'ludes') { for (const [x, y, a] of [[24, 30, 0.3], [40, 26, -0.4], [32, 44, 0.1], [46, 44, 0.8], [18, 46, -0.6]]) { c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#f4f2ea'; ell(c, 0, 0, 8.5, 8.5); c.fillStyle = '#dcd8cc'; ell(c, 0, 1, 8.5, 7.5); c.fillStyle = '#f4f2ea'; ell(c, 0, -0.6, 8, 7.4); c.fillStyle = '#9a968c'; c.font = '800 6px sans-serif'; c.textAlign = 'center'; c.fillText('714', 0, 2); c.restore(); } }
+  else if (id === 'mda') { for (const [x, y, col] of [[22, 30, '#e84a8a'], [38, 26, '#3ad0d8'], [30, 44, '#f2c230'], [44, 42, '#8ae04a'], [18, 46, '#b05ae8']]) { c.fillStyle = col; circ(c, x, y, 7.5); c.fillStyle = 'rgba(255,255,255,.4)'; circ(c, x - 2, y - 2, 2.5); c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - 4, y + 2); c.quadraticCurveTo(x, y + 5, x + 4, y + 2); c.stroke(); } }
+  else if (id === 'pcp') { c.fillStyle = 'rgba(235,240,245,.55)'; rr(c, 22, 10, 20, 42, 6); c.fill(); c.fillStyle = '#b05ae8'; rr(c, 24, 28, 16, 22, 4); c.fill(); c.fillStyle = '#3a3a44'; c.fillRect(22, 6, 20, 7); c.fillStyle = '#fff'; c.font = '900 8px sans-serif'; c.textAlign = 'center'; c.fillText('PCP', 32, 42); }
+  else if (id === 'hash') { c.fillStyle = '#6a4a2a'; c.beginPath(); c.moveTo(14, 30); c.lineTo(34, 22); c.lineTo(52, 30); c.lineTo(52, 42); c.lineTo(32, 50); c.lineTo(14, 42); c.fill(); c.fillStyle = '#8a6438'; c.beginPath(); c.moveTo(14, 30); c.lineTo(34, 22); c.lineTo(52, 30); c.lineTo(32, 38); c.fill(); c.fillStyle = '#4a3218'; c.font = '900 8px sans-serif'; c.textAlign = 'center'; c.fillText('\u2605', 33, 33); }
+  else if (id === 'shrooms') { for (const [x, y, r] of [[24, 36, 11], [40, 40, 9]]) { c.fillStyle = '#f4efe4'; c.fillRect(x - 3, y, 6, 14); c.fillStyle = '#c0392b'; c.beginPath(); c.arc(x, y + 1, r, Math.PI, 0); c.fill(); c.fillStyle = '#fff'; circ(c, x - r * 0.4, y - r * 0.4, 2); circ(c, x + r * 0.3, y - r * 0.55, 1.6); } }
+  else if (id === 'opium') { c.fillStyle = '#4a3a2a'; ell(c, 32, 40, 16, 12); c.fillStyle = '#6a5440'; ell(c, 28, 36, 7, 4); c.fillStyle = '#c0392b'; for (let i = 0; i < 5; i++) { c.save(); c.translate(32, 18); c.rotate(i * TAU / 5); ell(c, 0, -6, 4.5, 7); c.restore(); } c.fillStyle = '#2a2a2a'; circ(c, 32, 18, 3); c.fillStyle = '#4f8a3a'; c.fillRect(31, 22, 2, 8); }
+  else if (id === 'peyote') { c.fillStyle = '#c89a6a'; rr(c, 16, 44, 32, 10, 3); c.fill(); c.fillStyle = '#7aa05a'; ell(c, 32, 38, 15, 10); c.strokeStyle = '#4f7a3a'; c.lineWidth = 1.4; for (let i = -2; i <= 2; i++) { c.beginPath(); c.moveTo(32 + i * 5, 29); c.quadraticCurveTo(32 + i * 7, 38, 32 + i * 5, 47); c.stroke(); } c.fillStyle = '#e84a8a'; circ(c, 32, 28, 3.5); c.fillStyle = '#fff'; for (const [x, y] of [[24, 34], [40, 34], [32, 41]]) circ(c, x, y, 0.9); }
+  c.restore();
+}
+const ICON = {};
+function bakeIcons() { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c = cv.getContext('2d'); const ic = {}; for (const g of GOODS) { drawIcon(c, g.id); ICON[g.id] = cv.toDataURL(); const im = new Image(); im.src = ICON[g.id]; ic[g.id] = im; } ICON.img = ic; }
+bakeIcons();
+function sky(c, W, H, a, b) { const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+function clouds(c, W, H, t, col, n = 5) { c.fillStyle = col; for (let i = 0; i < n; i++) { const x = ((i * 0.27 * W + t * (6 + i * 2)) % (W + 300)) - 150, y = H * (0.08 + (i % 3) * 0.09); ell(c, x, y, 60 + i * 9, 14); ell(c, x + 30, y - 8, 36, 14); ell(c, x - 28, y - 4, 30, 11); } }
+function ground(c, W, H, gy, a, b) { const g = c.createLinearGradient(0, gy, 0, H); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, gy, W, H - gy); }
+function smoke(c, x, y, t, s) { for (let i = 0; i < 5; i++) { const f = ((t * 0.35 + i / 5) % 1); c.fillStyle = `rgba(200,200,195,${0.35 * (1 - f)})`; circ(c, x + Math.sin(f * 5 + i) * 6 * s + f * 14 * s, y - f * 50 * s, (3 + f * 9) * s); } }
+function sign(c, x, y, text, s, col) {
+  c.save(); c.font = `${Math.round(11 * s)}px "Bungee", Georgia, serif`; const tw = c.measureText(text).width + 14 * s, h = 17 * s;
+  c.strokeStyle = '#3e2c1e'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(x - tw * 0.35, y - 8 * s); c.lineTo(x - tw * 0.3, y); c.moveTo(x + tw * 0.35, y - 8 * s); c.lineTo(x + tw * 0.3, y); c.stroke();
+  c.fillStyle = 'rgba(0,0,0,.3)'; rr(c, x - tw / 2 + 2, y + 2, tw, h, 3 * s); c.fill();
+  c.fillStyle = col || '#f0e3c0'; rr(c, x - tw / 2, y, tw, h, 3 * s); c.fill(); c.strokeStyle = '#7a5a32'; c.lineWidth = 1.5; c.stroke();
+  c.fillStyle = '#3a2a15'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, x, y + h / 2 + 0.5); c.restore();
+}
+function lantern(c, x, y, s, t, ph) { const f = 0.75 + Math.sin(t * 9 + ph) * 0.12 + Math.sin(t * 23 + ph) * 0.05; const g = c.createRadialGradient(x, y, 1, x, y, 26 * s); g.addColorStop(0, `rgba(255,190,90,${0.45 * f})`); g.addColorStop(1, 'rgba(255,190,90,0)'); c.fillStyle = g; circ(c, x, y, 26 * s); c.fillStyle = '#3e2c1e'; c.fillRect(x - 3 * s, y - 6 * s, 6 * s, 2 * s); c.fillStyle = `rgba(255,${200 + f * 30},120,${f})`; rr(c, x - 3.5 * s, y - 4 * s, 7 * s, 9 * s, 2 * s); c.fill(); }
+// people of the city
+function backdrop(c, W, H, top, bot, gr) { sky(c, W, H, top, bot); c.fillStyle = gr; c.fillRect(0, H * 0.82, W, H * 0.18); c.fillStyle = 'rgba(0,0,0,.12)'; c.fillRect(0, H * 0.82, W, 3); }
+
+// ============================================================ art: New York scenery
+function bricks(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); c.strokeStyle = 'rgba(0,0,0,.13)'; c.lineWidth = 1; for (let yy = y + 5, r = 0; yy < y + h; yy += 5, r++) { c.beginPath(); c.moveTo(x, yy); c.lineTo(x + w, yy); c.stroke(); } }
+function tenement(c, x, gy, w, h, o, t) {
+  const col = o.col || '#8a4a3a', top = gy - h, r = seeded(o.seed || 1);
+  const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, shade(col, 0.08)); g.addColorStop(1, shade(col, -0.22));
+  c.fillStyle = g; c.fillRect(x, top, w, h);
+  c.strokeStyle = 'rgba(0,0,0,.12)'; c.lineWidth = 1; for (let yy = top + 6; yy < gy; yy += 6) { c.beginPath(); c.moveTo(x, yy); c.lineTo(x + w, yy); c.stroke(); }
+  c.fillStyle = shade(col, -0.35); c.fillRect(x - 3, top - 6, w + 6, 8);
+  const cols = Math.max(2, Math.round(w / 34)), rows = Math.max(2, Math.floor((h - 46) / 32)), ww = w / cols * 0.5, wh = 18;
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    const wx = x + (i + 0.25) * w / cols, wy = top + 14 + j * 32, k = r();
+    if (o.burnt && k < 0.45) { c.fillStyle = '#1a1414'; c.fillRect(wx, wy, ww, wh); c.fillStyle = '#7a5a3a'; c.fillRect(wx - 1, wy + 4, ww + 2, 3); c.fillRect(wx - 1, wy + 11, ww + 2, 3); }
+    else { c.fillStyle = (o.night && k > 0.45) || k > 0.82 ? `rgba(255,214,120,${0.75 + Math.sin(t + i * 3 + j) * 0.06})` : '#2a3440'; c.fillRect(wx, wy, ww, wh); c.fillStyle = 'rgba(255,255,255,.08)'; c.fillRect(wx, wy, ww, 3); }
+    c.fillStyle = shade(col, -0.3); c.fillRect(wx - 2, wy + wh, ww + 4, 2.5);
+  }
+  if (o.fire) { c.strokeStyle = '#1a1a1e'; c.lineWidth = 1.5; const fx = x + w * 0.18, fw = w * 0.42; for (let j = 0; j < rows; j++) { const yy = top + 14 + j * 32 + wh + 3; c.beginPath(); c.moveTo(fx, yy); c.lineTo(fx + fw, yy); c.moveTo(fx, yy - 10); c.lineTo(fx + fw, yy - 10); for (let k = 0; k <= 6; k++) { c.moveTo(fx + k * fw / 6, yy); c.lineTo(fx + k * fw / 6, yy - 10); } if (j < rows - 1) { c.moveTo(fx + (j % 2 ? fw * 0.1 : fw * 0.9), yy); c.lineTo(fx + (j % 2 ? fw * 0.9 : fw * 0.1), yy + 32 - 0); } c.stroke(); } }
+  if (o.graf) graffiti(c, x + 4, gy - 30, w - 8, 26, o.seed || 3);
+  if (o.shop) { c.fillStyle = '#2a2a30'; c.fillRect(x + 4, gy - 30, w - 8, 30); c.fillStyle = 'rgba(255,214,120,.55)'; c.fillRect(x + 10, gy - 24, w * 0.4, 20); c.fillStyle = o.awn || '#c0392b'; c.beginPath(); c.moveTo(x, gy - 34); c.lineTo(x + w, gy - 34); c.lineTo(x + w + 6, gy - 26); c.lineTo(x - 6, gy - 26); c.fill(); }
+}
+function graffiti(c, x, y, w, h, seed) { const r = seeded(seed), cols = ['#e84a8a', '#3ad0d8', '#f2c230', '#8ae04a', '#ff7a3a', '#b05ae8', '#ffffff']; c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); for (let i = 0; i < Math.max(3, w / 22); i++) { c.strokeStyle = cols[Math.floor(r() * cols.length)]; c.lineWidth = 2 + r() * 4; c.lineCap = 'round'; c.beginPath(); const sx = x + r() * w, sy = y + h * (0.3 + r() * 0.6); c.moveTo(sx, sy); c.bezierCurveTo(sx + 10, sy - h * r(), sx + 18, sy + h * 0.3, sx + 26 + r() * 20, sy - h * 0.4 * r()); c.stroke(); } c.restore(); }
+function brownstone(c, x, gy, w, h, t, seed) {
+  const top = gy - h, col = '#6e4a38'; const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, '#80583f'); g.addColorStop(1, '#553828'); c.fillStyle = g; c.fillRect(x, top, w, h);
+  c.fillStyle = '#4a3020'; c.fillRect(x - 3, top - 8, w + 6, 10); for (let i = 0; i < 6; i++) c.fillRect(x + i * w / 6, top + 2, 3, 5);
+  const r = seeded(seed || 5);
+  for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const wx = x + w * (0.1 + i * 0.3), wy = top + 16 + j * h * 0.24; c.fillStyle = r() > 0.65 ? 'rgba(255,214,120,.8)' : '#2a3440'; rr(c, wx, wy, w * 0.2, h * 0.14, [w * 0.1, w * 0.1, 0, 0]); c.fill(); c.fillStyle = '#4a3020'; c.fillRect(wx - 2, wy + h * 0.14, w * 0.2 + 4, 3); }
+  c.fillStyle = '#5a3a28'; for (let s = 0; s < 6; s++) c.fillRect(x + w * 0.62 - s * 3, gy - 4 - s * 5, w * 0.3 + s * 3, 5);
+  c.strokeStyle = '#1a1a1e'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + w * 0.62 - 15, gy - 34); c.lineTo(x + w * 0.62, gy - 4); c.stroke();
+  c.fillStyle = '#3a2418'; rr(c, x + w * 0.66, gy - h * 0.3 - 30, w * 0.18, h * 0.3, [w * 0.09, w * 0.09, 0, 0]); c.fill();
+}
+function skyscraper(c, x, gy, w, h, t, seed, col) {
+  const top = gy - h, r = seeded(seed); const g = c.createLinearGradient(x, 0, x + w, 0); g.addColorStop(0, shade(col, 0.12)); g.addColorStop(1, shade(col, -0.3)); c.fillStyle = g;
+  c.fillRect(x, top, w, h); c.fillRect(x + w * 0.15, top - h * 0.08, w * 0.7, h * 0.08); c.fillRect(x + w * 0.3, top - h * 0.14, w * 0.4, h * 0.06);
+  if (r() > 0.5) { c.fillRect(x + w * 0.48, top - h * 0.3, w * 0.04, h * 0.16); c.fillStyle = `rgba(255,60,60,${0.5 + Math.sin(t * 3 + seed) * 0.5})`; circ(c, x + w * 0.5, top - h * 0.3, 2.2); }
+  for (let yy = top + 6; yy < gy - 8; yy += 9) for (let xx = x + 4; xx < x + w - 6; xx += 8) if (r() > 0.55) { c.fillStyle = `rgba(255,220,140,${0.45 + r() * 0.45})`; c.fillRect(xx, yy, 4, 5); }
+}
+function skyline(c, W, gy, h, col, seed, lit) { const r = seeded(seed); c.fillStyle = col; for (let x = -10; x < W; x += 18 + r() * 30) { const bw = 22 + r() * 40, bh = h * (0.35 + r() * 0.65); c.fillRect(x, gy - bh, bw, bh); if (r() > 0.75) c.fillRect(x + bw * 0.4, gy - bh - 14, bw * 0.2, 14); if (lit) for (let i = 0; i < 6; i++) { c.fillStyle = 'rgba(255,220,140,.5)'; c.fillRect(x + 3 + r() * (bw - 6), gy - bh + 4 + r() * (bh - 8), 2, 3); c.fillStyle = col; } } }
+function streetlamp(c, x, gy, s, t, on) { c.fillStyle = '#2a2e34'; c.fillRect(x - 1.6 * s, gy - 70 * s, 3.2 * s, 70 * s); c.beginPath(); c.moveTo(x, gy - 70 * s); c.quadraticCurveTo(x + 4 * s, gy - 78 * s, x + 14 * s, gy - 76 * s); c.lineTo(x + 14 * s, gy - 74 * s); c.quadraticCurveTo(x + 4 * s, gy - 76 * s, x, gy - 68 * s); c.fill(); c.fillStyle = '#2a2e34'; c.fillRect(x + 9 * s, gy - 76 * s, 10 * s, 3 * s); if (on) { const gr = c.createRadialGradient(x + 14 * s, gy - 72 * s, 1, x + 14 * s, gy - 72 * s, 40 * s); gr.addColorStop(0, 'rgba(255,200,110,.5)'); gr.addColorStop(1, 'rgba(255,200,110,0)'); c.fillStyle = gr; circ(c, x + 14 * s, gy - 72 * s, 40 * s); c.fillStyle = '#ffe0a0'; ell(c, x + 14 * s, gy - 72 * s, 4 * s, 1.6 * s); } }
+function hydrant(c, x, gy, s) { c.fillStyle = '#c0392b'; rr(c, x - 4 * s, gy - 14 * s, 8 * s, 14 * s, 2 * s); c.fill(); ell(c, x, gy - 14 * s, 4.5 * s, 2.4 * s); c.fillRect(x - 7 * s, gy - 10 * s, 14 * s, 3 * s); }
+function trashFire(c, x, gy, s, t) { c.fillStyle = '#4a4a52'; rr(c, x - 9 * s, gy - 24 * s, 18 * s, 24 * s, 2 * s); c.fill(); c.strokeStyle = '#33333a'; c.lineWidth = 1.5; for (let i = 1; i < 3; i++) { c.beginPath(); c.moveTo(x - 9 * s, gy - i * 8 * s); c.lineTo(x + 9 * s, gy - i * 8 * s); c.stroke(); } const gr = c.createRadialGradient(x, gy - 30 * s, 1, x, gy - 30 * s, 50 * s); gr.addColorStop(0, 'rgba(255,140,60,.45)'); gr.addColorStop(1, 'rgba(255,140,60,0)'); c.fillStyle = gr; circ(c, x, gy - 30 * s, 50 * s); for (let i = 0; i < 5; i++) { const f = Math.sin(t * 9 + i * 2) * 0.5 + 0.5; c.fillStyle = i % 2 ? '#ffb030' : '#ff6a20'; c.beginPath(); c.moveTo(x - 8 * s + i * 4 * s, gy - 24 * s); c.quadraticCurveTo(x - 6 * s + i * 4 * s, gy - (34 + f * 12) * s, x - 4 * s + i * 4 * s + Math.sin(t * 7 + i) * 2, gy - (40 + f * 14) * s); c.quadraticCurveTo(x - 2 * s + i * 4 * s, gy - 30 * s, x + i * 4 * s - 4 * s, gy - 24 * s); c.fill(); } smoke(c, x, gy - 46 * s, t, s); }
+function elTrack(c, W, y, gy, s, t, seed) {
+  c.fillStyle = '#3a3f46'; for (let x = 20; x < W; x += 140 * s) { c.fillRect(x, y, 6 * s, gy - y); c.fillRect(x - 4 * s, gy - 4, 14 * s, 4); }
+  c.fillStyle = '#4a5058'; c.fillRect(0, y - 10 * s, W, 12 * s); c.strokeStyle = '#3a3f46'; c.lineWidth = 2; c.beginPath(); for (let x = 0; x < W; x += 16 * s) { c.moveTo(x, y - 10 * s); c.lineTo(x + 8 * s, y + 2 * s); c.lineTo(x + 16 * s, y - 10 * s); } c.stroke();
+  const period = 11, ph = (t % period) / period; if (ph < 0.45) { const tw = 520 * s, x = -tw + (ph / 0.45) * (W + tw * 2); for (let i = 0; i < 4; i++) trainCar(c, x + i * 134 * s, y - 44 * s, 128 * s, 34 * s, t, seed + i); }
+}
+function wonderWheel(c, x, y, R, t) {
+  c.strokeStyle = '#3a3a48'; c.lineWidth = 4; c.beginPath(); c.moveTo(x - R * 0.6, y + R * 1.3); c.lineTo(x, y); c.lineTo(x + R * 0.6, y + R * 1.3); c.stroke();
+  c.save(); c.translate(x, y); c.rotate(t * 0.15); c.strokeStyle = '#e8e2d4'; c.lineWidth = 2.4; c.beginPath(); c.arc(0, 0, R, 0, TAU); c.stroke(); c.beginPath(); c.arc(0, 0, R * 0.7, 0, TAU); c.stroke();
+  c.lineWidth = 1.2; for (let i = 0; i < 16; i++) { const a = i * TAU / 16; c.beginPath(); c.moveTo(0, 0); c.lineTo(Math.cos(a) * R, Math.sin(a) * R); c.stroke(); }
+  c.restore();
+  const cols = ['#e84a8a', '#3ad0d8', '#f2c230', '#e8862a'];
+  for (let i = 0; i < 16; i++) { const a = i * TAU / 16 + t * 0.15, gx = x + Math.cos(a) * R, gy2 = y + Math.sin(a) * R; c.fillStyle = cols[i % 4]; rr(c, gx - 4, gy2, 8, 7, 2); c.fill(); }
+  c.fillStyle = '#c0392b'; circ(c, x, y, 5);
+}
+function coaster(c, x0, x1, gy, h, t) {
+  c.strokeStyle = '#e8e2d4'; c.lineWidth = 1; const pts = []; for (let i = 0; i <= 40; i++) { const f = i / 40, x = x0 + (x1 - x0) * f, y = gy - h * (0.55 + 0.45 * Math.sin(f * Math.PI * 2.5 + 0.6) * (1 - f * 0.4)); pts.push([x, y]); }
+  for (let i = 0; i < pts.length; i += 2) { c.beginPath(); c.moveTo(pts[i][0], pts[i][1]); c.lineTo(pts[i][0], gy); c.stroke(); if (i + 2 < pts.length) { c.beginPath(); c.moveTo(pts[i][0], gy); c.lineTo(pts[i + 2][0], pts[i + 2][1]); c.stroke(); } }
+  c.lineWidth = 3; c.strokeStyle = '#f4efe4'; c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke();
+  const k = Math.floor((t * 6) % pts.length); c.fillStyle = '#c0392b'; for (let j = 0; j < 3; j++) { const p = pts[(k + j) % pts.length]; rr(c, p[0] - 4, p[1] - 7, 8, 6, 2); c.fill(); }
+}
+function bkBridge(c, W, deckY, s, col) {
+  c.strokeStyle = col; c.fillStyle = col; const towers = [W * 0.25, W * 0.7], th = 120 * s;
+  c.fillRect(0, deckY, W, 6 * s);
+  for (const tx of towers) { c.fillRect(tx - 16 * s, deckY - th, 32 * s, th + 30 * s); c.fillStyle = 'rgba(0,0,0,0)'; c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000'; for (const ox of [-8, 8]) { c.beginPath(); c.moveTo(tx + ox * s - 4 * s, deckY - th * 0.2); c.lineTo(tx + ox * s - 4 * s, deckY - th * 0.65); c.quadraticCurveTo(tx + ox * s, deckY - th * 0.78, tx + ox * s + 4 * s, deckY - th * 0.65); c.lineTo(tx + ox * s + 4 * s, deckY - th * 0.2); c.fill(); } c.restore(); c.fillStyle = col; }
+  c.lineWidth = 1.5; c.beginPath(); c.moveTo(-20, deckY - 10 * s); c.quadraticCurveTo(towers[0] * 0.5, deckY - 20 * s, towers[0], deckY - th); c.quadraticCurveTo((towers[0] + towers[1]) / 2, deckY - 10 * s, towers[1], deckY - th); c.quadraticCurveTo((towers[1] + W) / 2, deckY - 20 * s, W + 20, deckY - 10 * s); c.stroke();
+  c.lineWidth = 0.6; for (let x = 0; x < W; x += 10 * s) { c.beginPath(); c.moveTo(x, deckY); c.lineTo(towers[x < (towers[0] + towers[1]) / 2 ? 0 : 1], deckY - th); c.stroke(); }
+}
+function neon(c, x, y, text, s, col, t, ph) {
+  c.save(); c.font = `${Math.round(12 * s)}px "Bungee", Impact, sans-serif`; const tw = c.measureText(text).width + 16 * s, h = 22 * s, on = Math.sin(t * 13 + (ph || 0) * 7) > -0.92;
+  c.fillStyle = '#16161c'; rr(c, x - tw / 2, y, tw, h, 4 * s); c.fill(); c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 1; c.stroke();
+  c.textAlign = 'center'; c.textBaseline = 'middle'; if (on) { c.shadowColor = col; c.shadowBlur = 12 * s; } c.fillStyle = on ? col : shade(col, -0.6); c.fillText(text, x, y + h / 2 + 1); c.restore();
+}
+
+function drawDistrict(c, W, H, d, t, G) {
+  const gy = H * 0.84, fs = clamp(H / 175, 0.8, 3.2);
+  const bga = () => bgActors(c, W, H, gy, fs, t, G, d);
+  if (d === 'bronx') {
+    sky(c, W, gy, '#3a2f5a', '#e8965a'); skyline(c, W, gy - H * 0.2, H * 0.25, '#5a4a6a', 4);
+    elTrack(c, W, gy - H * 0.5, gy, fs * 0.7, t, 30);
+    const n = Math.max(4, Math.round(W / 220)), bw = W / n; for (let i = 0; i < n; i++) tenement(c, i * bw + 4, gy, bw - 8, H * (0.4 + (i % 2) * 0.06), { col: ['#8a4a3a', '#7a5a44', '#9a5a40', '#6a4a40'][i % 4], seed: 10 + i, fire: i % 2 === 0, shop: true, awn: ['#2f6b4a', '#c0392b', '#3d5a8a'][i % 3], night: true }, t);
+    ground(c, W, H, gy, '#4a4a52', '#2a2a30'); c.fillStyle = '#8a8a90'; c.fillRect(0, gy, W, 3);
+    neon(c, W * 0.71, gy - 58 * fs * 1.12 - 34 * fs, 'HARRY’S LOANS', fs * 0.9, '#ff4f6a', t, 1); neon(c, W * 0.9, gy - 58 * fs - 30 * fs, 'BANK', fs * 0.9, '#3ad0d8', t, 2);
+    hydrant(c, W * 0.2, gy + 4, fs); streetlamp(c, W * 0.46, gy + 2, fs, t, true);
+    for (let i = 0; i < 3; i++) pigeon(c, W * (0.5 + i * 0.03), gy + 10 * fs, fs * 0.8, t, i);
+    bga();
+    fig(c, W * 0.66, gy + 2, fs * 1.1, PPL.shark, t); fig(c, W * 0.76, gy + 2, fs * 1.12, PPL.goon, t + 1); fig(c, W * 0.9, gy + 2, fs * 0.95, PPL.teller, t + 2);
+  } else if (d === 'ghetto') {
+    sky(c, W, gy, '#14141f', '#3a2a3a'); c.fillStyle = '#d8d0c0'; circ(c, W * 0.85, H * 0.16, 16 * fs);
+    skyline(c, W, gy - H * 0.25, H * 0.2, '#22202c', 7, true);
+    const n = Math.max(4, Math.round(W / 220)), bw = W / n; for (let i = 0; i < n; i++) tenement(c, i * bw + 4, gy, bw - 8, H * (0.5 + ((i * 7) % 3) * 0.08), { col: ['#5a3a34', '#4a3a36', '#6a4038'][i % 3], seed: 40 + i, burnt: true, graf: true, fire: i % 2 === 1 }, t);
+    ground(c, W, H, gy, '#3a3a40', '#1e1e22');
+    c.strokeStyle = 'rgba(160,160,170,.5)'; c.lineWidth = 1; const fx0 = W * 0.4, fx1 = W * 0.6, fy = gy - 46 * fs; c.beginPath(); for (let x = fx0; x <= fx1; x += 7) { c.moveTo(x, fy); c.lineTo(x + 30 * fs * 0.25, gy); c.moveTo(x + 30 * fs * 0.25, fy); c.lineTo(x, gy); } c.stroke(); c.fillStyle = '#5a5a62'; c.fillRect(fx0, fy - 2, fx1 - fx0, 3);
+    trashFire(c, W * 0.18, gy + 2, fs, t);
+    rat(c, ((t * 50) % (W + 200)) - 100, gy + 14 * fs, fs, t, true);
+    bga();
+    fig(c, W * 0.6, gy + 2, fs * 0.95, Object.assign({ armUp: Math.sin(t * 2) > 0.6 }, PPL.breaker), t);
+    neon(c, W * 0.84, gy - 58 * fs * 1.1 - 36 * fs, 'DAN’S HOUSE OF GUNS', fs * 0.85, '#ff7a3a', t, 9);
+    fig(c, W * 0.84, gy + 2, fs * 1.05, PPL.dan, t);
+  } else if (d === 'park') {
+    sky(c, W, gy, '#7fb8e0', '#e6f2f0'); clouds(c, W, H, t, 'rgba(255,255,255,.75)');
+    skyline(c, W, gy - H * 0.22, H * 0.4, '#9ab0c4', 11);
+    c.fillStyle = '#5a8a3a'; c.fillRect(0, gy - H * 0.22, W, H * 0.22);
+    const r = seeded(12); for (let i = 0; i < 9; i++) { const tx = W * (i / 8) + (r() - 0.5) * 40, ty = gy - H * (0.12 + r() * 0.06), tr = H * (0.1 + r() * 0.06); c.fillStyle = '#5a3a22'; c.fillRect(tx - 3, ty, 6, gy - ty); c.fillStyle = ['#3f7a34', '#4f8a3a', '#356a2c'][i % 3]; circ(c, tx, ty, tr); circ(c, tx - tr * 0.6, ty + tr * 0.3, tr * 0.7); circ(c, tx + tr * 0.6, ty + tr * 0.25, tr * 0.7); c.fillStyle = 'rgba(255,255,255,.08)'; circ(c, tx - tr * 0.3, ty - tr * 0.3, tr * 0.5); }
+    ground(c, W, H, gy, '#b8a888', '#8a7a5e');
+    c.fillStyle = '#5a3a22'; c.fillRect(W * 0.5, gy - 16 * fs, 50 * fs, 4 * fs); c.fillRect(W * 0.5, gy - 26 * fs, 50 * fs, 3 * fs); c.fillRect(W * 0.5 + 4 * fs, gy - 16 * fs, 3 * fs, 16 * fs); c.fillRect(W * 0.5 + 43 * fs, gy - 16 * fs, 3 * fs, 16 * fs);
+    streetlamp(c, W * 0.44, gy + 2, fs, t, false);
+    for (let i = 0; i < 5; i++) pigeon(c, W * (0.1 + i * 0.05) + Math.sin(t * 0.5 + i) * 8, gy + 12 * fs + (i % 2) * 5, fs * 0.9, t, i);
+    const jx = ((t * 70) % (W + 300)) - 150; fig(c, jx, gy - 4, fs * 0.85, Object.assign({ walk: true }, PPL.jogger), t * 1.3);
+    fig(c, W * 0.56, gy + 2, fs * 0.95, PPL.oldlady, t); for (let i = 0; i < 3; i++) pigeon(c, W * (0.6 + i * 0.025), gy + 6 * fs, fs * 0.8, t, i + 3);
+    bga();
+    const vx = W * 0.8; c.fillStyle = '#c8ccd6'; rr(c, vx - 30 * fs, gy - 30 * fs, 50 * fs, 24 * fs, 3); c.fill(); c.fillStyle = '#3d7dd8'; c.fillRect(vx - 30 * fs, gy - 22 * fs, 50 * fs, 5 * fs); c.fillStyle = '#222'; circ(c, vx - 20 * fs, gy - 4 * fs, 5 * fs); circ(c, vx + 10 * fs, gy - 4 * fs, 5 * fs);
+    c.fillStyle = '#3a3a40'; c.fillRect(vx - 6 * fs, gy - 78 * fs, 2 * fs, 50 * fs); for (let i = 0; i < 6; i++) { c.fillStyle = i % 2 ? '#f2c230' : '#3d7dd8'; c.beginPath(); c.moveTo(vx - 5 * fs, gy - 80 * fs); c.arc(vx - 5 * fs, gy - 80 * fs, 30 * fs, Math.PI + i * Math.PI / 6, Math.PI + (i + 1) * Math.PI / 6); c.fill(); }
+    neon(c, vx - 5 * fs, gy - 52 * fs, 'HOT DOGS', fs * 0.8, '#ff4f6a', t, 4);
+    fig(c, vx + 26 * fs, gy + 2, fs, PPL.vendor, t);
+  } else if (d === 'manhattan') {
+    sky(c, W, gy, '#1f2450', '#e07a5a');
+    skyline(c, W, gy - H * 0.1, H * 0.6, '#3a3660', 21, true);
+    const r = seeded(22); let x = -20; while (x < W) { const w = 60 + r() * 80, h = H * (0.45 + r() * 0.45); skyscraper(c, x, gy - H * 0.06, w, h, t, Math.floor(r() * 1000), ['#5a5a78', '#6a6488', '#4a5470', '#7a6a7a'][Math.floor(r() * 4)]); x += w + 6; }
+    neon(c, W * 0.2, gy - H * 0.3, 'DINER', fs, '#3ad0d8', t, 5); neon(c, W * 0.55, gy - H * 0.36, 'BROADWAY', fs, '#f2c230', t, 6); 
+    ground(c, W, H, gy - H * 0.06, '#2a2a32', '#1a1a20'); c.fillStyle = '#8a8a90'; c.fillRect(0, gy - H * 0.06, W, 3);
+    c.fillStyle = '#f2c230'; for (let xx = 0; xx < W; xx += 60) c.fillRect(xx + ((t * 60) % 60), gy - H * 0.02, 26, 3);
+    const tx1 = ((t * 160) % (W + 400)) - 200, tx2 = W + 200 - ((t * 110 + 300) % (W + 400));
+    taxi(c, tx1, gy - H * 0.035, fs * 0.9, t); c.save(); c.translate(tx2, 0); c.scale(-1, 1); taxi(c, 0, gy - H * 0.035, fs * 0.9, t); c.restore();
+    for (let i = 0; i < 4; i++) { const f = (t * 0.4 + i / 4) % 1; c.fillStyle = `rgba(230,230,235,${0.4 * (1 - f)})`; circ(c, W * 0.48 + Math.sin(f * 6 + i) * 8, gy - f * 60 * fs, (6 + f * 14) * fs * 0.7); }
+    c.fillStyle = '#3a3a42'; ell(c, W * 0.48, gy, 14 * fs, 3 * fs);
+    bga();
+    neon(c, W * 0.66, gy - 58 * fs - 26 * fs, 'SAL’S SURPLUS', fs * 0.85, '#8ae04a', t, 10); neon(c, W * 0.88, gy - 58 * fs - 26 * fs, 'HOSPITAL', fs * 0.85, '#ffffff', t, 11);
+    fig(c, W * 0.66, gy + 2, fs * 1.05, PPL.sal, t); fig(c, W * 0.88, gy + 2, fs, PPL.doctor, t + 1);
+  } else if (d === 'coney') {
+    sky(c, W, gy, '#f0905a', '#f8dca0'); c.fillStyle = 'rgba(255,230,160,.9)'; circ(c, W * 0.2, gy - H * 0.36, 22 * fs);
+    const sea = gy - H * 0.22; c.fillStyle = '#3a6a8a'; c.fillRect(0, sea, W, H * 0.1); c.strokeStyle = 'rgba(255,230,180,.45)'; c.lineWidth = 1.4; for (let y = sea + 5; y < sea + H * 0.1; y += 7) { c.beginPath(); for (let x = 0; x <= W; x += 12) c.lineTo(x, y + Math.sin(x * 0.05 + t * 2 + y) * 1.6); c.stroke(); }
+    c.fillStyle = '#e8d0a0'; c.fillRect(0, sea + H * 0.1, W, gy - sea - H * 0.1);
+    wonderWheel(c, W * 0.7, gy - H * 0.5, H * 0.26, t);
+    coaster(c, W * 0.82, W * 1.02, gy - H * 0.06, H * 0.45, t);
+    for (let i = 0; i < 3; i++) { const gxx = ((t * 25 + i * W * 0.4) % (W + 60)) - 30, gyy = H * (0.15 + 0.06 * i); c.strokeStyle = '#fff'; c.lineWidth = 1.4 * fs; const fl = Math.sin(t * 7 + i) * 3 * fs; c.beginPath(); c.moveTo(gxx - 7 * fs, gyy - fl); c.quadraticCurveTo(gxx - 3 * fs, gyy - 4 * fs, gxx, gyy); c.quadraticCurveTo(gxx + 3 * fs, gyy - 4 * fs, gxx + 7 * fs, gyy - fl); c.stroke(); }
+    c.fillStyle = '#9a7244'; c.fillRect(0, gy - 4, W, H - gy + 4); c.strokeStyle = 'rgba(60,40,20,.4)'; c.lineWidth = 1; for (let x = 0; x < W; x += 22) { c.beginPath(); c.moveTo(x, gy - 4); c.lineTo(x - 8, H); c.stroke(); }
+    c.fillStyle = '#e8e2d4'; c.fillRect(W * 0.38, gy - 40 * fs, 70 * fs, 36 * fs); for (let i = 0; i < 7; i++) { c.fillStyle = i % 2 ? '#c0392b' : '#fff'; c.fillRect(W * 0.38 + i * 10 * fs, gy - 48 * fs, 10 * fs, 10 * fs); } neon(c, W * 0.38 + 35 * fs, gy - 76 * fs, 'SHELL GAME', fs * 0.8, '#f2c230', t, 8);
+    bga();
+    fig(c, W * 0.38 + 35 * fs, gy + 2, fs, PPL.carny, t); fig(c, W * 0.6, gy + 2, fs * 1.05, PPL.tourist, t + 2);
+  } else if (d === 'brooklyn') {
+    sky(c, W, gy, '#9ac0d8', '#f0e6d0'); clouds(c, W, H, t, 'rgba(255,255,255,.7)', 4);
+    skyline(c, W, gy - H * 0.42, H * 0.25, '#a8b4c4', 31);
+    c.fillStyle = '#5a7a9a'; c.fillRect(0, gy - H * 0.42, W, H * 0.08);
+    const deck = gy - H * 0.42; bkBridge(c, W, deck, clamp((deck - H * 0.24) / 120, 0.3, 2), '#7a7e88');
+    const n = Math.max(4, Math.round(W / 200)), bw = W / n; for (let i = 0; i < n; i++) brownstone(c, i * bw + 2, gy, bw - 4, H * 0.36, t, 50 + i);
+    ground(c, W, H, gy, '#9a9690', '#6a6660'); c.fillStyle = '#b8b4aa'; c.fillRect(0, gy, W, 3);
+    c.fillStyle = '#5a3a22'; c.fillRect(W * 0.52, gy - 60 * fs, 5 * fs, 60 * fs); c.fillStyle = '#4f8a3a'; circ(c, W * 0.52 + 2, gy - 70 * fs, 22 * fs); circ(c, W * 0.52 - 14 * fs, gy - 60 * fs, 14 * fs); circ(c, W * 0.52 + 16 * fs, gy - 60 * fs, 14 * fs);
+    hydrant(c, W * 0.44, gy + 4, fs);
+    bga();
+    neon(c, W * 0.8, gy - 58 * fs - 40 * fs, 'THE RUSTY NAIL', fs * 0.85, '#ff4f6a', t, 12);
+    fig(c, W * 0.62, gy + 2, fs, PPL.dealer, t); fig(c, W * 0.8, gy + 2, fs, PPL.bartender, t + 1);
+  }
+  return { gy, fs };
+}
+function bgActors(c, W, H, gy, fs, t, G, d) {
+  if (!G) return;
+  if (load() / G.cap > 0.6) { const f = Math.sin(t * 0.22); fig(c, W * (0.53 + 0.05 * f), gy - H * 0.09, fs * 0.62, Object.assign({ walk: true, flip: Math.cos(t * 0.22) < 0 }, PPL.cop), t); }
+}
+
+// ============================================================ art: subway map
+const MAPPOS = { bronx: [0.6, 0.14], park: [0.44, 0.36], ghetto: [0.74, 0.42], manhattan: [0.36, 0.6], brooklyn: [0.66, 0.72], coney: [0.5, 0.9] };
+const LINES = [['bronx', 'park', '#ee352e'], ['park', 'manhattan', '#ee352e'], ['bronx', 'ghetto', '#00933c'], ['ghetto', 'brooklyn', '#00933c'], ['manhattan', 'brooklyn', '#fccc0a'], ['brooklyn', 'coney', '#fccc0a'], ['park', 'ghetto', '#b933ad'], ['manhattan', 'coney', '#0039a6'], ['bronx', 'manhattan', '#ff6319']];
+let mapBake = null;
+function bakeMap(W, H) {
+  const cv = document.createElement('canvas'); cv.width = Math.max(1, W); cv.height = Math.max(1, H); const c = cv.getContext('2d');
+  c.fillStyle = '#bcd6e6'; c.fillRect(0, 0, W, H);
+  const land = '#f2eee2';
+  c.fillStyle = land;
+  c.beginPath(); c.moveTo(W * 0.42, 0); c.lineTo(W * 1, 0); c.lineTo(W, H * 0.2); c.quadraticCurveTo(W * 0.7, H * 0.28, W * 0.5, H * 0.22); c.quadraticCurveTo(W * 0.42, H * 0.12, W * 0.42, 0); c.fill();
+  c.save(); c.translate(W * 0.41, H * 0.47); c.rotate(0.38); ell(c, 0, 0, W * 0.06, H * 0.32); c.restore();
+  c.beginPath(); c.moveTo(W * 0.55, H * 0.32); c.quadraticCurveTo(W * 0.62, H * 0.26, W, H * 0.28); c.lineTo(W, H); c.lineTo(W * 0.42, H); c.quadraticCurveTo(W * 0.4, H * 0.92, W * 0.46, H * 0.85); c.quadraticCurveTo(W * 0.52, H * 0.68, W * 0.48, H * 0.62); c.quadraticCurveTo(W * 0.52, H * 0.45, W * 0.55, H * 0.32); c.fill();
+  c.beginPath(); c.moveTo(0, H * 0.2); c.quadraticCurveTo(W * 0.2, H * 0.3, W * 0.28, H * 0.12); c.lineTo(W * 0.3, 0); c.lineTo(0, 0); c.fill();
+  c.fillStyle = '#9cc98a'; c.save(); c.translate(W * 0.44, H * 0.36); c.rotate(0.38); c.fillRect(-W * 0.018, -H * 0.06, W * 0.036, H * 0.12); c.restore();
+  c.strokeStyle = 'rgba(0,0,0,.06)'; c.lineWidth = 1; for (let x = 0; x < W; x += 24) { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, H); c.stroke(); } for (let y = 0; y < H; y += 24) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+  c.fillStyle = 'rgba(40,70,100,.55)'; c.font = `${Math.round(clamp(W / 70, 11, 16))}px "Bungee", Impact, sans-serif`; c.textAlign = 'center'; c.fillText('EAST RIVER', W * 0.52, H * 0.5); c.fillText('HUDSON RIVER', W * 0.18, H * 0.55); c.fillText('LOWER BAY', W * 0.24, H * 0.92);
+  const P = k => [MAPPOS[k][0] * W, MAPPOS[k][1] * H], lw = clamp(W / 120, 5, 10);
+  LINES.forEach(([a, b, col], i) => { const [x1, y1] = P(a), [x2, y2] = P(b), off = (i % 3 - 1) * lw * 0.6; c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round'; c.beginPath(); c.moveTo(x1 + off, y1 + off); c.lineTo(x1 + off + (x2 - x1) * 0.5, y1 + off); c.lineTo(x2 + off, y2 + off); c.stroke(); });
+  mapBake = { cv, W, H };
+}
+function drawMap(c, W, H, t, hover, G, travel) {
+  if (!mapBake || mapBake.W !== W || mapBake.H !== H) bakeMap(W, H);
+  c.drawImage(mapBake.cv, 0, 0);
+  const s = clamp(Math.min(W, H) / 420, 0.9, 1.8);
+  DIST.forEach((d, i) => {
+    const x = MAPPOS[d.id][0] * W, y = MAPPOS[d.id][1] * H, hv = hover === i, here = G && G.loc === i, R = (hv ? 15 : 12) * s;
+    if (hv) { c.fillStyle = 'rgba(242,194,48,.45)'; circ(c, x, y, R + 10 * s); }
+    c.fillStyle = '#fff'; circ(c, x, y, R); c.lineWidth = 4 * s; c.strokeStyle = '#111'; c.beginPath(); c.arc(x, y, R, 0, TAU); c.stroke();
+    c.fillStyle = '#111'; c.font = `${Math.round(12 * s)}px "Bungee", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), x, y + 1);
+    c.font = `800 ${Math.round(13 * clamp(s, 1, 1.4))}px "Barlow", "Helvetica Neue", Arial, sans-serif`; const label = d.name, tw = c.measureText(label).width + 18, ly = y + R + 8;
+    c.fillStyle = here ? '#c0392b' : hv ? '#f2c230' : '#111'; rr(c, x - tw / 2, ly, tw, 22, 3); c.fill();
+    c.fillStyle = hv && !here ? '#111' : '#fff'; c.fillText(label, x, ly + 11.5);
+    if (G && G.tips && G.tips.some(tp => tp.d === i && tp.until >= G.day + 1)) { const bx = x + R * 0.9, by = y - R * 0.9; c.fillStyle = '#e2453a'; circ(c, bx, by, 9 * s * (1 + Math.sin(t * 6) * 0.08)); c.fillStyle = '#fff'; c.font = `${Math.round(11 * s)}px "Bungee", Impact, sans-serif`; c.fillText('$', bx, by + 1); }
+  });
+  let px, py;
+  if (travel) { const f = clamp(travel.f, 0, 1), e = f < 0.5 ? 2 * f * f : 1 - Math.pow(-2 * f + 2, 2) / 2; const x1 = MAPPOS[DIST[travel.a].id][0] * W, y1 = MAPPOS[DIST[travel.a].id][1] * H, x2 = MAPPOS[DIST[travel.b].id][0] * W, y2 = MAPPOS[DIST[travel.b].id][1] * H; px = lerp(x1, x2, e); py = lerp(y1, y2, e); c.save(); c.translate(px, py); c.rotate(Math.atan2(y2 - y1, x2 - x1)); trainCar(c, -40 * s, -11 * s, 80 * s, 22 * s, t, 9); c.fillStyle = '#fffbe0'; circ(c, 38 * s, 0, 2.6 * s); c.restore(); }
+  else if (G) { px = MAPPOS[DIST[G.loc].id][0] * W; py = MAPPOS[DIST[G.loc].id][1] * H; fig(c, px + 30 * s, py + 14 * s - Math.abs(Math.sin(t * 3)) * 3, s * 0.75, playerOpts(G), t); }
+}
+
+// ============================================================ art: dialogue portraits
+function streetBack(c, W, H, a, b, gr) { backdrop(c, W, H, a, b, gr); }
+function drawPortrait(c, W, H, k, t, data) {
+  const fs = H / 85, gy = H * 0.9; c.clearRect(0, 0, W, H);
+  const pl = () => fig(c, W * 0.25, gy, fs, playerOpts(G), t);
+  switch (k) {
+    case 'mug': { sky(c, W, H, '#8a8e96', '#c8ccd2'); c.fillStyle = 'rgba(30,40,50,.85)'; for (let i = 0; i < 4; i++) rr(c, W * 0.05 + i * W * 0.24, H * 0.12, W * 0.18, H * 0.32, 4), c.fill(); graffiti(c, 0, H * 0.48, W, H * 0.2, 6); c.fillStyle = '#c8ccd6'; for (let i = 1; i < 4; i++) c.fillRect(W * i / 4, 0, 3, gy); c.fillStyle = '#6a6e76'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.6 + ((t * 40) % (W * 0.4)), gy, fs, Object.assign({ walk: true }, PPL.mugger), t); break; }
+    case 'find': { sky(c, W, H, '#3a3e46', '#5a5e66'); c.fillStyle = '#e8e2d4'; for (let x = 0; x < W; x += 30) c.fillRect(x, H * 0.2, 28, H * 0.5); c.fillStyle = '#2a6a4a'; c.fillRect(0, H * 0.32, W, H * 0.06); c.fillStyle = '#fff'; c.font = `${Math.round(9 * fs)}px "Bungee", Impact, sans-serif`; c.textAlign = 'center'; c.fillText('125 ST', W * 0.5, H * 0.37); c.fillStyle = '#7a7a80'; c.fillRect(0, gy - 4, W, H - gy + 4); c.fillStyle = '#f2c230'; c.fillRect(0, gy - 4, W, 3); pl(); c.save(); c.translate(W * 0.66, gy - 4 * fs); c.rotate(-Math.PI / 2); fig(c, 0, 0, fs * 0.9, Object.assign({}, PPL.mugger, { item: null, frown: false }), 0); c.restore(); if (data && data.g) c.drawImage(ICON.img[data.g], W * 0.8, gy - 26 * fs, 24 * fs, 24 * fs); break; }
+    case 'smoke': { sky(c, W, H, '#7fb8e0', '#e6f2f0'); c.fillStyle = '#4f8a3a'; circ(c, W * 0.85, H * 0.2, 40 * fs * 0.6); circ(c, W * 0.1, H * 0.25, 34 * fs * 0.6); c.fillStyle = '#b8a888'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.64, gy, fs, PPL.hippie, t); for (let i = 0; i < 6; i++) { const f = (t * 0.4 + i / 6) % 1; c.fillStyle = `rgba(230,230,220,${0.5 * (1 - f)})`; circ(c, W * 0.66 + Math.sin(f * 6 + i) * 14, gy - 50 * fs - f * 40, 6 + f * 18); } break; }
+    case 'coat': { sky(c, W, H, '#2a2a36', '#5a5a6a'); tenement(c, W * 0.5, gy, W * 0.5, H * 0.9, { col: '#6a4a40', seed: 4, night: true }, t); c.fillStyle = '#2a2a30'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.66, gy, fs, PPL.tailor, t); break; }
+    case 'gun': { sky(c, W, H, '#2a2a36', '#4a4a56'); c.fillStyle = '#2a2a30'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.66, gy, fs, Object.assign({}, PPL.dealer, { item: 'gun' }), t); break; }
+    case 'thugs': { sky(c, W, H, '#2a2a36', '#5a4a56'); elTrack(c, W, H * 0.35, gy, fs * 0.5, t, 3); c.fillStyle = '#2a2a30'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.62, gy, fs * 1.1, PPL.goon, t); fig(c, W * 0.8, gy, fs * 1.15, Object.assign({}, PPL.goon, { item: 'stick' }), t + 1); break; }
+    case 'shark': { sky(c, W, H, '#3a2e2a', '#6a5448'); c.fillStyle = '#5a3a22'; c.fillRect(W * 0.38, gy - 26 * fs, W * 0.3, 6 * fs); c.fillRect(W * 0.4, gy - 20 * fs, 4 * fs, 20 * fs); c.fillRect(W * 0.64, gy - 20 * fs, 4 * fs, 20 * fs); for (let i = 0; i < 4; i++) { c.fillStyle = '#4f8a3a'; c.fillRect(W * 0.42 + i * 7 * fs, gy - 30 * fs - (i % 2) * 2 * fs, 6 * fs, 4 * fs); } fig(c, W * 0.54, gy, fs * 1.1, PPL.shark, t); fig(c, W * 0.8, gy, fs * 1.1, PPL.goon, t + 1); pl(); break; }
+    case 'bank': { sky(c, W, H, '#3d5a6a', '#8ab0b8'); c.fillStyle = '#8a6a44'; c.fillRect(W * 0.45, gy - 34 * fs, W * 0.5, 34 * fs); c.strokeStyle = '#c8b060'; c.lineWidth = 2; for (let x = W * 0.47; x < W * 0.95; x += 10) { c.beginPath(); c.moveTo(x, gy - 34 * fs); c.lineTo(x, gy - 60 * fs); c.stroke(); } fig(c, W * 0.7, gy - 10 * fs, fs, PPL.teller, t); pl(); break; }
+    case 'stash': { sky(c, W, H, '#5a4a3a', '#7a6a5a'); c.fillStyle = '#6a4a30'; c.fillRect(0, gy - 4, W, H - gy + 4); c.strokeStyle = 'rgba(0,0,0,.25)'; for (let x = 0; x < W; x += 30) { c.beginPath(); c.moveTo(x, gy - 4); c.lineTo(x, H); c.stroke(); } c.fillStyle = '#2a1a10'; c.fillRect(W * 0.55, gy - 2, 60 * fs * 0.6, 6); GOODS.slice(0, 3).forEach((g, i) => c.drawImage(ICON.img[g.id], W * 0.55 + i * 14 * fs, gy - 18 * fs, 16 * fs, 16 * fs)); pl(); break; }
+    case 'cops': {
+      sky(c, W, H, '#1e2236', '#4a4a62'); const E = data && data.E, n = E ? E.n : 2, flash = E && E.flash > t, bolt = E && E.bolt > t, sh = flash ? Math.sin(t * 60) * 3 : 0;
+      c.fillStyle = (Math.floor(t * 4) % 2) ? 'rgba(255,40,40,.18)' : 'rgba(40,80,255,.18)'; c.fillRect(0, 0, W, H);
+      tenement(c, -10, gy, W * 0.4, H * 0.8, { col: '#5a3a34', seed: 7, graf: true }, t); c.fillStyle = '#2a2a30'; c.fillRect(0, gy - 4, W, H - gy + 4);
+      fig(c, W * 0.2 + sh, gy, fs, playerOpts(G), t);
+      for (let i = 0; i < Math.min(n + 1, 7); i++) fig(c, W * (0.5 + i * 0.07) - (i % 2) * 6, gy - (i % 2) * 6 * fs, fs * (i === 0 ? 1.05 : 0.9), Object.assign({ flip: true, ph: i }, i === 0 && E && E.hardass ? PPL.hardass : PPL.cop, i === 0 ? {} : { item: 'gun' }), t + i * 0.3);
+      if (bolt) { c.fillStyle = 'rgba(255,230,140,.9)'; circ(c, W * 0.29, gy - 36 * fs, 4 * fs); c.fillStyle = 'rgba(255,240,200,.25)'; c.fillRect(0, 0, W, H); }
+      if (flash) { c.fillStyle = 'rgba(220,60,40,.22)'; c.fillRect(0, 0, W, H); }
+      break;
+    }
+    case 'news': { sky(c, W, H, '#9ab0c4', '#e6e2d6'); tenement(c, W * 0.55, gy, W * 0.5, H * 0.9, { col: '#8a4a3a', seed: 5, shop: true }, t); c.fillStyle = '#5a5a62'; c.fillRect(0, gy - 4, W, H - gy + 4); fig(c, W * 0.42, gy, fs * 1.05, Object.assign({ armUp: true }, PPL.newsboy), t); break; }
+    case 'broker': { sky(c, W, H, '#1f2450', '#e07a5a'); skyline(c, W, gy, H * 0.8, '#3a3660', 8, true); c.fillStyle = '#2a2a32'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.66, gy, fs, PPL.yuppie, t); break; }
+    case 'doctor': { sky(c, W, H, '#dfe6e8', '#f4f6f4'); c.fillStyle = '#c8d0d4'; c.fillRect(0, gy - 4, W, H - gy + 4); c.fillStyle = '#c0392b'; c.fillRect(W * 0.82, H * 0.15, 12 * fs, 4 * fs); c.fillRect(W * 0.82 + 4 * fs, H * 0.15 - 4 * fs, 4 * fs, 12 * fs); pl(); fig(c, W * 0.64, gy, fs, PPL.doctor, t); break; }
+    case 'dan': { sky(c, W, H, '#2a2a36', '#4a3a3a'); c.fillStyle = '#3a2e24'; c.fillRect(0, H * 0.15, W, H * 0.5); for (let i = 0; i < 6; i++) { c.save(); c.translate(W * (0.45 + i * 0.09), H * 0.3 + (i % 2) * H * 0.15); c.scale(fs * 1.4, fs * 1.4); item(c, 'gun', 0, 0, t, {}); c.restore(); } c.fillStyle = '#5a3a22'; c.fillRect(W * 0.4, gy - 24 * fs, W * 0.6, 24 * fs); fig(c, W * 0.72, gy - 6 * fs, fs, PPL.dan, t); pl(); break; }
+    case 'sal': { sky(c, W, H, '#5a6a4a', '#9aa87a'); for (let i = 0; i < 4; i++) { c.fillStyle = ['#a8875a', '#3d7dd8', '#c0392b', '#2f5a3c'][i]; rr(c, W * (0.45 + i * 0.12), H * 0.12, W * 0.08, H * 0.4, 4); c.fill(); } c.fillStyle = '#6a5a44'; c.fillRect(0, gy - 4, W, H - gy + 4); fig(c, W * 0.7, gy, fs, PPL.sal, t); pl(); break; }
+    case 'lady': { sky(c, W, H, '#8a8e96', '#c8ccd2'); c.fillStyle = 'rgba(30,40,50,.85)'; for (let i = 0; i < 4; i++) rr(c, W * 0.05 + i * W * 0.24, H * 0.12, W * 0.18, H * 0.32, 4), c.fill(); c.fillStyle = '#6a6e76'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.66, gy, fs, PPL.oldlady, t); break; }
+    case 'pub': { sky(c, W, H, '#3a2418', '#6a4028'); c.fillStyle = '#2a1a10'; c.fillRect(0, H * 0.15, W, H * 0.4); for (let i = 0; i < 8; i++) { c.fillStyle = ['#4f8a3a', '#c0392b', '#e8c34a', '#8a5a2a'][i % 4]; rr(c, W * (0.42 + i * 0.07), H * 0.22, W * 0.03, H * 0.12, 2); c.fill(); } c.fillStyle = '#5a3a22'; c.fillRect(W * 0.35, gy - 22 * fs, W * 0.65, 22 * fs); fig(c, W * 0.72, gy - 6 * fs, fs, PPL.bartender, t); pl(); break; }
+    case 'carny': { sky(c, W, H, '#f0905a', '#f8dca0'); wonderWheel(c, W * 0.85, H * 0.35, H * 0.3, t); c.fillStyle = '#9a7244'; c.fillRect(0, gy - 4, W, H - gy + 4); c.fillStyle = '#e8e2d4'; c.fillRect(W * 0.42, gy - 22 * fs, W * 0.2, 4 * fs); const sh2 = data && data.pick != null ? data.pick : -1; for (let i = 0; i < 3; i++) { const x = W * (0.45 + i * 0.07), lift = sh2 === i ? 8 * fs : 0; c.fillStyle = '#c0392b'; c.beginPath(); c.arc(x, gy - 22 * fs - lift, 5 * fs, Math.PI, 0); c.fill(); if (sh2 === i && data.win) { c.fillStyle = '#f4efe4'; circ(c, x, gy - 23 * fs, 2 * fs); } } fig(c, W * 0.7, gy, fs, PPL.carny, t); pl(); break; }
+    case 'dogs': { sky(c, W, H, '#2a2a36', '#5a4a56'); c.fillStyle = '#2a2a30'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); dog(c, W * 0.55 + Math.sin(t * 3) * 10, gy, fs * 1.1, t, true); dog(c, W * 0.75 + Math.sin(t * 3 + 1) * 10, gy, fs, t + 0.3, true); fig(c, W * 0.9, gy, fs * 0.9, Object.assign({ flip: true }, PPL.cop), t); break; }
+    case 'friend': { sky(c, W, H, '#9ab0c4', '#e6e2d6'); brownstone(c, W * 0.5, gy, W * 0.5, H * 0.85, t, 9); c.fillStyle = '#9a9690'; c.fillRect(0, gy - 4, W, H - gy + 4); pl(); fig(c, W * 0.62, gy, fs, PPL.friend, t); if (data && data.g) c.drawImage(ICON.img[data.g], W * 0.68, gy - 30 * fs, 20 * fs, 20 * fs); break; }
+    case 'pager': { sky(c, W, H, '#1f2450', '#3a3660'); c.fillStyle = '#2a2a30'; rr(c, W * 0.35, H * 0.15, W * 0.3, H * 0.6, 10); c.fill(); c.fillStyle = Math.floor(t * 3) % 2 ? '#9fe07a' : '#6fb04a'; rr(c, W * 0.38, H * 0.22, W * 0.24, H * 0.22, 4); c.fill(); c.fillStyle = '#1a3a10'; c.font = `${Math.round(7 * fs)}px "Bungee", monospace`; c.textAlign = 'center'; c.fillText('555-TIP', W * 0.5, H * 0.36); c.fillStyle = '#e2453a'; circ(c, W * 0.6, H * 0.6, 4 * fs); break; }
+    default: sky(c, W, H, '#9ab0c4', '#e6e2d6'); c.fillStyle = '#5a5a62'; c.fillRect(0, gy - 4, W, H - gy + 4); pl();
+  }
+}
+
+// ============================================================ art: title and endings
+function drawTitle(c, W, H, t) {
+  const gy = H * 0.7, fs = clamp(H / 320, 1, 2.4);
+  sky(c, W, gy, '#120f24', '#6a2a5a'); const rs = seeded(9); for (let i = 0; i < 60; i++) { c.fillStyle = `rgba(255,250,230,${0.3 + Math.sin(t * 2 + i) * 0.2})`; circ(c, rs() * W, rs() * gy * 0.5, rs() * 1.3); }
+  c.fillStyle = 'rgba(255,240,210,.9)'; circ(c, W * 0.78, H * 0.16, 22 * fs);
+  skyline(c, W, gy, H * 0.55, '#241c3a', 5, true);
+  const r = seeded(17); let x = W * 0.35; while (x < W) { const w = 50 + r() * 70; skyscraper(c, x, gy, w, H * (0.3 + r() * 0.35), t, Math.floor(r() * 900), '#3a3058'); x += w + 10; }
+  neon(c, W * 0.66, gy - H * 0.22, 'HOTEL', fs, '#ff4f6a', t, 2); neon(c, W * 0.88, gy - H * 0.3, 'PIZZA 75\u00a2', fs * 0.8, '#3ad0d8', t, 3);
+  elTrack(c, W, gy - H * 0.2, gy, fs, t * 1.6, 12);
+  ground(c, W, H, gy, '#2a2a30', '#141418'); c.fillStyle = '#5a5a62'; c.fillRect(0, gy, W, 3);
+  for (let lx = 80; lx < W; lx += 300) streetlamp(c, lx, gy + 2, fs, t, true);
+  const px = ((t * 55) % (W + 500)) - 200;
+  fig(c, px, gy + 26 * fs, fs * 1.1, Object.assign(PPL.player(), { walk: true, sack: 0.7 }), t);
+  const hx = px - 170 * fs; fig(c, hx, gy + 26 * fs, fs * 1.15, Object.assign({ walk: true }, PPL.hardass), t + 0.3); fig(c, hx - 60 * fs, gy + 26 * fs, fs, Object.assign({ walk: true }, PPL.cop), t + 0.7);
+  c.fillStyle = Math.floor(t * 5) % 2 ? 'rgba(255,40,40,.12)' : 'rgba(40,80,255,.12)'; c.fillRect(0, gy - 40 * fs, W, H);
+}
+function drawEnding(c, W, H, t, rank, dead, A) {
+  A = A || H * 0.6; const gy = A * 0.9, fs = clamp(A / 175, 0.7, 2.4), cx = W / 2;
+  if (dead) {
+    sky(c, W, gy, '#141426', '#3a3050'); skyline(c, W, gy, A * 0.5, '#26223a', 3, true); ground(c, W, H, gy, '#3a3a42', '#1a1a20');
+    c.strokeStyle = '#f4f4f0'; c.lineWidth = 2.5; c.save(); c.translate(cx, gy + 20 * fs); c.scale(fs, fs); c.beginPath(); c.ellipse(-28, 0, 7, 6, 0, 0, TAU); c.moveTo(-21, -2); c.lineTo(10, -4); c.lineTo(26, -10); c.moveTo(10, -4); c.lineTo(26, 4); c.moveTo(-14, -2); c.lineTo(-6, -14); c.moveTo(-14, -1); c.lineTo(-4, 10); c.stroke(); c.restore();
+    c.fillStyle = '#f2c230'; c.save(); c.translate(0, gy - 10 * fs); c.rotate(-0.04); c.fillRect(0, 0, W, 10 * fs); c.fillStyle = '#111'; c.font = `${Math.round(7 * fs)}px "Bungee", Impact, sans-serif`; for (let x = 10; x < W; x += 140 * fs) c.fillText('POLICE LINE DO NOT CROSS', x, 8 * fs); c.restore();
+    fig(c, cx + 120 * fs, gy + 2, fs * 1.1, Object.assign({ flip: true }, PPL.hardass), t);
+    c.fillStyle = Math.floor(t * 4) % 2 ? 'rgba(255,40,40,.15)' : 'rgba(40,80,255,.15)'; c.fillRect(0, 0, W, A);
+    return;
+  }
+  if (rank === 0) {
+    sky(c, W, gy, '#0e1424', '#2a3450'); skyline(c, W, gy - A * 0.25, A * 0.4, '#1e2236', 8, true);
+    c.fillStyle = '#1c2a3e'; c.fillRect(0, gy - A * 0.25, W, A * 0.25); c.strokeStyle = 'rgba(255,220,140,.25)'; for (let y = gy - A * 0.22; y < gy; y += 8) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y + Math.sin(t + y) * 2); c.stroke(); }
+    c.fillStyle = '#5a4030'; c.fillRect(cx - 160 * fs, gy - 4, 320 * fs, 12 * fs); ground(c, W, H, gy + 8 * fs, '#2a2420', '#14100c');
+    fig(c, cx, gy, fs * 1.1, Object.assign(PPL.player(), { frown: true, grin: false }), t); c.fillStyle = '#9a9a9a'; c.fillRect(cx - 14 * fs, gy - 10 * fs, 28 * fs, 12 * fs);
+    fig(c, cx + 70 * fs, gy, fs * 1.15, Object.assign({ flip: true }, PPL.shark), t); fig(c, cx + 130 * fs, gy, fs * 1.15, Object.assign({ flip: true }, PPL.goon), t + 1);
+    return;
+  }
+  const night = rank >= 4;
+  sky(c, W, gy, night ? '#141430' : '#7fb2e0', night ? '#5a3a6a' : '#f2ead0'); skyline(c, W, gy, A * (night ? 0.6 : 0.4), night ? '#2a2648' : '#9ab0c4', 14, night);
+  if (night) { for (let i = 0; i < 5; i++) { const f = (t * 0.5 + i / 5) % 1, fx2 = W * (0.15 + i * 0.18), fy2 = A * (0.15 + (i % 2) * 0.1); c.strokeStyle = ['#f2c230', '#e84a8a', '#3ad0d8'][i % 3]; c.globalAlpha = 1 - f; c.lineWidth = 2; for (let k = 0; k < 10; k++) { const a = k * TAU / 10; c.beginPath(); c.moveTo(fx2 + Math.cos(a) * f * 10, fy2 + Math.sin(a) * f * 10); c.lineTo(fx2 + Math.cos(a) * f * 40 * fs, fy2 + Math.sin(a) * f * 40 * fs); c.stroke(); } c.globalAlpha = 1; } c.fillStyle = '#e8e2d4'; c.fillRect(0, gy - 30 * fs, W, 6 * fs); for (let x = 0; x < W; x += 16 * fs) c.fillRect(x, gy - 30 * fs, 3 * fs, 30 * fs); }
+  ground(c, W, H, gy, night ? '#3a3448' : '#6a6a70', night ? '#1a1624' : '#3a3a40');
+  const stacks = Math.min(6, rank * 2), bw = 18 * fs, bh = 8 * fs;
+  for (let s2 = 0; s2 < stacks; s2++) for (let j = 0; j < 2 + s2 % 3 + rank; j++) { const bx = cx - 40 * fs - s2 * (bw + 4 * fs), by = gy - bh * (j + 1); c.fillStyle = '#4f8a3a'; c.fillRect(bx, by, bw, bh - 1); c.fillStyle = '#e8e2d4'; c.fillRect(bx + bw * 0.4, by, bw * 0.2, bh - 1); }
+  fig(c, cx + 10 * fs, gy + 2, fs * 1.1, Object.assign(PPL.player(), rank >= 4 ? { body: '#f2f0ea', lapel: '#ddd8cc', hatC: '#f2f0ea', band: '#111', chain: true, armUp: true, item: 'briefcase' } : { armUp: true }), t);
+  if (rank >= 5) { c.save(); c.translate(cx + 90 * fs, 0); fig(c, 0, gy + 2, fs, PPL.shark, t); c.restore(); c.fillStyle = '#e8e2d4'; c.font = `${Math.round(8 * fs)}px "Bungee", Impact, sans-serif`; c.textAlign = 'center'; c.fillText('YES BOSS', cx + 90 * fs, gy - 70 * fs); }
+}
+// ============================================================ state
+let G = null, mode = 'title', tNow = 0, sel = 0, Q = [], pendingAt = 0, travelAnim = null, mapHover = -1;
+let fx = [], modalPort = null, modalCfg = null, MB = [], endInfo = null, dayCard = null, crierT0 = -9, shakeA = 0, scn = { px: 0, py: 0, fs: 1, top: 0, h: 1 };
+const cv = $('cv'), ctx = cv.getContext('2d'); let W = 0, H = 0, dpr = 1;
+const load = () => { if (!G) return 0; let n = 0; for (const k in G.inv) n += G.inv[k]; return n; };
+const space = () => G.cap - load() - G.guns.length * GUN_SPACE;
+const net = () => G.cash + G.bank - G.debt;
+const D = () => DIST[G.loc];
+function addLog(s) { G.log.unshift(s); G.log.length = Math.min(G.log.length, 40); renderLog(); }
+function toast(msg, bad) { const box = $('toasts'), d = document.createElement('div'); d.className = 'toast' + (bad ? ' bad' : ''); d.textContent = msg; box.appendChild(d); setTimeout(() => d.remove(), 3600); while (box.children.length > 3) box.firstChild.remove(); if (bad) Snd.play('deny'); }
+function save() { if (!G) return; try { localStorage.setItem('dw-save2', JSON.stringify(G)); } catch (e) { } }
+function loadSave() { try { const s = JSON.parse(localStorage.getItem('dw-save2') || 'null'); return s && s.inv && s.day && s.gear ? s : null; } catch (e) { return null; } }
+function clearSave() { try { localStorage.removeItem('dw-save2'); } catch (e) { } }
+function hall() { try { return JSON.parse(localStorage.getItem('dw-hall') || '[]'); } catch (e) { return []; } }
+
+function gameRng() { let a = (G.rs = (G.rs + 0x6D2B79F5) | 0); let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
+function useGame() { RNGf = G ? gameRng : Math.random; }
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+function newGame(name, opt) {
+  opt = opt || {}; RNGf = Math.random; const seed = String(opt.seed || Math.floor(Math.random() * 900000 + 100000));
+  G = { name: name || 'Nameless Dealer', cop: opt.cop || 'Hardass', seed, daily: opt.daily || null, rs: hashStr(seed + ':events') | 0, day: 1, loc: 0, cash: 2000, bank: 0, debt: 5500, hp: 100, cap: 100, guns: [], gear: { backpack: 0, coat: 0, chest: 0, sneakers: 0, treats: 0, pager: 0, walkman: 0, vest: 0 },
+    inv: {}, avg: {}, stash: {}, prices: {}, hist: {}, evt: null, tips: [], frozen: 0, kills: 0, fights: 0, runs: 0, shellWins: 0, borrowed: false, newAch: [], log: [], headline: '', seen: {}, best: 0 };
+  GOODS.forEach(g => { G.inv[g.id] = 0; G.avg[g.id] = 0; G.stash[g.id] = 0; G.hist[g.id] = []; });
+  useGame(); genPrices(true);
+  G.headline = G.daily ? `Daily Deal for ${G.daily}: same streets, same prices for every dealer in town today!` : `New dealer in the Bronx owes Dishonest Harry $5,500! Harry “thrilled”.`;
+  addLog(`<b>Day 1.</b> You have $2,000, a trenchcoat with 100 pockets, and a $5,500 debt to Dishonest Harry at 10% a day. Game #${esc(seed)}.`);
+}
+// ============================================================ market
+function genPrices(first) {
+  const d = D(), pr = mulb(hashStr(G.seed + ':' + G.day + ':' + G.loc)), P = {};
+  let present = GOODS.filter(() => pr() < 0.78);
+  if (present.length < 6) present = GOODS.slice().sort(() => pr() - 0.5).slice(0, 6 + Math.floor(pr() * 3));
+  for (const g of GOODS) { if (!present.includes(g)) { P[g.id] = null; continue; } P[g.id] = (g.lo + pr() * (g.hi - g.lo)) * (d.bias[g.id] || 1); }
+  let head = null; G.evt = null;
+  for (const tp of G.tips) if (tp.d === G.loc && G.day >= tp.from && G.day <= tp.until && !tp.used) {
+    tp.used = true; if (tp.fake) { head = `${GI[tp.g].name} prices are… totally normal. Somebody’s tip was a dud.`; continue; }
+    if (P[tp.g] == null) P[tp.g] = GI[tp.g].lo + pr() * (GI[tp.g].hi - GI[tp.g].lo); P[tp.g] *= 2.6 + pr() * 1.5; G.evt = { g: tp.g, up: true }; head = pick(SPIKE[tp.g]);
+  }
+  G.tips = G.tips.filter(tp => !tp.used && tp.until >= G.day);
+  if (!head && !first && pr() < 0.4) {
+    const av = GOODS.filter(x => P[x.id] != null), g = av[Math.floor(pr() * av.length)], up = pr() < (['coke', 'heroin', 'opium', 'pcp', 'mda'].includes(g.id) ? 0.7 : 0.3);
+    if (up) { P[g.id] *= 2.5 + pr() * 2; head = SPIKE[g.id][Math.floor(pr() * SPIKE[g.id].length)]; } else { P[g.id] /= 2.6 + pr() * 2.4; head = CRASH[g.id][Math.floor(pr() * CRASH[g.id].length)]; }
+    G.evt = { g: g.id, up };
+  }
+  for (const k in P) if (P[k] != null) { P[k] = Math.max(1, Math.round(P[k])); G.hist[k].push([G.day, G.loc, P[k]]); }
+  const ST = {};
+  for (const g of GOODS) if (P[g.id] != null) {
+    const base = g.lo >= 10000 ? [8, 40] : g.lo >= 3000 ? [12, 60] : g.lo >= 900 ? [25, 110] : g.lo >= 200 ? [40, 180] : [70, 300];
+    let n = base[0] + pr() * (base[1] - base[0]);
+    if (G.evt && G.evt.g === g.id) n *= G.evt.up ? 0.25 : 2.6;
+    ST[g.id] = Math.max(1, Math.round(n));
+  }
+  G.stock = ST;
+  G.prices = P; G.seen[G.loc] = { day: G.day, p: Object.assign({}, P), s: Object.assign({}, ST) };
+  return head;
+}
+function chartSvg(id) {
+  const h = (G.hist[id] || []).slice(-30), g = GI[id];
+  if (h.length < 2) return '<p class="mini">Price chart: visit a few more places to see how this one moves.</p>';
+  const W2 = 480, H2 = 90, lo = Math.min(g.lo, ...h.map(x => x[2])), hi = Math.max(g.hi, ...h.map(x => x[2])), X = i => 8 + i * (W2 - 16) / (h.length - 1), Y = v => H2 - 8 - (v - lo) / (hi - lo || 1) * (H2 - 16);
+  const pts = h.map((x, i) => `${X(i).toFixed(1)},${Y(x[2]).toFixed(1)}`).join(' ');
+  return `<div class="mini" style="margin-top:6px">Prices you’ve seen (last ${h.length}), usual range shaded</div><svg viewBox="0 0 ${W2} ${H2}" style="width:100%;height:auto;display:block;background:rgba(0,0,0,.25);border-radius:6px;margin:4px 0 8px"><rect x="0" y="${Y(g.hi)}" width="${W2}" height="${Y(g.lo) - Y(g.hi)}" fill="rgba(242,194,48,.08)"/><polyline points="${pts}" fill="none" stroke="#f2c230" stroke-width="2.5" stroke-linejoin="round"/>${h.map((x, i) => `<circle cx="${X(i).toFixed(1)}" cy="${Y(x[2]).toFixed(1)}" r="3" fill="${i === h.length - 1 ? '#e2453a' : '#f2c230'}"><title>Day ${x[0]}, ${DIST[x[1]].name}: $${fmt(x[2])}</title></circle>`).join('')}<text x="${W2 - 6}" y="12" fill="#b9bac4" font-size="11" text-anchor="end">$${fmt(hi)}</text><text x="${W2 - 6}" y="${H2 - 4}" fill="#b9bac4" font-size="11" text-anchor="end">$${fmt(lo)}</text></svg>`;
+}
+function rangePos(g, p) { return clamp((p - g.lo) / (g.hi - g.lo), 0, 1); }
+function renderMarket() {
+  if (!G) return; const P = G.prices;
+  $('mTitle').textContent = `${D().name} market`;
+  $('mBody').innerHTML = GOODS.map((g, i) => {
+    const p = P[g.id], have = G.inv[g.id], avg = G.avg[g.id];
+    const na = p == null;
+    let tag = ''; if (!na) { if (G.evt && G.evt.g === g.id) tag = G.evt.up ? '<span class="tag hi">Outrageous!</span>' : '<span class="tag lo">Dirt cheap!</span>'; else if (p > g.hi * 1.08) tag = '<span class="tag hi">Dear</span>'; else if (p < g.lo * 0.92) tag = '<span class="tag lo">Cheap</span>'; }
+    const pf = (!na && have && avg) ? Math.round((p / avg - 1) * 100) : null;
+    const stk = na ? 0 : (G.stock && G.stock[g.id] || 0), canB = !na && G.cash >= p && space() > 0 && stk > 0, canS = !na && have > 0;
+    return `<tr class="gr ${i === sel ? 'sel' : ''} ${na ? 'na' : ''}" data-i="${i}">
+      <td><div class="gd"><img src="${ICON[g.id]}" alt=""><div><b>${g.name}</b><span>${g.note}</span></div></div></td>
+      <td class="n">${na ? '<span class="mini">Not traded here today</span>' : `<span class="pr num">${money(p)}</span>${tag}<div class="rng" title="Usual range ${fmt(g.lo)}–${fmt(g.hi)}"><i style="left:${rangePos(g, p) * 100}%"></i></div>`}</td>
+      <td class="n num">${na ? '<span class="mini">\u2013</span>' : stk ? `<b style="color:${stk < 15 ? '#ff8a6e' : '#f4f2ea'}">${fmt(stk)}</b>${stk < 15 ? '<div class="pf dn">scarce</div>' : ''}` : '<span class="tag hi">Sold out</span>'}</td>
+      <td class="n num"><b>${have || '<span class="mini">–</span>'}</b></td>
+      <td class="n num hide-s">${have ? `${fmt(avg)}${pf != null ? `<div class="pf ${pf >= 0 ? 'up' : 'dn'}">${pf >= 0 ? '+' : ''}${pf}%</div>` : ''}` : '<span class="mini">–</span>'}</td>
+      <td class="n"><div class="acts2"><button class="btn small" data-b="${g.id}" ${canB ? '' : 'disabled'}>Buy</button><button class="btn small ghost" data-s="${g.id}" ${canS ? '' : 'disabled'}>Sell</button></div></td></tr>`;
+  }).join('');
+}
+$('mBody').addEventListener('click', e => {
+  const b = e.target.closest('button'), row = e.target.closest('tr.gr'); if (!row || busy()) return;
+  sel = +row.dataset.i; Snd.play('click');
+  if (b && b.dataset.b) openDeal(b.dataset.b, 'buy'); else if (b && b.dataset.s) openDeal(b.dataset.s, 'sell'); else renderMarket();
+});
+function maxQty(id, side) { const p = G.prices[id]; if (p == null) return 0; return side === 'buy' ? Math.max(0, Math.min(Math.floor(G.cash / p), space(), (G.stock && G.stock[id]) || 0)) : G.inv[id]; }
+function tradeCheck(id, side) {
+  const g = GI[id], p = G.prices[id];
+  if (p == null) { toast(`Nobody in ${D().name} is dealing ${g.name} today.`, true); return false; }
+  if (side === 'buy' && space() <= 0) { toast('Your trenchcoat is full. Every pocket, even the secret one.', true); return false; }
+  if (side === 'buy' && !((G.stock && G.stock[id]) > 0)) { toast(`The dealer is sold out of ${g.name} today.`, true); return false; }
+  if (side === 'buy' && G.cash < p) { toast(`You can’t afford a single unit of ${g.name}.`, true); return false; }
+  if (side === 'sell' && !G.inv[id]) { toast(`You have no ${g.name} to sell.`, true); return false; }
+  return true;
+}
+function openDeal(id, side) {
+  if (!tradeCheck(id, side)) return;
+  const g = GI[id], p = G.prices[id], mx = maxQty(id, side); let q = mx;
+  const upd = () => { q = clamp(Math.round(q) || 0, 1, mx); $('dq').value = q; $('dr').value = q; $('dt').innerHTML = money(q * p); $('dok').querySelector('span').textContent = `${side === 'buy' ? 'Buy' : 'Sell'} ${q}`; const pr = G.avg[id] ? (p - G.avg[id]) * q : null; $('dpf').innerHTML = side === 'sell' && pr != null ? `${pr >= 0 ? 'Profit' : 'Loss'} on these: <b style="color:${pr >= 0 ? '#a8e07c' : '#ff8a6e'}">${money(Math.abs(pr))}</b>` : side === 'buy' ? `Leaves ${money(G.cash - q * p)} in your pocket and ${space() - q} space in your coat.` : ''; };
+  openModal({
+    title: `${side === 'buy' ? 'Buy' : 'Sell'} ${g.name}`,
+    html: `<div class="gd" style="margin-bottom:6px"><img src="${ICON[id]}" alt="" style="width:52px;height:52px"><div><b>${money(p)} each</b><span>${g.note}. You hold ${G.inv[id]}; the dealer has ${fmt(G.stock[id] || 0)}.</span></div></div>
+      <div class="qty"><button class="btn ghost small" id="dm">−10</button><input type="range" id="dr" min="1" max="${mx}" value="${mx}"><button class="btn ghost small" id="dp">+10</button></div>
+      <div class="row"><input type="number" class="inp" id="dq" min="1" max="${mx}" value="${mx}"><button class="btn ghost small" id="dmax">Max <span class="key">A</span></button><span style="flex:1"></span><span>Total <b class="num" id="dt"></b></span></div>
+      <p class="mini" id="dpf" style="margin-top:10px"></p>${chartSvg(id)}<p class="mini">Arrow keys change the amount; Shift moves by ten.</p>`,
+    buttons: [{ label: side === 'buy' ? 'Buy' : 'Sell', key: 'Enter', cls: side === 'buy' ? '' : 'green', fn: () => { closeModal(); side === 'buy' ? doBuy(id, q) : doSell(id, q); } }, { label: 'Never mind', key: 'Esc', cls: 'ghost', fn: closeModal }],
+    onOpen: () => { $('dok') || 0; const btn = document.querySelector('#msheet .chs .btn'); btn.id = 'dok'; $('dr').oninput = e => { q = +e.target.value; upd(); }; $('dq').oninput = e => { q = +e.target.value; upd(); }; $('dm').onclick = () => { q -= 10; upd(); }; $('dp').onclick = () => { q += 10; upd(); }; $('dmax').onclick = () => { q = mx; upd(); }; upd(); },
+    onKey: e => { const st = e.shiftKey ? 10 : 1; if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { q += st; upd(); return true; } if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { q -= st; upd(); return true; } if ((e.key === 'a' || e.key === 'A') && document.activeElement.id !== 'dq') { q = mx; upd(); return true; } return false; },
+  });
+}
+function doBuy(id, n) {
+  if (!tradeCheck(id, 'buy')) return; n = Math.min(n, maxQty(id, 'buy')); if (n <= 0) return;
+  const g = GI[id], p = G.prices[id], cost = p * n;
+  G.avg[id] = Math.round((G.avg[id] * G.inv[id] + cost) / (G.inv[id] + n)); G.inv[id] += n; G.cash -= cost; G.stock[id] -= n;
+  Snd.play('buy'); floatText(scn.px, scn.py - 70 * scn.fs, `−${fmt(cost)}`, '#ff8a6e');
+  addLog(`Bought ${n} ${g.name} at ${fmt(p)} each.`); refresh();
+}
+function doSell(id, n) {
+  if (!tradeCheck(id, 'sell')) return; n = Math.min(n, G.inv[id]); if (n <= 0) return;
+  const g = GI[id], p = G.prices[id], gain = p * n, pr = (p - G.avg[id]) * n;
+  G.cash += gain; G.inv[id] -= n; G.stock[id] = (G.stock[id] || 0) + n; if (!G.inv[id]) G.avg[id] = 0;
+  Snd.play('cash'); floatText(scn.px, scn.py - 70 * scn.fs, `+$${fmt(gain)}`, '#9fe07a'); coinBurst(Math.min(14, 3 + Math.round(Math.log10(gain + 1) * 2)));
+  G.best = Math.max(G.best, gain); if (gain >= 100000) unlock('big');
+  addLog(`Sold ${n} ${g.name} for ${fmt(gain)}, a ${pr >= 0 ? 'profit' : 'loss'} of ${fmt(Math.abs(pr))}.`);
+  refresh();
+}
+
+// ============================================================ HUD, errands, log
+function achGot() { try { return JSON.parse(localStorage.getItem('dw-ach') || '[]'); } catch (e) { return []; } }
+function unlock(id) {
+  const got = achGot(); if (got.includes(id)) return; got.push(id); try { localStorage.setItem('dw-ach', JSON.stringify(got)); } catch (e) { }
+  const a = ACH.find(x => x.id === id); if (!a) return; if (G) G.newAch.push(id); toast(`Achievement unlocked: ${a.name}`); Snd.play('extra');
+}
+function hud() {
+  if (!G) return;
+  $('hLoc').textContent = D().name; $('hDay').textContent = `Day ${G.day} of 30`; $('hDayB').style.width = (G.day / 30 * 100) + '%';
+  $('hCash').innerHTML = money(G.cash); $('hBank').innerHTML = money(G.bank) + (G.frozen >= G.day ? ' <span class="tag hi">Frozen</span>' : ''); $('hDebt').innerHTML = money(G.debt);
+  $('hHp').style.width = clamp(G.hp, 0, 100) + '%'; $('hHp').parentElement.className = 'bar' + (G.hp < 35 ? ' red' : ''); $('hHpN').textContent = Math.max(0, G.hp);
+  $('hGuns').textContent = G.guns.length ? `${G.guns.length}${G.gear.vest ? ' + vest' : ''}` : (G.gear.vest ? 'Vest only' : 'None');
+  const used = G.cap - space(); $('hBagN').textContent = `${used}/${G.cap}`; $('hBag').style.width = (used / G.cap * 100) + '%';
+  $('bSound').textContent = Snd.on ? 'Sound on' : 'Sound off';
+}
+const SERV = {
+  bronx: [['Dishonest Harry', 'The loan shark. Pay up, or borrow at 10% a day', 'L', () => openShark()], ['Bank', 'Safe from muggers, pays 2% a day', 'K', () => openBank()], ['Your stash', 'Hide drugs here; they don’t take coat space', 'J', () => openStash()]],
+  ghetto: [['Dan’s House of Guns', 'Guns take 4 spaces each. Also a vest.', 'E', () => openDan()]],
+  park: [['The old lady', 'Pay her for a tip. Results vary wildly.', 'E', () => openLady()]],
+  manhattan: [['Sal’s Surplus', 'Bags, coats, sneakers, pager, doggie treats', 'E', () => openSal()], ['Hospital', 'Get patched up, for a price', 'D', () => openDoctor()]],
+  coney: [['Shell game', 'Find the pea, double your money. Probably.', 'E', () => openShell()]],
+  brooklyn: [['The Rusty Nail', 'Buy a round, hear a rumour', 'E', () => openPub()]],
+};
+function renderErrands() {
+  if (!G) return; const last = G.day >= 30;
+  const sv = SERV[D().id] || [];
+  $('errands').innerHTML = `<h3>${D().name}</h3>` +
+    `<button class="btn ${last ? 'red' : ''}" id="eTravel"><span>${last ? 'End the game' : 'Take the subway'} <small>${last ? 'Count your money' : 'Each ride takes a day'}</small></span><span class="key">T</span></button>` +
+    sv.map((s, i) => `<button class="btn ghost" data-e="${i}"><span>${s[0]} <small class="hide-s">${s[1]}</small></span><span class="key">${s[2]}</span></button>`).join('') +
+    (sv.length ? '' : `<p class="mini" style="margin:4px 2px 0">${D().blurb} The loan shark, bank and stash are back in the Bronx.</p>`);
+  $('eTravel').onclick = () => { if (!busy()) last ? confirmEnd() : openMap(); };
+  $('errands').querySelectorAll('[data-e]').forEach(b => b.onclick = () => { if (!busy()) sv[+b.dataset.e][3](); });
+}
+function renderLog() { if (G) $('log').innerHTML = G.log.slice(0, 14).map(s => `<p>${s}</p>`).join(''); }
+function refresh() { hud(); renderMarket(); renderErrands(); save(); }
+function showCrier(ring) { if (!G) return; $('crierT').textContent = G.headline; const cr = $('crier'); cr.classList.remove('off', 'pop'); void cr.offsetWidth; cr.classList.add('pop'); if (ring) { crierT0 = tNow; Snd.play('extra'); } placeCrier(); }
+function placeCrier() { const cr = $('crier'); if (mode !== 'game') { cr.classList.add('off'); return; } cr.style.left = Math.round(W * 0.07 + 34 * scn.fs) + 'px'; cr.style.top = Math.round(scn.top + 10) + 'px'; cr.style.maxWidth = Math.round(Math.min(560, W * 0.5)) + 'px'; }
+
+// ============================================================ modals
+function openModal(o) {
+  const sh = $('msheet');
+  sh.className = 'sheet plate' + (o.wide ? ' wide' : '') + (o.keep ? '' : ' pop');
+  sh.innerHTML = (o.port ? '<canvas class="port" id="port"></canvas>' : '') + (o.title ? `<h2>${o.title}</h2>` : '') + (o.html || '') +
+    (o.buttons && o.buttons.length ? `<div class="chs">${o.buttons.map((b, i) => `<button class="btn ${b.cls || ''}" data-i="${i}" ${b.disabled ? 'disabled' : ''}><span>${b.label}${b.small ? ` <small>${b.small}</small>` : ''}</span>${b.key ? `<span class="key">${b.key}</span>` : ''}</button>`).join('')}</div>` : '');
+  MB = o.buttons || []; modalCfg = o;
+  sh.querySelectorAll('.chs .btn').forEach(el => el.onclick = () => pressBtn(+el.dataset.i));
+  $('modal').className = 'screen' + (o.bottom ? ' bottomm' : '');
+  modalPort = o.port ? { cv: $('port'), kind: o.port, data: o.data || {} } : null;
+  if (o.onOpen) o.onOpen(sh);
+  if (!o.keep) Snd.play('page');
+}
+function pressBtn(i) { const b = MB[i]; if (!b || b.disabled) return; Snd.play('click'); b.fn(); }
+function closeModal() { $('modal').className = 'screen hidden'; modalPort = null; MB = []; modalCfg = null; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
+const modalOpen = () => !$('modal').classList.contains('hidden');
+const busy = () => !G || modalOpen() || travelAnim || pendingAt > 0 || Q.length > 0;
+function choice(title, port, text, buttons, data) { openModal({ title, port, data, html: `<p>${text}</p>`, buttons }); }
+function result(title, port, text, data) { refresh(); openModal({ title, port, data, html: `<p>${text}</p>`, buttons: [{ label: 'Carry on', key: 'Enter', fn: () => { closeModal(); nextEvent(); } }] }); }
+function nextEvent() {
+  if (!G || mode !== 'game') return;
+  if (G.hp <= 0) return;
+  const f = Q.shift(); if (f) { f(); return; }
+  refresh();
+  if (G.day === 30 && !G.warn30) { G.warn30 = true; toast('Last day! Sell everything. Unsold contraband counts for nothing.'); }
+}
+
+// ============================================================ travel
+function openMap() {
+  if (!G || busy()) return;
+  if (G.day >= 30) return confirmEnd();
+  mode = 'map'; uiFor(); Snd.play('page');
+}
+function closeMap() { mode = 'game'; uiFor(); $('mapTip').classList.add('hidden'); }
+function startTravel(dest) {
+  if (travelAnim) return;
+  if (dest === G.loc) { toast('You’re already here. Riding the subway in a circle is for tourists.'); return; }
+  travelAnim = { a: G.loc, b: dest, t0: tNow, f: 0 }; Snd.play('cart'); $('mapTip').classList.add('hidden'); $('mapHead').classList.add('hidden');
+}
+function arrive(dest) {
+  travelAnim = null; G.day++; G.loc = dest; const lines = [];
+  interest(lines);
+  const head = genPrices();
+  G.headline = head || pick(NEWS_IDLE);
+  if (G.day === 30) G.headline = 'Last day of the month! Dishonest Harry is waiting. ' + (head || '');
+  Q = [];
+  if (G.gear.pager && RNG() < 0.4) Q.push(evPager);
+  if (copRoll()) Q.push(copEncounter);
+  if (RNG() < 0.55) { const e = pickEvent(); if (e) Q.push(e); }
+  mode = 'game'; uiFor(); dayCard = { day: G.day, name: D().name, lines, t0: tNow }; Snd.play('thud');
+  pendingAt = tNow + 1.7;
+  addLog(`<b>Day ${G.day}.</b> Arrived in ${D().name}.`); refresh();
+}
+function interest(lines) {
+  if (G.debt > 0) { const di = Math.ceil(G.debt * 0.1); G.debt += di; lines && lines.push(`Loan shark interest: +$${fmt(di)}`); }
+  if (G.bank > 0) { const bi = Math.floor(G.bank * 0.02); G.bank += bi; lines && lines.push(`Bank interest: +$${fmt(bi)}`); }
+}
+function confirmEnd() {
+  choice('Thirty days are up', 'shark', `The month is over. The loan shark takes what he’s owed from your cash and bank. Any drugs still in your coat or stash count for nothing.`, [
+    { label: 'Count it up', key: 'Enter', fn: () => { closeModal(); endGame(false); } }, { label: 'Not yet, I’ve got selling to do', key: 'Esc', cls: 'ghost', fn: closeModal }]);
+}
+
+// ============================================================ Officer Hardass
+function copRoll() {
+  if (G.day < 2) return false;
+  const p = 0.07 + 0.2 * ((G.cap - space()) / G.cap) + D().risk + Math.min(0.1, G.kills * 0.015);
+  return RNG() < Math.min(0.55, p);
+}
+function runChance(E) { return clamp(0.6 - 0.22 * ((G.cap - space()) / G.cap) - 0.03 * E.n + (G.gear.sneakers ? 0.2 : 0) - (G.gear.chest ? 0.08 : 0), 0.15, 0.92); }
+function bribeCost(E) { return Math.round(E.n * (400 + G.day * 40) / 10) * 10; }
+function copEncounter() {
+  const dep = clamp(Math.floor(RNG() * (2 + G.day / 8)) + Math.floor(G.kills / 4), 0, 5);
+  const E = { n: dep + 1, max: dep + 1, hardass: true, log: [], over: false, flash: 0 };
+  E.log.push(`Officer ${esc(G.cop)}${dep ? ` and ${dep} of his deputies are` : ' is'} after you!`);
+  G.fights++; Snd.play('siren'); renderEnc(E, false);
+}
+function renderEnc(E, keep) {
+  const rc = Math.round(runChance(E) * 100), bc = bribeCost(E), ng = G.guns.length;
+  const btns = E.over ? (E.doc ? E.doc : [{ label: E.dead ? 'Oh no' : 'Carry on', key: 'Enter', fn: () => { closeModal(); if (E.dead) endGame(true, 'cops'); else { refresh(); nextEvent(); } } }]) : [
+    { label: 'Run', small: `about ${rc}% chance`, key: 'R', fn: () => encRun(E) },
+    { label: ng ? `Fight` : 'Fight (you have no gun)', small: ng ? `${ng} gun${ng > 1 ? 's' : ''}, ${ng} shot${ng > 1 ? 's' : ''} a round` : '', key: 'F', cls: 'red', disabled: !ng, fn: () => encFight(E) },
+    { label: 'Bribe them', small: `$${fmt(bc)}`, key: 'B', cls: 'ghost', disabled: G.cash < bc, fn: () => encBribe(E, bc) }];
+  openModal({
+    title: E.over ? (E.dead ? 'They got you' : E.won ? 'You beat the cops' : 'You got away') : 'Cops!', port: 'cops', data: { E }, keep,
+    html: `<div class="kv"><span>Your health</span><b>${Math.max(0, G.hp)} / 100</b><span>Cops still standing</span><b>${E.n} of ${E.max}</b></div><div class="fightlog">${E.log.slice(-5).map(l => `<p>${l}</p>`).join('')}</div>`,
+    buttons: btns,
+  });
+}
+function copsShoot(E) {
+  let dmg = 0, hits = 0; for (let i = 0; i < E.n; i++) if (RNG() < 0.28) { dmg += ri(6, 12); hits++; } if (G.gear.vest) dmg = Math.round(dmg * 0.6);
+  Snd.play('shot');
+  if (dmg > 0) { G.hp -= dmg; E.flash = tNow + 0.4; shakeA = 8; Snd.play('hurt'); E.log.push(hits > 1 ? `You’ve been hit ${hits} times! ${dmg} damage.` : `You’ve been hit! ${dmg} damage.`); }
+  else E.log.push(pick(['They fire and miss!', 'Bullets everywhere. None in you.', 'A deputy shoots a fire hydrant. It is now a fountain.']));
+  if (G.hp <= 0) { E.over = true; E.dead = true; G.hp = 0; Snd.play('doom'); E.log.push('Everything goes black.'); }
+}
+function encRun(E) {
+  if (RNG() < runChance(E)) { E.over = true; G.runs++; if (G.runs >= 3) unlock('runner'); Snd.play('run'); E.log.push(pick(['You lost them in an alley.', 'You hop a turnstile and dive onto a departing train.', 'You lose them in a crowd of breakdancers.'])); }
+  else { E.log.push(pick(['You can’t lose them!', 'You run straight into a dead end.', 'You trip over a garbage bag. Classic.'])); copsShoot(E); }
+  renderEnc(E, true);
+}
+function encFight(E) {
+  let k = 0; for (const id of G.guns) { const g = GUNS.find(x => x.id === id); if (E.n > 0 && RNG() < g.acc) { E.n--; k++; } }
+  E.bolt = tNow + 0.25; Snd.play('shot');
+  if (k) { Snd.play('hit'); E.log.push(k > 1 ? `You hit ${k} of them!` : E.n === 0 ? `You got Officer ${esc(G.cop)}!` : 'You hit a deputy! He’s down.'); }
+  else E.log.push(pick(['You missed!', 'You shoot out a streetlight. Very dramatic. No other effect.', 'Your shot hits a pigeon. The pigeon is fine. Somehow.']));
+  if (E.n <= 0) {
+    E.over = true; E.won = true; const loot = Math.round(ri(1000, 4000) * E.max * (1 + G.day / 30) / 10) * 10;
+    G.cash += loot; G.kills += E.max; Snd.play('fanfare'); coinBurst(10); unlock('hardass');
+    E.log.push(`You killed Officer ${esc(G.cop)}${E.max > 1 ? ' and his deputies' : ''}! You find $${fmt(loot)} on his carcass!`);
+    if (G.hp < 100) {
+      const doc = Math.round((100 - G.hp) * 30 + 500);
+      E.log.push(`Will you pay $${fmt(doc)} for a doctor to sew you up?`);
+      E.doc = [{ label: 'Pay the doctor', small: `$${fmt(doc)}, back to full health`, key: 'Y', disabled: G.cash < doc, fn: () => { G.cash -= doc; G.hp = 100; Snd.play('heal'); closeModal(); refresh(); nextEvent(); } },
+        { label: 'No, I’ll walk it off', key: 'N', cls: 'ghost', fn: () => { closeModal(); refresh(); nextEvent(); } }];
+    }
+  } else copsShoot(E);
+  renderEnc(E, true);
+}
+function encBribe(E, cost) { G.cash -= cost; E.over = true; Snd.play('coin'); E.log.push(pick([`Officer ${esc(G.cop)} counts your $${fmt(cost)} twice. “I didn’t see nothing.”`, `The deputies split $${fmt(cost)} and suddenly remember a donut emergency.`])); renderEnc(E, true); }
+
+// ============================================================ random encounters
+const EVENTS = [
+  { w: 10, ok: () => G.cash >= 200, run: evMug }, { w: 9, ok: () => space() >= 3, run: evFind }, { w: 5, ok: () => true, run: evSmoke },
+  { w: 8, ok: () => G.cash >= 200, run: evCoat }, { w: 7, ok: () => G.cash >= 2900 && space() >= GUN_SPACE, run: evGun },
+  { w: 8, ok: () => G.debt > 10000 && G.day >= 6, run: evThugs }, { w: 4, ok: () => G.inv.coke > 0, run: evBroker }, { w: 3, ok: () => G.inv.acid > 0, run: evDeadhead },
+  { w: 8, ok: () => load() > 0, run: evDogs }, { w: 9, ok: () => true, run: evLady }, { w: 5, ok: () => space() >= 3, run: evFriend }, { w: 4, ok: () => G.bank > 0 && G.frozen < G.day, run: evFrozen },
+];
+function pickEvent() { const ok = EVENTS.filter(e => e.ok()); let r = RNG() * ok.reduce((a, e) => a + e.w, 0); for (const e of ok) { r -= e.w; if (r <= 0) return e.run; } return null; }
+function evMug() {
+  const amt = Math.max(1, Math.round(G.cash * rnd(0.1, 0.3))); G.cash -= amt; Snd.play('hurt'); refresh();
+  result('Mugged!', 'mug', `You were mugged in the subway! The guy took <b>$${fmt(amt)}</b> and, for some reason, your left shoe. Should have put it in the bank.`);
+}
+function evFind() {
+  const g = RNG() < 0.75 ? pick(GOODS.slice(2)) : pick(GOODS.slice(0, 2)), n = Math.min(space(), g.lo > 3000 ? ri(1, 4) : ri(3, 12));
+  G.inv[g.id] += n; Snd.play('coin');
+  result('Found something', 'find', `You find <b>${n} units of ${g.name}</b> on a dead dude in the subway! He won’t be needing them.`, { g: g.id });
+}
+function evSmoke() {
+  choice('Smells like good stuff', 'smoke', 'There’s some weed here that smells like good stuff!! Will you smoke it?', [
+    { label: 'Smoke it', key: 'Y', fn: () => { if (G.day < 30) { G.day++; interest(); refresh(); result('Whoa', 'smoke', 'You go on the wildest trip you ever imagined, and wake up a day later on a park bench, talking to a pigeon about jazz. <b>You lose a day</b>, and the loan shark charges you for it.'); } else result('Whoa', 'smoke', 'You spend the afternoon explaining jazz to a pigeon. The pigeon is unimpressed.'); } },
+    { label: 'Just say no', key: 'N', cls: 'ghost', fn: () => result('Just said no', 'smoke', 'The First Lady would be proud. The hippie is not.') }]);
+}
+function evCoat() {
+  choice('New trenchcoat?', 'coat', 'Will you buy a new trenchcoat with more pockets for <b>$200</b>? It has 20 extra pockets. One of them is lined with mink, allegedly.', [
+    { label: 'Buy it', small: '+20 space', key: 'Y', fn: () => { G.cash -= 200; G.cap += 20; G.coats++; Snd.play('coin'); result('Lookin’ sharp', 'coat', `You now have room for ${G.cap} units. The mink is a rat. It seems happy there.`); } },
+    { label: 'No thanks', key: 'N', cls: 'ghost', fn: () => result('Maybe next time', 'coat', 'The guy closes his coat, revealing a second coat underneath. He walks off in both.') }]);
+}
+function evGun() {
+  const g = pick(GUNS), p = Math.round(g.cost * rnd(0.85, 1.05) / 10) * 10;
+  choice('Want a piece?', 'gun', `A guy in a gold chain opens his briefcase. “Would you like to buy a <b>${g.name}</b> for <b>$${fmt(p)}</b>?” You carry ${G.guns.length} gun${G.guns.length === 1 ? '' : 's'}. Each takes ${GUN_SPACE} spaces in your coat.`, [
+    { label: `Buy the ${g.name}`, small: `$${fmt(p)}`, key: 'Y', disabled: G.cash < p, fn: () => { G.cash -= p; G.guns.push(g.id); Snd.play('clash'); result('Armed', 'gun', `You tuck the ${g.name} into your trenchcoat. Now you can fight back when Officer ${esc(G.cop)} shows up.`); } },
+    { label: 'No thanks', key: 'N', cls: 'ghost', fn: () => result('Suit yourself', 'gun', '“Your funeral,” he says cheerfully, and means it.') }]);
+}
+function evThugs() {
+  Snd.play('ogre'); const pay = Math.min(G.cash, G.debt);
+  choice('The loan shark’s boys', 'thugs', `Two of the loan shark’s boys step out of a doorway. “The boss says hi,” says the big one. “The boss also says you owe him <b>$${fmt(G.debt)}</b>.”`, [
+    { label: 'Pay what you can', small: `$${fmt(pay)}`, key: 'P', disabled: pay <= 0, fn: () => { G.cash -= pay; G.debt -= pay; Snd.play('coin'); result('Pleasure doing business', 'thugs', `They count the $${fmt(pay)} slowly, moving their lips. “The boss will be thrilled.”`); } },
+    { label: '“I’ll have it next week”', key: 'Enter', cls: 'ghost', fn: () => { const d = ri(15, 30); G.hp -= d; shakeA = 10; Snd.play('hurt'); if (G.hp <= 0) { G.hp = 0; return openModal({ title: 'That was the last week', port: 'thugs', html: '<p>The big one explains the concept of interest with a baseball bat. It is a very thorough explanation.</p>', buttons: [{ label: 'Oh no', key: 'Enter', fn: () => { closeModal(); endGame(true, 'thugs'); } }] }); } result('A friendly reminder', 'thugs', `The big one explains compound interest using your ribs. ${d} damage. “Next week,” he agrees, and pats your cheek.`); } }]);
+}
+function evBroker() {
+  const n = G.inv.coke, p = Math.round(GI.coke.hi * rnd(1.3, 2) / 10) * 10;
+  choice('A Wall Street guy', 'broker', `A broker in red braces grabs your arm. “Big deal closing tonight. I’ll take all ${n} of your Cocaine at <b>$${fmt(p)}</b> each.” He says “synergy” twice.`, [
+    { label: `Sell all ${n}`, small: `$${fmt(n * p)}`, key: 'Y', fn: () => { G.cash += n * p; G.inv.coke = 0; G.avg.coke = 0; Snd.play('cash'); coinBurst(12); result('Greed is good', 'broker', 'He pays in crisp hundreds and asks if you have a business card. You do not. He gives you three of his.'); } },
+    { label: 'Pass', key: 'N', cls: 'ghost', fn: () => result('No deal', 'broker', 'He shrugs and calls his mother from a phone the size of a brick.') }]);
+}
+function evDeadhead() {
+  const n = G.inv.acid, p = Math.round(GI.acid.hi * rnd(1.4, 2.1) / 10) * 10;
+  choice('Tour bus in town', 'smoke', `A busload of Deadheads just rolled in. They’ll buy all ${n} hits of your Acid at <b>$${fmt(p)}</b> each.`, [
+    { label: `Sell all ${n}`, small: `$${fmt(n * p)}`, key: 'Y', fn: () => { G.cash += n * p; G.inv.acid = 0; G.avg.acid = 0; Snd.play('cash'); result('Far out', 'smoke', 'They pay mostly in cash and partly in a tie-dyed shirt. You keep the shirt.'); } },
+    { label: 'Pass', key: 'N', cls: 'ghost', fn: () => result('Bummer', 'smoke', 'They drift off towards the park, playing a guitar solo that will last until Thursday.') }]);
+}
+
+// ============================================================ the Bronx: loan shark, bank, stash
+function evDogs() {
+  const held = GOODS.filter(g => G.inv[g.id] > 0), g = pick(held), blocks = ri(2, 9);
+  if (G.gear.treats > 0) { G.gear.treats--; Snd.play('run'); return result('Good boy', 'dogs', `Police dogs chase you for ${blocks} blocks! You toss a doggie treat. Two very good boys sit down and forget you exist. (${G.gear.treats} treats left.)`); }
+  const n = Math.max(1, Math.round(G.inv[g.id] * rnd(0.2, 0.45))); G.inv[g.id] -= n; if (!G.inv[g.id]) G.avg[g.id] = 0; Snd.play('hurt');
+  result('Police dogs!', 'dogs', `Police dogs chase you for ${blocks} blocks! You dropped <b>${n} ${g.name}</b> getting away. That’s a drag, man. (Sal’s Surplus sells doggie treats.)`);
+}
+function evLady() {
+  const tipGood = RNG() < 0.35;
+  if (tipGood) { const g = pick(GOODS.slice(0, 9)), d = pick(DIST.filter((x, i) => i !== G.loc)); G.tips.push({ d: DIST.indexOf(d), g: g.id, from: G.day + 1, until: G.day + 2, fake: RNG() < 0.3 }); return result('The lady on the subway', 'lady', `The lady next to you on the subway leans over: “<b>${g.name} will be fetching silly money in ${d.name}</b> soon, dear.” Then she offers you a butterscotch. The tip is marked on your map. She’s right more often than not.`); }
+  result('The lady on the subway', 'lady', `The lady next to you on the subway said, “${pick(LADY)}” (At least, you <i>think</i> that’s what she said.)`);
+}
+function evFriend() { const g = pick(GOODS.slice(4)), n = Math.min(space(), ri(2, 8)); G.inv[g.id] += n; Snd.play('coin'); result('An old friend', 'friend', `You meet an old friend from high school! He lays <b>${n} ${g.name}</b> on you, for old times’ sake, and makes you promise to come to the reunion. You will not.`, { g: g.id }); }
+function evFrozen() { const d = ri(2, 4); G.frozen = G.day + d - 1; Snd.play('deny'); result('Account frozen!', 'bank', `The Feds froze your bank account for <b>${d} days</b>, “pending routine inquiries”. Your $${fmt(G.bank)} is safe but you can’t touch it until day ${G.frozen + 1}. Interest still accrues, out of spite.`); }
+function evPager() { const g = pick(GOODS.slice(0, 8)), d = pick(DIST.filter((x, i) => i !== G.loc)); G.tips.push({ d: DIST.indexOf(d), g: g.id, from: G.day + 1, until: G.day + 2 }); Snd.play('extra'); result('Beep beep!', 'pager', `Your pager goes off. It’s your connect: <b>${g.name}, ${d.name}, tomorrow</b>. Big money. The tip is marked on your map.`); }
+function shopList(title, port, intro, items, owned, buy) {
+  openModal({
+    title, port,
+    html: `<p>${intro}</p>` + items.map((it, i) => { const st = owned(it); return `<div class="shopi"><div><b>${it.name}</b><span>${it.note}</span></div><button class="btn small ${st ? 'ghost' : ''}" data-buy="${i}" ${st || G.cash < it.cost ? 'disabled' : ''}>${st || money(it.cost)}</button></div>`; }).join(''),
+    buttons: [{ label: 'Leave', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }],
+    onOpen: sh => sh.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => buy(items[+b.dataset.buy])),
+  });
+}
+function openDan() {
+  const items = GUNS.map(g => Object.assign({ kind: 'gun' }, g, { note: `Hits ${Math.round(g.acc * 100)}% of the time. Takes ${GUN_SPACE} spaces.` })).concat(DANS.map(x => Object.assign({ kind: 'vest' }, x)));
+  shopList('Dan’s House of Guns', 'dan', `“Welcome to Dan’s,” says Dan. “If it goes bang, I got it. If it stops bang, I got that too.” You carry ${G.guns.length} gun${G.guns.length === 1 ? '' : 's'} and have ${space()} free spaces.`, items,
+    it => it.kind === 'vest' ? (G.gear.vest ? 'Wearing' : '') : space() < GUN_SPACE ? 'No room' : '',
+    it => { G.cash -= it.cost; if (it.kind === 'vest') G.gear.vest = 1; else G.guns.push(it.id); Snd.play('clash'); addLog(`Bought a ${it.name} at Dan’s.`); refresh(); openDan(); });
+}
+function openSal() {
+  shopList('Sal’s Surplus', 'sal', `“Army surplus, navy surplus, surplus surplus,” says Sal. “Everything must go, including me, by six.” Your coat holds <b>${G.cap}</b>.`, GEAR,
+    it => it.id === 'treats' ? '' : G.gear[it.id] >= it.max ? 'Owned' : '',
+    it => { G.cash -= it.cost; if (it.id === 'treats') G.gear.treats += 3; else { G.gear[it.id]++; if (it.add) G.cap += it.add; } if (it.id === 'walkman') unlock('walkman'); Snd.play('coin'); addLog(`Bought ${it.name} from Sal.`); refresh(); openSal(); });
+}
+function openDoctor() {
+  const per = 25 + G.day * 2, over = RNG() < 0.25, mult = over ? 2 : 1, full = (100 - G.hp) * per * mult;
+  choice('Manhattan General', 'doctor', G.hp >= 100 ? '“You’re fine,” says the doctor. “That’ll be fifty dollars.” He waives it, this time.' : `The doctor looks you over. “I can fix that. $${fmt(per * mult)} a point of health.” ${over ? 'That seems high. He says it’s for “the good gauze”.' : ''} You have ${G.hp} health.`, [
+    { label: 'Patch me up', small: `Back to 100 for $${fmt(full)}`, key: 'Y', disabled: G.hp >= 100 || G.cash < full, fn: () => { G.cash -= full; G.hp = 100; Snd.play('heal'); refresh(); closeModal(); toast('Good as new. Mostly.'); } },
+    { label: 'Leave', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }]);
+}
+function openLady() {
+  const cost = 100 + G.day * 10;
+  choice('The old lady', 'lady', `An old lady is feeding pigeons with what appears to be caviar. “For $${fmt(cost)}, dear, I’ll tell you something useful. Probably.”`, [
+    { label: 'Pay her', small: `$${fmt(cost)}`, key: 'Y', disabled: G.cash < cost, fn: () => { G.cash -= cost; if (RNG() < 0.55) { const g = pick(GOODS.slice(0, 9)), d = pick(DIST.filter((x, i) => i !== G.loc)); G.tips.push({ d: DIST.indexOf(d), g: g.id, from: G.day + 1, until: G.day + 2, fake: RNG() < 0.2 }); result('She knows things', 'lady', `“<b>${g.name}. ${d.name}. Soon.</b>” She taps her nose and goes back to the pigeons. The tip is marked on your map.`); } else result('She knows… something', 'lady', `“${pick(LADY)}” She seems very pleased with that. You are out $${fmt(cost)}.`); } },
+    { label: 'Leave', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }]);
+}
+function openPub() {
+  const cost = 250 + G.day * 25;
+  choice('The Rusty Nail', 'pub', `It’s dark, it’s sticky, and everybody knows somebody. Buy the bar a round and someone will tell you something worth knowing.`, [
+    { label: 'Buy a round', small: `$${fmt(cost)}`, key: 'Y', disabled: G.cash < cost, fn: () => { G.cash -= cost; Snd.play('coin'); const g = pick(GOODS.slice(0, 8)), d = pick(DIST.filter((x, i) => i !== G.loc)); G.tips.push({ d: DIST.indexOf(d), g: g.id, from: G.day + 1, until: G.day + 2, fake: RNG() < 0.15 }); result('Word at the bar', 'pub', `A guy with one eyebrow leans in: “<b>${g.name}</b> is gonna be crazy money in <b>${d.name}</b>, tomorrow or the next day.” The tip is marked on your map.`); } },
+    { label: 'Leave', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }]);
+}
+function openShell(msg) {
+  const max = Math.min(G.cash, 5000 + G.day * 1000);
+  openModal({
+    title: 'The shell game', port: 'carny', data: {},
+    html: `<p>${msg || '“Step right up! Three shells, one pea, double your money! Totally on the level!”'}</p><div class="row" style="margin:10px 0"><input type="number" class="inp" id="amt" min="1" max="${max}" placeholder="Bet"><span class="mini">Bet up to $${fmt(max)}. Pick a shell; win and you get double your bet back.</span></div>`,
+    buttons: [1, 2, 3].map(i => ({ label: `Shell ${i}`, key: String(i), fn: () => shellPick(i - 1, max) })).concat([{ label: 'Walk away', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }]),
+    onOpen: () => setTimeout(() => { const a = $('amt'); if (a) a.focus(); }, 30),
+    onKey: e => { if (['1', '2', '3'].includes(e.key) && document.activeElement && document.activeElement.id === 'amt') { e.preventDefault(); shellPick(+e.key - 1, max); return true; } return false; },
+  });
+}
+function shellPick(i, max) {
+  const bet = Math.min(amt(), max, G.cash); if (bet <= 0) return toast('Type how much you want to bet first.', true);
+  const win = RNG() < 0.36; G.cash += win ? bet : -bet; refresh();
+  if (win) { G.shellWins++; if (G.shellWins >= 3) unlock('lucky'); Snd.play('cash'); coinBurst(6); } else Snd.play('deny');
+  openShell(win ? `<b>The pea is under shell ${i + 1}!</b> You win $${fmt(bet)}. The carny looks genuinely surprised, which is suspicious.` : `<b>Empty!</b> The pea was under shell ${((i + 1 + Math.floor(RNG() * 2)) % 3) + 1}. You lose $${fmt(bet)}. “So close!” says the carny, who has never been close to anything.`);
+  if (modalPort) modalPort.data = { pick: i, win };
+}
+function moneyForm(title, port, text, acts) {
+  openModal({
+    title, port, html: `<p>${text}</p><div class="row" style="margin:10px 0"><input type="number" class="inp" id="amt" min="0" placeholder="Amount"><span class="mini">Leave it blank to use the most you can.</span></div>`,
+    buttons: acts.concat([{ label: 'Leave', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }]),
+    onOpen: () => setTimeout(() => { const a = $('amt'); if (a) a.focus(); }, 30),
+  });
+}
+const amt = () => Math.max(0, Math.floor(+($('amt') && $('amt').value) || 0));
+function sharkLimit() { return Math.max(0, Math.max(5500, (G.cash + G.bank) * 2) - G.debt); }
+function openShark() {
+  if (D().id !== 'bronx') return;
+  const greet = G.debt <= 0 ? '“You don’t owe me nothing,” says the loan shark. “That makes me sad. Borrow something.”' : G.debt > 30000 ? '“My favourite customer!” The goons crack their knuckles in harmony.' : pick(['Dishonest Harry blows cigar smoke at you. “Ten percent a day, kid. Like the Bible says.”', '“You here to pay, or here to borrow?” The goon behind him is reading a book called Kneecaps.']);
+  moneyForm('Dishonest Harry', 'shark', `${greet}<br>You owe <b>$${fmt(G.debt)}</b> and carry <b>$${fmt(G.cash)}</b>. He’ll lend you up to <b>$${fmt(sharkLimit())}</b> more.`, [
+    { label: 'Pay him back', key: 'R', fn: () => { const a = Math.min(amt() || G.debt, G.cash, G.debt); if (a <= 0) return toast('You have nothing to pay with, or nothing to pay.', true); G.cash -= a; G.debt -= a; Snd.play('cash'); addLog(`Paid Dishonest Harry $${fmt(a)}.`); if (G.debt === 0) unlock('paid'); toast(G.debt === 0 ? 'Debt paid off! The goons look disappointed.' : `Paid $${fmt(a)}. Still owe $${fmt(G.debt)}.`); refresh(); openShark(); } },
+    { label: 'Borrow', small: 'At 10% a day', key: 'B', cls: 'red', fn: () => { const a = Math.min(amt(), sharkLimit()); if (a <= 0) return toast(sharkLimit() <= 0 ? 'He says no. The goons say nothing, which is worse.' : 'Type how much you want to borrow first.', true); G.cash += a; G.debt += a; G.borrowed = true; Snd.play('cash'); addLog(`Borrowed $${fmt(a)} from Dishonest Harry.`); toast(`Borrowed $${fmt(a)}.`); refresh(); openShark(); } }]);
+}
+function openBank() {
+  if (D().id !== 'bronx') return;
+  moneyForm('The bank', 'bank', `The teller doesn’t look up. “Two percent a day. No muggers in the vault.” You have <b>$${fmt(G.bank)}</b> in the bank and <b>$${fmt(G.cash)}</b> on you.`, [
+    { label: 'Deposit', key: 'D', fn: () => { const a = Math.min(amt() || G.cash, G.cash); if (a <= 0) return toast('Your pockets are empty.', true); G.cash -= a; G.bank += a; Snd.play('coin'); addLog(`Deposited $${fmt(a)}.`); refresh(); openBank(); } },
+    { label: 'Withdraw', key: 'W', cls: 'green', fn: () => { const a = Math.min(amt() || G.bank, G.bank); if (a <= 0) return toast('Your account is empty. The teller seems pleased about it.', true); G.bank -= a; G.cash += a; Snd.play('coin'); addLog(`Withdrew $${fmt(a)}.`); refresh(); openBank(); } }]);
+}
+function openStash() {
+  if (D().id !== 'bronx') return;
+  openModal({
+    title: 'Your stash', port: 'stash',
+    html: `<p>Under a loose floorboard in your apartment. Stashed drugs are safe and take no coat space, but they only sell from your coat.</p>` + GOODS.map(g => `<div class="shopi"><div class="gd"><img src="${ICON[g.id]}" alt=""><div><b>${g.name}</b><span>Coat ${G.inv[g.id]} · stash ${G.stash[g.id]}</span></div></div><div class="row"><button class="btn small ghost" data-put="${g.id}" ${G.inv[g.id] ? '' : 'disabled'}>Stash all</button><button class="btn small" data-take="${g.id}" ${G.stash[g.id] && space() > 0 ? '' : 'disabled'}>Take</button></div></div>`).join(''),
+    buttons: [{ label: 'Done', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }],
+    onOpen: sh => { sh.querySelectorAll('[data-put]').forEach(b => b.onclick = () => { const id = b.dataset.put; G.stash[id] += G.inv[id]; G.inv[id] = 0; Snd.play('buy'); refresh(); openStash(); }); sh.querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const id = b.dataset.take, n = Math.min(G.stash[id], space()); G.stash[id] -= n; G.inv[id] += n; if (!G.avg[id]) G.avg[id] = 0; Snd.play('buy'); refresh(); openStash(); }); },
+  });
+}
+
+// ============================================================ the end
+function endGame(dead, cause) {
+  const n = dead ? 0 : net(); let rank = 0; RANKS.forEach((r, i) => { if (n >= r.min) rank = i; }); if (n <= 0) rank = 0;
+  const unsold = GOODS.reduce((a, g) => a + G.inv[g.id] + G.stash[g.id], 0), score = dead ? 0 : clamp(Math.floor(n / 500000), 0, 100);
+  endInfo = { dead, cause, net: n, rank, name: G.name, day: G.day };
+  const rname = dead ? 'Dead' : RANKS[rank].name;
+  if (!dead) { if (n >= 1e6) unlock('mill'); if (n >= 1e7) unlock('ten'); if (score >= 100) unlock('beat'); if (G.hp < 10) unlock('close'); if (!G.borrowed && G.debt === 0) unlock('clean'); }
+  const entry = { name: G.name, score: n, rank: rname, day: G.day, date: new Date().toLocaleDateString('en-GB'), daily: G.daily, seed: G.seed };
+  const hf = hall(); hf.push(entry); hf.sort((a, b) => b.score - a.score); hf.length = Math.min(hf.length, 10); try { localStorage.setItem('dw-hall', JSON.stringify(hf)); } catch (e) { }
+  submitShared(entry); clearSave();
+  mode = 'end'; uiFor(); Snd.play(dead || rank === 0 ? 'doom' : 'fanfare');
+  const epi = dead ? (cause === 'thugs' ? 'The loan shark’s boys took the debt out of your hide. The papers ran it on page 9, under a story about a very large rat.' : 'Shot dead by Officer Hardass. He got a medal. You got a chalk outline. The papers spelled your name wrong.') : RANKS[rank].epi.replace('{net}', '$' + fmt(n));
+  const ladder = RANKS.map((r, i) => `<span class="pill" style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;margin:2px;${!dead && i === rank ? 'background:#e0a83a;color:#2a1a0e' : 'background:rgba(241,228,198,.08);color:#cdbb98'}">${r.name}</span>`).join('');
+  endInfo.cfg = {
+    bottom: true, wide: true, title: `${esc(G.name)}, ${rname}`,
+    html: `<p>${epi}</p><div class="kv"><span>Score</span><b class="num">${score} out of 100</b><span>Final worth: cash + bank − debt</span><b class="num">${money(n)}</b><span>Days survived</span><b>${G.day} of 30</b><span>Still owed to the loan shark</span><b class="num">${money(G.debt)}</b><span>Cops taken down</span><b>${G.kills}</b>${unsold && !dead ? `<span>Drugs left unsold, worth nothing</span><b>${unsold}</b>` : ''}</div><div style="margin-top:8px">${ladder}</div>${G.newAch.length ? `<p class="mini" style="margin-top:10px">New achievements: <b style="color:#f2c230">${G.newAch.map(id => ACH.find(a => a.id === id).name).join(', ')}</b></p>` : ''}<p class="mini">${G.daily ? `Daily Deal for ${G.daily}.` : `Game #${esc(G.seed)}: type it on the title screen to replay these exact streets.`}</p>`,
+    buttons: [{ label: 'Play again', key: 'Enter', fn: () => { closeModal(); startNew(false); } }, { label: 'High scores', key: 'H', cls: 'ghost', fn: () => openHall(true) }, { label: 'Back to the title', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); toTitle(); } }],
+  };
+  openModal(endInfo.cfg);
+}
+function hallTable(rows, mine, fld) {
+  fld = fld || 'score';
+  if (!rows.length) return '<p class="mini">No scores yet. The streets are waiting.</p>';
+  return `<table class="hof"><thead><tr><th>#</th><th>Dealer</th><th>Rank</th><th class="n">Money</th></tr></thead><tbody>${rows.map((r, i) => `<tr class="${mine && mine(r) ? 'me' : ''}"><td>${i + 1}</td><td>${esc(r.name)}${r.daily && fld === 'score' ? ' <span class="mini">(daily)</span>' : ''}</td><td>${esc(fld === 'dailyScore' ? r.dailyRank || '' : r.rank)}</td><td class="n num">${money(+r[fld] || 0)}</td></tr>`).join('')}</tbody></table>`;
+}
+function openHall(fromEnd, tab) {
+  tab = tab || 'mine'; const got = achGot();
+  const tabs = [['mine', 'Your top ten'], ...(SH.db ? [['city', 'Everyone'], ['daily', 'Today’s Daily Deal']] : []), ['ach', `Achievements ${got.length}/${ACH.length}`]];
+  let body = '';
+  if (tab === 'mine') body = hallTable(hall()) + (SH.db ? '' : '<p class="mini" style="margin-top:8px">Scores are kept in this browser.</p>');
+  else if (tab === 'city') body = hallTable(SH.rows, r => r.uid === SH.uid) + '<p class="mini" style="margin-top:8px">Everyone who plays this page shares this board; your best game goes here under your street name.</p>';
+  else if (tab === 'daily') body = hallTable(SH.daily, r => r.uid === SH.uid, 'dailyScore') + `<p class="mini" style="margin-top:8px">Daily Deal for ${todayStr()}: every player gets the same prices on the same days. Your best daily run counts.</p>`;
+  else body = `<div>${ACH.map(a => `<div class="shopi"><div><b style="color:${got.includes(a.id) ? '#f2c230' : '#b9bac4'}">${got.includes(a.id) ? '★ ' : '☆ '}${a.name}</b><span>${a.note}</span></div><span class="mini">${got.includes(a.id) ? 'Unlocked' : 'Locked'}</span></div>`).join('')}</div>`;
+  openModal({
+    title: 'High scores', wide: true, keep: tab !== 'mine',
+    html: `<div class="tabs" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="btn small ${tab === k ? 'on' : 'ghost'}" data-tab="${k}">${l}</button>`).join('')}</div>` + body,
+    buttons: [{ label: 'Back', key: 'Esc', cls: 'ghost', fn: () => { if (fromEnd) reopenEnd(); else closeModal(); } }],
+    onOpen: sh => sh.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab !== 'mine' && b.dataset.tab !== 'ach') SH.refresh().then(() => { if (modalOpen()) openHall(fromEnd, b.dataset.tab); }); openHall(fromEnd, b.dataset.tab); }),
+  });
+}
+function reopenEnd() { if (endInfo && endInfo.cfg) openModal(Object.assign({}, endInfo.cfg, { keep: true })); else closeModal(); }
+
+// ============================================================ shared hall (db), optional
+const SH = { db: null, uid: null, rows: [], daily: [],
+  async init() { try { if (!window.claude || !window.claude.use) return; const db = await window.claude.use('db'); if (!db) return; SH.db = db; try { const u = await window.claude.use('user'); SH.uid = u ? await u.id() : null; } catch (e) { } SH.refresh(); } catch (e) { SH.db = null; } },
+  async refresh() {
+    if (!SH.db) return;
+    try { const s = await SH.db.collection('scores84').orderBy('score', 'desc').limit(15).get(); SH.rows = s.docs.map(d => Object.assign({ uid: d.id }, d.data() || {})).filter(r => typeof r.name === 'string' && typeof r.score === 'number'); } catch (e) { }
+    try { const s = await SH.db.collection('scores84').where('dailyDate', '==', todayStr()).orderBy('dailyScore', 'desc').limit(15).get(); SH.daily = s.docs.map(d => Object.assign({ uid: d.id }, d.data() || {})).filter(r => typeof r.name === 'string'); } catch (e) { }
+  },
+};
+async function submitShared(e) {
+  if (!SH.db || !SH.uid) return;
+  try {
+    const ref = SH.db.collection('scores84').doc(SH.uid), cur = await ref.get(), old = cur.exists ? Object.assign({}, cur.data()) : {}, nm = String(e.name).slice(0, 22);
+    const doc = { name: nm, score: typeof old.score === 'number' ? old.score : -1e12, rank: old.rank || '', day: old.day || 0, dailyDate: old.dailyDate || '', dailyScore: typeof old.dailyScore === 'number' ? old.dailyScore : -1e12, dailyRank: old.dailyRank || '', ts: Date.now() };
+    let changed = false;
+    if (!e.daily && e.score > doc.score) { doc.score = e.score; doc.rank = e.rank; doc.day = e.day; changed = true; }
+    if (e.daily) { if (doc.dailyDate !== e.daily || e.score > doc.dailyScore) { doc.dailyDate = e.daily; doc.dailyScore = e.score; doc.dailyRank = e.rank; changed = true; } if (doc.score === -1e12) { doc.score = e.score; doc.rank = e.rank; doc.day = e.day; changed = true; } }
+    if (changed) { await ref.set(doc); SH.refresh(); }
+  } catch (err) { }
+}
+// ============================================================ screens
+function uiFor() {
+  const g = mode === 'game';
+  $('hud').classList.toggle('hidden', !g); $('panel').classList.toggle('hidden', !g);
+  $('title').classList.toggle('hidden', mode !== 'title'); $('mapHead').classList.toggle('hidden', mode !== 'map' || !!travelAnim);
+  if (!g) $('crier').classList.add('off'); else if (G) { $('crierT').textContent = G.headline; $('crier').classList.remove('off'); }
+  if (mode === 'map') $('mapDay').textContent = `Day ${G.day} of 30. Every ride takes a day, and the loan shark’s 10% with it.`;
+  resize();
+}
+function toTitle() { mode = 'title'; G = null; RNGf = Math.random; endInfo = null; Q = []; pendingAt = 0; const s = loadSave(); $('bCont').classList.toggle('hidden', !s); if (s) $('contDay').textContent = s.day; uiFor(); }
+function startNew(daily) {
+  const nm = ($('nameIn').value || '').trim().slice(0, 22) || 'Nameless Dealer', cop = ($('copIn').value || '').trim().slice(0, 18) || 'Hardass', sd = ($('seedIn').value || '').trim().slice(0, 16);
+  try { localStorage.setItem('dw-name', nm); localStorage.setItem('dw-cop', cop); } catch (e) { }
+  const today = todayStr();
+  newGame(nm, daily === true ? { seed: 'daily-' + today, daily: today, cop } : { seed: sd || null, cop }); begin();
+}
+function cont() { const s = loadSave(); if (!s) return; G = s; if (!G.stock) G.stock = {}; useGame(); begin(); }
+function begin() { mode = 'game'; Q = []; pendingAt = 0; sel = 0; uiFor(); refresh(); renderLog(); dayCard = { day: G.day, name: D().name, lines: G.day === 1 ? [G.daily ? `Daily Deal, ${G.daily}` : `Game #${G.seed}`, 'You owe Dishonest Harry $5,500 at 10% a day'] : ['Welcome back'], t0: tNow }; Snd.play('thud'); setTimeout(() => { if (mode === 'game') showCrier(true); }, 900); }
+function openHelp() {
+  openModal({
+    title: 'How to play', wide: true,
+    html: `<p>You have <b>30 days</b> to pay off Dishonest Harry and make as much money as you can. You start with $2,000 and owe him $5,500 at <b>10% a day</b>. Buy drugs cheap in one part of town, ride the subway somewhere else, and sell high. Every ride takes a day.</p>
+    <p>Prices and stock change daily: each dealer only has so much of each drug, it runs scarce when prices spike, and selling to a dealer restocks him. The newsboy shouts about crashes and spikes, and the chart in each buy or sell window shows what you’ve seen. Tips from the old lady, the pub and your pager show up as red marks on the subway map. Your coat holds 100 units; guns take 4 spaces each. The more you carry, the likelier Officer ${G ? esc(G.cop) : 'Hardass'} shows up: run, bribe, or fight if you have a gun. Police dogs make you drop drugs unless you carry doggie treats.</p>
+    <p>Where things are: <b>the Bronx</b> has Harry, the bank and your stash; <b>the Ghetto</b> has Dan’s House of Guns; <b>Central Park</b> has the old lady; <b>Manhattan</b> has Sal’s Surplus and the hospital; <b>Coney Island</b> has the shell game; <b>Brooklyn</b> has the Rusty Nail. Score is <b>cash + bank − debt</b>; every $500,000 is a point and $50 million is 100 out of 100.</p>
+    <h3>Keys</h3><div class="help"><span class="key">↑ ↓</span><span>Choose a drug (or 1–9)</span><span class="key">B</span><span>Buy; Shift+B buys the most you can</span><span class="key">S</span><span>Sell; Shift+S sells all</span><span class="key">T</span><span>Subway map; then 1–6 to pick a stop</span><span class="key">E</span><span>The neighbourhood’s shop. In the Bronx: L Harry, K bank, J stash; in Manhattan D for the hospital</span><span class="key">R F B</span><span>Run, fight or bribe when the cops show up</span><span class="key">M</span><span>Sound on or off</span><span class="key">Esc</span><span>Close a window</span></div>`,
+    buttons: [{ label: 'Got it', key: 'Esc', fn: closeModal }],
+  });
+}
+
+// ============================================================ effects
+function floatText(x, y, text, col) { fx.push({ k: 'txt', x, y, text, col, t0: tNow, dur: 1.3 }); }
+function coinBurst(n) { const r = $('hCash').getBoundingClientRect(); for (let i = 0; i < n; i++) fx.push({ k: 'coin', x0: scn.px + rnd(-20, 20), y0: scn.py - 60 * scn.fs, x1: r.left + 10, y1: r.top + r.height / 2, t0: tNow + i * 0.05, dur: 0.75, a: rnd(-1, 1) }); }
+function drawFx(c) {
+  fx = fx.filter(f => tNow - f.t0 < f.dur);
+  for (const f of fx) {
+    const p = (tNow - f.t0) / f.dur; if (p < 0) continue;
+    if (f.k === 'txt') { c.globalAlpha = 1 - p * p; c.font = `900 ${Math.round(20 * clamp(scn.fs / 1.6, 0.8, 1.6))}px "Barlow", Arial, sans-serif`; c.textAlign = 'center'; c.lineWidth = 4; c.strokeStyle = '#2a1d0c'; c.strokeText(f.text, f.x, f.y - p * 50); c.fillStyle = f.col; c.fillText(f.text, f.x, f.y - p * 50); c.globalAlpha = 1; }
+    else if (f.k === 'coin') { const e = p * p, x = lerp(f.x0, f.x1, e) + Math.sin(p * Math.PI) * 60 * f.a, y = lerp(f.y0, f.y1, e) - Math.sin(p * Math.PI) * 80; c.save(); c.translate(x, y); c.rotate(tNow * 6 + f.a * 4); c.fillStyle = '#6fae5a'; c.fillRect(-8, -4, 16, 8); c.fillStyle = '#e8f0d8'; c.fillRect(-2.5, -3, 5, 6); c.restore(); }
+  }
+}
+function drawDayCard(c) {
+  if (!dayCard) return; const p = tNow - dayCard.t0; if (p > 2.2) { dayCard = null; return; }
+  const a = p < 0.3 ? p / 0.3 : p > 1.7 ? 1 - (p - 1.7) / 0.5 : 1, drop = p < 0.3 ? (1 - Math.pow(1 - p / 0.3, 3)) : 1;
+  const cw = Math.min(380, W * 0.8), ch = 96 + dayCard.lines.length * 22, x = W / 2 - cw / 2, y = scn.top + Math.max(10, scn.h * 0.5 - ch / 2) - (1 - drop) * 80;
+  c.globalAlpha = a; c.save(); c.translate(W / 2, y + ch / 2); c.rotate((1 - drop) * -0.08); c.translate(-W / 2, -(y + ch / 2));
+  c.fillStyle = 'rgba(0,0,0,.35)'; rr(c, x + 4, y + 6, cw, ch, 10); c.fill();
+  const g = c.createLinearGradient(0, y, 0, y + ch); g.addColorStop(0, '#f4f2ea'); g.addColorStop(1, '#dcd8cc'); c.fillStyle = g; rr(c, x, y, cw, ch, 10); c.fill(); c.fillStyle = '#c0392b'; c.fillRect(x, y, cw, 8); c.strokeStyle = '#111'; c.lineWidth = 2; rr(c, x, y, cw, ch, 10); c.stroke();
+  c.fillStyle = '#111'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.font = '34px "Bungee", Impact, sans-serif'; c.fillText(`Day ${dayCard.day}`, W / 2, y + 46);
+  c.fillStyle = '#c0392b'; c.font = '800 17px "Barlow", Arial, sans-serif'; c.fillText(dayCard.name, W / 2, y + 70);
+  c.font = '700 15px "Barlow", Arial, sans-serif'; c.fillStyle = '#333'; dayCard.lines.forEach((l, i) => c.fillText(l, W / 2, y + 94 + i * 22));
+  c.restore(); c.globalAlpha = 1;
+}
+function drawGame(c) {
+  const hb = $('hud').getBoundingClientRect(), pb = $('panel').getBoundingClientRect();
+  const top = hb.bottom + 4, h = Math.max(120, pb.top - 4 - top); scn.top = top; scn.h = h;
+  c.fillStyle = '#121216'; c.fillRect(0, 0, W, H);
+  c.save(); const sx = shakeA ? (Math.random() - 0.5) * shakeA : 0, sy = shakeA ? (Math.random() - 0.5) * shakeA : 0; shakeA = shakeA > 0.4 ? shakeA * 0.88 : 0;
+  const SHh = top + h; c.translate(sx, sy); c.beginPath(); c.rect(0, 0, W, SHh); c.clip();
+  const { gy, fs } = drawDistrict(c, W, SHh, D().id, tNow, G);
+  fig(c, W * 0.07, gy + 2, fs * 0.95, Object.assign({ armUp: tNow - crierT0 < 1.6 }, PPL.newsboy), tNow);
+  const px = W * 0.32; scn.px = px; scn.py = gy; scn.fs = fs;
+  fig(c, px, gy + 4, fs * 1.05, playerOpts(G), tNow);
+  c.restore();
+  const g = c.createLinearGradient(0, top + h - 30, 0, top + h); g.addColorStop(0, 'rgba(18,18,22,0)'); g.addColorStop(1, 'rgba(18,18,22,.7)'); c.fillStyle = g; c.fillRect(0, top + h - 30, W, 30);
+  drawDayCard(c);
+  if (G.hp < 30) { const vg = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.7); vg.addColorStop(0, 'rgba(160,20,20,0)'); vg.addColorStop(1, `rgba(160,20,20,${0.25 + Math.sin(tNow * 4) * 0.08})`); c.fillStyle = vg; c.fillRect(0, 0, W, H); }
+}
+
+// ============================================================ input
+function mapXY(e) { return { x: e.clientX, y: e.clientY - 64 }; }
+function mapHit(x, y) { const MW = W, MH = H - 64, s = clamp(Math.min(MW, MH) / 420, 0.9, 2); let best = -1, bd = 1e9; DIST.forEach((d, i) => { const dx = MAPPOS[d.id][0] * MW - x, dy = MAPPOS[d.id][1] * MH - 10 * s - y, dd = Math.hypot(dx, dy * 1.2); if (dd < 60 * s && dd < bd) { bd = dd; best = i; } }); return best; }
+cv.addEventListener('mousemove', e => {
+  if (mode !== 'map' || travelAnim) return; const { x, y } = mapXY(e), h = mapHit(x, y); mapHover = h; cv.style.cursor = h >= 0 ? 'pointer' : 'default';
+  const tip = $('mapTip'); if (h < 0) { tip.classList.add('hidden'); return; }
+  const d = DIST[h], seen = G.seen[h], tips = G.tips.filter(tp => tp.d === h && tp.until >= G.day + 1);
+  tip.innerHTML = `<b>${h + 1}. ${d.name}</b>${h === G.loc ? ' <span class="mini">(you are here)</span>' : ''}<div class="mini" style="margin:3px 0 4px">${d.blurb}</div>` + (tips.length ? `<div style="color:#ff8a6e;font-weight:800;font-size:13px">Tip: ${tips.map(tp => GI[tp.g].name).join(', ')} should be pricey here soon.</div>` : '') + (seen && h !== G.loc ? `<div class="mini" style="margin-top:4px">Prices on day ${seen.day}: ${GOODS.filter(g => seen.p[g.id] != null).slice(0, 6).map(g => `${g.name} $${fmt(seen.p[g.id])}${seen.s ? ` (${fmt(seen.s[g.id])} in stock)` : ''}`).join(' · ')}</div>` : '');
+  tip.classList.remove('hidden'); tip.style.left = Math.min(e.clientX + 16, W - 290) + 'px'; tip.style.top = Math.min(e.clientY + 16, H - tip.offsetHeight - 8) + 'px';
+});
+cv.addEventListener('click', e => { Snd.init(); if (mode === 'map' && !travelAnim) { const { x, y } = mapXY(e), h = mapHit(x, y); if (h >= 0) startTravel(h); } });
+addEventListener('pointerdown', () => Snd.init(), { capture: true });
+addEventListener('keydown', e => {
+  Snd.init(); const k = e.key, lk = k.length === 1 ? k.toLowerCase() : k, ae = document.activeElement, typing = ae && ae.tagName === 'INPUT' && ae.type !== 'range';
+  if (modalOpen()) {
+    if (modalCfg && modalCfg.onKey && modalCfg.onKey(e)) { e.preventDefault(); return; }
+    if (k === 'Escape') { let i = MB.findIndex(b => b.key === 'Esc'); if (i < 0) i = MB.findIndex(b => b.key === 'N'); if (i >= 0) pressBtn(i); e.preventDefault(); return; }
+    if (k === 'Enter') { const i = MB.findIndex(b => b.key === 'Enter'); if (i >= 0) { pressBtn(i); e.preventDefault(); } return; }
+    if (typing || e.ctrlKey || e.metaKey) return;
+    const i = MB.findIndex(b => b.key && b.key.length === 1 && b.key.toLowerCase() === lk); if (i >= 0) { pressBtn(i); e.preventDefault(); }
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (mode === 'title') { if (k === 'Enter') { e.preventDefault(); startNew(false); } else if (lk === 'c' && !typing) cont(); return; }
+  if (typing) return;
+  if (lk === 'm') { Snd.toggle(); hud(); return; }
+  if (mode === 'map') { if (travelAnim) return; if (k === 'Escape' || lk === 't') closeMap(); const n = +k; if (n >= 1 && n <= 6) startTravel(n - 1); return; }
+  if (mode !== 'game' || busy()) return;
+  if (lk === 'h') return openHelp();
+  if (k === 'ArrowDown' || k === 'ArrowUp') { sel = (sel + (k === 'ArrowDown' ? 1 : GOODS.length - 1)) % GOODS.length; renderMarket(); const r = document.querySelector('tr.gr.sel'); if (r) r.scrollIntoView({ block: 'nearest' }); e.preventDefault(); Snd.play('click'); return; }
+  const n = +k; if (k >= '1' && k <= '9' && n <= GOODS.length) { sel = n - 1; renderMarket(); const r = document.querySelector('tr.gr.sel'); if (r) r.scrollIntoView({ block: 'nearest' }); return; }
+  const id = GOODS[sel].id;
+  if (lk === 'b') { if (e.shiftKey) doBuy(id, maxQty(id, 'buy') || 1); else openDeal(id, 'buy'); return; }
+  if (lk === 's') { if (e.shiftKey) doSell(id, G.inv[id] || 1); else openDeal(id, 'sell'); return; }
+  if (lk === 't') { G.day >= 30 ? confirmEnd() : openMap(); return; }
+  const sv = SERV[D().id] || []; const s = sv.find(x => x[2].toLowerCase() === lk); if (s) s[3]();
+});
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button'); if (b) setTimeout(() => { if (document.activeElement === b) b.blur(); }, 0); });
+$('bNew').onclick = () => startNew(false); $('bDaily').onclick = () => startNew(true); $('bCont').onclick = cont; $('bHall').onclick = () => openHall(false); $('bHow').onclick = openHelp;
+$('bSound').onclick = () => { Snd.init(); Snd.toggle(); hud(); }; $('bHelp').onclick = () => { if (!busy()) openHelp(); };
+$('bQuit').onclick = () => { if (G && !travelAnim) { save(); closeModal(); toTitle(); } };
+$('bMapBack').onclick = closeMap;
+try { const nm = localStorage.getItem('dw-name'); if (nm) $('nameIn').value = nm; const cp = localStorage.getItem('dw-cop'); if (cp) $('copIn').value = cp; } catch (e) { }
+
+// ============================================================ loop
+function resize() { dpr = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); placeCrier(); }
+addEventListener('resize', resize);
+function sizePort() { if (!modalPort || !modalPort.cv) return; const c = modalPort.cv, w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); } return [w, h]; }
+function frame(now) {
+  tNow = now / 1000;
+  try {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (mode === 'title') drawTitle(ctx, W, H, tNow);
+    else if (mode === 'map') { ctx.fillStyle = '#121216'; ctx.fillRect(0, 0, W, H); if (travelAnim) { travelAnim.f = (tNow - travelAnim.t0) / 1.3; if (travelAnim.f >= 1) { arrive(travelAnim.b); } } if (mode === 'map') { ctx.save(); ctx.translate(0, 64); drawMap(ctx, W, H - 64, tNow, travelAnim ? -1 : mapHover, G, travelAnim); ctx.restore(); } }
+    else if (mode === 'game') { drawGame(ctx); placeCrier(); }
+    else if (mode === 'end' && endInfo) { const st = modalOpen() ? $('msheet').getBoundingClientRect().top : H * 0.6; drawEnding(ctx, W, H, tNow, endInfo.rank, endInfo.dead, Math.max(200, st - 8)); }
+    drawFx(ctx);
+    if (modalPort) { const wh = sizePort(); if (wh && wh[0] > 0) { const pc = modalPort.cv.getContext('2d'); pc.setTransform(dpr, 0, 0, dpr, 0, 0); drawPortrait(pc, wh[0], wh[1], modalPort.kind, tNow, modalPort.data); } }
+    if (pendingAt && tNow > pendingAt && mode === 'game') { pendingAt = 0; showCrier(true); refresh(); setTimeout(nextEvent, 700); }
+  } catch (err) { console.error(err); }
+  requestAnimationFrame(frame);
+}
+resize(); toTitle(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
