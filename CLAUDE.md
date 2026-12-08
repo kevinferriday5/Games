@@ -7,7 +7,7 @@ Push straight to `main`; there is no review step.
 ## Layout
 
 - `index.html` — the homepage. To add a game, add one entry to `SECTIONS` in its script
-  (id, title, emoji, blurb, and `scores` if it has a high-score table). Sections: Strategy, God games,
+  (id, title, emoji, blurb, and `scores` if it has a high-score table). Sections: Strategy, RTS, God games,
   Trading, Sports management, RPG, Puzzle, Arcade. Empty sections are hidden.
   Each section has its own look (colours, heading font, background), set in `THEMES` just below
   `SECTIONS`; a new section needs a `THEMES` entry and a `.t-<name>` style.
@@ -46,6 +46,7 @@ Push straight to `main`; there is no review step.
 | `fruitmerge` | Fruit Merge | Suika Game (2021) | `score`: best score in one game. A merge scores the new fruit's points × the combo count (×3 with a golden fruit); two watermelons merging score 150 × combo. Sent once at game over (asks for a name the first time). Saves, best score and unlocked fruit stay in the browser (`fruitmerge.*` keys) |
 | `flickstar` | Flickstar | Zool (1992) | `score`: best score in one run (gems, enemies, stage bonuses, 5,000 per guardian, 5,000 per life left if the game is beaten). Sent at game over, when the player ends the game from pause, or when all 12 stages are cleared. Not sent with `?dev` or `?stage=N` (test start). Saves only best score, sound settings and furthest world (`flickstar-v1`) |
 | `bullsbears` | Bulls, Bears & Bad Ideas | Wall Street Raider (1986) and other stock market sims | `networth`: best final net worth after 60 trading days, any era (1929, 1987 or 2000). Sent once at the end screen when net worth is above $0 (asks for a name the first time), with the era and rank in meta. The hook is `sendScore()` in the game script, guarded by `window.KGScores`. Only the best local results per era are kept in the browser (`bbbi-scores`) |
+| `rimefall` | Rimefall | Dune II (1992) and Command & Conquer: Red Alert (1996) | `victory`: best single win. Skirmish: 1,000 per AI beaten × its difficulty (Easy ×1, Normal ×2, Hard ×3), ×1.5 when the AIs are allied against you; campaign: 1,000 × mission number (1–5); plus a speed bonus of max(0, 2,000 − 2 × seconds taken). Sent at the victory screen (asks for a name the first time). The hooks are `winScore()`/`showBoard()` and the end-screen submit in the game script, guarded by `window.KGScores`; the High scores buttons stay hidden without it. Campaign progress (`rimefall.prog`) and the 3 save slots (`rimefall.save.N`) stay in the browser |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 
