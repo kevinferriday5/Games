@@ -11,7 +11,7 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#0b1830;color:#f4f8ff;font:16px/1.35 Fredoka,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
-canvas{display:block;position:fixed;left:0;top:0;width:100%;height:100%}
+#c,#c3{display:block;position:fixed;left:0;top:0;width:100%;height:100%}
 .ov{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;z-index:10;background:radial-gradient(ellipse at center,rgba(6,14,30,.3),rgba(4,10,24,.8))}
 .ov.clear{background:rgba(4,10,24,.25)}
 .hidden{display:none!important}
@@ -48,6 +48,22 @@ kbd{background:#1d3a6e;border-radius:6px;padding:1px 6px;font:13px/1.4 ui-monosp
 .code{font-family:Bungee,Impact,sans-serif;font-size:46px;letter-spacing:.12em;color:#ffd84a;text-align:center}
 .mem{display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,.05);margin:4px 0}
 .dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+/* team builder */
+.tlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.tc{border:2px solid var(--c);border-radius:14px;padding:8px;background:rgba(255,255,255,.05);text-align:center}
+.tc canvas{width:100%;border-radius:9px;display:block;margin-bottom:6px}
+.tc b{display:block;color:var(--c)}.tc .tm{font-size:12px;color:#93afd9}
+.ed{display:flex;gap:16px;flex-wrap:wrap}
+.edL{flex:1 1 280px;max-width:340px}.edL canvas{width:100%;border-radius:12px;border:2px solid #2f5ea8;display:block;margin-bottom:8px}
+.edR{flex:1 1 320px}
+.edR .lbl,.gnl{display:block;margin:8px 0 4px}
+.sw{display:flex;flex-wrap:wrap;gap:6px}
+.swb{width:32px;height:32px;border-radius:50%;border:3px solid rgba(255,255,255,.25);cursor:pointer;padding:0}
+.swb.on{border-color:#fff;box-shadow:0 0 0 3px #ffd84a}
+.pk{font:600 12px Fredoka,sans-serif;border:2px solid transparent;border-radius:10px;background:rgba(255,255,255,.07);color:#dbe7ff;padding:4px 6px;cursor:pointer;margin:0 4px 4px 0;display:inline-flex;align-items:center;gap:4px}
+.pk span{font-size:18px}.pk.on{border-color:#ffd84a;background:rgba(255,216,74,.15)}
+.gn{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.gr{display:flex;gap:4px;align-items:center}.gr .inp{margin:0}
 /* weapon menu */
 #wmenu{position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:12;width:min(380px,96vw);max-height:92vh;overflow:auto;background:linear-gradient(180deg,rgba(22,44,82,.96),rgba(12,26,52,.97));border:2px solid #2f5ea8;border-radius:16px;padding:10px;box-shadow:0 14px 50px rgba(0,0,0,.55);touch-action:pan-y}
 #wmenu .wg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
@@ -112,6 +128,7 @@ kbd{background:#1d3a6e;border-radius:6px;padding:1px 6px;font:13px/1.4 ui-monosp
       <button class="btn big alt" id="bOnline">🌐 Online</button>
     </div>
     <div class="row">
+      <button class="btn" id="bBuilder">🎨 Team builder</button>
       <button class="btn" id="bScores">🏆 High scores</button>
       <button class="btn" id="bHelp">❓ How to play</button>
       <button class="btn" id="bSound">🔊 Sound on</button>
@@ -124,7 +141,8 @@ kbd{background:#1d3a6e;border-radius:6px;padding:1px 6px;font:13px/1.4 ui-monosp
   <div class="panel" style="max-width:480px;width:100%">
     <h2>🌐 Online</h2>
     <p style="margin:0 0 6px;color:#bfd6ff">Up to 4 teams, one per player. Bots can fill the gaps.</p>
-    <label class="lbl">Your team name</label><input class="inp" id="onName" maxlength="16">
+    <label class="lbl">Your team</label><select class="inp" id="onTeam"></select>
+    <label class="lbl">Team name</label><input class="inp" id="onName" maxlength="16">
     <div class="row" style="flex-direction:column;align-items:stretch">
       <button class="btn big" id="bQuick">⚡ Quick match</button>
       <button class="btn" id="bCreate">🔒 Make a private room</button>
@@ -150,6 +168,34 @@ kbd{background:#1d3a6e;border-radius:6px;padding:1px 6px;font:13px/1.4 ui-monosp
       <button class="btn" id="lbLeave">Leave</button>
     </div>
     <p class="note" id="lbNote"></p>
+  </div>
+</div>
+
+<div id="builder" class="ov hidden">
+  <div class="panel" style="max-width:900px;width:100%">
+    <div id="bList">
+      <h2>🎨 Team builder</h2>
+      <p class="note" style="text-align:left;margin-top:0">Make your own teams: name, colours, hats, faces and a name for every grub. Then pick them for any seat on the menu, or online.</p>
+      <div class="tlist" id="tList"></div>
+      <div class="row"><button class="btn big" id="tNew">+ New team</button><button class="btn" id="tDone">Done</button></div>
+    </div>
+    <div id="bEdit" class="hidden">
+      <h2>🎨 Your team</h2>
+      <div class="ed">
+        <div class="edL"><canvas id="tPrev" width="340" height="220"></canvas>
+          <div class="gr"><input class="inp" id="tName" maxlength="16" placeholder="Team name"><button class="btn sm" id="tRandName" title="Random team name">🎲</button></div>
+          <div class="row" style="justify-content:flex-start"><button class="btn sm" id="tRandAll">🎲 Surprise me (look)</button></div>
+        </div>
+        <div class="edR">
+          <span class="lbl">Team colour</span><div class="sw" id="tCols"></div>
+          <span class="lbl">Grub colour</span><div class="sw" id="tSkins"></div>
+          <span class="lbl">Hat</span><div id="tHats"></div>
+          <span class="lbl">Face</span><div id="tFaces"></div>
+        </div>
+      </div>
+      <span class="lbl gnl">Grub names (the first ones play when a match has fewer grubs)</span><div class="gn" id="tGrubs"></div>
+      <div class="row"><button class="btn big" id="tSave">💾 Save team</button><button class="btn" id="tCancel">Cancel</button></div>
+    </div>
   </div>
 </div>
 
@@ -184,6 +230,7 @@ kbd{background:#1d3a6e;border-radius:6px;padding:1px 6px;font:13px/1.4 ui-monosp
       <li><b>Crates</b> float down between turns: grab them for health or extra weapons, or shoot them.</li>
       <li>Some weapons wait a few rounds before they're ready. After round 8 the sea starts to rise.</li>
       <li>The last team with grubs left wins.</li>
+      <li><b>🎨 Team builder</b> (on the menu): make teams with your own name, colours, hats, faces and grub names, then pick them for any seat.</li>
       <li><b>2D or 3D:</b> pick on the menu, tap 3D/2D at the top, or press <kbd>V</kbd>. In 3D, 🎥 or <kbd>C</kbd> swaps between the Side, High and Action cameras.</li>
     </ul>
     <div class="keys">
@@ -501,7 +548,7 @@ function startMatch(defs, opts, seed, style) {
   Object.assign(S.opts, opts || {});
   OPS = []; OPSEQ = 0; OPAPPLIED = 0; FXQ = []; PARTS = []; FLOATS = [];
   genTerrain(S.seed, S.style, S.theme);
-  S.teams = defs.map((d, i) => ({ i, name: d.name || TEAMNAMES[i], col: COLORS[d.col == null ? i : d.col], ctrl: d.ctrl, bot: d.bot || 'normal', uid: d.uid || '', out: false, cur: -1,
+  S.teams = defs.map((d, i) => ({ i, name: d.name || TEAMNAMES[i], col: d.color || COLORS[d.col == null ? i : d.col], skin: d.skin | 0, hat: d.hat || 'band', face: d.face || 'none', ctrl: d.ctrl, bot: d.bot || 'normal', uid: d.uid || '', out: false, cur: -1,
     ammo: Object.fromEntries(WEAP.map(w => [w.id, w.ammo])), last: 'rocket', stats: { dmg: 0, kills: 0 }, maxHp: S.opts.worms * S.opts.hp }));
   S.worms = []; S.Q = []; S.crates = []; S.graves = []; S.nextId = 1;
   const used = GRUBNAMES.slice().sort(() => R() - .5);
@@ -509,7 +556,8 @@ function startMatch(defs, opts, seed, style) {
   for (let k = 0; k < S.opts.worms; k++) for (const t of S.teams) {
     const p = findSpot(spots, 80) || findSpot(spots, 30) || [W / 2 + (R() - .5) * 600, 300];
     spots.push(p);
-    S.worms.push({ id: S.nextId++, team: t.i, name: used[(S.worms.length) % used.length], x: p[0], y: p[1], vx: 0, vy: 0, hp: S.opts.hp, face: p[0] < W / 2 ? 1 : -1,
+    const own = defs[t.i].grubs && defs[t.i].grubs[k];
+    S.worms.push({ id: S.nextId++, team: t.i, name: own || used[(S.worms.length) % used.length], x: p[0], y: p[1], vx: 0, vy: 0, hp: S.opts.hp, face: p[0] < W / 2 ? 1 : -1,
       aim: 20, air: true, knock: false, dead: false, rope: null, wacc: 0, lastHit: null, slowT: 0, noFall: true, blink: R() * 5 });
   }
   const nm = 3 + Math.floor(R() * 4);
@@ -1425,23 +1473,8 @@ function drawWorm(c, w, now) {
   c.save(); c.translate(w.x, w.y);
   if (w.air && !w.rope) c.rotate(clamp(w.vx / 900, -.5, .5) + (w.flip && w.vy < 200 ? 0 : 0));
   c.scale(f, 1);
-  const body = '#ffb3c6', dark = '#c25a7c';
-  c.lineWidth = 1.6; c.strokeStyle = dark; c.fillStyle = body;
-  const seg = [[-6, -4 + bob * .3, 4.3], [-2.5, -7 + bob * .6, 5.2], [1.5, -11.5 + bob, 5.6]];
-  for (const [x, y, r] of seg) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); }
-  for (const [x, y, r] of seg) { c.beginPath(); c.arc(x, y, r - 1.6, 0, 7); c.fill(); }
-  c.strokeStyle = 'rgba(194,90,124,.6)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-6, -7); c.lineTo(-6, -1); c.moveTo(-2.6, -11); c.lineTo(-2.6, -3); c.stroke();
-  // bandana
-  c.fillStyle = col; c.beginPath(); c.moveTo(-4, -15.6 + bob); c.quadraticCurveTo(1.5, -19 + bob, 7.2, -14.6 + bob); c.lineTo(7, -12.6 + bob); c.quadraticCurveTo(1.5, -16.4 + bob, -4, -13.4 + bob); c.fill();
-  const fl = Math.sin(now * 9 + w.id) * 1.5; c.beginPath(); c.moveTo(-4, -14.6 + bob); c.lineTo(-9, -17 + fl + bob); c.lineTo(-8.5, -13 + fl + bob); c.fill();
-  // eyes look along the aim
-  const la = act ? -w.aim * Math.PI / 180 : 0, ex = Math.cos(la) * 1.1, ey = Math.sin(la) * 1.1;
-  if (w.blink > 0) {
-    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(3, -12 + bob, 2, 2.6, 0, 0, 7); c.ellipse(6.4, -12 + bob, 1.8, 2.5, 0, 0, 7); c.fill();
-    c.fillStyle = '#16131f'; c.beginPath(); c.arc(3.3 + ex, -11.8 + ey + bob, 1.05, 0, 7); c.arc(6.6 + ex, -11.8 + ey + bob, 1, 0, 7); c.fill();
-  } else { c.strokeStyle = '#16131f'; c.lineWidth = 1; c.beginPath(); c.moveTo(1.6, -12 + bob); c.lineTo(4.4, -12 + bob); c.moveTo(5.2, -12 + bob); c.lineTo(7.6, -12 + bob); c.stroke(); }
-  if (w.hp > 0 && w.hp < 30) { c.strokeStyle = '#8a3050'; c.lineWidth = 1; c.beginPath(); c.moveTo(3, -8.5 + bob); c.quadraticCurveTo(5, -9.6 + bob, 7, -8.5 + bob); c.stroke(); }
-  else { c.strokeStyle = '#8a3050'; c.lineWidth = 1; c.beginPath(); c.moveTo(3.2, -9 + bob); c.quadraticCurveTo(5, -7.4 + bob, 6.8, -9 + bob); c.stroke(); }
+  const la = act ? -w.aim * Math.PI / 180 : 0;
+  drawGrubFigure(c, t, { bob, open: w.blink > 0, ex: Math.cos(la) * 1.1, ey: Math.sin(la) * 1.1, sad: w.hp > 0 && w.hp < 30, wave: Math.sin(now * 9 + w.id) * 1.5, now });
   c.restore();
   drawWormLabels(c, w, now);
 }
@@ -1818,11 +1851,11 @@ function buildScenery() {
 
 // ------------------------------------------------------------------ grubs and things
 function makeGrub(w) {
-  const T = V3.T, g = new T.Group(), m = V3.mat, band = new T.MeshStandardMaterial({ color: S.teams[w.team].col, roughness: .55 });
+  const T = V3.T, g = new T.Group(), m = V3.mat, tm = S.teams[w.team] || {};
+  const skin = new T.MeshStandardMaterial({ color: (SKINS[tm.skin | 0] || SKINS[0])[0], roughness: .42 });
   const body = new T.Group(); g.add(body);
-  for (const [x, y, r] of [[-6.5, 4.4, 4.6], [-2.6, 7.6, 5.4], [1.6, 12.2, 5.9]]) { const s = new T.Mesh(V3.gSph, m.skin); s.scale.setScalar(r); s.position.set(x, y, 0); s.castShadow = true; body.add(s); }
-  const hb = new T.Mesh(V3.gTorus, band); hb.scale.setScalar(5.75); hb.position.set(1.6, 14.4, 0); hb.rotation.set(Math.PI / 2, 0, -.28); body.add(hb);
-  for (const k of [0, 1]) { const t = new T.Mesh(V3.gBox, band); t.scale.set(6, 1.6, 2.2); t.position.set(-5.5, 15 - k * 2.4, -1); t.rotation.z = .5 - k * .5; body.add(t); body.userData['tail' + k] = t; }
+  for (const [x, y, r] of [[-6.5, 4.4, 4.6], [-2.6, 7.6, 5.4], [1.6, 12.2, 5.9]]) { const s = new T.Mesh(V3.gSph, skin); s.scale.setScalar(r); s.position.set(x, y, 0); s.castShadow = true; body.add(s); }
+  outfit3(body, tm);
   const eyes = [], pupils = [];
   for (const [x, y, z, r] of [[3.4, 12.8, 4.1, 2.1], [6.2, 12.6, 1.4, 1.9]]) {
     const e = new T.Mesh(V3.gSphLo, m.white); e.scale.setScalar(r); e.position.set(x, y, z); body.add(e); eyes.push(e);
@@ -1950,7 +1983,9 @@ function render3D(now, rdt) {
     g.rotation.z = o.air && !o.rope ? -clamp((o.vx || 0) / 700, -.6, .6) * o.face + (o.knock ? Math.sin(now * 12) * .3 : 0) : 0;
     const la = act ? o.aim * Math.PI / 180 : 0; u.pupils.forEach((p, i) => { p.position.y = u.eyes[i].position.y + Math.sin(la) * 1.1; });
     u.eyes.forEach(e => { e.scale.y = (o.blink > 0 ? 1 : .12) * e.scale.x; });
-    u.body.userData.tail0.rotation.z = .5 + Math.sin(now * 9 + o.id) * .35; u.body.userData.tail1.rotation.z = -.1 + Math.sin(now * 9 + o.id + 1) * .35;
+    const ud = u.body.userData;
+    if (ud.tail0) { ud.tail0.rotation.z = .5 + Math.sin(now * 9 + o.id) * .35; ud.tail1.rotation.z = -.1 + Math.sin(now * 9 + o.id + 1) * .35; }
+    if (ud.halo) { ud.halo.position.y = 22.2 + Math.sin(now * 3 + o.id) * .7; ud.halo.rotation.z += rdt; }
   });
   const hv = w && !w.dead && (S.phase === 'turn' || S.phase === 'retreat'); V3.halo.visible = !!hv;
   if (hv) { V3.halo.position.set(w.x, -w.y + 1, ZP); V3.halo.material.color.set(S.teams[w.team].col); V3.halo.scale.setScalar(1 + Math.sin(now * 5) * .12); V3.halo.material.opacity = .45 + Math.sin(now * 5) * .2; }
@@ -2008,6 +2043,224 @@ function render3DOverlay(c, now, rdt) {
 }
 
 // =====================================================================================
+// team builder: your own teams with a name, team colour, grub colour, hat, face extra and a name for every grub.
+// Saved in the browser as squirmish-teams (so they follow the Kevarcade pass). Used for any seat and online.
+// =====================================================================================
+const PALETTE = [['#ff4d6d', 'Red'], ['#3fa9ff', 'Blue'], ['#ffc93f', 'Gold'], ['#b77bff', 'Violet'], ['#3fd97f', 'Green'], ['#ff8a2a', 'Orange'],
+  ['#2fe0e0', 'Cyan'], ['#ff6fd0', 'Pink'], ['#a8e04a', 'Lime'], ['#5b6cff', 'Indigo'], ['#f4f4f4', 'White'], ['#b07a48', 'Toffee']];
+const SKINS = [['#ffb3c6', '#c25a7c', 'Pink'], ['#a6e38f', '#4f9a3c', 'Leafy'], ['#a9d8ff', '#4a7fb8', 'Icy'], ['#ffe08a', '#c09a2a', 'Sunny'],
+  ['#d6b8ff', '#7a50b8', 'Grape'], ['#d2aa84', '#7a5634', 'Muddy']];
+const HATS = [['band', '🎗️', 'Bandana'], ['cap', '🧢', 'Cap'], ['top', '🎩', 'Top hat'], ['crown', '👑', 'Crown'], ['viking', '🛡️', 'Viking'], ['party', '🥳', 'Party hat'],
+  ['wizard', '🧙', 'Wizard'], ['cowboy', '🤠', 'Cowboy'], ['chef', '🍳', 'Chef'], ['pirate', '🏴‍☠️', 'Pirate'], ['beanie', '🧶', 'Beanie'], ['phones', '🎧', 'Headphones'],
+  ['halo', '😇', 'Halo'], ['none', '✖️', 'Nothing']];
+const FACES = [['none', '🙂', 'Just me'], ['shades', '😎', 'Shades'], ['specs', '🤓', 'Specs'], ['tache', '🥸', 'Moustache'], ['patch', '🏴', 'Eye patch'], ['blush', '☺️', 'Rosy cheeks']];
+const NAME_A = ['Mighty', 'Soggy', 'Sneaky', 'Wobbly', 'Grumpy', 'Turbo', 'Muddy', 'Cosmic', 'Funky', 'Rowdy', 'Spicy', 'Lumpy', 'Royal', 'Rusty', 'Jolly', 'Sticky'];
+const NAME_B = ['Grubs', 'Wrigglers', 'Squirmers', 'Noodles', 'Diggers', 'Slimers', 'Munchers', 'Wobblers', 'Bandits', 'Rascals', 'Legends', 'Gang', 'Crew', 'Squad'];
+const LOOK_DEFAULT = { col: null, skin: 0, hat: 'band', face: 'none', grubs: [] };
+function cleanName(s, n) { return String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n); }
+function cleanLook(d) {
+  d = d && typeof d === 'object' ? d : {};
+  return { id: cleanName(d.id, 24), name: cleanName(d.name, 16), col: PALETTE.some(p => p[0] === d.col) ? d.col : null, skin: clamp(d.skin | 0, 0, SKINS.length - 1),
+    hat: HATS.some(h => h[0] === d.hat) ? d.hat : 'band', face: FACES.some(f => f[0] === d.face) ? d.face : 'none',
+    grubs: Array.isArray(d.grubs) ? d.grubs.slice(0, 6).map(g => cleanName(g, 12)) : [] };
+}
+let TEAMS = (store.get('squirmish-teams', []) || []).map(cleanLook).filter(t => t.id && t.name);
+function saveTeams() { store.set('squirmish-teams', TEAMS); }
+function teamById(id) { return TEAMS.find(t => t.id === id) || null; }
+function randomTeamName() { const a = NAME_A[Math.floor(Math.random() * NAME_A.length)], b = NAME_B[Math.floor(Math.random() * NAME_B.length)]; return (a + ' ' + b).slice(0, 16); }
+function randomGrubName(not) { for (let i = 0; i < 30; i++) { const n = GRUBNAMES[Math.floor(Math.random() * GRUBNAMES.length)]; if (!not || !not.includes(n)) return n; } return GRUBNAMES[0]; }
+// two teams can't share a colour: later ones move to the first free colour
+function fixColours(defs) {
+  const used = new Set(), moved = [];
+  defs.forEach((d, i) => { if (!d.color) d.color = COLORS[i % COLORS.length]; });
+  for (const d of defs) {
+    if (used.has(d.color)) { const was = PALETTE.find(p => p[0] === d.color); d.color = (PALETTE.find(p => !used.has(p[0])) || PALETTE[0])[0]; moved.push(d.name + ' → ' + PALETTE.find(p => p[0] === d.color)[1] + (was ? ' (' + was[1] + ' was taken)' : '')); }
+    used.add(d.color);
+  }
+  return moved;
+}
+
+// ------------------------------------------------------------------ drawing a grub with its outfit (2D, local coords, facing right, feet at 0,0)
+function shadeHex(hex, k) { const [r, g, b] = hexRgb(hex); const f = v => Math.round(clamp(k > 0 ? v + (255 - v) * k : v * (1 + k), 0, 255)); return `rgb(${f(r)},${f(g)},${f(b)})`; }
+function drawGrubFigure(c, L, o) {
+  const sk = SKINS[L.skin | 0] || SKINS[0], body = sk[0], dark = sk[1], col = L.col || '#ff4d6d', bob = o.bob || 0, hx = 1.5, hy = -11.5 + bob;
+  c.lineWidth = 1.6; c.strokeStyle = dark; c.fillStyle = body;
+  const seg = [[-6, -4 + bob * .3, 4.3], [-2.5, -7 + bob * .6, 5.2], [hx, hy, 5.6]];
+  for (const [x, y, r] of seg) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.stroke(); }
+  for (const [x, y, r] of seg) { c.beginPath(); c.arc(x, y, r - 1.6, 0, 7); c.fill(); }
+  c.globalAlpha = .55; c.strokeStyle = dark; c.lineWidth = 1; c.beginPath(); c.moveTo(-6, -7); c.lineTo(-6, -1); c.moveTo(-2.6, -11); c.lineTo(-2.6, -3); c.stroke(); c.globalAlpha = 1;
+  // eyes
+  const ex = o.ex || 0, ey = o.ey || 0;
+  if (o.open !== false) {
+    c.fillStyle = '#fff'; c.beginPath(); c.ellipse(3, -12 + bob, 2, 2.6, 0, 0, 7); c.ellipse(6.4, -12 + bob, 1.8, 2.5, 0, 0, 7); c.fill();
+    c.fillStyle = '#16131f'; c.beginPath(); c.arc(3.3 + ex, -11.8 + ey + bob, 1.05, 0, 7); c.arc(6.6 + ex, -11.8 + ey + bob, 1, 0, 7); c.fill();
+  } else { c.strokeStyle = '#16131f'; c.lineWidth = 1; c.beginPath(); c.moveTo(1.6, -12 + bob); c.lineTo(4.4, -12 + bob); c.moveTo(5.2, -12 + bob); c.lineTo(7.6, -12 + bob); c.stroke(); }
+  c.strokeStyle = shadeHex(dark, -.15); c.lineWidth = 1; c.beginPath();
+  if (o.sad) { c.moveTo(3, -8.5 + bob); c.quadraticCurveTo(5, -9.6 + bob, 7, -8.5 + bob); } else { c.moveTo(3.2, -9 + bob); c.quadraticCurveTo(5, -7.4 + bob, 6.8, -9 + bob); }
+  c.stroke();
+  // face extras
+  switch (L.face) {
+    case 'shades': c.fillStyle = '#111'; rr(c, 1, -13.9 + bob, 3.9, 3.1, 1); c.fill(); rr(c, 4.8, -13.9 + bob, 3.4, 3.1, 1); c.fill(); c.fillRect(3.5, -13.5 + bob, 2, .8);
+      c.fillStyle = 'rgba(255,255,255,.6)'; c.fillRect(1.6, -13.4 + bob, 1.2, .6); break;
+    case 'specs': c.strokeStyle = '#2a2633'; c.lineWidth = .8; c.beginPath(); c.arc(3, -12 + bob, 2.4, 0, 7); c.moveTo(8.6, -12 + bob); c.arc(6.4, -12 + bob, 2.2, 0, 7); c.moveTo(5.3, -12.2 + bob); c.lineTo(4.3, -12.2 + bob); c.stroke(); break;
+    case 'tache': c.fillStyle = '#5a3a20'; c.beginPath(); c.ellipse(3.8, -9.6 + bob, 2.2, .9, -.25, 0, 7); c.ellipse(6.6, -9.6 + bob, 2.2, .9, .25, 0, 7); c.fill(); break;
+    case 'patch': c.strokeStyle = '#111'; c.lineWidth = .7; c.beginPath(); c.moveTo(6.4, -12 + bob); c.lineTo(-2, -15.5 + bob); c.stroke(); c.fillStyle = '#111'; c.beginPath(); c.ellipse(6.4, -12 + bob, 2.2, 2.6, 0, 0, 7); c.fill(); break;
+    case 'blush': c.fillStyle = 'rgba(255,90,130,.45)'; c.beginPath(); c.ellipse(2, -9.6 + bob, 1.6, 1, 0, 0, 7); c.ellipse(7.3, -9.9 + bob, 1.3, .9, 0, 0, 7); c.fill(); break;
+  }
+  // hats
+  const dk = shadeHex(col, -.35), lt = shadeHex(col, .35), wave = o.wave || 0;
+  switch (L.hat || 'band') {
+    case 'band':
+      c.fillStyle = col; c.beginPath(); c.moveTo(-4, -15.6 + bob); c.quadraticCurveTo(1.5, -19 + bob, 7.2, -14.6 + bob); c.lineTo(7, -12.6 + bob); c.quadraticCurveTo(1.5, -16.4 + bob, -4, -13.4 + bob); c.fill();
+      c.beginPath(); c.moveTo(-4, -14.6 + bob); c.lineTo(-9, -17 + wave + bob); c.lineTo(-8.5, -13 + wave + bob); c.fill(); break;
+    case 'cap': c.fillStyle = col; c.beginPath(); c.arc(hx, hy - 1.2, 5.9, Math.PI, 0); c.fill(); c.fillStyle = dk; c.beginPath(); c.ellipse(hx + 6, hy - 1.6, 4.6, 1.3, 0, 0, 7); c.fill();
+      c.fillStyle = lt; c.beginPath(); c.arc(hx, hy - 7, .9, 0, 7); c.fill(); break;
+    case 'top': c.fillStyle = '#1a1a22'; c.fillRect(hx - 4.2, hy - 15, 8.4, 10.5); c.fillRect(hx - 6.5, hy - 5.6, 13, 1.8); c.fillStyle = col; c.fillRect(hx - 4.2, hy - 8, 8.4, 2.2);
+      c.fillStyle = 'rgba(255,255,255,.15)'; c.fillRect(hx - 3.6, hy - 14.5, 1.4, 6); break;
+    case 'crown': c.fillStyle = '#ffd23f'; c.strokeStyle = '#b8860b'; c.lineWidth = .7; c.beginPath(); c.moveTo(hx - 5, hy - 4); c.lineTo(hx - 5.5, hy - 11); c.lineTo(hx - 2.6, hy - 7.5);
+      c.lineTo(hx, hy - 12.5); c.lineTo(hx + 2.6, hy - 7.5); c.lineTo(hx + 5.5, hy - 11); c.lineTo(hx + 5, hy - 4); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = col; for (const x of [-3, 0, 3]) { c.beginPath(); c.arc(hx + x, hy - 5.6, .95, 0, 7); c.fill(); } break;
+    case 'viking': c.fillStyle = '#f1e6c8'; c.strokeStyle = '#a8956a'; c.lineWidth = .6;
+      for (const s of [-1, 1]) { c.beginPath(); c.moveTo(hx + s * 4.5, hy - 4); c.quadraticCurveTo(hx + s * 10, hy - 6, hx + s * 9, hy - 13); c.quadraticCurveTo(hx + s * 7, hy - 8, hx + s * 3.5, hy - 6.5); c.fill(); c.stroke(); }
+      c.fillStyle = '#9aa3b2'; c.beginPath(); c.arc(hx, hy - 1.5, 6, Math.PI, 0); c.fill(); c.fillStyle = col; c.fillRect(hx - 6, hy - 2.6, 12, 1.8); c.fillStyle = '#c8ced9'; c.fillRect(hx - .6, hy - 7.4, 1.2, 5); break;
+    case 'party': c.fillStyle = col; c.beginPath(); c.moveTo(hx - 4.5, hy - 4.2); c.lineTo(hx + 4.5, hy - 4.2); c.lineTo(hx + 1, hy - 17); c.closePath(); c.fill();
+      c.strokeStyle = '#fff'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(hx - 3, hy - 8); c.lineTo(hx + 3.6, hy - 9); c.moveTo(hx - 1.5, hy - 12); c.lineTo(hx + 2.5, hy - 12.8); c.stroke();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + 1, hy - 17.5, 1.7, 0, 7); c.fill(); break;
+    case 'wizard': c.fillStyle = col; c.beginPath(); c.moveTo(hx - 5.5, hy - 4); c.quadraticCurveTo(hx - 1, hy - 14, hx - 7, hy - 21 + wave * .5); c.quadraticCurveTo(hx + 2, hy - 15, hx + 5.5, hy - 4); c.closePath(); c.fill();
+      c.fillStyle = dk; c.beginPath(); c.ellipse(hx, hy - 4, 8, 1.8, 0, 0, 7); c.fill(); c.fillStyle = '#ffe66b';
+      for (const [x, y] of [[-1, -9], [1.6, -6.5], [-3.5, -13]]) { c.beginPath(); c.arc(hx + x, hy + y, .8, 0, 7); c.fill(); } break;
+    case 'cowboy': c.fillStyle = '#8a5a2e'; c.beginPath(); c.ellipse(hx, hy - 4.2, 10, 2.1, 0, 0, 7); c.fill(); c.beginPath(); c.moveTo(hx - 4.6, hy - 4.5); c.quadraticCurveTo(hx - 5, hy - 11, hx, hy - 10.5);
+      c.quadraticCurveTo(hx + 5, hy - 11, hx + 4.6, hy - 4.5); c.fill(); c.fillStyle = col; c.fillRect(hx - 4.7, hy - 6.6, 9.4, 1.7); break;
+    case 'chef': c.fillStyle = '#fff'; c.strokeStyle = '#c9cfdb'; c.lineWidth = .7;
+      for (const [x, y, r] of [[-3, -10, 3.6], [4.2, -10, 3.4], [.6, -12.5, 4.3]]) { c.beginPath(); c.arc(hx + x, hy + y, r, 0, 7); c.fill(); c.stroke(); }
+      c.fillRect(hx - 4.8, hy - 8.5, 9.6, 4.6); c.strokeRect(hx - 4.8, hy - 8.5, 9.6, 4.6); c.fillStyle = col; c.fillRect(hx - 4.8, hy - 5.2, 9.6, 1.2); break;
+    case 'pirate': c.fillStyle = '#16161c'; c.beginPath(); c.moveTo(hx - 8.5, hy - 4); c.quadraticCurveTo(hx - 6, hy - 13, hx, hy - 10.5); c.quadraticCurveTo(hx + 6, hy - 13, hx + 8.5, hy - 4); c.quadraticCurveTo(hx, hy - 6.5, hx - 8.5, hy - 4); c.fill();
+      c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.moveTo(hx - 8.2, hy - 4.3); c.quadraticCurveTo(hx, hy - 6.8, hx + 8.2, hy - 4.3); c.stroke();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(hx + .5, hy - 8, 1.3, 0, 7); c.fill(); c.fillRect(hx - 1, hy - 6.9, 3, .7); break;
+    case 'beanie': c.fillStyle = col; c.beginPath(); c.arc(hx, hy - 1.4, 6.1, Math.PI, 0); c.fill(); c.fillStyle = dk; c.fillRect(hx - 6.2, hy - 2.6, 12.4, 2.4);
+      c.fillStyle = lt; c.beginPath(); c.arc(hx, hy - 8.4, 2, 0, 7); c.fill(); break;
+    case 'phones': c.strokeStyle = '#2a2633'; c.lineWidth = 1.6; c.beginPath(); c.arc(hx - .5, hy - .5, 6.4, Math.PI * 1.05, Math.PI * 1.95); c.stroke();
+      c.fillStyle = col; c.beginPath(); c.ellipse(hx - 2.4, hy + .6, 2.4, 3, 0, 0, 7); c.fill(); c.fillStyle = dk; c.beginPath(); c.ellipse(hx - 2.4, hy + .6, 1.2, 1.8, 0, 0, 7); c.fill(); break;
+    case 'halo': c.save(); c.shadowColor = '#fff3a0'; c.shadowBlur = 6; c.strokeStyle = '#ffe066'; c.lineWidth = 1.5; c.beginPath(); c.ellipse(hx, hy - 9.5 + Math.sin((o.now || 0) * 3) * .6, 5, 1.5, 0, 0, 7); c.stroke(); c.restore(); break;
+  }
+}
+
+// ------------------------------------------------------------------ the same outfits in 3D (built once per grub)
+function outfit3(body, L) {
+  const T = V3.T, m = V3.mat, col = new T.MeshStandardMaterial({ color: L.col || '#ff4d6d', roughness: .55 }), hx = 1.6, hy = 12.2;
+  const gHalf = V3.gHalf || (V3.gHalf = new T.SphereGeometry(1, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2)), gArc = V3.gArc || (V3.gArc = new T.TorusGeometry(1, .14, 6, 18, Math.PI));
+  const add = (geo, mat, sx, sy, sz, x, y, z, rx, ry, rz) => { const k = new T.Mesh(geo, mat); k.scale.set(sx, sy, sz); k.position.set(hx + x, hy + y, z); k.rotation.set(rx || 0, ry || 0, rz || 0); k.castShadow = true; body.add(k); return k; };
+  const M = (c, o) => new T.MeshStandardMaterial(Object.assign({ color: c, roughness: .55 }, o || {}));
+  switch (L.hat || 'band') {
+    case 'band': add(V3.gTorus, col, 5.75, 5.75, 5.75, 0, 2.2, 0, Math.PI / 2, 0, -.28);
+      for (const k of [0, 1]) body.userData['tail' + k] = add(V3.gBox, col, 6, 1.6, 2.2, -7.1, 2.8 - k * 2.4, -1, 0, 0, .5 - k * .5); break;
+    case 'cap': add(gHalf, col, 6.1, 5.6, 6.1, 0, 1, 0); add(V3.gCyl, M(shadeHex(L.col || '#ff4d6d', -.35)), 4.4, .6, 4.4, 4.6, 1.2, 0); break;
+    case 'top': { const blk = M('#1a1a22', { roughness: .4 }); add(V3.gCyl, blk, 4.3, 10, 4.3, 0, 9.5, 0); add(V3.gCyl, blk, 6.8, .8, 6.8, 0, 4.8, 0); add(V3.gCyl, col, 4.42, 2, 4.42, 0, 6.6, 0); break; }
+    case 'crown': { const gold = M('#ffd23f', { metalness: .7, roughness: .25 }); add(V3.gCyl, gold, 4.8, 3.2, 4.8, 0, 6, 0);
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(V3.gCone, gold, 1.3, 3.6, 1.3, Math.cos(a) * 3.9, 9.2, Math.sin(a) * 3.9); add(V3.gSphLo, col, .9, .9, .9, Math.cos(a + .6) * 4.85, 6, Math.sin(a + .6) * 4.85); } break; }
+    case 'viking': { add(gHalf, m.grey, 6.3, 6, 6.3, 0, .8, 0); add(V3.gCyl, col, 6.4, 1.6, 6.4, 0, 1.2, 0); const horn = M('#f1e6c8');
+      for (const s of [-1, 1]) add(V3.gCone, horn, 1.5, 7, 1.5, 0, 6.5, s * 6.2, s * .9, 0, 0); break; }
+    case 'party': add(V3.gCone, col, 4.3, 12, 4.3, 0, 10, 0, 0, 0, -.12); add(V3.gSphLo, m.white, 1.8, 1.8, 1.8, -.7, 16.3, 0); break;
+    case 'wizard': { add(V3.gCyl, col, 7.8, .6, 7.8, 0, 4.2, 0); const c2 = add(V3.gCone, col, 5.2, 15, 5.2, -1.6, 11.5, 0, 0, 0, .32); void c2; add(V3.gSphLo, m.yellow, 1, 1, 1, 1.5, 7, 4.2); add(V3.gSphLo, m.yellow, .8, .8, .8, -2, 10, 3.2); break; }
+    case 'cowboy': { const br = M('#8a5a2e', { roughness: .8 }); add(V3.gCyl, br, 10.5, .9, 10.5, 0, 4.6, 0); add(V3.gCyl, br, 4.7, 6, 4.7, 0, 7.8, 0); add(V3.gCyl, col, 4.85, 1.4, 4.85, 0, 5.8, 0); break; }
+    case 'chef': add(V3.gCyl, m.white, 4.8, 4.6, 4.8, 0, 6.6, 0); add(V3.gCyl, col, 4.92, 1.1, 4.92, 0, 4.9, 0);
+      for (const [x, z] of [[-2.5, 1.5], [2.5, 1.5], [0, -2.5], [0, 1.5]]) add(V3.gSphLo, m.white, 3.6, 3.4, 3.6, x, 10.6, z); break;
+    case 'pirate': { const blk = M('#16161c', { roughness: .6 }); add(V3.gSph, blk, 8.5, 3.4, 7.5, 0, 6.2, 0); add(V3.gCyl, col, 8.6, .8, 7.6, 0, 4.6, 0); add(V3.gSphLo, m.white, 1.4, 1.4, 1.4, 6.4, 7, 3.2); break; }
+    case 'beanie': add(gHalf, col, 6.2, 6.6, 6.2, 0, .6, 0); add(V3.gCyl, M(shadeHex(L.col || '#ff4d6d', -.35)), 6.35, 2.4, 6.35, 0, 1.4, 0); add(V3.gSphLo, M(shadeHex(L.col || '#ff4d6d', .35)), 2.2, 2.2, 2.2, 0, 7.6, 0); break;
+    case 'phones': add(gArc, m.black, 6.6, 6.6, 6.6, 0, 1, 0, 0, Math.PI / 2, 0); for (const s of [-1, 1]) add(V3.gCyl, col, 2.8, 1.8, 2.8, 0, 1, s * 6.2, Math.PI / 2, 0, 0); break;
+    case 'halo': { const h = add(V3.gTorus, new T.MeshBasicMaterial({ color: 0xffe066 }), 5.2, 5.2, 5.2, 0, 10, 0, Math.PI / 2, 0, 0); body.userData.halo = h; break; }
+  }
+  switch (L.face) {
+    case 'shades': { const blk = M('#111', { roughness: .1, metalness: .4 }); add(V3.gBox, blk, 3.4, 2.6, 1.2, 2, .6, 4.9, 0, .55, 0); add(V3.gBox, blk, 3, 2.4, 1.2, 4.9, .4, 2.4, 0, .55, 0); add(V3.gBox, blk, 2.2, .6, .8, 3.6, .9, 3.8, 0, .55, 0); break; }
+    case 'specs': for (const [x, y, z] of [[1.8, .6, 4.6], [4.6, .4, 1.9]]) add(V3.gTorus, m.black, 2.3, 2.3, 2.3, x, y, z, 0, .8, 0); break;
+    case 'tache': { const br = M('#5a3a20', { roughness: .9 }); add(V3.gSphLo, br, 2.4, 1, 1.4, 3.2, -2.8, 4.2, 0, .5, -.3); add(V3.gSphLo, br, 2.4, 1, 1.4, 5.4, -2.8, 2.4, 0, .5, .3); break; }
+    case 'patch': add(V3.gSph, m.black, 2.4, 2.7, 1, 4.7, .4, 1.9, 0, .55, 0); break;
+    case 'blush': { const p = M('#ff6f96', { transparent: true, opacity: .6 }); add(V3.gSphLo, p, 1.8, 1.1, .6, .6, -2.2, 5.3); add(V3.gSphLo, p, 1.5, 1, .6, 5.6, -2.4, 3); break; }
+  }
+}
+
+// ------------------------------------------------------------------ the builder screen
+const TB = { edit: null, raf: 0, t0: 0 };
+function lookOfSlot(i) {
+  const s = SETUP.slots[i], t = s.team && teamById(s.team);
+  return t ? Object.assign({}, t) : Object.assign({}, LOOK_DEFAULT, { name: (s.n || '').trim() || TEAMNAMES[i], col: COLORS[i] });
+}
+function drawTeamPreview(cv_, L, now, n) {
+  const c = cv_.getContext('2d'), w = cv_.width, h = cv_.height, k = Math.min(h / 44, w / (n * 23));
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, w, h);
+  const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#5bb7ff'); g.addColorStop(1, '#bfe8ff'); c.fillStyle = g; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#6fd04a'; c.fillRect(0, h * .82, w, h); c.fillStyle = '#8a5a32'; c.fillRect(0, h * .87, w, h);
+  for (let i = 0; i < n; i++) {
+    const x = w * (i + .5) / n, y = h * .82, nm = (L.grubs && L.grubs[i]) || '';
+    c.setTransform(k, 0, 0, k, x, y);
+    const bob = Math.sin(now * 2.6 + i * 1.7) * .6, look = Math.sin(now * .9 + i);
+    drawGrubFigure(c, L, { bob, open: (now * 1.3 + i * .7) % 4 > .12, ex: look * .9, ey: 0, wave: Math.sin(now * 9 + i) * 1.5, now });
+    if (n > 1) { c.font = '700 6px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillStyle = 'rgba(10,16,32,.75)'; const tw = c.measureText(nm || '?').width + 4; rr(c, -tw / 2, -36, tw, 8, 2); c.fill(); c.fillStyle = L.col || '#fff'; c.fillText(nm || '?', 0, -30); }
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0);
+}
+function openBuilder() { hideAll(); $('builder').classList.remove('hidden'); showTeamList(); }
+function closeBuilder() { cancelAnimationFrame(TB.raf); $('builder').classList.add('hidden'); showMenu(); }
+function showTeamList() {
+  TB.edit = null; cancelAnimationFrame(TB.raf);
+  $('bEdit').classList.add('hidden'); $('bList').classList.remove('hidden');
+  $('tList').innerHTML = TEAMS.length ? TEAMS.map(t => `<div class="tc" style="--c:${t.col || '#fff'}"><canvas width="168" height="84" data-p="${t.id}"></canvas>
+    <b>${esc(t.name)}</b><span class="tm">${esc((PALETTE.find(p => p[0] === t.col) || ['', 'Any colour'])[1])} · ${esc((HATS.find(h => h[0] === t.hat) || ['', '', ''])[2])}</span>
+    <div class="row" style="margin-top:6px"><button class="btn sm" data-e="${t.id}">✏️ Edit</button><button class="btn sm" data-d="${t.id}">🗑️</button></div></div>`).join('')
+    : '<p class="note">No teams yet. Make one!</p>';
+  $('tList').querySelectorAll('canvas[data-p]').forEach(cv_ => drawTeamPreview(cv_, teamById(cv_.dataset.p), 1, 3));
+  $('tList').querySelectorAll('[data-e]').forEach(b => b.onclick = () => editTeam(teamById(b.dataset.e)));
+  $('tList').querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+    const t = teamById(b.dataset.d); if (!t) return;
+    if (b.dataset.sure) { TEAMS = TEAMS.filter(x => x !== t); saveTeams(); SETUP.slots.forEach(s => { if (s.team === t.id) s.team = ''; }); saveSetup(); showTeamList(); }
+    else { b.dataset.sure = 1; b.textContent = 'Sure?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = '🗑️'; } }, 2500); }
+  });
+}
+function editTeam(t) {
+  const used = new Set(TEAMS.map(x => x.col));
+  TB.edit = t ? JSON.parse(JSON.stringify(t)) : { id: 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: randomTeamName(),
+    col: (PALETTE.find(p => !used.has(p[0])) || PALETTE[0])[0], skin: 0, hat: 'cap', face: 'none', grubs: [] };
+  const E = TB.edit; while (E.grubs.length < 6) E.grubs.push(randomGrubName(E.grubs));
+  $('bList').classList.add('hidden'); $('bEdit').classList.remove('hidden');
+  $('tName').value = E.name;
+  const swatch = (id, list, key, get) => { $(id).innerHTML = list.map((p, i) => `<button class="swb${get(p, i) === E[key] ? ' on' : ''}" data-i="${i}" title="${p[p.length - 1]}" style="background:${p[0]}"></button>`).join('');
+    $(id).querySelectorAll('button').forEach(b => b.onclick = () => { E[key] = get(list[+b.dataset.i], +b.dataset.i); sfx('menu'); renderEditor(); }); };
+  const picks = (id, list, key) => { $(id).innerHTML = list.map(p => `<button class="pk${p[0] === E[key] ? ' on' : ''}" data-v="${p[0]}"><span>${p[1]}</span>${p[2]}</button>`).join('');
+    $(id).querySelectorAll('button').forEach(b => b.onclick = () => { E[key] = b.dataset.v; sfx('menu'); renderEditor(); }); };
+  function renderEditor() {
+    swatch('tCols', PALETTE, 'col', p => p[0]); swatch('tSkins', SKINS, 'skin', (p, i) => i);
+    picks('tHats', HATS, 'hat'); picks('tFaces', FACES, 'face');
+  }
+  renderEditor();
+  $('tGrubs').innerHTML = E.grubs.map((g, i) => `<div class="gr"><input class="inp" maxlength="12" data-g="${i}" value="${esc(g)}" placeholder="Grub ${i + 1}"><button class="btn sm" data-r="${i}" title="Random name">🎲</button></div>`).join('');
+  $('tGrubs').querySelectorAll('input').forEach(el => el.oninput = () => { E.grubs[+el.dataset.g] = cleanName(el.value, 12); });
+  $('tGrubs').querySelectorAll('[data-r]').forEach(b => b.onclick = () => { const i = +b.dataset.r; E.grubs[i] = randomGrubName(E.grubs); $('tGrubs').querySelector(`[data-g="${i}"]`).value = E.grubs[i]; sfx('menu'); });
+  $('tName').oninput = () => { E.name = cleanName($('tName').value, 16); };
+  cancelAnimationFrame(TB.raf);
+  const loop = () => { if (!TB.edit || $('builder').classList.contains('hidden')) return; drawTeamPreview($('tPrev'), TB.edit, performance.now() / 1000, 3); TB.raf = requestAnimationFrame(loop); };
+  loop();
+}
+$('tNew').onclick = () => { sfx('menu'); editTeam(null); };
+$('tDone').onclick = closeBuilder;
+$('tCancel').onclick = showTeamList;
+$('tRandName').onclick = () => { if (TB.edit) { TB.edit.name = randomTeamName(); $('tName').value = TB.edit.name; sfx('menu'); } };
+$('tRandAll').onclick = () => {
+  const E = TB.edit; if (!E) return;
+  E.col = PALETTE[Math.floor(Math.random() * PALETTE.length)][0]; E.skin = Math.floor(Math.random() * SKINS.length);
+  E.hat = HATS[Math.floor(Math.random() * (HATS.length - 1))][0]; E.face = FACES[Math.floor(Math.random() * FACES.length)][0];
+  editTeam(E); sfx('crate');
+};
+$('tSave').onclick = () => {
+  const E = TB.edit; if (!E) return;
+  E.name = cleanName($('tName').value, 16) || randomTeamName();
+  E.grubs = E.grubs.map((g, i) => cleanName(g, 12) || randomGrubName(E.grubs));
+  const clean = Object.assign(cleanLook(E), { id: E.id });
+  const i = TEAMS.findIndex(t => t.id === E.id); if (i >= 0) TEAMS[i] = clean; else { TEAMS.push(clean); const free = SETUP.slots.findIndex(s => s.type === 'human' && !s.team); if (free >= 0) { SETUP.slots[free].team = clean.id; saveSetup(); } }
+  saveTeams(); sfx('crate'); toast('Saved ' + clean.name + '!'); showTeamList();
+};
+$('bBuilder').onclick = () => { sfx('menu'); openBuilder(); };
+
+// =====================================================================================
 // menus
 // =====================================================================================
 const SAVE = store.get('squirmish-v1', null) || {};
@@ -2019,11 +2272,14 @@ function saveSetup() { store.set('squirmish-v1', { slots: SETUP.slots, worms: SE
 const SLOT_TYPES = [['human', '🙂 Human'], ['easy', '🤖 Bot · easy'], ['normal', '🤖 Bot · normal'], ['hard', '🤖 Bot · hard'], ['off', '— Empty —']];
 function grubIcon(col) { return `<svg viewBox="0 0 30 26"><circle cx="8" cy="19" r="5" fill="#ffb3c6" stroke="#c25a7c"/><circle cx="13" cy="15" r="6" fill="#ffb3c6" stroke="#c25a7c"/><circle cx="19" cy="10" r="6.5" fill="#ffb3c6" stroke="#c25a7c"/><path d="M12 6 Q19 1 26 7 L26 9 Q19 4 12 8Z" fill="${col}"/><circle cx="20" cy="10" r="2" fill="#fff"/><circle cx="24" cy="10" r="1.8" fill="#fff"/><circle cx="20.5" cy="10" r="1" fill="#111"/><circle cx="24.4" cy="10" r="1" fill="#111"/></svg>`; }
 function renderSlots() {
-  $('slots').innerHTML = SETUP.slots.map((s, i) => `<div class="slot${s.type === 'off' ? ' off' : ''}" style="--c:${COLORS[i]}">
-    <div class="hd">${grubIcon(COLORS[i])}Team ${i + 1}</div>
+  SETUP.slots.forEach(s => { if (s.team && !teamById(s.team)) s.team = ''; });
+  $('slots').innerHTML = SETUP.slots.map((s, i) => { const L = lookOfSlot(i), col = L.col || COLORS[i]; return `<div class="slot${s.type === 'off' ? ' off' : ''}" style="--c:${col}">
+    <div class="hd">${grubIcon(col)}Team ${i + 1}</div>
     <select data-i="${i}">${SLOT_TYPES.map(([v, l]) => `<option value="${v}"${v === s.type ? ' selected' : ''}>${l}</option>`).join('')}</select>
-    <input data-n="${i}" maxlength="16" value="${(s.n || '').replace(/"/g, '')}" placeholder="${TEAMNAMES[i]}"></div>`).join('');
-  $('slots').querySelectorAll('select').forEach(el => el.onchange = () => { SETUP.slots[+el.dataset.i].type = el.value; saveSetup(); renderSlots(); });
+    <select data-t="${i}" title="Which team"><option value="">🎗️ Classic team</option>${TEAMS.map(t => `<option value="${t.id}"${t.id === s.team ? ' selected' : ''}>🎨 ${esc(t.name)}</option>`).join('')}</select>
+    ${s.team ? '' : `<input data-n="${i}" maxlength="16" value="${(s.n || '').replace(/"/g, '')}" placeholder="${TEAMNAMES[i]}">`}</div>`; }).join('');
+  $('slots').querySelectorAll('select[data-i]').forEach(el => el.onchange = () => { SETUP.slots[+el.dataset.i].type = el.value; saveSetup(); renderSlots(); });
+  $('slots').querySelectorAll('select[data-t]').forEach(el => el.onchange = () => { SETUP.slots[+el.dataset.t].team = el.value; saveSetup(); renderSlots(); sfx('menu'); });
   $('slots').querySelectorAll('input').forEach(el => el.oninput = () => { SETUP.slots[+el.dataset.n].n = el.value; saveSetup(); });
   const grp = (id, key, vals, lab) => { $(id).innerHTML = vals.map(v => `<button class="btn sm${SETUP[key] === v ? ' on' : ''}" data-v="${v}">${lab ? lab(v) : v}</button>`).join(' ');
     $(id).querySelectorAll('button').forEach(b => b.onclick = () => { SETUP[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; saveSetup(); renderSlots(); sfx('menu'); }); };
@@ -2031,8 +2287,10 @@ function renderSlots() {
   grp('optMap', 'map', MAPSTYLES.map(m => m[0]), v => MAPSTYLES.find(m => m[0] === v)[1]);
 }
 function playLocal() {
-  const defs = SETUP.slots.map((s, i) => ({ s, i })).filter(o => o.s.type !== 'off').map(o => ({ name: (o.s.n || '').trim() || TEAMNAMES[o.i], ctrl: o.s.type === 'human' ? 'human' : 'bot', bot: o.s.type, col: o.i }));
+  const defs = SETUP.slots.map((s, i) => ({ s, i })).filter(o => o.s.type !== 'off').map(o => { const L = lookOfSlot(o.i);
+    return { name: L.name, ctrl: o.s.type === 'human' ? 'human' : 'bot', bot: o.s.type, color: L.col || COLORS[o.i], skin: L.skin, hat: L.hat, face: L.face, grubs: L.grubs }; });
   if (defs.length < 2) { toast('Pick at least two teams.'); return; }
+  const moved = fixColours(defs); if (moved.length) setTimeout(() => toast('Same colours! ' + moved.join(', ')), 300);
   netLeave(); S = newWorld('local'); startMatch(defs, { worms: SETUP.worms, hp: SETUP.hp, turn: SETUP.turn }, null, SETUP.map);
   afterStart();
 }
@@ -2054,7 +2312,14 @@ function togglePause() {
 function setSoundBtn() { const s = AU.on ? '🔊 Sound on' : '🔇 Sound off'; $('bSound').textContent = s; $('bPSound').textContent = s; $('bMute').textContent = AU.on ? '🔊' : '🔇'; }
 function flipSound() { AU.on = !AU.on; store.set('squirmish-sound', AU.on); setSoundBtn(); auInit(); }
 $('bPlay').onclick = () => { auInit(); playLocal(); };
-$('bOnline').onclick = () => { hideAll(); $('online').classList.remove('hidden'); $('onName').value = (window.KGScores && KGScores.getName()) || SETUP.slots[0].n || ''; netInfo(); };
+$('bOnline').onclick = () => {
+  hideAll(); $('online').classList.remove('hidden');
+  const last = store.get('squirmish-online-team', '');
+  $('onTeam').innerHTML = '<option value="">🎗️ Classic team</option>' + TEAMS.map(t => `<option value="${t.id}"${t.id === last ? ' selected' : ''}>🎨 ${esc(t.name)}</option>`).join('');
+  const t = teamById($('onTeam').value); $('onName').value = t ? t.name : ((window.KGScores && KGScores.getName()) || SETUP.slots[0].n || ''); netInfo();
+};
+$('onTeam').onchange = () => { store.set('squirmish-online-team', $('onTeam').value); const t = teamById($('onTeam').value); if (t) $('onName').value = t.name; };
+function myLook() { const t = teamById(store.get('squirmish-online-team', '')); return Object.assign({}, LOOK_DEFAULT, t || {}, { name: myName() }); }
 $('bOnBack').onclick = showMenu;
 $('bHelp').onclick = () => { $('help').classList.remove('hidden'); };
 $('bPHelp').onclick = () => { $('help').classList.remove('hidden'); };
@@ -2111,7 +2376,7 @@ const ME_UID = (() => {
   try { let u = localStorage.getItem('kg-uid'); if (!u) { u = 'u' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('kg-uid', u); } return u; } catch (e) {}
   return 'u' + Math.random().toString(36).slice(2) + 'x0000';
 })();
-const NET = { on: false, room: '', code: '', host: '', hostGen: 0, since: 0, members: [], out: [], gen: 0, fails: 0, inputs: {}, prevIn: {}, tM: 0, tG: 0, status: '' };
+const NET = { on: false, room: '', code: '', host: '', hostGen: 0, since: 0, members: [], out: [], gen: 0, fails: 0, inputs: {}, prevIn: {}, looks: {}, tM: 0, tG: 0, tL: 0, status: '' };
 const CL = { rid: 0, lastFx: 0, fxInit: false, wsel: 'rocket', wn: 0, fuse: 3, fn: 0, tgt: null, tn: 0, fp: 0, jp: 0, bp: 0, held: {}, power: 0, girA: 0, turnId: 0, endShown: 0, lobby: null, Q: new Map() };
 async function apiPost(cmd, body) {
   const r = await fetch(API + cmd, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
@@ -2172,7 +2437,7 @@ function handleSync(r) {
   }
   for (const m of r.msgs || []) {
     const d = m.d; if (!d || typeof d !== 'object') continue;
-    if (S.mode === 'host') { if (d.t === 'in') NET.inputs[m.f] = d; }
+    if (S.mode === 'host') { if (d.t === 'in') NET.inputs[m.f] = d; else if (d.t === 'look') NET.looks[m.f] = cleanLook(d); }
     else clientMsg(d);
   }
   if (S.mode === 'host') hostMembers();
@@ -2199,8 +2464,8 @@ function renderLobby() {
   if ($('lobby').classList.contains('hidden')) return;
   const host = S.mode === 'host', L = host ? S.lobby : (CL.lobby || { bots: 0, worms: 3, turn: 45 });
   $('lbCode').textContent = NET.code || '----';
-  const mem = NET.members.slice(0, 4);
-  $('lbMembers').innerHTML = mem.map((m, i) => `<div class="mem"><span class="dot" style="background:${COLORS[i]}"></span><b>${esc(m.name || 'Player')}</b>${m.uid === NET.host ? ' 👑' : ''}${m.uid === ME_UID ? ' (you)' : ''}</div>`).join('') +
+  const mem = NET.members.slice(0, 4), lookOf = m => m.uid === ME_UID ? myLook() : (host ? NET.looks[m.uid] : (CL.lobby && CL.lobby.looks && CL.lobby.looks[m.uid]));
+  $('lbMembers').innerHTML = mem.map((m, i) => `<div class="mem"><span class="dot" style="background:${(lookOf(m) || {}).col || COLORS[i]}"></span><b>${esc(m.name || 'Player')}</b>${m.uid === NET.host ? ' 👑' : ''}${m.uid === ME_UID ? ' (you)' : ''}</div>`).join('') +
     Array.from({ length: Math.min(L.bots, 4 - mem.length) }, (_, i) => `<div class="mem"><span class="dot" style="background:${COLORS[mem.length + i]}"></span>🤖 Bot team</div>`).join('') +
     (NET.members.length > 4 ? `<p class="note">${NET.members.length - 4} more watching (4 teams max).</p>` : '');
   $('lbHost').classList.toggle('hidden', !host);
@@ -2215,11 +2480,12 @@ function renderLobby() {
 }
 $('lbStart').onclick = () => {
   if (S.mode !== 'host' || S.phase !== 'lobby') return;
-  const L = S.lobby, mem = NET.members.slice(0, 4), defs = mem.map(m => ({ name: (m.name || 'Player').slice(0, 16), ctrl: m.uid === ME_UID ? 'human' : 'net', uid: m.uid }));
+  const L = S.lobby, mem = NET.members.slice(0, 4), defs = mem.map(m => { const lk = m.uid === ME_UID ? myLook() : (NET.looks[m.uid] || {});
+    return { name: (m.name || lk.name || 'Player').slice(0, 16), ctrl: m.uid === ME_UID ? 'human' : 'net', uid: m.uid, color: lk.col || null, skin: lk.skin | 0, hat: lk.hat || 'band', face: lk.face || 'none', grubs: lk.grubs || [] }; });
   const nb = Math.min(L.bots, 4 - defs.length);
   for (let i = 0; i < nb; i++) defs.push({ name: BOTNAMES[Math.floor(Math.random() * BOTNAMES.length)], ctrl: 'bot', bot: 'normal' });
   if (defs.length < 2) { toast('Need at least two teams.'); return; }
-  defs.forEach((d, i) => d.col = i);
+  fixColours(defs);
   S.rid = (S.rid || 0) + 1 + Math.floor(Math.random() * 1000);
   startMatch(defs, { worms: L.worms, hp: 100, turn: L.turn }, null, 'random');
   NET.inputs = {}; NET.prevIn = {}; NET.tM = 0; NET.tG = 0;
@@ -2237,11 +2503,11 @@ function netInput(t) {
 }
 function hostOutgoing() {
   const now = performance.now();
-  if (S.phase === 'lobby') { if (now - NET.tM > 400) { NET.tM = now; send('all', 'm', { t: 'm', ph: 'lobby', rid: S.rid, lobby: S.lobby }); } return; }
+  if (S.phase === 'lobby') { if (now - NET.tM > 400) { NET.tM = now; S.lobby.looks = Object.assign({}, NET.looks, { [ME_UID]: myLook() }); send('all', 'm', { t: 'm', ph: 'lobby', rid: S.rid, lobby: S.lobby }); } return; }
   if (now - NET.tM > 600) {
     NET.tM = now;
     send('all', 'm', { t: 'm', ph: S.phase, rid: S.rid, seed: S.seed, style: S.style, theme: S.theme, opts: S.opts,
-      teams: S.teams.map(t => ({ i: t.i, name: t.name, col: t.col, ctrl: t.ctrl, bot: t.bot, uid: t.uid, ammo: t.ammo, out: t.out, maxHp: t.maxHp, stats: t.stats })),
+      teams: S.teams.map(t => ({ i: t.i, name: t.name, col: t.col, skin: t.skin, hat: t.hat, face: t.face, ctrl: t.ctrl, bot: t.bot, uid: t.uid, ammo: t.ammo, out: t.out, maxHp: t.maxHp, stats: t.stats })),
       worms: S.worms.map(w => [w.id, w.team, w.name]), results: S.phase === 'end' && S.endT > 2.4 ? S.results : null });
   }
   if (now - NET.tG > 1100 && OPS.length) { NET.tG = now; send('all', 'g', { t: 'g', rid: S.rid, ops: OPS }); }
@@ -2315,7 +2581,8 @@ function clientFrame(rdt) {
   if (S.boomT > 0) S.boomT -= rdt;
 }
 function clientOutgoing() {
-  if (S.phase === 'lobby' || !myGo()) return;
+  if (S.phase === 'lobby') { const now = performance.now(); if (now - NET.tL > 1000) { NET.tL = now; send('host', 'look', Object.assign({ t: 'look' }, myLook())); } return; }
+  if (!myGo()) return;
   const h = CL.held;
   send('host', 'in', { t: 'in', l: h.l ? 1 : 0, r: h.r ? 1 : 0, u: h.u ? 1 : 0, d: h.d ? 1 : 0, f: h.fire ? 1 : 0, ay: r1(h.ay || 0), fp: CL.fp, jp: CL.jp, bp: CL.bp,
     w: CL.wsel, wn: CL.wn, fz: CL.fuse, fn: CL.fn, tg: CL.tgt, tn: CL.tn });
