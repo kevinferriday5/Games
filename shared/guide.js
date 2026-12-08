@@ -51,6 +51,7 @@
     crumblekeep:     { mood: ['action', 'conquer'], len: 'quick', depth: 1 },
     flickstar:       { mood: ['action'], len: 'medium', depth: 2 },
     emberwood:       { mood: ['action', 'build'], len: 'medium', depth: 2, friends: 'screen' },
+    knucklealley:    { mood: ['action'], len: 'medium', depth: 2, friends: 'screen' },
     snake:           { mood: ['action'], len: 'quick', depth: 1 },
   };
   const FROM_SECTION = {

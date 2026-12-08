@@ -27,7 +27,7 @@
     coldfall: ['coldfall-'], crumblekeep: ['crumblekeep'], crunchkings: ['crunchkings-'], deepkeep: ['deepkeep-'], dopewars: ['dw-'],
     earthshapers: ['earthshapers-'], earthshapers2: ['earthshapers2-'], emberwood: ['emberwood-'], flickstar: ['flickstar-'],
     fragrantharbour: ['fragrantharbour.'], fruitmerge: ['fruitmerge.'], geckogobble: ['geckogobble-'], godspan: ['godspan.'],
-    grandprix: ['gpm.'], gravewake: ['gravewake.'], hollowgate: ['hollowgate_'], horsearcher: ['horsearcher-'],
+    grandprix: ['gpm.'], gravewake: ['gravewake.'], hollowgate: ['hollowgate_'], horsearcher: ['horsearcher-'], knucklealley: ['knucklealley-'],
     parcelrush: ['parcelrush-'], portallords: ['portal-lords-'], ringwarden: ['ringwarden-'], rimefall: ['rimefall.'], rugbyclub: ['rugbyclub.', 'rugby.'],
     shellstorm: ['shellstorm'], snake: ['snake-'], spellwrack: ['sw-', 'spellwrack'], sproutfall: ['sproutfall-'],
     tattoriches: ['tattoriches-'], tennisclub: ['tennisclub-'], warcrafting: ['wc.'], wordwood: ['wordwood-'],
