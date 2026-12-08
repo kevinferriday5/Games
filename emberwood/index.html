@@ -76,7 +76,7 @@ kbd{font:500 12px Rubik;background:#222b36;border-radius:4px;padding:1px 5px;col
     <details>
       <summary>Controls and how to play</summary>
       <div class="ctl">
-        <div><h4>WASD player</h4><p>Move <kbd>WASD</kbd> · Sprint <kbd>Shift</kbd><br>Attack/chop <kbd>Space</kbd> · Interact <kbd>E</kbd> (hold to grab)<br>Dodge <kbd>R</kbd> · Eat/heal <kbd>Q</kbd> · Flashlight <kbd>F</kbd><br>Sack <kbd>Tab</kbd> or <kbd>I</kbd><br>3D camera: right-drag turn, wheel zoom, middle- or Shift+right-drag pan, <kbd>V</kbd> change camera, <kbd>Z</kbd>/<kbd>X</kbd> turn</p></div>
+        <div><h4>WASD player</h4><p>Move <kbd>WASD</kbd> · Sprint <kbd>Shift</kbd><br>Attack/chop <kbd>Space</kbd> or <b>left-click</b> (you face and shoot where the mouse points) · Interact <kbd>E</kbd> (hold to grab)<br>Dodge <kbd>R</kbd> · Eat/heal <kbd>Q</kbd> · Flashlight <kbd>F</kbd><br>Sack <kbd>Tab</kbd> or <kbd>I</kbd> · click the item bar, sack, workbench and perks<br>3D camera: right-drag turn, wheel zoom, middle- or Shift+right-drag pan, <kbd>V</kbd> change camera, <kbd>Z</kbd>/<kbd>X</kbd> turn</p></div>
         <div><h4>Arrow-keys player</h4><p>Move <kbd>Arrows</kbd> · Sprint <kbd>R-Shift</kbd><br>Attack <kbd>Enter</kbd> · Interact <kbd>/</kbd><br>Dodge <kbd>.</kbd> · Eat <kbd>,</kbd> · Flashlight <kbd>;</kbd><br>Sack <kbd>'</kbd> or <kbd>\</kbd><br>3D camera: <kbd>=</kbd> change, <kbd>[</kbd>/<kbd>]</kbd> turn</p></div>
         <div><h4>Tablet / touch</h4><p>Drag anywhere on the left to move, push to the edge to sprint<br>Buttons on the right: Attack, Use (hold to grab everything nearby), Dodge, Eat, Light, Bag<br>Tap the item bar to open your sack; tap workbench items and perks directly<br>3D: third-person camera; swipe the right side to look, pinch to zoom, Cam button switches view</p></div>
         <div><h4>Gamepad</h4><p>Move left stick · Aim right stick<br>Attack <kbd>A</kbd> · Interact <kbd>X</kbd> · Dodge <kbd>B</kbd><br>Eat <kbd>Y</kbd> · Flashlight <kbd>LB</kbd> · Sprint <kbd>RB</kbd>/<kbd>RT</kbd><br>Sack <kbd>Back</kbd> or right-stick click<br>3D camera: right stick turns, <kbd>L3</kbd> changes camera</p></div>
@@ -199,6 +199,7 @@ function readInput(src,prev){
     const m=src.type==='kb1'?KB1:KB2, K=a=>m[a].some(c=>keys.has(c)||tapped.has(c))?1:0;
     i.mx=K('right')-K('left');i.my=K('down')-K('up');
     for(const a of ['atk','int','eat','light','dodge','sprint','inv'])i[a]=K(a);
+    if(src.type==='kb1'&&(MSE.down||MSE.click))i.atk=1;
   }else{
     const g=pads[src.pad];
     if(g){
@@ -455,6 +456,15 @@ function eat(p){
   pmsg(p,p.hunger>=94?'Not hungry':'No food in sack');
 }
 
+function fireGun(p,free){
+  const fx=Math.cos(p.fa),fy=Math.sin(p.fa),H=G.hollow,range=p.tools.gun>=2?820:580,cone=free?0.95:0.72;let tg=null,td=1e9;
+  for(const e of G.enemies){if(e.t==='bunny'&&!free)continue;const dx=e.x-p.x,dy=e.y-p.y,d=hyp(dx,dy);if(d>range)continue;if((dx*fx+dy*fy)/d>cone&&d<td){td=d;tg=e}}
+  if(!tg&&H.active){const dx=H.x-p.x,dy=H.y-p.y,d=hyp(dx,dy);if(d<range&&(dx*fx+dy*fy)/d>cone)tg=H}
+  if(!tg&&!free)return false;
+  if(tg)p.fa=Math.atan2(tg.y-p.y,tg.x-p.x);p.ammo--;const sp=1500,rf=p.tools.gun>=2;
+  G.bullets.push({x:p.x+Math.cos(p.fa)*20,y:p.y+Math.sin(p.fa)*20,vx:Math.cos(p.fa)*sp,vy:Math.sin(p.fa)*sp,life:range/sp,dmg:(rf?95:45)*(1+0.3*pk(p,'aim')),pierce:rf?2:0,owner:p,hitL:[]});
+  p.atkT=rf?0.85:0.42;p.swing=0;p.muzzle=0.06;p.lastShot=G.time;p.shake=Math.min(12,p.shake+(rf?5:2.5));snd('shoot');return true;
+}
 function attack(p){
   const W=weapon(p),saw=W.kind==='saw';
   if(G.time-(p.lastAtk||-9)>0.7)p.combo=0;else p.combo=((p.combo||0)+1)%3;p.lastAtk=G.time;
@@ -462,6 +472,7 @@ function attack(p){
   p.swingK=K;p.swingDur=saw?0.12:fin?0.34:0.22;p.swing=p.swingDur;p.atkT=saw?W.cd:fin?W.cd*1.4:W.cd*0.9;
   let fx=Math.cos(p.fa),fy=Math.sin(p.fa);
   const reach=W.reach+(fin?16:0);
+  if(p.aimOn&&p.tools.gun&&p.ammo>0&&p.aimD>reach+50){p.combo=0;fireGun(p,true);return}
   let en=null,ed=1e9;
   for(const e of G.enemies){const dx=e.x-p.x,dy=e.y-p.y,d=hyp(dx,dy);if(d>reach+EN[e.t].r+34)continue;const dot=(dx*fx+dy*fy)/(d||1);if((dot>0.1||d<EN[e.t].r+24)&&d<ed){ed=d;en=e}}
   const H=G.hollow,hh=H.active&&hyp(H.x-p.x,H.y-p.y)<reach+24;
@@ -477,14 +488,7 @@ function attack(p){
     return;
   }
   // gun
-  if(p.tools.gun&&p.ammo>0){
-    const range=p.tools.gun>=2?820:580;let tg=null,td=1e9;
-    for(const e of G.enemies){if(e.t==='bunny'&&!0)continue;const dx=e.x-p.x,dy=e.y-p.y,d=hyp(dx,dy);if(d>range)continue;if((dx*fx+dy*fy)/d>0.72&&d<td){td=d;tg=e}}
-    if(!tg&&H.active){const dx=H.x-p.x,dy=H.y-p.y,d=hyp(dx,dy);if(d<range&&(dx*fx+dy*fy)/d>0.72)tg=H}
-    if(tg){p.fa=Math.atan2(tg.y-p.y,tg.x-p.x);p.ammo--;const sp=1500,rf=p.tools.gun>=2;
-      G.bullets.push({x:p.x+Math.cos(p.fa)*20,y:p.y+Math.sin(p.fa)*20,vx:Math.cos(p.fa)*sp,vy:Math.sin(p.fa)*sp,life:range/sp,dmg:(rf?95:45)*(1+0.3*pk(p,'aim')),pierce:rf?2:0,owner:p,hitL:[]});
-      p.atkT=rf?0.85:0.42;p.swing=0;p.muzzle=0.06;p.lastShot=G.time;p.shake=Math.min(12,p.shake+(rf?5:2.5));snd('shoot');return}
-  }
+  if(p.tools.gun&&p.ammo>0&&fireGun(p,false))return;
   // tree
   let tr=null,tdist=1e9;
   forNear(p.x,p.y,100,s=>{if(s.k!=='tree'||s.stump)return;const dx=s.x-p.x,dy=s.y-p.y,d=hyp(dx,dy)-s.cr;if(d>46)return;const dot=(dx*fx+dy*fy)/(hyp(dx,dy)||1);if((dot>0.2||d<14)&&d<tdist){tdist=d;tr=s}});
@@ -536,7 +540,7 @@ function updPlayer(p,inp,dt){
   if(p.inv){const S=stacks(p),last=Math.max(0,S.length-1);p.inv.sel=Math.min(p.inv.sel,last);
     if(p.src.type!=='touch'){const n=navEdge(p,inp,dt),C=6;
       if(n==='l')p.inv.sel=Math.max(0,p.inv.sel-1);if(n==='r')p.inv.sel=Math.min(last,p.inv.sel+1);if(n==='u')p.inv.sel=Math.max(0,p.inv.sel-C);if(n==='d')p.inv.sel=Math.min(last,p.inv.sel+C);
-      if(inp.atkP)bagAct(p,'use');if(inp.intP)bagAct(p,'one');if(inp.dodgeP)bagAct(p,'all');if(inp.eatP)p.inv=null;
+      if(inp.atkP&&!(p.src.type==='kb1'&&(MSE.down||MSE.click)))bagAct(p,'use');if(inp.intP)bagAct(p,'one');if(inp.dodgeP)bagAct(p,'all');if(inp.eatP)p.inv=null;
       inp=Object.assign({},inp,{mx:0,my:0,atk:0,atkP:0,int:0,intP:0,dodgeP:0,eatP:0,sprint:0})}}
   // movement
   let mx=inp.mx,my=inp.my;const ml=hyp(mx,my);if(ml>1){mx/=ml;my/=ml}
@@ -1036,7 +1040,7 @@ function drawBag(vp,p,u){
     ctx.textAlign='center';ctx.font=`700 ${13*u}px Rubik`;ctx.fillStyle='#fff3e0';ctx.fillText(l,bx+bw/2,byy+(touch?24:18)*u);
     if(!touch){ctx.font=`500 ${10*u}px Rubik`;ctx.fillStyle='#a99f8f';ctx.fillText('['+key+']',bx+bw/2,byy+32*u)}
     p.invBtns.push({x:bx,y:byy,w:bw,h:38*u,k})});
-  if(!touch){ctx.textAlign='center';ctx.font=`500 ${10.5*u}px Rubik`;ctx.fillStyle='#8f8676';ctx.fillText('Move to pick an item. Dropping fuel at the fire burns it; scrap at the bench is banked.',px+pw/2,py+ph+16*u)}
+  if(!touch){ctx.textAlign='center';ctx.font=`500 ${10.5*u}px Rubik`;ctx.fillStyle='#8f8676';ctx.fillText(p.src.type==='kb1'?'Click an item to pick it (double-click uses it). Dropping fuel at the fire burns it; scrap at the bench is banked.':'Move to pick an item. Dropping fuel at the fire burns it; scrap at the bench is banked.',px+pw/2,py+ph+16*u)}
 }
 function drawBenchMenu(vp,p,u){
   const L=benchList(p),rowH=26*u,pw=Math.min(vp.w-30,380*u),vis=Math.max(4,Math.floor((vp.h-130*u)/rowH)),ph=rowH*Math.min(vis,L.length)+76*u,px=vp.x+(vp.w-pw)/2,py=vp.y+(vp.h-ph)/2;
@@ -1051,7 +1055,7 @@ function drawBenchMenu(vp,p,u){
     ctx.textAlign='left';ctx.font=`600 ${13*u}px Rubik`;ctx.fillStyle=it.owned?'#7c8a6a':it.lock?'#6b6359':it.up?'#ffd166':'#efe6d6';ctx.fillText(it.n,px+14*u,ry+16*u);
     ctx.font=`400 ${10.5*u}px Rubik`;ctx.fillStyle='#9a9387';if(pw>300*u)ctx.fillText(it.owned?'owned':it.lock?`needs Lv ${it.lv}`:it.d,px+140*u,ry+16*u);
     ctx.textAlign='right';ctx.font=`700 ${12*u}px Rubik`;ctx.fillStyle=it.owned?'#7c8a6a':G.scrap>=it.c&&it.ok?'#8fe388':'#d07a6a';ctx.fillText(it.owned?'✓':it.c,px+pw-14*u,ry+16*u)}
-  const K=SRCK[p.src.type];ctx.textAlign='center';ctx.font=`500 ${11*u}px Rubik`;ctx.fillStyle='#b9b2a4';ctx.fillText(p.src.type==='touch'?'Tap an item, tap again to craft · tap outside to close':`Move to choose · [${K.atk}] craft · [${K.int}] close`,px+pw/2,py+ph-12*u);
+  const K=SRCK[p.src.type];ctx.textAlign='center';ctx.font=`500 ${11*u}px Rubik`;ctx.fillStyle='#b9b2a4';ctx.fillText(p.src.type==='touch'?'Tap an item, tap again to craft · tap outside to close':p.src.type==='kb1'?`Click an item to craft · click outside or [${K.int}] to close`:`Move to choose · [${K.atk}] craft · [${K.int}] close`,px+pw/2,py+ph-12*u);
 }
 function drawPerk(vp,p,u){
   const cw=Math.min(150*u,(vp.w-60)/3),ch=110*u,tot=cw*3+20*u,px=vp.x+(vp.w-tot)/2,py=vp.y+vp.h/2-ch/2-20*u;
@@ -1060,7 +1064,7 @@ function drawPerk(vp,p,u){
   p.perk.o.forEach((o,i)=>{const cx=px+i*(cw+10*u);p.perkRects.push({x:cx,y:py,w:cw,h:ch,i});rr(cx,py,cw,ch,12*u,i===p.perk.sel?'rgba(255,209,102,.25)':'rgba(14,12,10,.88)');if(i===p.perk.sel){ctx.strokeStyle='#ffd166';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(cx,py,cw,ch,12*u);ctx.stroke()}
     ctx.font=`700 ${14*u}px Rubik`;ctx.fillStyle='#fff3d6';ctx.fillText(o[1],cx+cw/2,py+36*u);ctx.font=`400 ${11*u}px Rubik`;ctx.fillStyle='#cfc6b6';ctx.fillText(o[2],cx+cw/2,py+60*u);
     ctx.fillStyle='#8f8676';ctx.fillText('owned: '+(p.perks[o[0]]||0),cx+cw/2,py+86*u)});
-  const K=SRCK[p.src.type];ctx.font=`500 ${11*u}px Rubik`;ctx.fillStyle='#b9b2a4';ctx.fillText(p.src.type==='touch'?'Tap a perk to take it':`Left/right to choose · [${K.atk}] take it`,vp.x+vp.w/2,py+ch+22*u);
+  const K=SRCK[p.src.type];ctx.font=`500 ${11*u}px Rubik`;ctx.fillStyle='#b9b2a4';ctx.fillText(p.src.type==='touch'?'Tap a perk to take it':p.src.type==='kb1'?'Click a perk to take it':`Left/right to choose · [${K.atk}] take it`,vp.x+vp.w/2,py+ch+22*u);
 }
 function hudGlobal(){
   ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);
@@ -1104,7 +1108,7 @@ function render(dt){
     const cam={x:p.cam.x+(rnd()-0.5)*p.shake,y:p.cam.y+(rnd()-0.5)*p.shake};
     renderView(vp,cam,p,s);hudView(vp,p)});
   if(players.length===3)drawMapPanel(L[3]);
-  hudGlobal();
+  drawAim();hudGlobal();
 }
 function renderTitle(dt){
   ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);
@@ -1523,7 +1527,7 @@ function render3D(dt){
     if(p.cv&&p.cv.mode==='free'){ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);const t=p.src.type==='touch'?'Free camera · drag to pan · tap Cam to follow':p.src.type==='pad'?'Free camera · right stick pans · L3 to follow':`Free camera · ${p.src.type==='kb1'?'V':'='} to follow`;
       ctx.font='600 13px Rubik';const w=ctx.measureText(t).width+20,x=vp.x+vp.w/2,y=vp.y+vp.h-70;rr(x-w/2,y-16,w,24,12,'rgba(10,12,16,.75)');ctx.fillStyle='#bfe3ff';ctx.textAlign='center';ctx.fillText(t,x,y+1);ctx.restore()}});
   if(players.length===3)drawMapPanel(L[3]);
-  hudGlobal();
+  drawAim();hudGlobal();
 }
 function renderTitle3D(dt){
   G.time+=dt;G.fr=fireR();for(const q of G.parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.life-=dt}G.parts=G.parts.filter(q=>q.life>0);
@@ -1592,6 +1596,66 @@ cv.addEventListener('pointermove',e=>{const d=MS.drag;if(!d||e.pointerId!==d.id)
 const msEnd=e=>{if(MS.drag&&e.pointerId===MS.drag.id)MS.drag=null};
 cv.addEventListener('pointerup',msEnd);cv.addEventListener('pointercancel',msEnd);
 cv.addEventListener('wheel',e=>{if(mode!=='play'||!use3D())return;const hit=playerAt(e.clientX,e.clientY);if(!hit)return;e.preventDefault();camZoom(hit.p,Math.exp(clamp(e.deltaY,-120,120)*0.0012))},{passive:false});
+
+// ============================================================
+//  MOUSE (PC): the WASD player aims at the cursor and attacks with left-click;
+//  any player's item bar, sack, workbench and perk cards can be clicked.
+// ============================================================
+const MSE={x:0,y:0,down:false,click:false,moved:-1e9};
+const mouseOwner=()=>players.find(p=>p.src.type==='kb1');
+function mouseOn(p){return p===mouseOwner()&&(MSE.down||performance.now()-MSE.moved<6000)}
+function screenToWorld(i,vp,sx,sy){
+  const p=players[i];
+  if(use3D()&&R3.cams[i]){const cam=R3.cams[i],v=R3.v3.set(((sx-vp.x)/vp.w)*2-1,-((sy-vp.y)/vp.h)*2+1,0.5).unproject(cam).sub(cam.position).normalize(),h=24;
+    if(v.y<-0.02){const t=(h-cam.position.y)/v.y;return[cam.position.x+v.x*t,cam.position.z+v.z*t]}
+    const l=hyp(v.x,v.z)||1;return[p.x+v.x/l*700,p.y+v.z/l*700]}
+  const s=viewScale(vp);return[p.cam.x+(sx-vp.x-vp.w/2)/s,p.cam.y+(sy-vp.y-vp.h/2)/s];
+}
+// point the WASD player at the cursor (call after the input is camera-turned)
+function mouseAim(p,inp){
+  p.aimOn=false;if(!mouseOn(p)||p.state!=='alive'||p.menu||p.perk)return inp;
+  const i=players.indexOf(p),vp=layout(players.length)[i];if(MSE.x<vp.x||MSE.x>vp.x+vp.w||MSE.y<vp.y||MSE.y>vp.y+vp.h)return inp;
+  const w=screenToWorld(i,vp,MSE.x,MSE.y),dx=w[0]-p.x,dy=w[1]-p.y,d=hyp(dx,dy);p.aimX=w[0];p.aimY=w[1];p.aimD=d;
+  if(d>6){p.aimOn=true;inp.ax=dx;inp.ay=dy}
+  return inp;
+}
+function uiClick(p,x,y,dbl){
+  if(p.perk){if(p.perkRects)for(const r of p.perkRects)if(inR(r,x,y)){p.perk.sel=r.i;takePerk(p);return true}return true}
+  if(p.menu){if(p.menuRects)for(const r of p.menuRects)if(inR(r,x,y)){p.menu.sel=r.i;craftSel(p);return true}if(!inR(p.menuPanel,x,y))p.menu=null;return true}
+  if(p.inv&&p.invPanel){if(inR(p.invPanel,x,y)){for(const r of p.invRects)if(inR(r,x,y)){p.inv.sel=r.i;if(dbl)bagAct(p,'use');else snd('pick');return true}
+      for(const b of p.invBtns)if(inR(b,x,y)){bagAct(p,b.k);return true}return true}}
+  if(p.hotRects)for(const r of p.hotRects)if(inR(r,x,y)){if(p.inv&&p.inv.sel===r.i)p.inv=null;else p.inv={sel:r.i};snd('pick');return true}
+  if(p.inv){p.inv=null;return true} // click outside the open sack closes it
+  return false;
+}
+function uiHover(p,x,y){let hit=false;
+  if(p.perk&&p.perkRects)for(const r of p.perkRects)if(inR(r,x,y)){p.perk.sel=r.i;hit=true}
+  if(p.menu&&p.menuRects)for(const r of p.menuRects)if(inR(r,x,y)){p.menu.sel=r.i;hit=true}
+  if(p.inv&&p.invPanel&&inR(p.invPanel,x,y))hit=true;
+  if(p.hotRects)for(const r of p.hotRects)if(inR(r,x,y))hit=true;
+  return hit||!!p.menu||!!p.perk;
+}
+cv.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0||mode!=='play'||paused)return;
+  initAudio();MSE.x=e.clientX;MSE.y=e.clientY;MSE.moved=performance.now();const hit=playerAt(e.clientX,e.clientY);if(!hit||hit.p.src.type==='touch')return;
+  e.preventDefault();const now=performance.now(),dbl=now-(MSE.lastT||0)<380&&hyp(e.clientX-MSE.lx,e.clientY-MSE.ly)<8;MSE.lastT=dbl?0:now;MSE.lx=e.clientX;MSE.ly=e.clientY;
+  if(uiClick(hit.p,e.clientX,e.clientY,dbl))return;
+  if(hit.p===mouseOwner()&&hit.p.state==='alive'){MSE.down=true;MSE.click=true;try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+},{passive:false});
+cv.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse')return;MSE.x=e.clientX;MSE.y=e.clientY;MSE.moved=performance.now();
+  let ui=false;if(mode==='play'){const hit=playerAt(e.clientX,e.clientY);if(hit&&hit.p.src.type!=='touch')ui=uiHover(hit.p,e.clientX,e.clientY)}
+  cv.style.cursor=mode!=='play'?'default':ui?'pointer':mouseOwner()?'crosshair':'default'});
+const mUp=e=>{if(e.pointerType==='mouse'&&(e.button===0||e.type!=='pointerup'))MSE.down=false};
+cv.addEventListener('pointerup',mUp);cv.addEventListener('pointercancel',mUp);addEventListener('blur',()=>{MSE.down=false});
+// a faint aim line for guns, drawn over either view
+function drawAim(){
+  const p=mouseOwner();if(!p||!p.aimOn||!p.tools.gun||p.ammo<=0||p.menu||p.perk)return;
+  const i=players.indexOf(p),vp=layout(players.length)[i];let sx,sy;
+  if(use3D()&&R3.cams[i]){const v=R3.v3.set(p.x,30,p.y).project(R3.cams[i]);sx=vp.x+(v.x+1)/2*vp.w;sy=vp.y+(1-v.y)/2*vp.h}
+  else{const s=viewScale(vp);sx=vp.x+vp.w/2+(p.x-p.cam.x)*s;sy=vp.y+vp.h/2+(p.y-p.cam.y)*s}
+  ctx.save();ctx.setTransform(DPR,0,0,DPR,0,0);ctx.beginPath();ctx.rect(vp.x,vp.y,vp.w,vp.h);ctx.clip();
+  ctx.setLineDash([4,7]);ctx.strokeStyle='rgba(255,226,140,.45)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(MSE.x,MSE.y);ctx.stroke();ctx.setLineDash([]);
+  ctx.strokeStyle='rgba(255,226,140,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(MSE.x,MSE.y,9,0,TAU);ctx.stroke();ctx.restore();
+}
 
 // ============================================================
 //  TOUCH CONTROLS (tablet / phone)
@@ -1663,6 +1727,7 @@ function startGame(){
   mode='play';paused=false;document.getElementById('title').classList.remove('show');
   msg('Chop trees, carry logs to the fire, and salvage scrap for the workbench.','#ffe9c7');
   msg('When night falls, stay in the firelight…','#a9b8ff');
+  if(mouseOwner())msg('Mouse: aim with the cursor, left-click to attack or shoot, click items to use them.','#ffe9c7');
   if(use3D())msg(players.some(p=>p.src.type==='touch')?'Swipe the right side to look around, pinch to zoom, Cam switches view.':'3D: right-drag turns the camera, wheel zooms, V changes camera (Follow / Third person / Free).','#bfe3ff');
 }
 function toTitle(){mode='title';slots=[];players=[];drawSlots();makeG({goal:99,pace:'n'});G.phase='night';prep3D();
@@ -1694,11 +1759,11 @@ function frame(now){
     if(mode==='title'){lobby();if(mode==='title'){if(use3D())renderTitle3D(dt);else renderTitle(dt)}}
     if(mode==='play'){
       if(pressed('Escape')||players.some(p=>p.src.type==='pad'&&padPressed(p.src.pad,9)))togglePause();
-      if(!paused){if(use3D())camControl(dt);const inps=players.map(p=>{const i=readInput(p.src,p.prev);return use3D()?camRelative(p,i):i});let sdt=dt;if(G.hitstop>0){G.hitstop-=dt;sdt*=0.06}else if(G.slowmo>0){G.slowmo-=dt;sdt*=0.35}step(sdt,inps)}
+      if(!paused){if(use3D())camControl(dt);const inps=players.map(p=>{let i=readInput(p.src,p.prev);if(use3D())i=camRelative(p,i);return mouseAim(p,i)});let sdt=dt;if(G.hitstop>0){G.hitstop-=dt;sdt*=0.06}else if(G.slowmo>0){G.slowmo-=dt;sdt*=0.35}step(sdt,inps)}
       if(mode==='play'||mode==='end'){if(use3D())render3D(paused?0:dt);else render(paused?0:dt)}
     }else if(mode==='end'){if(use3D())render3D(0);else render(0);if(pressed('Escape'))toTitle()}
   }catch(err){console.error(err)}
-  prevKeys=new Set(keys);tapped.clear();T.taps.clear();savePads();
+  prevKeys=new Set(keys);tapped.clear();T.taps.clear();MSE.click=false;savePads();
   requestAnimationFrame(frame);
 }
 addEventListener('gamepadconnected',e=>{if(mode==='title')drawSlots()});
