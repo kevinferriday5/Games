@@ -32,6 +32,7 @@ Push straight to `main`; there is no review step.
 | `spellwrack` | Spellwrack | Chaos (1985) | `victory`: best win vs computer wizards (60/100/150 per wizard beaten by skill, +5 per round to spare) |
 | `crumblekeep` | Crumble Keep | Crossbows and Catapults (1983 board game) | `stars`: total campaign stars, out of 24 (human campaign wins only) |
 | `grandprix` | Paddock Boss '87 | 1980s ZX Spectrum Grand Prix management games | `season`: most points one team scores in a season (sent when a season ends) |
+| `godspan` | Godspan | Mega-lo-Mania (1991) | `conquest`: islands conquered in one campaign (out of 28; the Summit counts as one) × difficulty (Gentle ×1, Fair ×2, Fierce ×3). Sent after each island won |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 
