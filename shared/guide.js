@@ -46,6 +46,7 @@
     shellstorm:      { mood: ['action'], len: 'quick', depth: 1, friends: 'online' },
     burstbuddies:    { mood: ['puzzle', 'action'], len: 'quick', depth: 1, friends: 'online' },
     deepkeep:        { mood: ['conquer', 'puzzle'], len: 'medium', depth: 2 },
+    ringwarden:      { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
     caferush:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
     crumblekeep:     { mood: ['action', 'conquer'], len: 'quick', depth: 1 },
     flickstar:       { mood: ['action'], len: 'medium', depth: 2 },

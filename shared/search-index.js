@@ -30,6 +30,7 @@ window.KG_LIKE = {
 "parcelrush": "1345zma 153hefa 1b3p1ut 1b838s7 1cbdv4t 1e9n7b7 1mlgw0i 1mnbg09 1odjgya 1oqdiom 1pwjzbd 1v0e8m 2eyyz5 4crhoc 794a38 abdno7 jp566g kxdut7 mw36rc trg5ht x6pasx y6h2mf ypyg6r",
 "portallords": "1bj1d5i 1vr7lru 1vrb2cr 1yccx6l e6av0s fut9tz ie551y lk005b mu93cq nyumhq rfvh7l rybykd wgi5p0",
 "rimefall": "117fx5 11q2d1v 126z36i 12mep3h 14vtqk2 1719kw3 17ldo8h 17q7307 1b3ovrq 1ezk3cp 1f686w 1fy99f9 1h9mcfs 1jne695 1n6ncv7 1qklz58 1spvt5a 1srjunw 1tdsd6f 1tt8qvo 1uptt2d 1uqtr9n 1v0tcym 1w1u6yx 1wrnpw0 1yg59xj 3dbge7 dyd5ww g5gne haofw3 i0tgik lguw0y nc1sn2 ta3lx ts30td uhady2 xsaggc",
+"ringwarden": "18geyyv 1isn3ki 1pkudm3 1vwajkc 7k0f2x ek9bh0 fcjtmh rdp4mx",
 "rugbyclub": "127sadw 18w4lhn 1dvpnw3 1fpikq2 1kjg4jf 1ku9qfm 1m6pbrm 1p083ck 1t4us77 1uxmvwq 1wq02hg 4zxreh 8gtzwg 9xm479 ata4n3 l8l870 m5ekw9 omk8ez q2disn qgttt9 rilu26 tmsmkx tvbpo3 v9u5h wu5wv8",
 "shellstorm": "12d39rd 13lv5py 14wsqk7 15n1h26 17jvwd4 18hnlxe 18mahcd 1a0ucc7 1bl4r 1fk3u35 1ghghfx 1i6xyeo 1iha48p 1knjxgj 1m0zfr 1msa4x4 1o7k21e 1pwfd1w 1r9zd1 1sje1i0 1t1gu7c 1x8rjj0 3dft6x 49599q 5pvqx7 86y5qm 8uqix7 97ewq9 aj3tuf bt67zl e3au1u em5nlx fkrrop h9dhk5 ickh8 ix8fvd j1jl2r m3db4b r2vbv6 refmio sf58z7 ycgrpo",
 "snake": "112rqji 18iqags 1bwzejo 1ctmbtn 1dod5vx 1el76ws 1fdxke7 1orfv8t 1p4rpg3 1qrp5uv cefn7n dw6i0m pcyzzu t5kn63",
