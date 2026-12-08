@@ -346,7 +346,7 @@ function strokeShot(e, from, target, o) {
   const stroke = o.stroke; // fh | bh | volley | smash
   const wing = stroke === 'bh' ? 'bh' : 'fh';
   const tired = e.tired || 0;
-  let w = d.window * (d.winMul[stroke] || 1) * (o.human && stroke === 'volley' ? 1.15 : 1) * (o.windowBonus || 1);
+  let w = d.window * (d.winMul[stroke] || 1) * (o.human ? (stroke === 'volley' ? 1.3 : 1.15) : 1) * (o.windowBonus || 1);
   const t = o.timing || 0;
   const g = grade(t, w);
   const tf = timingFactor(t, w);
@@ -368,6 +368,7 @@ function strokeShot(e, from, target, o) {
   err *= (1 + 0.9 * pressure) * (1 + 0.8 * (o.stretch || 0));
   risk *= (1 + 0.6 * pressure) * (1 + 0.6 * (o.stretch || 0));
   if (spin === 'slice' && d.slice) err *= d.slice.err;
+  if (o.human) { err *= 0.6; risk *= 0.75; } // you aim by hand: keep it fair
   if (sp) { pace *= sp.pace || 1; err *= sp.err; margin = Math.min(margin, 0.45); }
   const fx = { spin, amount: amt };
   if (spin === 'slice') {
@@ -510,7 +511,7 @@ class Match {
   deuceSide() { return (this.score.totalPts() % 2) === 0; }
 
   start(now) { this.now = now; this.setupPoint(now, 0.8); }
-  setupPoint(now, delay = 1.6) {
+  setupPoint(now, delay = 1.2) {
     this.state = 'between'; this.stateAt = now + delay; this.ball = null; this.toss = null;
     const s = this.server(), r = this.receiver();
     const deuce = this.deuceSide();
@@ -567,7 +568,7 @@ class Match {
     const pre = b1 && t < b1.t;
     if (b.isServe && pre) return null;
     if (b2 && t > b2.t) return null;
-    const reachMul = pre ? e.d.volleyReach * (e.human ? 1.2 : 1) : 1;
+    const reachMul = (pre ? e.d.volleyReach : 1) * (e.human ? 1.2 : 1);
     const reach = e.d.reach * reachMul;
     if (hdist(e.pos, s) > reach) return null;
     const smash = pre && s.y > 2.3;
@@ -633,7 +634,7 @@ class Match {
     this.emit({ type: 'point', winner, reason, res });
     if (this.ball) this.ball.done = true;
     if (this.score.over) { this.state = 'over'; this.stateAt = now; this.emit({ type: 'over', winner: this.score.winner }); return; }
-    this.setupPoint(now, 1.8);
+    this.setupPoint(now, 1.35);
   }
   fault(reason, now, fromRemote) {
     if (this.state !== 'rally') return;
@@ -711,7 +712,7 @@ class Match {
     if (this.state === 'between' && now >= this.stateAt) { this.state = 'serve'; this.stateAt = now; }
     // the computer serves after a moment
     const srv = this.server();
-    if (this.state === 'serve' && srv.ai && this.authority(srv.idx) && !this.toss && now > this.stateAt + 0.9) {
+    if (this.state === 'serve' && srv.ai && this.authority(srv.idx) && !this.toss && now > this.stateAt + 0.75) {
       const deuce = this.deuceSide();
       const box = (deuce ? -1 : 1) * -srv.side;
       const wide = Math.random() < 0.5;
@@ -734,7 +735,13 @@ class Match {
       const manual = e.human && input && input.move;
       const sp = e.d.run * (1 - 0.15 * e.tired);
       let vx = 0, vz = 0;
+      const lunge = e.human && e.lungeTo && now <= e.swingUntil && this.ball && !this.ball.done ? e.lungeTo : null;
       if (this.state === 'serve' || this.state === 'between' || this.toss) { /* stand still to serve / receive */ }
+      else if (lunge) {
+        // you swung with the ball just out of reach: lunge for it
+        const dx = lunge.x - e.pos.x, dz = lunge.z - e.pos.z, dd = Math.hypot(dx, dz), want = dd - e.d.reach * 0.7;
+        if (want > 0.02) { const s2 = Math.min(sp * 1.2, want / Math.max(dt, 1e-3)); vx = dx / dd * s2; vz = dz / dd * s2; }
+      }
       else if (manual) { vx = input.move.x * sp; vz = input.move.z * sp; }
       else if (goal) {
         const dx = goal.x - e.pos.x, dz = goal.z - e.pos.z, dd = Math.hypot(dx, dz);
@@ -786,6 +793,8 @@ class Match {
     if (this.canServe(i)) { const sp = e.specialId === 'cannon' && e.charge >= PERFECT_RUN ? 'cannon' : null; return this.serve(i, target, spin === 'top' ? 'kick' : spin === 'slice' ? 'slice' : (this.faults ? 'kick' : 'flat'), sp, now); }
     if (this.state !== 'rally') return false;
     e.swingClick = now; e.swingIdeal = this.idealTime(e, now);
+    { const b = this.ball, c = b && !b.done ? flightAt(b.fl, e.swingIdeal - b.t0).pos : null;
+      e.lungeTo = c && hdist(e.pos, c) < e.d.reach * 2.4 && e.swingIdeal - now < 0.45 ? V(c.x, 0, c.z) : null; }
     e.swingUntil = now + 0.36; e.swingTarget = target; e.swingSpin = spin; e.swingLob = lob;
     e.swingAnim = Math.max(e.swingAnim, now + 0.2);
     return true;
@@ -883,13 +892,13 @@ function newProfile(name, spec, look) {
     rating: 1000, bestRating: 1000, wins: 0, losses: 0, titles: [0, 0, 0, 0, 0], beaten: {}, surfacesWon: {}, onlineWins: 0, onlineLosses: 0,
     trophies: {}, drills: {}, completed: 0,
     club: { players: [], house: 0, courts: 1, ladder: null, candidates: null, candDay: 0, log: [] },
-    settings: { autorun: true, sound: true, hints: true },
+    settings: { autorun: false, sound: true, hints: true, ctl2: true },
     created: Date.now(), today: today(), gainedToday: {},
   };
 }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); } catch (e) { } }
 function load() {
-  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && s.v === 1 && s.stats) { P = Object.assign(newProfile(), s); P.settings = Object.assign(newProfile().settings, s.settings || {}); return true; } } catch (e) { }
+  try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s && s.v === 1 && s.stats) { P = Object.assign(newProfile(), s); P.settings = Object.assign(newProfile().settings, s.settings || {}); if (!(s.settings || {}).ctl2) { P.settings.autorun = false; P.settings.ctl2 = true; } return true; } } catch (e) { }
   return false;
 }
 function ovr() { return overall(P.stats); }
@@ -1188,19 +1197,45 @@ function setupCanvas(cv) {
   R.resize = resize;
   window.addEventListener('resize', resize); resize();
 }
-// A broadcast camera behind your baseline. Wider screens see more; tall (portrait) screens step back.
+// A raised "TV" camera well behind your baseline, zoomed in: the far court looks big, so aiming is easy.
+// It follows your player (sideways and forwards) as you move. R.camBase is worked out per screen shape.
+const BASE_Z = -COURT.half - 0.35;
 function setCamera(flip) {
   R.flip = !!flip;
   const aspect = R.W / Math.max(R.H, 1);
-  const tall = clamp((1.5 - aspect) / 0.8, 0, 1);
-  const h = lerp(6.8, 13.5, tall), zc = -COURT.half - lerp(10.6, 11.5, tall);
-  const look = V(0, 0, lerp(2.0, 3.5, tall));
-  const pitch = Math.atan2(h - look.y, look.z - zc);
-  R.cam = { pos: V(0, h, zc), pitch, cos: Math.cos(pitch), sin: Math.sin(pitch) };
-  // focal length: the near baseline's doubles width fills ~88% of the width
-  const nearDepth = (-COURT.half - zc) * R.cam.cos + h * R.cam.sin;
-  R.F = Math.min(R.W * lerp(0.8, 0.96, tall) / (2 * (COURT.doubles + 0.6)) * nearDepth, R.H * 1.25);
-  R.horizon = R.H * 0.5 - R.F * Math.tan(pitch) + R.H * 0.0;
+  const tall = clamp((1.45 - aspect) / 0.75, 0, 1);
+  const h = lerp(11, 20, tall), D = lerp(20, 30, tall);
+  const feetY = lerp(0.86, 0.85, tall), farY = lerp(0.24, 0.2, tall);
+  // depth / height of a ground point (camera at x 0, height h, D behind the baseline spot), for a pitch
+  const pt = (pitch, z, y = 0) => { const c = Math.cos(pitch), s = Math.sin(pitch), ry = y - h, rz = z - (BASE_Z - D); return { d: -ry * s + rz * c, up: ry * c + rz * s }; };
+  const fit = pitch => { const f = pt(pitch, BASE_Z); const F = (feetY - 0.52) * R.H / (-f.up / f.d); const b = pt(pitch, COURT.half); return { F, y: (0.52 * R.H - F * b.up / b.d) / R.H }; };
+  // find the pitch that puts your feet at feetY and the far baseline at farY
+  let pitch = 0.3, bestErr = 1e9;
+  for (let a = 0.05; a < Math.atan2(h, D) - 0.005; a += 0.002) { const r = fit(a); if (r.F > 0 && Math.abs(r.y - farY) < bestErr) { bestErr = Math.abs(r.y - farY); pitch = a; } }
+  let F = fit(pitch).F;
+  // never let the far singles court be wider than 90% of the screen
+  const fb = pt(pitch, COURT.half); F = Math.min(F, 0.9 * R.W * fb.d / (2 * COURT.singles));
+  R.camBase = { h, D, pitch, F };
+  R.F = F;
+  if (!R.follow) R.follow = { x: 0, z: BASE_Z };
+  camFromFollow();
+}
+// Move the camera to follow a spot (in view coordinates: your side is always z < 0)
+function placeCamera(px, pz, snap, dt) {
+  const B = R.camBase; if (!B) return;
+  const tz = BASE_Z + clamp(pz - BASE_Z, -3, 9) * 0.7;
+  // pan only as far as needed to keep you on screen, so the far court stays as central as possible
+  const c = Math.cos(B.pitch), sn = Math.sin(B.pitch);
+  const depth = B.h * sn + (pz - (tz - B.D)) * c;
+  const halfNear = Math.max(0.5, (R.W / 2 - 80) * depth / R.F - 0.4);
+  const tx = clamp(px * 0.35, px - halfNear, px + halfNear);
+  if (!R.follow || snap) R.follow = { x: tx, z: tz };
+  else { const k = 1 - Math.exp(-(dt || 0.016) * 4.5); R.follow.x += (tx - R.follow.x) * k; R.follow.z += (tz - R.follow.z) * k; }
+  camFromFollow();
+}
+function camFromFollow() {
+  const B = R.camBase;
+  R.cam = { pos: V(R.follow.x, B.h, R.follow.z - B.D), pitch: B.pitch, cos: Math.cos(B.pitch), sin: Math.sin(B.pitch) };
 }
 function toView(p) { return R.flip ? V(-p.x, p.y, -p.z) : p; }
 function proj(p) {
@@ -1240,6 +1275,7 @@ function drawBackground(surface, t) {
   const sky = g.createLinearGradient(0, 0, 0, hz);
   sky.addColorStop(0, '#0b1430'); sky.addColorStop(1, '#2a3f73');
   g.fillStyle = sky; g.fillRect(0, 0, R.W, Math.max(0, hz) + 2);
+  g.fillStyle = '#1d3b2c'; g.fillRect(0, Math.max(0, hz), R.W, R.H);
   // the stands behind the far baseline, with a crowd
   const far = (R.flip ? -1 : 1);
   const z0 = far * (COURT.half + COURT.runoffBack + 1);
@@ -1250,11 +1286,10 @@ function drawBackground(surface, t) {
   if (!R.crowd) { R.crowd = []; for (let i = 0; i < 420; i++) R.crowd.push({ x: rnd(-25, 25), row: rint(0, 6), c: pick(['#e8d5c4', '#c98d6b', '#8d5a3b', '#f2c94c', '#eb5757', '#56ccf2', '#ffffff', '#6fcf97', '#bb6bd9']), ph: rnd(0, 6) }); }
   for (const p of R.crowd) {
     const pos = V(p.x, p.row * 0.75 + 0.95 + Math.max(0, Math.sin(t * 3 + p.ph)) * 0.05 * (R.cheer || 0), z0 + far * (p.row * 1.1 + 0.55));
-    const s = proj(pos); const r = Math.max(1.2, s.s * 0.2);
+    const s = proj(pos); const r = clamp(s.s * 0.11, 1.2, 7);
     g.fillStyle = p.c; g.beginPath(); g.arc(s.x, s.y, r, 0, 7); g.fill();
   }
   // grounds, then the court
-  groundRect(-40, -60, 40, 60, '#1d3b2c');
   groundRect(-COURT.doubles - COURT.runoffSide, -COURT.half - COURT.runoffBack, COURT.doubles + COURT.runoffSide, COURT.half + COURT.runoffBack, S.out);
   groundRect(-COURT.doubles, -COURT.half, COURT.doubles, COURT.half, S.col);
   const lw = 0.05, L = S.line;
@@ -1263,6 +1298,7 @@ function drawBackground(surface, t) {
   for (const z of [-COURT.service, COURT.service]) lineQuad(-COURT.singles, z, COURT.singles, z, lw, L);
   lineQuad(0, -COURT.service, 0, COURT.service, lw, L);
   for (const z of [-COURT.half, COURT.half]) lineQuad(0, z - Math.sign(z) * 0.15, 0, z, lw, L);
+  boards(far);
   // bounce marks
   R.marks = R.marks.filter(m => t - m.t < (surface === 'clay' ? 6 : 1.5));
   for (const m of R.marks) {
@@ -1271,6 +1307,16 @@ function drawBackground(surface, t) {
     g.fillStyle = surface === 'clay' ? `rgba(120,50,20,${0.5 * a})` : `rgba(255,255,255,${0.35 * a})`;
     g.beginPath(); g.ellipse(s.x, s.y, s.s * 0.06, s.s * 0.03, 0, 0, 7); g.fill();
   }
+}
+// low advertising boards round the back and sides of the court
+function boards(far) {
+  const X = COURT.doubles + COURT.runoffSide, Z = COURT.half + COURT.runoffBack, hgt = 0.9;
+  poly([V(-X, 0, far * Z), V(X, 0, far * Z), V(X, hgt, far * Z), V(-X, hgt, far * Z)], '#16306b');
+  for (const sx of [-1, 1]) {
+    poly([V(sx * X, 0, -Z), V(sx * X, 0, Z), V(sx * X, hgt, Z), V(sx * X, hgt, -Z)], '#1a3a7a');
+    for (let k = -3; k <= 3; k++) { const z0 = k * 5 - 1.6, z1 = z0 + 3.2; poly([V(sx * X, 0.25, z0), V(sx * X, 0.25, z1), V(sx * X, 0.65, z1), V(sx * X, 0.65, z0)], k % 2 ? '#c8f560' : '#ffffff'); }
+  }
+  for (let k = -3; k <= 3; k++) { const x0 = k * 2.6 - 0.9, x1 = x0 + 1.8; poly([V(x0, 0.25, far * Z), V(x1, 0.25, far * Z), V(x1, 0.65, far * Z), V(x0, 0.65, far * Z)], k % 2 ? '#c8f560' : '#ffffff'); }
 }
 function drawNet() {
   const g = R.cx, w = COURT.doubles + 0.914;
@@ -1376,7 +1422,7 @@ function ring(p, r, col, w = 2, fill) {
 }
 
 // ============================================================== the play screen: loop, input, HUD, sound
-const GAME = { m: null, kind: null, my: 0, spin: 'flat', lob: false, aim: null, keys: {}, lastKey: 0, raf: 0, onDone: null,
+const GAME = { joy: null, joyPtr: null, joyBase: null, joyKnob: null, m: null, kind: null, my: 0, spin: 'flat', lob: false, aim: null, keys: {}, lastKey: 0, raf: 0, onDone: null,
   before: null, msgs: [], flash: null, lastT: 0, paused: false, net: null };
 const $ = (s, r = document) => r.querySelector(s);
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -1429,12 +1475,13 @@ function startPlay(cfg) {
   for (const e of GAME.m.ents) { e.tag = e.human || e.remote ? e.name.split(' ')[0] : null; }
   setCamera(!!cfg.flip);
   GAME.m.start(now);
+  { const vp = toView(GAME.m.ents[GAME.my].pos); placeCamera(vp.x, vp.z, true); }
   buildHud(cfg);
   GAME.lastT = now;
   cancelAnimationFrame(GAME.raf);
   GAME.raf = requestAnimationFrame(frame);
 }
-function stopPlay() { cancelAnimationFrame(GAME.raf); GAME.m = null; }
+function stopPlay() { cancelAnimationFrame(GAME.raf); GAME.m = null; GAME.joy = GAME.joyPtr = GAME.joyBase = GAME.joyKnob = null; GAME.keys = {}; }
 
 function onEvent(ev) {
   const m = GAME.m, me = m.ents[GAME.my];
@@ -1482,8 +1529,20 @@ function frame() {
     if (GAME.net) GAME.net.frame(now);
     m.update(dt, now, playerInput(now));
   }
+  const vp = toView(m.ents[GAME.my].pos); placeCamera(vp.x, vp.z, false, dt);
   draw(now);
   GAME.raf = requestAnimationFrame(frame);
+}
+// Where to stand to hit the incoming ball (forehand side), worked out once per ball and refreshed now and then
+function planFor(me, m, now) {
+  const b = m.ball;
+  if (m.state !== 'rally' || !b || b.done || b.hitter === GAME.my) { me._plan = null; return null; }
+  if (!me._plan || me._planBall !== b.id || now > (me._planAt || 0) + 0.25) {
+    me._plan = AI.prototype.plan.call({ e: me, t: TRAITS0 }, m, now); me._planBall = b.id; me._planAt = now;
+  }
+  if (!me._plan) return null;
+  const fh = -me.side;
+  return V(me._plan.pos.x - fh * 0.7, 0, me._plan.pos.z + me.side * 0.3);
 }
 function playerInput(now) {
   const m = GAME.m, me = m.ents[GAME.my];
@@ -1494,14 +1553,12 @@ function playerInput(now) {
   if (R.flip) { mx = -mx; mz = -mz; }
   const manual = (mx || mz) ? (() => { const l = Math.hypot(mx, mz); return V(mx / l * Math.min(1, l), 0, mz / l * Math.min(1, l)); })() : null;
   let goal = null;
-  if (!manual && (P.settings.autorun || GAME.kind === 'drill') && m.state === 'rally') {
+  const plan = planFor(me, m, now);
+  if (!manual && P.settings.autorun && m.state === 'rally') {
     const b = m.ball;
-    if (b && !b.done && b.hitter !== GAME.my) {
-      if (!me._plan || me._planBall !== b.id || Math.random() < 0.1) { me._plan = AI.prototype.plan.call({ e: me, t: TRAITS0 }, m, now); me._planBall = b.id; }
-      if (me._plan) { const fh = -me.side; goal = V(me._plan.pos.x - fh * 0.7, 0, me._plan.pos.z + me.side * 0.3); }
-    } else if (GAME.kind !== 'drill' || m.def.id === 'rally' || m.def.id === 'return') {
+    if (plan) goal = plan;
+    else if (!(b && !b.done && b.hitter !== GAME.my) && (GAME.kind !== 'drill' || m.def.id === 'rally' || m.def.id === 'return'))
       goal = V(me.pos.x * 0.6, 0, me.side * (me.atNet ? COURT.service - 1.5 : COURT.half + 0.8));
-    }
   }
   return { move: manual, goal };
 }
@@ -1518,11 +1575,27 @@ function draw(now) {
   if (m.pins) for (const pin of m.pins) drawPin(pin, now);
   // where the incoming ball will land, and where to volley it
   const b = m.ball;
-  if (b && !b.done && b.hitter !== GAME.my) {
+  let approach = null;
+  if (b && !b.done && b.hitter !== GAME.my && m.state === 'rally') {
     const b1 = b.fl.bounces[0];
     if (b1 && now - b.t0 < b1.t && b1.pos.z * me.side > 0) ring(b1.pos, 0.22, 'rgba(110,220,255,0.85)', 2);
+    // where to stand (faint footprints), until you're there
+    const spot = me._plan && me._planBall === b.id ? planFor(me, m, now) : null;
+    if (spot && hdist(me.pos, spot) > 0.6 && !P.settings.autorun) { ring(spot, 0.42, 'rgba(255,255,255,0.35)', 2, 'rgba(255,255,255,0.08)'); }
+    // the timing ring: closes on the ball at the moment to hit
+    const ideal = m.idealTime(me, now), left = ideal - now;
+    if (left > -0.1 && left < 1.1) {
+      const c = flightAt(b.fl, ideal - b.t0).pos;
+      const inReach = hdist(me.pos, c) <= me.d.reach * 1.2 * (b.fl.bounces[0] && ideal - b.t0 < b.fl.bounces[0].t ? me.d.volleyReach : 1);
+      approach = { c, left, inReach };
+    }
   }
-  if (GAME.aim && m.state !== 'over') { ring(GAME.aim, 0.28, 'rgba(255,255,255,0.7)', 2); ring(GAME.aim, 0.06, 'rgba(255,255,255,0.9)', 2); }
+  if (GAME.aim && m.state !== 'over') {
+    // the aim, with roughly where a well-timed shot lands (it shrinks as your accuracy improves)
+    const spread = clamp(me.d.err.fh * 0.6 * 0.6, 0.25, 2.2);
+    ring(GAME.aim, spread, 'rgba(255,255,255,0.35)', 1.5, 'rgba(255,255,255,0.06)');
+    ring(GAME.aim, 0.2, 'rgba(255,255,255,0.85)', 2); ring(GAME.aim, 0.05, 'rgba(255,255,255,0.95)', 2);
+  }
   // things behind the net first, then the net, then things in front (from the camera's view)
   const farSide = R.flip ? -1 : 1;
   const items = [];
@@ -1540,7 +1613,29 @@ function draw(now) {
   const behind = items.filter(it => key(it) > 0).sort((a, b) => key(b) - key(a));
   const front = items.filter(it => key(it) <= 0).sort((a, b) => key(b) - key(a));
   behind.forEach(it => it.draw()); drawNet(); front.forEach(it => it.draw());
+  if (approach) {
+    const s = proj(approach.c), k = clamp(approach.left / 0.9, 0, 1);
+    const r = Math.max(6, s.s * 0.09) * (1 + 4 * k);
+    const col = approach.inReach ? (approach.left < 0.08 ? '126,240,160' : '255,255,255') : '255,150,120';
+    g.strokeStyle = `rgba(${col},${0.35 + 0.6 * (1 - k)})`; g.lineWidth = approach.left < 0.08 ? 4 : 2.5;
+    g.beginPath(); g.arc(s.x, s.y, r, 0, 7); g.stroke();
+    g.beginPath(); g.arc(s.x, s.y, Math.max(4, s.s * 0.09), 0, 7); g.strokeStyle = `rgba(${col},0.55)`; g.lineWidth = 1.5; g.stroke();
+  }
+  drawJoystick();
   drawHudCanvas(now);
+}
+function drawJoystick() {
+  const g = R.cx;
+  if (GAME.joyBase) {
+    const B = GAME.joyBase, K = GAME.joyKnob || B;
+    g.fillStyle = 'rgba(10,14,32,0.35)'; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 2;
+    g.beginPath(); g.arc(B.x, B.y, 62, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(200,245,96,0.85)'; g.beginPath(); g.arc(K.x, K.y, 26, 0, 7); g.fill();
+  } else if (isTouch() && !P.settings.autorun) {
+    const x = 110, y = R.H - 150;
+    g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 62, 0, 7); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.14)'; g.beginPath(); g.arc(x, y, 26, 0, 7); g.fill();
+  }
 }
 function drawPin(pin, now) {
   const g = R.cx;
@@ -1596,7 +1691,7 @@ function buildHud(cfg) {
   h.appendChild(sb);
   // special charge + stamina
   h.appendChild(el('div', 'hud-bl', `<div class="stam"><span>Stamina</span><div><i id="stamBar"></i></div></div><div id="charge"></div>`));
-  if (P.settings.hints && cfg.kind !== 'online') h.appendChild(el('div', 'hint', isTouch() ? 'Tap the far court to hit there. Time it as the ball reaches you.' : 'Click the far court to hit there (or Space). Time it as the ball reaches you. WASD to move yourself.'));
+  if (P.settings.hints && cfg.kind !== 'online') h.appendChild(el('div', 'hint', isTouch() ? 'Left thumb: drag to run. Right hand: tap the far court to hit there, just as the ring closes on the ball.' : 'WASD / arrows to run. Click the far court to hit there, just as the ring closes on the ball. 1 2 3 spin · right-click or Q lob.'));
   $('#bQuit').onclick = () => quitPlay();
   $('#bCard').onclick = () => toggleCard();
   sb.querySelectorAll('[data-spin]').forEach(b => b.onclick = e => { e.stopPropagation(); setSpin(b.dataset.spin); });
@@ -1644,14 +1739,16 @@ function showTiming(t, w, g) {
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 // ---------------------------------------------------- input
+// A screen point on the far court -> a target there (null if it isn't on the far half)
 function courtTarget(sx, sy) {
   const m = GAME.m, me = m.ents[GAME.my];
   const p = unproj(sx, sy);
   if (!p) return null;
   const side = -me.side;
+  if (p.z * side < 0.3) return null; // your own half
   const serving = m.canServe && m.canServe(GAME.my);
   if (serving) return V(p.x, 0, side * clamp(Math.abs(p.z), 0.8, COURT.service - 0.2));
-  return V(clamp(p.x, -COURT.singles + 0.25, COURT.singles - 0.25), 0, side * clamp(p.z * side, 1.0, COURT.half - 0.3));
+  return V(clamp(p.x, -COURT.singles + 0.3, COURT.singles - 0.3), 0, side * clamp(p.z * side, 1.0, COURT.half - 0.4));
 }
 function swingAt(target) {
   const m = GAME.m; if (!m || GAME.paused) return;
@@ -1666,20 +1763,40 @@ function defaultTarget() {
   return V(o.pos.x > 0 ? -2.6 : 2.6, 0, -me.side * (COURT.half - 2.2));
 }
 function setupInput(cv) {
+  const at = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const JOY_R = 62;
+  const joyMove = p => {
+    const B = GAME.joyBase; let dx = p.x - B.x, dy = p.y - B.y; const l = Math.hypot(dx, dy);
+    if (l > JOY_R) { dx *= JOY_R / l; dy *= JOY_R / l; }
+    GAME.joyKnob = { x: B.x + dx, y: B.y + dy };
+    const n = Math.min(1, l / JOY_R);
+    GAME.joy = n < 0.15 ? null : { x: dx / JOY_R, z: -dy / JOY_R };
+  };
   cv.addEventListener('pointerdown', e => {
     if (!GAME.m) return;
     if (SND.ctx && SND.ctx.state === 'suspended') SND.ctx.resume();
-    const r = cv.getBoundingClientRect();
-    const t = courtTarget(e.clientX - r.left, e.clientY - r.top);
-    if (!t) return;
-    GAME.aim = t;
-    swingAt(t);
+    const p = at(e);
+    // touch: a thumb on the lower-left steers your player
+    if (e.pointerType !== 'mouse' && GAME.joyPtr == null && p.x < R.W * 0.45 && p.y > R.H * 0.45) {
+      GAME.joyPtr = e.pointerId; GAME.joyBase = p; joyMove(p);
+      try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+      return;
+    }
+    if (e.button === 2) return;
+    const t = courtTarget(p.x, p.y);
+    if (t) GAME.aim = t;
+    swingAt(GAME.aim || defaultTarget());
   });
   cv.addEventListener('pointermove', e => {
-    if (!GAME.m || e.pointerType !== 'mouse') return;
-    const r = cv.getBoundingClientRect();
-    GAME.aim = courtTarget(e.clientX - r.left, e.clientY - r.top);
+    if (!GAME.m) return;
+    if (e.pointerId === GAME.joyPtr) { joyMove(at(e)); return; }
+    if (e.pointerType !== 'mouse') return;
+    const p = at(e), t = courtTarget(p.x, p.y);
+    if (t) GAME.aim = t;
   });
+  const joyEnd = e => { if (e.pointerId === GAME.joyPtr) { GAME.joyPtr = null; GAME.joyBase = null; GAME.joyKnob = null; GAME.joy = null; } };
+  cv.addEventListener('pointerup', joyEnd); cv.addEventListener('pointercancel', joyEnd);
+  cv.addEventListener('contextmenu', e => { e.preventDefault(); if (GAME.m) { GAME.lob = !GAME.lob; updateHud(); } });
   window.addEventListener('keydown', e => {
     if (!GAME.m || document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
     const k = e.key.toLowerCase();
@@ -2034,7 +2151,7 @@ SCREENS.trophies = () => {
 SCREENS.settings = () => {
   const s = $('#sc-settings'), st = P.settings;
   const tg = (k, n, d) => `<label class="tg"><input type="checkbox" data-k="${k}" ${st[k] ? 'checked' : ''}><span><b>${n}</b>${d}</span></label>`;
-  s.innerHTML = topbar('Settings') + `<div class="panel narrow">${tg('autorun', 'Auto-run', 'Your player runs to the ball for you; you just aim and time the shot. Turn off to move yourself (WASD / arrows).')}
+  s.innerHTML = topbar('Settings') + `<div class="panel narrow">${tg('autorun', 'Run assist', 'Your player runs to the ball when you are not steering. Off by default: you move yourself (WASD / arrows, or the left thumb stick on a tablet).')}
     ${tg('sound', 'Sound', 'Ball, crowd and chimes.')}${tg('hints', 'Hints', 'Show the how-to-play line in matches.')}
     <label>Name<input id="nm2" maxlength="18" value="${esc(P.name)}"></label>
     <div class="row"><button class="btn" id="bSave">Save</button><button class="btn ghost" id="bReset">Start a new career</button></div></div>`;
