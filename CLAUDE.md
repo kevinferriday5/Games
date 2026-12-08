@@ -8,7 +8,9 @@ Push straight to `main`; there is no review step.
 ## Layout
 
 - `index.html` — the homepage. To add a game, add one entry to `SECTIONS` in its script
-  (id, title, emoji, blurb, and `scores` if it has a high-score table). Sections: Strategy, RTS, God games,
+  (id, `added: 'YYYY-MM-DD HH:MM'` (UK time it went live), title, emoji, blurb, and `scores` if it has a
+  high-score table). The game with the latest `added` is shown at the top as the New arrival (and keeps its
+  place in its section). Cards are compact on tablets (about 4 across) and phones (2–3 across, no blurb). Sections: Strategy, RTS, God games,
   Trading, Sports management, RPG, Puzzle, Arcade. Empty sections are hidden.
   Each section has its own look (colours, heading font, background), set in `THEMES` just below
   `SECTIONS`; a new section needs a `THEMES` entry and a `.t-<name>` style.
