@@ -23,6 +23,7 @@
     coldfall:        { mood: ['conquer'], len: 'long', depth: 3 },
     rimefall:        { mood: ['conquer', 'build'], len: 'long', depth: 3 },
     warcrafting:     { mood: ['conquer', 'build'], len: 'long', depth: 3, friends: 'online' },
+    geckogobble:     { mood: ['action'], len: 'quick', depth: 1 },
     earthshapers:    { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
     earthshapers2:   { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     godspan:         { mood: ['conquer', 'build'], len: 'long', depth: 3 },
@@ -100,7 +101,7 @@
   .joy-tip{pointer-events:auto;max-width:210px;background:#fff8e6;color:#3a1c00;font:600 14px/1.35 system-ui,sans-serif;padding:10px 14px;border-radius:16px 16px 4px 16px;
     box-shadow:0 8px 20px rgba(0,0,0,.35);cursor:pointer;animation:joy-pop .35s cubic-bezier(.2,1.6,.4,1)}
   .joy-tip b{color:#c2550f}
-  .joy-panel{position:fixed;right:18px;bottom:104px;z-index:950;width:min(380px,calc(100vw - 24px));max-height:min(620px,calc(100vh - 130px));display:flex;flex-direction:column;
+  .joy-panel{position:fixed;right:18px;bottom:104px;z-index:950;width:min(400px,calc(100vw - 24px));height:min(640px,calc(100vh - 124px));display:flex;flex-direction:column;
     background:linear-gradient(180deg,#2a1440,#170c26);border:2px solid #ffd23f;border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,.6);overflow:hidden;
     font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f3ecff;animation:joy-pop .25s ease-out}
   .joy-head-bar{display:flex;align-items:center;gap:10px;padding:10px 12px;background:linear-gradient(90deg,#c2550f,#8e360a);border-bottom:2px solid #ffd23f}
@@ -108,19 +109,24 @@
   .joy-head-bar .t b{display:block;font-family:'Bungee',Impact,sans-serif;font-weight:400;font-size:17px;color:#fff6c9;letter-spacing:.02em}
   .joy-head-bar .t span{font-size:12px;color:#ffe2c4}
   .joy-x{background:rgba(0,0,0,.25);border:0;color:#fff;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:18px;line-height:1}
-  .joy-log{flex:1;overflow-y:auto;padding:14px 12px 6px;display:flex;flex-direction:column;gap:8px}
+  .joy-log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:14px 12px 10px;display:flex;flex-direction:column;gap:8px}
   .joy-msg{max-width:88%;padding:9px 13px;border-radius:16px;animation:joy-in .2s ease-out}
   .joy-msg.bot{align-self:flex-start;background:#3b2160;border-bottom-left-radius:4px}
   .joy-msg.me{align-self:flex-end;background:#ffd23f;color:#2a1d00;font-weight:600;border-bottom-right-radius:4px}
   .joy-typing{align-self:flex-start;background:#3b2160;border-radius:16px;padding:12px 14px;display:flex;gap:4px}
   .joy-typing i{width:7px;height:7px;border-radius:50%;background:#cbb6ea;animation:joy-dot 1s infinite}
   .joy-typing i:nth-child(2){animation-delay:.15s}.joy-typing i:nth-child(3){animation-delay:.3s}
-  .joy-opts{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 14px;border-top:1px solid rgba(255,210,63,.2)}
-  .joy-opts button{font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 12px;border-radius:999px;border:2px solid #ffd23f;background:transparent;color:#ffe9a8}
+  .joy-opts{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px 10px;border-top:1px solid rgba(255,210,63,.2);max-height:40%;overflow-y:auto}
+  .joy-opts:empty{display:none}
+  .joy-opts button{font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;padding:6px 11px;border-radius:999px;border:2px solid #ffd23f;background:transparent;color:#ffe9a8}
   .joy-opts button:hover,.joy-opts button:focus-visible{background:#ffd23f;color:#2a1d00;outline:none}
   .joy-opts button.solid{background:#ffd23f;color:#2a1d00}
-  .joy-pick{align-self:stretch;background:#1d1230;border:2px solid #ffd23f;border-radius:14px;overflow:hidden;animation:joy-in .25s ease-out}
-  .joy-pick img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+  .joy-pick{flex:none;align-self:stretch;background:#1d1230;border:2px solid #ffd23f;border-radius:14px;overflow:hidden;animation:joy-in .25s ease-out}
+  .joy-pick img{display:block;width:100%;aspect-ratio:2/1;object-fit:cover}
+  .joy-pick.old{display:flex;align-items:center;gap:10px;padding:6px 8px;border-width:1px;opacity:.85}
+  .joy-pick.old img{width:64px;aspect-ratio:16/10;border-radius:6px;flex:none}
+  .joy-pick.old .in{padding:0}.joy-pick.old h4{font-size:14px;margin:0 0 3px}.joy-pick.old p,.joy-pick.old .why{display:none}
+  .joy-pick.old a{padding:4px 10px;font-size:12px;box-shadow:none}
   .joy-pick .in{padding:10px 12px 12px}
   .joy-pick h4{margin:0 0 4px;font-family:'Bungee',Impact,sans-serif;font-weight:400;font-size:19px;color:#fff;line-height:1.1}
   .joy-pick p{margin:0 0 6px;font-size:13.5px;color:#d7cce8}
@@ -133,7 +139,7 @@
   .joy-eyes{animation:joy-blink 4s infinite;transform-origin:59px 34px}
   @keyframes joy-blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
   @media (max-width:600px){.joy-btn{width:60px;height:60px}.joy-btn svg{width:42px;height:47px}.joy-launch{right:10px;bottom:10px}
-    .joy-panel{right:8px;left:8px;width:auto;bottom:80px;max-height:calc(100vh - 100px)}.joy-tip{font-size:13px;max-width:170px}}
+    .joy-panel{right:6px;left:6px;width:auto;bottom:78px;height:calc(100dvh - 92px);max-height:calc(100vh - 92px)}.joy-tip{font-size:13px;max-width:170px}}
   @media (prefers-reduced-motion:reduce){.joy-btn,.joy-eyes,.joy-typing i{animation:none}}`;
 
   // ------------------------------------------------------------ recommending
@@ -214,20 +220,23 @@
 
   // ------------------------------------------------------------ chat
   const sleep = ms => new Promise(r => setTimeout(r, ms));
-  function add(html, who) { const d = document.createElement('div'); d.className = 'joy-msg ' + (who || 'bot'); d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d; }
+  function toEnd() { if (!log) return; const go = () => { log.scrollTop = log.scrollHeight; }; go(); requestAnimationFrame(go); setTimeout(go, 60); }
+  function add(html, who) { const d = document.createElement('div'); d.className = 'joy-msg ' + (who || 'bot'); d.innerHTML = html; log.appendChild(d); toEnd(); return d; }
   async function say(html) {
-    const t = document.createElement('div'); t.className = 'joy-typing'; t.innerHTML = '<i></i><i></i><i></i>'; log.appendChild(t); log.scrollTop = log.scrollHeight;
+    const t = document.createElement('div'); t.className = 'joy-typing'; t.innerHTML = '<i></i><i></i><i></i>'; log.appendChild(t); toEnd();
     await sleep(Math.min(900, 300 + html.length * 6)); t.remove(); return add(html);
   }
   function choices(list) {
     opts.innerHTML = '';
     list.forEach(([label, fn, solid]) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; if (solid) b.className = 'solid'; b.onclick = () => { opts.innerHTML = ''; fn(label); }; opts.appendChild(b); });
-    const first = opts.querySelector('button'); if (first && panel.contains(document.activeElement)) first.focus();
+    const first = opts.querySelector('button'); if (first && panel.contains(document.activeElement)) first.focus({ preventScroll: true });
+    toEnd();
   }
   function showGame(g, intro) {
+    log.querySelectorAll('.joy-pick:not(.old)').forEach(o => o.classList.add('old'));
     const d = document.createElement('div'); d.className = 'joy-pick';
     d.innerHTML = `<img src="/thumbs/${g.id}.jpg" alt=""><div class="in"><h4>${g.emoji} ${esc(g.title)}</h4><p>${esc(g.blurb)}</p>${intro ? `<div class="why">${esc(intro)}</div>` : ''}<a href="/${g.id}/">Play ${esc(g.title)} ▶</a></div>`;
-    log.appendChild(d); log.scrollTop = log.scrollHeight;
+    log.appendChild(d); const im = d.querySelector('img'); if (im) { im.addEventListener('load', toEnd); im.addEventListener('error', toEnd); } toEnd();
   }
   async function menu(first) {
     await say(first ? 'Alright! I’m <b>Joy</b>, Kev’s joystick. 🕹️ Can’t decide what to play? Answer four quick questions and I’ll pick something for you.' : 'What next?');
@@ -235,6 +244,7 @@
     choices([['🎯 Find me a game', start, true]].concat(hasMe ? [['❤️ More like what I play', mine]] : []).concat([['🎲 Surprise me!', surprise], ['🆕 What’s new?', whatsNew], ['⭐ Players’ favourite', favourite]]));
   }
   async function start(label) {
+    if (label && log.querySelector('.joy-pick')) { log.innerHTML = ''; }
     if (label) add(esc(label), 'me');
     answers = {}; ask(0);
   }
