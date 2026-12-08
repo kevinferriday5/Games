@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Snake – Kevin's Games</title>
+<style>
+  :root { --bg:#0f1220; --card:#1a1f35; --text:#e8ebff; --muted:#8b93b8; --accent:#7c9cff; --food:#ff6b8b; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  body { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; padding:16px; }
+  .top { display:flex; justify-content:space-between; align-items:center; width:min(92vw, 480px); }
+  a { color:var(--muted); text-decoration:none; } a:hover { color:var(--text); }
+  .score { font-weight:600; }
+  canvas { background:var(--card); border-radius:14px; border:1px solid #262c4a;
+           width:min(92vw, 480px); height:min(92vw, 480px); touch-action:none; }
+  .msg { color:var(--muted); font-size:.95rem; text-align:center; min-height:1.4em; }
+</style>
+</head>
+<body>
+<div class="top">
+  <a href="/">← All games</a>
+  <span class="score">Score: <span id="score">0</span> · Best: <span id="best">0</span></span>
+</div>
+<canvas id="c" width="480" height="480"></canvas>
+<div class="msg" id="msg">Press an arrow key or swipe to start</div>
+<script>
+const N = 20, S = 480 / N;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const scoreEl = document.getElementById('score'), bestEl = document.getElementById('best'), msg = document.getElementById('msg');
+let best = 0; try { best = +localStorage.getItem('snake-best') || 0; } catch (e) {}
+bestEl.textContent = best;
+
+let snake, dir, nextDir, food, score, running, timer;
+
+function reset() {
+  snake = [{x:9,y:10},{x:8,y:10},{x:7,y:10}];
+  dir = {x:1,y:0}; nextDir = dir; score = 0; scoreEl.textContent = 0;
+  placeFood(); running = false; draw();
+}
+function placeFood() {
+  do { food = {x:Math.floor(Math.random()*N), y:Math.floor(Math.random()*N)}; }
+  while (snake.some(p => p.x === food.x && p.y === food.y));
+}
+function start() {
+  if (running) return;
+  running = true; msg.textContent = '';
+  clearInterval(timer); timer = setInterval(step, 110);
+}
+function step() {
+  dir = nextDir;
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+  if (head.x < 0 || head.y < 0 || head.x >= N || head.y >= N ||
+      snake.some(p => p.x === head.x && p.y === head.y)) return gameOver();
+  snake.unshift(head);
+  if (head.x === food.x && head.y === food.y) {
+    score++; scoreEl.textContent = score; placeFood();
+  } else snake.pop();
+  draw();
+}
+function gameOver() {
+  clearInterval(timer); running = false;
+  if (score > best) { best = score; bestEl.textContent = best; try { localStorage.setItem('snake-best', best); } catch (e) {} }
+  msg.textContent = `Game over! Score ${score} — press a key or tap to play again`;
+  waitingRestart = true;
+}
+function draw() {
+  ctx.clearRect(0,0,480,480);
+  ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--food');
+  ctx.beginPath(); ctx.arc(food.x*S+S/2, food.y*S+S/2, S/2.6, 0, Math.PI*2); ctx.fill();
+  snake.forEach((p,i) => {
+    ctx.fillStyle = i === 0 ? '#a9bdff' : '#7c9cff';
+    ctx.beginPath(); ctx.roundRect(p.x*S+1, p.y*S+1, S-2, S-2, 5); ctx.fill();
+  });
+}
+let waitingRestart = false;
+function turn(x, y) {
+  if (waitingRestart) { waitingRestart = false; reset(); }
+  if (x === -dir.x && y === -dir.y) return;
+  nextDir = {x, y}; start();
+}
+const keys = { ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0], w:[0,-1], s:[0,1], a:[-1,0], d:[1,0] };
+addEventListener('keydown', e => { const k = keys[e.key]; if (k) { e.preventDefault(); turn(...k); } });
+let tx, ty;
+cv.addEventListener('touchstart', e => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, {passive:true});
+cv.addEventListener('touchend', e => {
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+  if (Math.max(Math.abs(dx), Math.abs(dy)) < 20) { if (waitingRestart) { waitingRestart = false; reset(); } return; }
+  Math.abs(dx) > Math.abs(dy) ? turn(Math.sign(dx), 0) : turn(0, Math.sign(dy));
+});
+reset();
+</script>
+</body>
+</html>
