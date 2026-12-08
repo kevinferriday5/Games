@@ -24,6 +24,7 @@ Push straight to `main`; there is no review step.
 | `earthshapers2` | Earthshapers II: The Ascent | Populous II | none |
 | `ashvale` | Crown of Ashvale | Majesty | none |
 | `sproutfall` | Sproutfall | Lemmings | `levels`: highest level cleared |
+| `caferush` | Café Rush | Diner Dash | Own table on board `day`: best single day's coins |
 | `snake` | Snake | Snake | none |
 
 Each game has its own name. Don't name games, characters or art after the original games.
