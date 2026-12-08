@@ -15,6 +15,7 @@ Push straight to `main`; there is no review step.
   Served at `http://77.216.203.145/<game>/`.
 - `thumbs/<game>.jpg` — the homepage picture for each game, 640×400 JPEG.
 - `shared/scoreboard.js` — the shared online high-score table (see below).
+- `shared/three.module.min.js` — three.js r170 (MIT), for 3D games: `import * as THREE from '/shared/three.module.min.js'` in a `<script type="module">`.
 - `shared/feedback.js` — player reviews (1–5 stars + comment, one per player per game) on every homepage card,
   and the Requests board under the games. Works for any game in `SECTIONS` automatically.
 - `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests.
@@ -53,7 +54,7 @@ Push straight to `main`; there is no review step.
 | `parcelrush` | Parcel Rush | Transport/courier tycoon games (e.g. Transport Tycoon, 1994) | `networth`: best net worth at the end of day 60 (cash − loan + vehicle resale + depots/office). Sent once at the end screen when above £0 (asks for a name the first time), with rank, fleet size and deliveries in meta; not sent if the player goes bust. The hooks are `sendScore()`/`showScores()` in the game script, guarded by `window.KGScores`. Saves stay in the browser (`parcelrush-save-v1`, autosaved each game night) |
 | `fragrantharbour` | Fragrant Harbour | Taipan! (1979/1982) | `score`: the classic score, net worth (cash + bank − debt) ÷ 100 ÷ months traded. Sent once when a game ends (retired, sunk, broke or quit), only if above 0 (asks for a name the first time). The hooks are `sendScore()`/`showScores()` in the game script, guarded by `window.KGScores`. Saves stay in the browser (`fragrantharbour.save.v1`, saved in port and at each departure, so a reload replays the same voyage) |
 | `emberwood` | Emberwood Nights | 99 Nights in the Forest (Roblox) | `survival`: best run, 100 per night survived + 250 per lost camper rescued (out of 4). Sent at each dawn (once a name is set) and at the end screen (asks for a name the first time), with nights, campers, player count and night goal in meta. Not sent once the `window.EW` dev hook has stepped the game. Hooks are `sendScore()`/`showScores()` in the game script, guarded by `window.KGScores`. Local co-op only for now (split-screen: WASD, arrows, gamepads, one touch player); the sim is input-driven (`step(dt, inputs)`) so it can move to a server later. The sack (inventory) is `p.sack`, an array of item ids; the item bar and bag panel are `drawHotbar()`/`drawBag()`, actions `useItem()`/`dropFrom()`/`vacuum()`. Nothing is saved in the browser |
-
+| `crunchkings` | Crunch Kings | Roblox car-crushing / demolition derby games | `wins`: total rounds won, all time (career count, so it only goes up). Sent after each round the player wins (needs a driver name, which the menu asks for), with KOs, power and rounds in meta. Saves stay in the browser (`crunchkings-save-v1`: cash, part levels, cars owned, paint). 3D with three.js from `shared/three.module.min.js` (r170). Online for up to 4 players uses the arena rooms (below); solo needs no server. Bots fill the arena to 10–12 cars and scale with the players' upgrade levels. Maps are data in `MAPS` (core section of the script); `window.CK` is a test hook (`CK.botMe = true` lets the bot brain drive your car) |
 Each game has its own name. Don't name games, characters or art after the original games.
 
 ## Updating a game
@@ -91,6 +92,18 @@ POST `hello` (lobby heartbeat), `invite`, `decline`, `accept`, `quick` (matchmak
 to your room) and `leave`; GET `poll?uid=&room=&since=` long-polls for up to 1.5 s. Everything is in memory:
 lobby entries expire after 12 s, rooms after 45 s without traffic. Each address may make 6000 live requests a
 minute. Used by `tennisclub`; the command list is at the top of the file.
+
+### Arena rooms (online play for up to 4)
+
+`scores_api.py` also runs arena rooms at `/api/scores/arena/<command>` (POST only, memory only, no database).
+`join` (`mode`: `quick` = fullest open public room of that game or a new one, `create` = private room with a
+4-letter code, `code` = join by code), `sync` (send messages, get yours after `since`, waiting up to `wait` ms),
+`leave`, `info` (players on now). The first member is host; if the host is quiet for 8 s the next member takes
+over (`hostGen` goes up). A message sent with a key `k` replaces that sender's earlier one with the same key, so
+state like snapshots never queues up. Each address may make 15,000 arena requests a minute. Used by
+`crunchkings`: the host's browser runs the fight and sends snapshots ~20 times a second; every player drives
+their own car locally and sends its state, and the host sends back damage, effects and cash. The command list
+is at the top of the file.
 
 ## Reviews and requests
 

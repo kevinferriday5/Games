@@ -36,6 +36,22 @@ Live matches (in memory only, nothing saved) for games with online play, under
   GET  live/poll?uid=&room=&since=N                messages for you after N (waits up to 1.5 s for new ones)
   POST live/leave   {"uid","room"}
 
+Arena rooms (in memory only) for games with up to 4 players in one room, where one
+player's browser runs the game (the host) and the others send it their moves:
+
+  POST arena/join  {"uid","name","game","mode":"quick"|"create"|"code","code"}
+                   quick: join the fullest open public room of that game, or make one;
+                   create: make a private room with a 4-letter code; code: join by code.
+                   Returns {room, code, host, members, seq}. The first member is host;
+                   if the host goes quiet for 8 s the next member becomes host.
+  POST arena/sync  {"uid","room","since","wait","msgs":[{"to":"host"|"all"|uid,"k":key,"d":data}]}
+                   sends messages and returns everything for you after `since`, waiting up
+                   to `wait` ms (max 1000) when there is nothing yet. A message with a key
+                   replaces that sender's earlier message with the same key (latest state only).
+                   With since=0 you get only the keyed (latest state) messages.
+  POST arena/leave {"uid","room"}
+  POST arena/info  {"uid","game"}                 how many rooms and players are on now
+
 The service restarts itself when this file changes, so updates pushed to
 GitHub go live within about a minute (systemd starts it again).
 """
@@ -259,6 +275,163 @@ def live_poll(q):
             live_lock.wait(deadline - now)
 
 
+# ---------------------------------------------------------------- arena rooms (memory only)
+ARENA_MAX_PER_MIN = 15000        # 4 players at ~20 requests a second each, possibly from one household
+ARENA_MAX_MEMBERS = 4
+ARENA_QUIET = 8                  # seconds without a sync before a member is dropped
+ARENA_LOG = 900                  # messages kept per room
+ARENA_KEEP = 12                  # seconds an unkeyed message is kept
+CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+arena_lock = threading.Condition()
+arena_hits = {}
+arenas = {}                      # id -> {game, code, public, host, order:[uid], members:{uid:{name,seen}}, seq, log:[...]}
+
+
+def arena_too_many(ip):
+    now = time.time()
+    recent = [t for t in arena_hits.get(ip, []) if now - t < 60]
+    if len(arena_hits) > 5000:
+        arena_hits.clear()
+    if len(recent) >= ARENA_MAX_PER_MIN:
+        arena_hits[ip] = recent
+        return True
+    recent.append(now)
+    arena_hits[ip] = recent
+    return False
+
+
+def arena_tidy(now):
+    for rid in list(arenas):
+        a = arenas[rid]
+        for u in [u for u, m in a["members"].items() if now - m["seen"] > ARENA_QUIET]:
+            del a["members"][u]
+            a["order"].remove(u)
+        if not a["members"]:
+            del arenas[rid]
+            continue
+        if a["host"] not in a["members"]:
+            a["host"] = a["order"][0]
+            a["hostGen"] += 1
+
+
+def arena_view(a, rid, uid):
+    return {"room": rid, "code": a["code"], "host": a["host"], "hostGen": a["hostGen"], "you": uid,
+            "members": [{"uid": u, "name": a["members"][u]["name"]} for u in a["order"]]}
+
+
+def arena_post(cmd, data, now):
+    uid = str(data.get("uid", ""))
+    if not UID.match(uid):
+        return 400, {"error": "bad uid"}
+    if cmd == "info":
+        game = str(data.get("game", ""))
+        mine = [a for a in arenas.values() if a["game"] == game]
+        return 200, {"rooms": len(mine), "players": sum(len(a["members"]) for a in mine),
+                     "open": sum(1 for a in mine if a["public"] and len(a["members"]) < ARENA_MAX_MEMBERS)}
+    if cmd == "join":
+        game = str(data.get("game", ""))
+        if not ID.match(game):
+            return 400, {"error": "bad game"}
+        for rid, a in list(arenas.items()):       # leave any room you were already in
+            if uid in a["members"]:
+                del a["members"][uid]
+                a["order"].remove(uid)
+        arena_tidy(now)
+        mode = data.get("mode")
+        rid = None
+        if mode == "code":
+            code = str(data.get("code", "")).upper().strip()
+            rid = next((r for r, a in arenas.items() if a["code"] == code and a["game"] == game), None)
+            if not rid:
+                return 404, {"error": "No room with that code"}
+            if len(arenas[rid]["members"]) >= ARENA_MAX_MEMBERS:
+                return 409, {"error": "That room is full"}
+        elif mode == "quick":
+            open_rooms = [(len(a["members"]), r) for r, a in arenas.items()
+                          if a["game"] == game and a["public"] and len(a["members"]) < ARENA_MAX_MEMBERS]
+            if open_rooms:
+                rid = max(open_rooms)[1]
+        if not rid:
+            rid = os.urandom(6).hex()
+            while True:
+                code = "".join(secrets.choice(CODE_CHARS) for _ in range(4))
+                if not any(a["code"] == code for a in arenas.values()):
+                    break
+            arenas[rid] = {"game": game, "code": code, "public": mode != "create", "host": uid, "hostGen": 1,
+                           "order": [], "members": {}, "seq": 0, "log": []}
+        a = arenas[rid]
+        a["members"][uid] = {"name": clean_name(data.get("name", "")), "seen": now}
+        a["order"].append(uid)
+        arena_lock.notify_all()
+        out = arena_view(a, rid, uid)
+        out["seq"] = a["seq"]
+        return 200, out
+    a = arenas.get(str(data.get("room", "")))
+    if not a or uid not in a["members"]:
+        return 404, {"error": "no such room"}
+    if cmd == "leave":
+        del a["members"][uid]
+        a["order"].remove(uid)
+        arena_tidy(now)
+        arena_lock.notify_all()
+        return 200, {"ok": True}
+    return 404, {"error": "unknown command"}
+
+
+def arena_sync(data):
+    uid = str(data.get("uid", ""))
+    rid = str(data.get("room", ""))
+    try:
+        since = int(data.get("since", 0))
+        wait = min(1000, max(0, int(data.get("wait", 0)))) / 1000
+    except (TypeError, ValueError):
+        return 400, {"error": "bad request"}
+    msgs = data.get("msgs") or []
+    if not isinstance(msgs, list) or len(msgs) > 60:
+        return 400, {"error": "bad msgs"}
+    deadline = time.time() + wait
+    with arena_lock:
+        now = time.time()
+        arena_tidy(now)
+        a = arenas.get(rid)
+        if not a or uid not in a["members"]:
+            return 404, {"error": "no such room"}
+        a["members"][uid]["seen"] = now
+        if msgs:
+            log = a["log"]
+            for m in msgs:
+                if not isinstance(m, dict):
+                    continue
+                to = str(m.get("to", "all"))
+                key = m.get("k")
+                key = str(key)[:16] if key else None
+                if key:
+                    log[:] = [e for e in log if not (e[1] == uid and e[3] == key and e[2] == to)]
+                a["seq"] += 1
+                log.append((a["seq"], uid, to, key, m.get("d"), now))
+            log[:] = [e for e in log[-ARENA_LOG:] if e[3] or now - e[5] < ARENA_KEEP]
+            arena_lock.notify_all()
+        while True:
+            a = arenas.get(rid)
+            if not a or uid not in a["members"]:
+                return 404, {"error": "no such room"}
+            host = a["host"]
+            out = [{"s": e[0], "f": e[1], "d": e[4]} for e in a["log"]
+                   if e[0] > since and e[1] != uid and (since > 0 or e[3])
+                   and (e[2] == "all" or e[2] == uid or (e[2] == "host" and uid == host))]
+            if out or now >= deadline:
+                view = arena_view(a, rid, uid)
+                view["msgs"] = out
+                view["seq"] = a["seq"]
+                view["now"] = int(now * 1000)
+                return 200, view
+            arena_lock.wait(deadline - now)
+            now = time.time()
+            a = arenas.get(rid)
+            if a and uid in a["members"]:
+                a["members"][uid]["seen"] = now
+
+
 class Bad(Exception):
     pass
 
@@ -309,8 +482,40 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return False
 
+    def arena(self):
+        """The arena-room commands: /api/scores/arena/<command>. Returns True if it was one."""
+        parts = urlparse(self.path).path.strip("/").split("/")
+        if len(parts) != 4 or parts[:3] != ["api", "scores", "arena"]:
+            return False
+        ip = self.headers.get("X-Real-IP") or self.client_address[0]
+        if self.command != "POST":
+            self.reply(404, {"error": "not found"})
+            return True
+        if arena_too_many(ip):
+            self.reply(429, {"error": "slow down"})
+            return True
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 32768:
+                raise ValueError("size")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError("body")
+        except Exception:
+            self.reply(400, {"error": "bad request"})
+            return True
+        if parts[3] == "sync":
+            code, obj = arena_sync(data)
+        else:
+            with arena_lock:
+                code, obj = arena_post(parts[3], data, time.time())
+        self.reply(code, obj)
+        return True
+
     def live(self):
         """The live-match commands: /api/scores/live/<command>. Returns True if it was one."""
+        if self.arena():
+            return True
         url = urlparse(self.path)
         parts = url.path.strip("/").split("/")
         if len(parts) != 4 or parts[:3] != ["api", "scores", "live"]:
