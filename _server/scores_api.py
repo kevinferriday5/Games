@@ -22,6 +22,20 @@ Admin: send header "X-Admin-Key: <key>". The key is created on first run in
 ~/game-data/admin_key (read it on the server with: cat ~/game-data/admin_key).
   GET    /api/admin/check
 
+
+Live matches (in memory only, nothing saved) for games with online play, under
+/api/scores/live/<command> so the existing Nginx route reaches them:
+
+  POST live/hello   {"uid","name","game","info"}   say you're in the lobby (every few seconds);
+                                                    returns who else is there, invites, your room
+  POST live/invite  {"uid","to"}                   invite a player
+  POST live/accept  {"uid","from"}                 accept an invite: makes a room for the two of you
+  POST live/decline {"uid","from"}
+  POST live/quick   {"uid","on"}                   join / leave the quick-match queue
+  POST live/send    {"uid","room","msgs":[...]}    send messages to the other player in your room
+  GET  live/poll?uid=&room=&since=N                messages for you after N (waits up to 1.5 s for new ones)
+  POST live/leave   {"uid","room"}
+
 The service restarts itself when this file changes, so updates pushed to
 GitHub go live within about a minute (systemd starts it again).
 """
@@ -92,6 +106,159 @@ def clean_text(s, limit):
     return s[:limit]
 
 
+live_hits = {}
+
+
+# ---------------------------------------------------------------- live matches (memory only)
+LIVE_MAX_PER_MIN = 6000          # a match is ~20 requests a second per player; a household may share one address
+LOBBY_TTL = 12                   # seconds without a hello before you leave the lobby
+ROOM_TTL = 45                    # seconds without any message or poll before a room closes
+live_lock = threading.Condition()
+lobby = {}                       # uid -> {name, game, info, ts, room}
+invites = {}                     # to uid -> {from uid: ts}
+queue = {}                       # game -> [uid] waiting for a quick match
+rooms = {}                       # id -> {game, a, b, inbox: {uid: [(seq, msg)]}, seq, ts, seen: {uid: ts}, closed}
+
+
+def live_too_many(ip):
+    now = time.time()
+    recent = [t for t in live_hits.get(ip, []) if now - t < 60]
+    if len(live_hits) > 5000:
+        live_hits.clear()
+    if len(recent) >= LIVE_MAX_PER_MIN:
+        live_hits[ip] = recent
+        return True
+    recent.append(now)
+    live_hits[ip] = recent
+    return False
+
+
+def live_tidy(now):
+    for u in [u for u, p in lobby.items() if now - p["ts"] > LOBBY_TTL]:
+        del lobby[u]
+    for rid in [r for r, room in rooms.items() if now - room["ts"] > ROOM_TTL]:
+        del rooms[rid]
+    for g in queue:
+        queue[g] = [u for u in queue[g] if u in lobby and not lobby[u].get("room")]
+
+
+def make_room(game, a, b, now):
+    rid = os.urandom(6).hex()
+    rooms[rid] = {"game": game, "a": a, "b": b, "inbox": {a: [], b: []}, "seq": 0, "ts": now,
+                  "seen": {a: now, b: now}, "closed": False}
+    for u, role, opp in ((a, "host", b), (b, "guest", a)):
+        if u in lobby:
+            lobby[u]["room"] = {"id": rid, "role": role, "opp": opp,
+                                "oppName": lobby.get(opp, {}).get("name", "Player"),
+                                "oppInfo": lobby.get(opp, {}).get("info", {})}
+        invites.get(u, {}).clear()
+    return rid
+
+
+def live_post(cmd, data, now):
+    uid = str(data.get("uid", ""))
+    if not UID.match(uid):
+        return 400, {"error": "bad uid"}
+    if cmd == "hello":
+        game = str(data.get("game", ""))
+        if not ID.match(game):
+            return 400, {"error": "bad game"}
+        info = data.get("info") or {}
+        if not isinstance(info, dict) or len(json.dumps(info)) > 600:
+            info = {}
+        me = lobby.get(uid, {})
+        room = me.get("room")
+        if room and room["id"] not in rooms:
+            room = None
+        lobby[uid] = {"name": clean_name(data.get("name", "")), "game": game, "info": info, "ts": now, "room": room}
+        others = [{"uid": u, "name": p["name"], "info": p["info"], "busy": bool(p.get("room"))}
+                  for u, p in lobby.items() if u != uid and p["game"] == game]
+        inv = [{"uid": f, "name": lobby[f]["name"], "info": lobby[f]["info"]}
+               for f in invites.get(uid, {}) if f in lobby and now - invites[uid][f] < 30]
+        return 200, {"now": int(now * 1000), "lobby": others[:60], "invites": inv, "room": room,
+                     "queued": uid in queue.get(game, [])}
+    me = lobby.get(uid)
+    if cmd in ("invite", "accept", "decline", "quick") and not me:
+        return 409, {"error": "say hello first"}
+    if cmd == "invite":
+        to = str(data.get("to", ""))
+        if to not in lobby or lobby[to]["game"] != me["game"]:
+            return 404, {"error": "they've gone"}
+        invites.setdefault(to, {})[uid] = now
+        return 200, {"ok": True}
+    if cmd == "decline":
+        invites.get(uid, {}).pop(str(data.get("from", "")), None)
+        return 200, {"ok": True}
+    if cmd == "accept":
+        frm = str(data.get("from", ""))
+        if frm not in invites.get(uid, {}) or frm not in lobby or lobby[frm].get("room"):
+            return 404, {"error": "that invite has gone"}
+        rid = make_room(me["game"], frm, uid, now)
+        live_lock.notify_all()
+        return 200, {"room": lobby[uid]["room"], "id": rid}
+    if cmd == "quick":
+        q = queue.setdefault(me["game"], [])
+        if uid in q:
+            q.remove(uid)
+        if data.get("on"):
+            others = [u for u in q if u in lobby and not lobby[u].get("room")]
+            if others:
+                q.remove(others[0])
+                make_room(me["game"], others[0], uid, now)
+                live_lock.notify_all()
+                return 200, {"room": lobby[uid]["room"]}
+            q.append(uid)
+        return 200, {"queued": bool(data.get("on"))}
+    room = rooms.get(str(data.get("room", "")))
+    if not room or uid not in room["inbox"]:
+        return 404, {"error": "no such room"}
+    if cmd == "send":
+        msgs = data.get("msgs")
+        if not isinstance(msgs, list) or len(msgs) > 40:
+            return 400, {"error": "bad msgs"}
+        other = room["b"] if uid == room["a"] else room["a"]
+        for m in msgs:
+            room["seq"] += 1
+            room["inbox"][other].append((room["seq"], m))
+        room["inbox"][other] = room["inbox"][other][-300:]
+        room["ts"] = now
+        room["seen"][uid] = now
+        live_lock.notify_all()
+        return 200, {"ok": True, "now": int(now * 1000)}
+    if cmd == "leave":
+        room["closed"] = True
+        for u in (room["a"], room["b"]):
+            if u in lobby and lobby[u].get("room") and lobby[u]["room"]["id"] == data.get("room"):
+                lobby[u]["room"] = None
+        live_lock.notify_all()
+        return 200, {"ok": True}
+    return 404, {"error": "unknown command"}
+
+
+def live_poll(q):
+    uid = q.get("uid", [""])[0]
+    rid = q.get("room", [""])[0]
+    try:
+        since = int(q.get("since", ["0"])[0])
+    except ValueError:
+        since = 0
+    deadline = time.time() + 1.5
+    with live_lock:
+        while True:
+            now = time.time()
+            room = rooms.get(rid)
+            if not room or uid not in room["inbox"]:
+                return 404, {"error": "no such room", "now": int(now * 1000)}
+            room["seen"][uid] = now
+            room["ts"] = now
+            msgs = [{"seq": s, "m": m} for s, m in room["inbox"][uid] if s > since]
+            other = room["b"] if uid == room["a"] else room["a"]
+            if msgs or room["closed"] or now >= deadline:
+                return 200, {"now": int(now * 1000), "msgs": msgs, "closed": room["closed"],
+                             "oppAlive": now - room["seen"].get(other, 0) < 6}
+            live_lock.wait(deadline - now)
+
+
 class Bad(Exception):
     pass
 
@@ -142,8 +309,45 @@ class Handler(BaseHTTPRequestHandler):
             return True
         return False
 
+    def live(self):
+        """The live-match commands: /api/scores/live/<command>. Returns True if it was one."""
+        url = urlparse(self.path)
+        parts = url.path.strip("/").split("/")
+        if len(parts) != 4 or parts[:3] != ["api", "scores", "live"]:
+            return False
+        ip = self.headers.get("X-Real-IP") or self.client_address[0]
+        if live_too_many(ip):
+            self.reply(429, {"error": "slow down"})
+            return True
+        cmd = parts[3]
+        if self.command == "GET":
+            if cmd != "poll":
+                self.reply(404, {"error": "not found"})
+                return True
+            code, obj = live_poll(parse_qs(url.query))
+            self.reply(code, obj)
+            return True
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 16384:
+                raise ValueError("size")
+            data = json.loads(self.rfile.read(length))
+            if not isinstance(data, dict):
+                raise ValueError("body")
+        except Exception:
+            self.reply(400, {"error": "bad request"})
+            return True
+        with live_lock:
+            now = time.time()
+            live_tidy(now)
+            code, obj = live_post(cmd, data, now)
+        self.reply(code, obj)
+        return True
+
     # ------------------------------------------------------------ routes
     def do_GET(self):
+        if self.live():
+            return
         p, q = self.parts()
         try:
             if len(p) == 4 and p[:2] == ["api", "scores"] and ID.match(p[2]) and ID.match(p[3]):
@@ -161,6 +365,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
+        if self.live():
+            return
         p, _ = self.parts()
         if self.limited():
             return

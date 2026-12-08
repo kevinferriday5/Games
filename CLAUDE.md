@@ -48,6 +48,7 @@ Push straight to `main`; there is no review step.
 | `bullsbears` | Bulls, Bears & Bad Ideas | Wall Street Raider (1986) and other stock market sims | `networth`: best final net worth after 60 trading days, any era (1929, 1987 or 2000). Sent once at the end screen when net worth is above $0 (asks for a name the first time), with the era and rank in meta. The hook is `sendScore()` in the game script, guarded by `window.KGScores`. Only the best local results per era are kept in the browser (`bbbi-scores`) |
 | `rimefall` | Rimefall | Dune II (1992) and Command & Conquer: Red Alert (1996) | `victory`: best single win. Skirmish: 1,000 per AI beaten × its difficulty (Easy ×1, Normal ×2, Hard ×3), ×1.5 when the AIs are allied against you; campaign: 1,000 × mission number (1–5); plus a speed bonus of max(0, 2,000 − 2 × seconds taken). Sent at the victory screen (asks for a name the first time). The hooks are `winScore()`/`showBoard()` and the end-screen submit in the game script, guarded by `window.KGScores`; the High scores buttons stay hidden without it. Campaign progress (`rimefall.prog`) and the 3 save slots (`rimefall.save.N`) stay in the browser |
 | `clonebreak` | Clonebreak | Cloning Clyde (2006) | `stars`: total campaign stars, out of 60. Each of the 20 rooms gives up to 3: escape, every clone saved, beat par time (stars are kept across replays). Sent after a room is won when the total rises (asks for a name the first time), and re-sent quietly on load once a name is set. The hook is `sendScore()` in the game script, guarded by `window.KGScores`; saves stay in the browser (`clonebreak-save-v1`). Rooms are ASCII maps in `CB.LEVELS` at the top of the script (legend in the comment above them) |
+| `tennisclub` | Tennis Club Manager | Tennis career and club-management games | `rating`: best rating reached (Elo from matches, tournaments and online play; starts at 1,000). Sent whenever it beats the player's best (asks for a name the first time). Saves stay in the browser (`tennisclub-save-v1`). Online 1 v 1 uses the live relay (below) |
 
 Each game has its own name. Don't name games, characters or art after the original games.
 
@@ -78,6 +79,14 @@ KGScores.show('mygame', 'board', { title, sub, label, fmt: s => ..., extra: r =>
 ```
 
 The player's name is asked for once and remembered in the browser. Higher scores rank first.
+
+### Live relay (online play)
+
+`scores_api.py` also relays live 1 v 1 matches at `/api/scores/live/<command>` (same Nginx route, no database).
+POST `hello` (lobby heartbeat), `invite`, `decline`, `accept`, `quick` (matchmaking queue), `send` (messages
+to your room) and `leave`; GET `poll?uid=&room=&since=` long-polls for up to 1.5 s. Everything is in memory:
+lobby entries expire after 12 s, rooms after 45 s without traffic. Each address may make 6000 live requests a
+minute. Used by `tennisclub`; the command list is at the top of the file.
 
 ## Reviews and requests
 
