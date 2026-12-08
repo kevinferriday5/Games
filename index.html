@@ -286,6 +286,8 @@
 <script>
 // ---- To add a game: add one line here (with added: 'YYYY-MM-DD HH:MM', the newest shows as New arrival at the top), put its folder next to this file and its picture in /thumbs.
 // scores: which high-score table to show the current No. 1 from (leave out if the game has none).
+//   also: optional list of more boards whose new bests show in the Latest high scores table.
+//   fmt(score, board) gets the board too, so a game with several tables can say which one.
 const SECTIONS = [
   { name: 'Strategy', games: [
     { id: 'portallords',   added: '2026-12-08 05:58', title: 'Portal Lords',               emoji: '🧙', blurb: 'Design a wizard, summon creatures, loot a hostile world and escape through the portal.',
@@ -354,7 +356,8 @@ const SECTIONS = [
   ]},
   { name: 'Arcade', games: [
     { id: 'horsearcher',   added: '2026-12-08 16:56', title: 'Horse Archer',               emoji: '🏹', blurb: 'Gallop, draw and loose. Six rides, from bandit meadows and a cliff-top ambush to wolves at night and a shielded warlord. Daily, weekly and all-time tables for every ride. Tablet ready.',
-      scores: { board: 'meadow-all', fmt: s => Number(s).toLocaleString('en-GB') + ' pts' } },
+      scores: { board: 'meadow-all', also: ['lists-all', 'pass-all', 'caravan-all', 'wolves-all', 'warlord-all'],
+        fmt: (s, b) => Number(s).toLocaleString('en-GB') + ' pts · ' + ({ meadow: 'Meadow Ride', lists: 'Tournament', pass: 'Raven\u2019s Pass', caravan: 'Caravan Guard', wolves: 'Wolf Night', warlord: 'Warlord' }[String(b || 'meadow-all').split('-')[0]] || '') } },
     { id: 'geckogobble',   added: '2026-12-08 16:42', title: 'Gecko Gobble',               emoji: '🦎', blurb: 'Ziggy the gecko gobbles glow-bugs through three neon mazes. Grab a sun beetle and send Viper, Widow, Scorch and Croak packing. Swipe, keys or gamepad.',
       scores: { board: 'score', fmt: s => Number(s).toLocaleString('en-GB') + ' pts' } },
     { id: 'crunchkings',   added: '2026-12-08 15:45', title: 'Crunch Kings',               emoji: '💥', blurb: 'Car-smashing royal rumble across 17 arenas. Ram, T-bone and launch a league of bots and up to 3 friends online, then upgrade your bumper, wheels, engine, armour and nitro in the break. Tablet and gamepad ready.',
@@ -428,12 +431,12 @@ async function loadLatest() {
   try {
     const r = await fetch('/api/scores/latest?limit=60', { cache: 'no-store' });
     const rows = r.ok ? ((await r.json()).rows || []) : [];
-    const list = rows.filter(x => byId[x.game] && byId[x.game].scores && byId[x.game].scores.board === x.board).slice(0, 8);
+    const list = rows.filter(x => { const sc = byId[x.game] && byId[x.game].scores; return sc && (sc.board === x.board || (sc.also || []).includes(x.board)); }).slice(0, 8);
     body.innerHTML = list.length ? list.map(x => { const g = byId[x.game];
       return `<tr>
         <td class="who">${x.rank === 1 ? '<span class="crown" title="No. 1 on this game">👑</span>' : ''}${esc(x.name)}</td>
         <td class="gm"><a href="/${g.id}/">${g.emoji} ${esc(g.title)}</a></td>
-        <td class="n sc">${esc(g.scores.fmt(x.score))}${x.rank <= 3 ? `<span class="rk r${x.rank}">#${x.rank}</span>` : ''}</td>
+        <td class="n sc">${esc(g.scores.fmt(x.score, x.board))}${x.rank <= 3 ? `<span class="rk r${x.rank}">#${x.rank}</span>` : ''}</td>
         <td class="n wh">${ago(x.ts)}</td></tr>`; }).join('')
       : '<tr><td colspan="4" class="lt-empty">No high scores yet. Play a game and be the first on the board!</td></tr>';
   } catch (e) { body.innerHTML = '<tr><td colspan="4" class="lt-empty">Scores can\u2019t be loaded right now.</td></tr>'; }
@@ -476,7 +479,7 @@ SECTIONS.flatMap(s => s.games).filter(g => g.scores).forEach(async g => {
     const r = await fetch(`/api/scores/${g.id}/${g.scores.board}?limit=1`, { cache: 'no-store' });
     const top = r.ok ? ((await r.json()).rows || [])[0] : null;
     el.innerHTML = top
-      ? `<span class="tag">🏆 No. 1</span> <b>${esc(top.name)}</b> · ${esc(g.scores.fmt(top.score))}`
+      ? `<span class="tag">🏆 No. 1</span> <b>${esc(top.name)}</b> · ${esc(g.scores.fmt(top.score, g.scores.board))}`
       : `<span class="tag">🏆</span> <span>No high score yet. Be the first!</span>`;
   } catch (e) { el.innerHTML = `<span class="tag">🏆 High scores</span>`; }
 });
