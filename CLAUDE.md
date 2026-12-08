@@ -11,7 +11,11 @@ Push straight to `main`; there is no review step.
   (id, `added: 'YYYY-MM-DD HH:MM'` (UK time it went live), title, emoji, blurb, and `scores` if it has a
   high-score table; `scores.also` lists extra boards for the Latest high scores table, and `fmt(score, board)` gets the board). The game with the latest `added` is shown at the top as the New arrival (and keeps its
   place in its section). Cards are compact on tablets (about 4 across) and phones (2–3 across, no blurb). Sections: Strategy, RTS, God games,
-  Trading, Sports management, RPG, Puzzle, Arcade. Empty sections are hidden.
+  Trading, Sports management, RPG, Survival, Puzzle & time management, Arcade. Empty sections are hidden.
+  A section can have subsections: `subs: [...]` on the section and `sub: '...'` on a game (no `sub` = the first one).
+  Arcade has 'Arcade action' (default) and 'Arcade classics' (Gecko Gobble, Snake).
+  Games you can play with other people get a badge on their card picture from `MULTI` (next to `DEVICES`):
+  `id: ['🤝 Co-op 1–4 · Online', 'longer description']`. Add one for any new co-op, versus or online game.
   Each section has its own look (colours, heading font, background), set in `THEMES` just below
   `SECTIONS`; a new section needs a `THEMES` entry and a `.t-<name>` style.
 - `<game>/index.html` — one folder per game, each a single self-contained HTML file.
