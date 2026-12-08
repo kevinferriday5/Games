@@ -93,6 +93,13 @@ Push straight to `main`; there is no review step.
   (`KEV-XXXX-XXXX`, from `POST /api/pass`), explains how to move saves to another device, lists cloud saves, and
   takes a code from another device (`POST /api/pass/claim`: this browser's saves/scores/plays merge into the pass
   owner's, then it uses that `kg-uid`).
+- Problem reports: `shared/report.js` (`KGReport.open({ game, pick })`) is a form: which game, what happened, what device
+  (phone/tablet/computer + model), up to 4 pictures (drop, paste, pick, or "picture of the game screen" from the
+  biggest readable canvas), plus browser, screen, page and recent script errors (`window.KG_ERRORS`, collected by
+  `shared/tracker.js`). Opened from the "🐞 Report a problem" button under every game's back tab (it shows when the tab
+  is hovered or tapped open), the 🐞 on each homepage card and the footer. Server: `POST /api/issues`, then
+  `POST /api/issues/<id>/shot` per picture (files in `~/game-data/issue-shots/`); the admin page lists them
+  (`GET /api/issues`, pictures via `/api/issues/<id>/shot/<n>` with the admin key), with Mark fixed / Reopen / Delete.
 - `_server/` — the score service. Not served to the public.
 
 ## Games

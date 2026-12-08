@@ -38,6 +38,15 @@ Kevarcade pass and cloud saves (the browser ID "uid" is the secret; a pass code 
   POST   /api/saves/<game>                             {"uid", "k", "enc": "raw"|"gz64", "data", "ts"}  (body up to ~1 MB)
          Limits: 40 keys and 12 MB per game, 60 MB per player. The last 3 versions of each key are kept in save_hist.
 
+Problem reports (players report bugs from a game's back tab or the homepage; Kev reads them on /admin/)
+  POST   /api/issues                                   {"uid","name","game","text","device","info"} -> {"id"}
+  POST   /api/issues/<id>/shot                         {"uid","data": base64 JPEG/PNG} up to 4 pictures, same player, within 2 h
+  GET    /api/issues?status=open|all                   admin only: newest first
+  GET    /api/issues/<id>/shot/<n>                     admin only: the picture
+  POST   /api/issues/<id>/status                       admin only {"status": "open"|"fixed"|"closed"}
+  DELETE /api/issues/<id>                              admin only (pictures too)
+  Pictures are files in ~/game-data/issue-shots/.
+
 Admin: send header "X-Admin-Key: <key>". The key is created on first run in
 ~/game-data/admin_key (read it on the server with: cat ~/game-data/admin_key).
   GET    /api/admin/check
@@ -76,6 +85,7 @@ The service restarts itself when this file changes, so updates pushed to
 GitHub go live within about a minute (systemd starts it again).
 """
 import hmac
+import base64
 import json
 import os
 import re
@@ -122,6 +132,8 @@ CREATE TABLE IF NOT EXISTS plays(sid TEXT PRIMARY KEY, uid TEXT, game TEXT, star
 CREATE INDEX IF NOT EXISTS plays_uid ON plays(uid);
 CREATE INDEX IF NOT EXISTS plays_game ON plays(game, started);
 CREATE TABLE IF NOT EXISTS admin_me(uid TEXT PRIMARY KEY, ts INTEGER);
+CREATE TABLE IF NOT EXISTS issues(id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT, uid TEXT, name TEXT, text TEXT,
+  device TEXT, info TEXT, ts INTEGER, status TEXT DEFAULT 'open', shots INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS passes(code TEXT PRIMARY KEY, uid TEXT UNIQUE, created INTEGER);
 CREATE TABLE IF NOT EXISTS saves(uid TEXT, game TEXT, k TEXT, enc TEXT, data TEXT, ts INTEGER, size INTEGER,
   PRIMARY KEY(uid, game, k));
@@ -169,6 +181,9 @@ CLAIM_MAX_PER_10MIN = 12    # pass code tries per address (codes are 40 bits, so
 PASS_ABC = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"   # no 0/O, 1/I
 SAVE_KEY_RE = re.compile(r"^[\x20-\x7e]{1,120}$")
 save_hits, claim_hits = {}, {}
+issue_hits = {}
+SHOT_DIR = os.path.join(DATA_DIR, "issue-shots")
+os.makedirs(SHOT_DIR, exist_ok=True)
 
 
 def hit_limit(table, ip, window, most):
@@ -663,6 +678,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.get_stats(q) if self.is_admin() else self.reply(403, {"error": "admin only"})
             if p == ["api", "admin", "check"]:
                 return self.reply(200, {"admin": self.is_admin()})
+            if p == ["api", "issues"]:
+                return self.list_issues(q) if self.is_admin() else self.reply(403, {"error": "admin only"})
+            if len(p) == 5 and p[:2] == ["api", "issues"] and NUM.match(p[2]) and p[3] == "shot" and NUM.match(p[4]):
+                return self.get_shot(int(p[2]), int(p[4])) if self.is_admin() else self.reply(403, {"error": "admin only"})
             if p[:2] == ["api", "saves"] and len(p) in (2, 3):
                 ip = self.headers.get("X-Real-IP") or self.client_address[0]
                 if hit_limit(save_hits, ip, 60, SAVE_MAX_PER_MIN):
@@ -716,6 +735,30 @@ class Handler(BaseHTTPRequestHandler):
                 con.commit()
                 n = con.execute("SELECT COUNT(*) FROM admin_me").fetchone()[0]
             return self.reply(200, {"ok": True, "browsers": n})
+        if p[:2] == ["api", "issues"]:
+            ip = self.headers.get("X-Real-IP") or self.client_address[0]
+            try:
+                if p == ["api", "issues"]:
+                    if hit_limit(issue_hits, ip, 600, 8):
+                        return self.reply(429, {"error": "Lots of reports from here just now. Try again in a few minutes."})
+                    return self.post_issue(self.big_body(30000))
+                if len(p) == 4 and NUM.match(p[2]) and p[3] == "shot":
+                    if hit_limit(issue_hits, ip, 600, 40):
+                        return self.reply(429, {"error": "slow down"})
+                    return self.post_shot(int(p[2]), self.big_body())
+                if len(p) == 4 and NUM.match(p[2]) and p[3] == "status":
+                    if not self.is_admin():
+                        return self.reply(403, {"error": "admin only"})
+                    st = str(self.body().get("status", ""))
+                    if st not in ("open", "fixed", "closed"):
+                        raise Bad("status")
+                    with lock:
+                        con.execute("UPDATE issues SET status=? WHERE id=?", (st, int(p[2])))
+                        con.commit()
+                    return self.reply(200, {"ok": True})
+            except (Bad, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                return self.reply(400, {"error": "bad request"})
+            return self.reply(404, {"error": "not found"})
         if p[:2] == ["api", "saves"] or p[:2] == ["api", "pass"]:
             ip = self.headers.get("X-Real-IP") or self.client_address[0]
             if hit_limit(save_hits, ip, 60, SAVE_MAX_PER_MIN):
@@ -754,6 +797,15 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             if len(p) == 4 and p[:2] == ["api", "reviews"] and ID.match(p[2]) and NUM.match(p[3]):
                 con.execute("DELETE FROM reviews WHERE game=? AND id=?", (p[2], int(p[3])))
+            elif len(p) == 3 and p[:2] == ["api", "issues"] and NUM.match(p[2]):
+                iid = int(p[2])
+                row = con.execute("SELECT shots FROM issues WHERE id=?", (iid,)).fetchone()
+                con.execute("DELETE FROM issues WHERE id=?", (iid,))
+                for n in range(1, (row[0] if row else 0) + 1):
+                    try:
+                        os.remove(os.path.join(SHOT_DIR, "%d-%d.img" % (iid, n)))
+                    except OSError:
+                        pass
             elif len(p) == 3 and p[:2] == ["api", "requests"] and NUM.match(p[2]):
                 con.execute("DELETE FROM requests WHERE id=?", (int(p[2]),))
                 con.execute("DELETE FROM votes WHERE request=?", (int(p[2]),))
@@ -825,6 +877,75 @@ class Handler(BaseHTTPRequestHandler):
                             (name, game, board, uid))
             con.commit()
         self.reply(200, {"ok": True, "best": best})
+
+    # ------------------------------------------------------------ problem reports
+    def post_issue(self, data):
+        uid = self.uid_of(data)
+        game = str(data.get("game", "")) or "site"
+        if not ID.match(game):
+            raise Bad("game")
+        text = clean_text(data.get("text", ""), 2000)
+        if len(text) < 3:
+            return self.reply(400, {"error": "Tell us what happened first."})
+        device = str(data.get("device", ""))[:20]
+        info = data.get("info") or {}
+        if not isinstance(info, dict):
+            raise Bad("info")
+        info = json.dumps(info)[:20000]
+        name = clean_name(data.get("name", "")) if data.get("name") else ""
+        with lock:
+            cur = con.execute("INSERT INTO issues(game, uid, name, text, device, info, ts) VALUES (?,?,?,?,?,?,?)",
+                              (game, uid, name, text, device, info, int(time.time() * 1000)))
+            con.commit()
+        self.reply(200, {"ok": True, "id": cur.lastrowid})
+
+    def post_shot(self, iid, data):
+        uid = self.uid_of(data)
+        raw = base64.b64decode(str(data.get("data", "")).split(",")[-1], validate=False)
+        if not (raw[:3] == b"\xff\xd8\xff" or raw[:8] == b"\x89PNG\r\n\x1a\n") or len(raw) > 900000:
+            raise Bad("image")
+        with lock:
+            row = con.execute("SELECT uid, ts, shots FROM issues WHERE id=?", (iid,)).fetchone()
+            if not row or row[0] != uid or time.time() * 1000 - row[1] > 2 * 3600 * 1000 or row[2] >= 4:
+                return self.reply(403, {"error": "can't add a picture to that report"})
+            n = row[2] + 1
+            with open(os.path.join(SHOT_DIR, "%d-%d.img" % (iid, n)), "wb") as f:
+                f.write(raw)
+            con.execute("UPDATE issues SET shots=? WHERE id=?", (n, iid))
+            con.commit()
+        self.reply(200, {"ok": True, "n": n})
+
+    def list_issues(self, q):
+        st = (q.get("status") or ["all"])[0]
+        sql = "SELECT id, game, uid, name, text, device, info, ts, status, shots FROM issues"
+        args = ()
+        if st in ("open", "fixed", "closed"):
+            sql += " WHERE status=?"
+            args = (st,)
+        rows = con.execute(sql + " ORDER BY id DESC LIMIT 300", args).fetchall()
+        counts = dict(con.execute("SELECT status, COUNT(*) FROM issues GROUP BY status").fetchall())
+        out = []
+        for i, g, u, n, t, d, info, ts, s, sh in rows:
+            try:
+                info = json.loads(info or "{}")
+            except ValueError:
+                info = {}
+            out.append({"id": i, "game": g, "who": n or ("Anonymous · " + u[:4]), "text": t, "device": d, "info": info,
+                        "ts": ts, "status": s, "shots": sh})
+        self.reply(200, {"rows": out, "counts": counts})
+
+    def get_shot(self, iid, n):
+        path = os.path.join(SHOT_DIR, "%d-%d.img" % (iid, n))
+        if not os.path.exists(path):
+            return self.reply(404, {"error": "not found"})
+        with open(path, "rb") as f:
+            raw = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png" if raw[:4] == b"\x89PNG" else "image/jpeg")
+        self.send_header("Cache-Control", "private, max-age=3600")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
 
     # ------------------------------------------------------------ pass codes and cloud saves
     def get_pass(self, uid):

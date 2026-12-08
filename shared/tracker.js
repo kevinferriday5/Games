@@ -12,6 +12,12 @@
   if (!m || ['admin', 'shared', 'brand', 'thumbs'].includes(m[1])) return;
   const game = m[1];
 
+  // ---- Remember the last few script errors, so a problem report can include them (see /shared/report.js)
+  window.KG_ERRORS = window.KG_ERRORS || [];
+  const noteErr = (msg, where) => { const L = window.KG_ERRORS; L.push({ m: String(msg).slice(0, 300), at: String(where || '').slice(0, 160), t: Date.now() }); if (L.length > 12) L.shift(); };
+  addEventListener('error', e => { if (e.message) noteErr(e.message, (e.filename || '').replace(location.origin, '') + ':' + e.lineno + ':' + e.colno); });
+  addEventListener('unhandledrejection', e => noteErr('Unhandled promise: ' + ((e.reason && (e.reason.message || e.reason)) || ''), ''));
+
   // ---- Cloud saves (copies this game's browser save to the player's Kevarcade pass; see /shared/cloudsave.js)
   if (!window.KGCloud && !document.querySelector('script[src="/shared/cloudsave.js"]')) {
     const c = document.createElement('script'); c.src = '/shared/cloudsave.js'; (document.head || document.documentElement).appendChild(c);
@@ -47,10 +53,24 @@
         .l small{display:block;font-weight:600;font-size:11px;color:#ffd9b0;margin-top:3px}
         .t.drag{opacity:1;cursor:grabbing;border:2px solid #ffd23f;border-radius:14px;transition:none;box-shadow:0 10px 26px rgba(0,0,0,.55)}
         .t.drag .l{max-width:0}
+        .rp{position:fixed;left:0;margin-top:21px;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 10px;box-sizing:border-box;cursor:pointer;
+          font:700 12.5px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#2a1d00;background:#ffd23f;border:2px solid #ffd23f;border-left:0;border-radius:0 0 12px 0;
+          box-shadow:0 4px 12px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .15s;-webkit-tap-highlight-color:transparent}
+        .rp.r{left:auto;right:0;border-left:2px solid #ffd23f;border-right:0;border-radius:0 0 0 12px}
+        .t:hover+.rp,.t:focus-visible+.rp,.t.open+.rp,.rp:hover,.rp:focus-visible{opacity:1;pointer-events:auto;outline:none}
+        .t.drag+.rp{display:none}
         @media (prefers-reduced-motion:reduce){.t,.l{transition:none}}
-      </style><a class="t${side === 'r' ? ' r' : ''}" href="/" draggable="false" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a>`;
+      </style><a class="t${side === 'r' ? ' r' : ''}" href="/" draggable="false" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a><button type="button" class="rp${side === 'r' ? ' r' : ''}" style="top:${y}%">🐞 Report a problem</button>`;
       document.body.appendChild(host);
-      const t = root.querySelector('.t'), hint = root.querySelector('.hint');
+      const t = root.querySelector('.t'), hint = root.querySelector('.hint'), rpb = root.querySelector('.rp');
+      const syncRp = () => { rpb.style.top = y + '%'; rpb.classList.toggle('r', side === 'r'); };
+      rpb.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation(); close();
+        const go = () => window.KGReport && KGReport.open({ game });
+        if (window.KGReport) return go();
+        const sc = document.createElement('script'); sc.src = '/shared/report.js'; sc.onload = go; document.head.appendChild(sc);
+      });
+      ['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(k => rpb.addEventListener(k, e => e.stopPropagation()));
       const touchy = matchMedia('(hover: none)').matches;
       hint.textContent = touchy ? 'Tap again to leave · drag to move it' : 'Drag to move it anywhere';
       let openTimer = 0, start = null, moved = false;
@@ -84,7 +104,7 @@
           side = (r.left + r.width / 2) > innerWidth / 2 ? 'r' : 'l';
           y = Math.max(5, Math.min(95, (r.top + r.height / 2) / innerHeight * 100));
           t.classList.remove('drag'); t.classList.toggle('r', side === 'r');
-          t.style.left = ''; t.style.right = ''; t.style.top = y + '%';
+          t.style.left = ''; t.style.right = ''; t.style.top = y + '%'; syncRp();
           try { localStorage.setItem(key, JSON.stringify({ s: side, y: Math.round(y * 10) / 10 })); } catch (x) { }
           if (e) e.stopPropagation();
         }

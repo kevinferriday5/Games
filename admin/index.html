@@ -68,6 +68,24 @@
   .key .kn { background:#ff4fa3; } .key .kr { background: var(--gold); }
   .me-tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--gold); color:#2a1d00; margin-left: 6px; font-weight: 800; }
   .rev { padding: 8px 0; border-bottom: 1px solid #22274a; font-size: 14px; } .rev .st { color: var(--gold); } .rev p { margin: 3px 0 0; color: #d6dbf5; white-space: pre-wrap; }
+  .issues { border: 2px solid #ff8a5c; }
+  .icount { font-size: 13px; background: #ff8a5c; color: #2a0d00; border-radius: 999px; padding: 2px 9px; margin-left: 6px; vertical-align: 2px; }
+  .icount:empty { display: none; }
+  .iss { border-top: 1px solid #22274a; padding: 12px 0; } .iss:first-child { border-top: 0; }
+  .iss .hd { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 14px; }
+  .iss .hd b { font-size: 15px; } .iss .hd .w { color: var(--muted); font-size: 12.5px; }
+  .iss .st { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #ff8a5c; color: #2a0d00; }
+  .iss .st.fixed { background: var(--green); } .iss .st.closed { background: #4a5180; color: #fff; }
+  .iss .tx { margin: 6px 0; color: #e8ebff; white-space: pre-wrap; line-height: 1.45; }
+  .iss .pics { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+  .iss .pics img { width: 150px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); cursor: zoom-in; background: #0e1122; }
+  .iss details { font-size: 12.5px; color: var(--muted); } .iss details summary { cursor: pointer; }
+  .iss details pre { white-space: pre-wrap; word-break: break-word; background: #0e1122; border-radius: 8px; padding: 8px; color: #ffb4a8; margin: 6px 0 0; }
+  .iss .acts { display: flex; gap: 6px; margin-top: 8px; } .iss .acts button { padding: 6px 12px; font-size: 13px; }
+  .iss .acts .del { background: #3a1b22 !important; color: #ff8a8a !important; box-shadow: inset 0 0 0 1px #6a2a35; }
+  #ifilter { margin: 4px 0 10px; }
+  .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: grid; place-items: center; z-index: 99; cursor: zoom-out; padding: 16px; }
+  .zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; }
   @media (max-width: 600px) { .bar { grid-template-columns: 100px 1fr 90px; font-size: 13px; } }
 </style>
 </head>
@@ -87,6 +105,10 @@
       <button type="button" data-who="others" class="on">👥 Everyone else</button><button type="button" data-who="me">🙋 Just me</button><button type="button" data-who="all">🌍 Everyone</button></div>
       <span class="hint" id="meNote"></span></div>
     <div class="box nowbox"><h2>🟢 Playing now</h2><div id="now"><p>Checking…</p></div></div>
+    <div class="box issues"><h2>🐞 Problem reports <span class="icount" id="icount"></span></h2>
+      <p class="hint">From the 🐞 button on each game's back tab, the homepage cards and the footer. Click a picture to see it full size.</p>
+      <div class="seg" id="ifilter"><button type="button" data-s="open" class="on">Open</button><button type="button" data-s="fixed">Fixed</button><button type="button" data-s="all">All</button></div>
+      <div id="issues"><p>Loading…</p></div></div>
     <div class="box next" id="next"><h2>💡 What players love, and what to make next</h2><p>Working it out…</p></div>
     <div class="box"><h2>📊 At a glance</h2><div class="tiles" id="tiles"></div>
       <h3 style="margin-top:16px">Players each day, last 14 days <span class="key"><i class="kn"></i>new <i class="kr"></i>returning</span></h3><div class="days" id="days"></div></div>
@@ -136,7 +158,7 @@ async function catalogue() {
   const html = await (await fetch('/', { cache: 'no-store' })).text(), out = {};
   let section = '';
   html.split('\n').forEach(line => {
-    const sm = line.match(/\{ name: '([^']+)', games: \[/); if (sm) section = sm[1];
+    const sm = line.match(/\{ name: '([^']+)',.*games: \[/); if (sm) section = sm[1];
     const gm = line.match(/\{ id: '([a-z0-9-]+)',.*?title: (?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"),\s*emoji: (?:'([^']*)'|"([^"]*)")/);
     const un = t => { try { return JSON.parse('"' + t.replace(/\\'/g, "'").replace(/(^|[^\\])"/g, '$1\\"') + '"'); } catch (e) { return t; } };
     if (gm) out[gm[1]] = { id: gm[1], title: un(gm[2] != null ? gm[2] : gm[3]), emoji: un(gm[4] != null ? gm[4] : gm[5]), section };
@@ -183,6 +205,7 @@ function bars(el, groups) {
 }
 
 async function loadInsights() {
+  loadIssues();
   const key = getKey(); if (!key) return;
   let st, cat, reqs;
   try {
@@ -257,6 +280,44 @@ async function loadInsights() {
   if (reqTop[0]) tips.push(`Top request: <b>“${esc(reqTop[0].text)}”</b> (${reqTop[0].votes} vote${reqTop[0].votes > 1 ? 's' : ''}).`);
   $('next').innerHTML = '<h2>💡 What players love, and what to make next</h2><ul>' + tips.map(t => `<li>${t}</li>`).join('') + '</ul>';
 }
+
+// ---- Problem reports
+let ISTATUS = 'open';
+const DEVNAME = { phone: '📱 Phone', tablet: '📲 Tablet', computer: '💻 Computer' };
+async function loadIssues() {
+  const key = getKey(); if (!key) return;
+  let d; try { const r = await fetch('/api/issues?status=' + ISTATUS, { headers: { 'X-Admin-Key': key }, cache: 'no-store' }); if (!r.ok) throw 0; d = await r.json(); }
+  catch (e) { $('issues').innerHTML = '<p>Could not load reports.</p>'; return; }
+  if (!CAT) { try { CAT = await catalogue(); } catch (e) { CAT = {}; } }
+  $('icount').textContent = d.counts.open ? d.counts.open + ' open' : '';
+  if (!d.rows.length) { $('issues').innerHTML = `<p>${ISTATUS === 'open' ? 'No open reports. 🎉' : 'Nothing here.'}</p>`; return; }
+  $('issues').innerHTML = d.rows.map(x => { const g = CAT[x.game], i = x.info || {};
+    const errs = (i.errors || []).map(e => e.m + (e.at ? '  (' + e.at + ')' : '')).join('\n');
+    return `<div class="iss" data-id="${x.id}"><div class="hd"><span class="st ${x.status}">${x.status.toUpperCase()}</span>
+      <b>${g ? g.emoji + ' ' + esc(g.title) : x.game === 'site' ? '🕹️ The site itself' : esc(x.game)}</b>
+      <span>${esc(DEVNAME[x.device] || x.device || '')}${i.model ? ' · ' + esc(i.model) : ''}</span>
+      <span class="w">${esc(x.who)} · ${when(x.ts)} · #${x.id}</span></div>
+      <div class="tx">${esc(x.text)}</div>
+      ${x.shots ? `<div class="pics">${Array.from({ length: x.shots }, (_, n) => `<img data-shot="${x.id}/${n + 1}" alt="Screenshot ${n + 1}">`).join('')}</div>` : ''}
+      <details><summary>Details${errs ? ' · ⚠️ ' + (i.errors || []).length + ' error message' + ((i.errors || []).length > 1 ? 's' : '') : ''}</summary>
+        <div>${esc(i.browser || '')} · screen ${esc(i.screen || '?')} · window ${esc(i.view || '?')} · page ${esc(i.page || '?')} · page guessed ${esc(i.guess || '?')}</div>
+        <div style="word-break:break-all">${esc(i.ua || '')}</div>${errs ? `<pre>${esc(errs)}</pre>` : ''}</details>
+      <div class="acts">${x.status === 'open' ? '<button type="button" data-set="fixed">✅ Mark fixed</button>' : '<button type="button" class="g" data-set="open">↩ Reopen</button>'}
+        <button type="button" class="del" data-del>Delete</button></div></div>`; }).join('');
+  $('issues').querySelectorAll('img[data-shot]').forEach(async im => {
+    try { const r = await fetch('/api/issues/' + im.dataset.shot.replace('/', '/shot/'), { headers: { 'X-Admin-Key': key } }); im.src = URL.createObjectURL(await r.blob()); } catch (e) { }
+    im.onclick = () => { const z = document.createElement('div'); z.className = 'zoom'; z.innerHTML = `<img src="${im.src}" alt="">`; z.onclick = () => z.remove(); document.body.appendChild(z); };
+  });
+  $('issues').querySelectorAll('[data-set]').forEach(b => b.onclick = async () => {
+    const id = b.closest('.iss').dataset.id;
+    await fetch(`/api/issues/${id}/status`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }, body: JSON.stringify({ status: b.dataset.set }) }); loadIssues();
+  });
+  $('issues').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!confirm('Delete this report and its pictures? This can’t be undone.')) return;
+    await fetch('/api/issues/' + b.closest('.iss').dataset.id, { method: 'DELETE', headers: { 'X-Admin-Key': key } }); loadIssues();
+  });
+}
+$('ifilter').querySelectorAll('button').forEach(b => b.onclick = () => { ISTATUS = b.dataset.s; $('ifilter').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); loadIssues(); });
 
 (async () => { const k = getKey(); if (k) { try { const ok = await check(k); msg(ok ? 'Signed in as admin on this browser.' : 'The saved key no longer works.', ok); if (ok) { await markMe(); loadInsights(); } } catch (e) { } } })();
 setInterval(() => { if (document.visibilityState === 'visible' && getKey() && $('insights').style.display === 'block') loadInsights(); }, 60000);
