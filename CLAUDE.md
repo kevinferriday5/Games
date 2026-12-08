@@ -1,0 +1,57 @@
+# Kevin's Games
+
+This repository is Kevin's games website. The server (77.216.203.145, Ubuntu, Nginx) pulls `main`
+from GitHub every minute, so anything pushed to `main` is live about a minute later.
+Push straight to `main`; there is no review step.
+
+## Layout
+
+- `index.html` — the homepage. To add a game, add one entry to `SECTIONS` in its script
+  (id, title, emoji, blurb, and `scores` if it has a high-score table).
+- `<game>/index.html` — one folder per game, each a single self-contained HTML file.
+  Served at `http://77.216.203.145/<game>/`.
+- `thumbs/<game>.jpg` — the homepage picture for each game, 640×400 JPEG.
+- `shared/scoreboard.js` — the shared online high-score table (see below).
+- `_server/` — the score service. Not served to the public.
+
+## Games
+
+| Folder | Game | Made in the style of | High scores |
+|---|---|---|---|
+| `dopewars` | Drug Wars | Drug Wars (1984) | Own table: boards `all` and `daily-YYYY-MM-DD` |
+| `portallords` | Portal Lords | Lords of Chaos | `vp`: best victory points in one game |
+| `earthshapers` | Earthshapers | Populous | none |
+| `earthshapers2` | Earthshapers II: The Ascent | Populous II | none |
+| `ashvale` | Crown of Ashvale | Majesty | none |
+| `sproutfall` | Sproutfall | Lemmings | `levels`: highest level cleared |
+| `snake` | Snake | Snake | none |
+
+Each game has its own name. Don't name games, characters or art after the original games.
+
+## Updating a game
+
+Edit the file in this repository, not a Claude artifact copy. The copies here differ from the artifacts:
+they have high-score hooks added. If you copy a newer artifact version over a game here,
+put the high-score hooks back (search the old file for `KGScores` or `SH.`).
+
+Before pushing: check the game's JavaScript parses (`node --check` on the extracted script), and
+load the page in a headless browser if you can. Don't break saved progress without saying so.
+
+## High scores
+
+Score service: `_server/scores_api.py` (Python standard library, SQLite at `~/game-data/scores.db`
+on the server), run by systemd as `games-scores`, behind Nginx at `/api/scores/<game>/<board>`.
+It restarts itself when the file changes. Each player keeps their best score per board.
+
+In a game page:
+
+```html
+<script src="/shared/scoreboard.js"></script>
+```
+
+```js
+KGScores.submit('mygame', 'board', score, { any: 'extra info' }, optionalName); // keeps each player's best
+KGScores.show('mygame', 'board', { title, sub, label, fmt: s => ..., extra: r => ... });
+```
+
+The player's name is asked for once and remembered in the browser. Higher scores rank first.
