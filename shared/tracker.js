@@ -35,7 +35,7 @@
       } catch (e) { }
       root.innerHTML = `<style>
         .t{position:fixed;left:0;transform:translateY(-50%);display:flex;align-items:center;gap:7px;height:42px;padding:0 10px 0 8px;box-sizing:border-box;
-          font:700 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff6c9;text-decoration:none;cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:none;
+          font:700 14px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#fff6c9;text-decoration:none;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-user-drag:none;-webkit-touch-callout:none;touch-action:none;
           background:linear-gradient(135deg,#c2550f,#6e2406);border:2px solid #ffd23f;border-left:0;border-radius:0 14px 14px 0;box-shadow:0 4px 14px rgba(0,0,0,.45);
           opacity:.6;transition:opacity .2s,padding .2s,left .22s ease,right .22s ease,top .22s ease;-webkit-tap-highlight-color:transparent}
         .t.r{left:auto;right:0;flex-direction:row-reverse;padding:0 8px 0 10px;border-left:2px solid #ffd23f;border-right:0;border-radius:14px 0 0 14px}
@@ -48,29 +48,37 @@
         .t.drag{opacity:1;cursor:grabbing;border:2px solid #ffd23f;border-radius:14px;transition:none;box-shadow:0 10px 26px rgba(0,0,0,.55)}
         .t.drag .l{max-width:0}
         @media (prefers-reduced-motion:reduce){.t,.l{transition:none}}
-      </style><a class="t${side === 'r' ? ' r' : ''}" href="/" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a>`;
+      </style><a class="t${side === 'r' ? ' r' : ''}" href="/" draggable="false" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a>`;
       document.body.appendChild(host);
       const t = root.querySelector('.t'), hint = root.querySelector('.hint');
       const touchy = matchMedia('(hover: none)').matches;
       hint.textContent = touchy ? 'Tap again to leave · drag to move it' : 'Drag to move it anywhere';
       let openTimer = 0, start = null, moved = false;
       const close = () => { t.classList.remove('open'); clearTimeout(openTimer); };
-      // drag it anywhere on the screen if it's in the way; let go and it tucks into the nearer side edge
+      // drag it anywhere on the screen if it's in the way; let go and it tucks into the nearer side edge.
+      // While dragging, the moves are read on the window (capture), so a game that grabs the pointer for itself
+      // can't stop the tab following your finger; and the browser's own "drag this link" is switched off.
+      t.addEventListener('dragstart', e => e.preventDefault());
       t.addEventListener('pointerdown', e => {
+        if (e.button > 0) return;
         const r = t.getBoundingClientRect();
-        start = { x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - (r.top + r.height / 2) }; moved = false;
-        t.setPointerCapture && t.setPointerCapture(e.pointerId);
+        start = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: e.clientX - r.left, dy: e.clientY - (r.top + r.height / 2) }; moved = false;
+        try { t.setPointerCapture(e.pointerId); } catch (x) { }
+        addEventListener('pointermove', onMove, true); addEventListener('pointerup', end, true); addEventListener('pointercancel', end, true);
       });
-      t.addEventListener('pointermove', e => {
-        if (!start) return;
+      function onMove(e) {
+        if (!start || e.pointerId !== start.id) return;
         if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
         if (!moved) { moved = true; close(); t.classList.add('drag'); }
+        e.preventDefault(); e.stopPropagation();          // the game shouldn't see this drag
         const w = t.offsetWidth;
         t.style.right = 'auto';
         t.style.left = Math.max(0, Math.min(innerWidth - w, e.clientX - start.dx)) + 'px';
         t.style.top = Math.max(24, Math.min(innerHeight - 24, e.clientY - start.dy)) + 'px';
-      });
-      const end = e => {
+      }
+      function end(e) {
+        if (start && e && e.pointerId !== start.id) return;
+        removeEventListener('pointermove', onMove, true); removeEventListener('pointerup', end, true); removeEventListener('pointercancel', end, true);
         if (moved && start) {
           const r = t.getBoundingClientRect();
           side = (r.left + r.width / 2) > innerWidth / 2 ? 'r' : 'l';
@@ -78,10 +86,12 @@
           t.classList.remove('drag'); t.classList.toggle('r', side === 'r');
           t.style.left = ''; t.style.right = ''; t.style.top = y + '%';
           try { localStorage.setItem(key, JSON.stringify({ s: side, y: Math.round(y * 10) / 10 })); } catch (x) { }
+          if (e) e.stopPropagation();
         }
         start = null; t.classList.remove('drag');
-      };
-      t.addEventListener('pointerup', end); t.addEventListener('pointercancel', end);
+      }
+      // touch screens: stop the page scrolling or the game reacting while the tab is being dragged
+      t.addEventListener('touchmove', e => { if (start) e.preventDefault(); }, { passive: false });
       t.addEventListener('click', e => {
         if (moved) { e.preventDefault(); moved = false; return; }
         if (touchy && !t.classList.contains('open')) {   // phones and tablets: first tap opens, second tap leaves
