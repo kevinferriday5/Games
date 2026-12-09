@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'athleticsclub', when: '2026-12-09 01:10', kind: 'update', title: 'A living stadium with little 3D athletes',
+    notes: ['Athletes are little 3D figures in their club kit, with running arms and legs and shadows',
+      'Tiered stands with seats, aisles, a roof and a crowd that does the Mexican wave',
+      'Mown grass, track markings, standing hurdles, high jump and vault stands, and a netted hammer cage',
+      'The light turns golden through a meet and the floodlights come on',
+      'A bigger track with a tidier field, and you can zoom and drag the stadium'] },
   { game: 'dopewars', when: '2026-12-09 00:17', kind: 'update', title: 'Living painted scenes',
     notes: ['Every part of town is a painted scene that moves', 'The subway ride is now drawn live as you travel'] },
   { game: 'grandprix', when: '2026-12-09 00:08', kind: 'update', title: 'Detailed 3D cars and a living track',
