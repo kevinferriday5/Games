@@ -8,6 +8,20 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'crunchkings', when: '2026-12-09 12:45', kind: 'update', title: 'A controls guide, and nitro explained',
+    notes: ['New ❓ Controls & guide with the buttons for keyboard, tablet and gamepad, plus what nitro, drift and the garage do',
+      'It opens by itself the first time you play; press H or tap ❓ any time',
+      'The tablet ⚡ button now says NITRO, and the nitro bar shows which button to hold and when it is READY',
+      'Pop-up panels no longer get cut off on smaller screens'] },
+  { game: 'crunchkings', when: '2026-12-09 01:08', kind: 'fix', title: 'Cars no longer drive through each other',
+    notes: ['Fast head-on and glancing crashes now hit every time instead of passing through',
+      'Wheels and big bumpers no longer sink into other cars',
+      'Cars can no longer pop up onto containers or cake tiers when shoved into them',
+      'Online, cars and crates you hit react straight away on your screen'] },
+  { game: 'crunchkings', when: '2026-12-09 00:01', kind: 'update', title: 'Painted arenas, skid marks and paint jobs',
+    notes: ['Every arena has painted floor art, and skid marks, scorch marks and paint splats build up as you play',
+      'Skies, mountains, billboards, flags and floodlights around the arenas',
+      '11 paint jobs to pick in the garage, on glossy paint that scratches when you are hit'] },
   { game: 'overforge', when: '2026-12-09 11:16', kind: 'fix', title: 'Factories you leave half-built now tell you',
     notes: ['A factory your builder walked away from shows “Unfinished” on the map and in its panel, with how to finish it',
       'Units queued in an unfinished factory start as soon as it is done',
