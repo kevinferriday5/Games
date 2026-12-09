@@ -261,7 +261,13 @@ CITIES.forEach(c => ADJ[c.id] = []);
 ROADS.forEach(([a, b]) => { const km = Math.round(hav(C[a], C[b]) * 1.22); ADJ[a].push({ to: b, km }); ADJ[b].push({ to: a, km }); });
 FERRIES.forEach(([a, b, f]) => { ADJ[a].push({ to: b, km: f.km, ferry: f }); ADJ[b].push({ to: a, km: f.km, ferry: f }); });
 
-function roadPath(a, b, speed) { // Dijkstra on hours
+const RPCACHE = {};
+function roadPath(a, b, speed) {
+  const k = a + b + Math.round(speed);
+  if (!(k in RPCACHE)) RPCACHE[k] = roadPathCalc(a, b, speed);
+  return RPCACHE[k];
+}
+function roadPathCalc(a, b, speed) { // Dijkstra on hours
   const dist = {}, prev = {}, done = {};
   CITIES.forEach(c => dist[c.id] = Infinity);
   dist[a] = 0;
@@ -308,6 +314,14 @@ const UPS = {
   secret: { n: 'Secret compartment', ico: '🕳️', max: 2, f: .12, d: 'Police are less likely to find dodgy cargo' },
 };
 const DEPOT_COST = 12000, DEPOT_RENT = 110;
+// Day 1 is a Monday. Work is busiest on weekday working hours, quiet at night and at weekends.
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const dowOf = t => Math.floor(t / 24) % 7;
+function demand(t) {
+  const h = t % 24, hm = (h >= 22 || h < 6) ? .35 : (h >= 8 && h < 18) ? 1.3 : .85;
+  return hm * [1, 1, 1, 1, 1.1, .6, .45][dowOf(t)];
+}
+const demandWord = t => { const x = demand(t); return x >= 1.2 ? '🔥 Busy' : x >= .7 ? 'Steady' : '😴 Quiet'; };
 const DISPATCH = [{ c: 9000, n: 'Portakabin office' }, { c: 22000, n: 'Dispatch centre' }, { c: 50000, n: 'Control tower' }];
 
 const capOf = v => VT[v.type].cap * (1 + .25 * v.up.cap);
@@ -419,7 +433,8 @@ function risks(v, job) {
 const riskTotal = r => 1 - Object.values(r).reduce((p, x) => p * (1 - x), 1);
 function plan(v, job) {
   const t = VT[v.type];
-  if (v.status !== 'idle') return { ok: false, why: v.hold > 0 && v.impound ? 'Impounded' : 'Busy' };
+  if (v.servicing) return { ok: false, why: 'In for a service (' + hrs(v.hold) + ')' };
+  if (v.status !== 'idle') return { ok: false, why: v.hold > 0 && v.impound ? 'Impounded' : v.trip ? 'On a planner run' : 'Busy' };
   if (t.local && job.kind !== 'local') return { ok: false, why: 'City jobs only' };
   if (t.local && v.city !== job.o) return { ok: false, why: 'Bike is in ' + C[v.city].n };
   if (t.air) {
@@ -470,6 +485,7 @@ function autoAllows(mode, job, p) {
 }
 function autoDispatch() {
   if (!G.autoD) return;
+  if (plannerOn()) return plannerDispatch();
   for (const v of G.vs) {
     const mode = autoOf(v);
     if (!mode || v.status !== 'idle' || v.hold > 0) continue;
@@ -488,6 +504,84 @@ function autoDispatch() {
       if (!best || special > best.special || (special === best.special && sc > best.sc)) best = { j, sc, special };
     }
     if (best) dispatch(v.id, best.j.id, true, best.special);
+  }
+}
+
+/* ---- advanced planner: fleet-wide matching, timed services, repositioning */
+const PLAN_COST = 40000, PLAN_FEE = 250;
+const PC = { margin: .9, fit: .3, spec: 1.4, next: .04, repo: 4, repoMin: 2, svcDep: 85, svcRun: 70 };
+const plannerOn = () => !!(G.autoD && G.plan && G.planOn);
+function sendTrip(v, steps, why, after) {
+  v.status = 'busy'; v.job = null; v.steps = steps; v.si = 0; v.sp = 0; v.dropTotal = 0; v.dropDone = 0;
+  v.trip = why; v.after = after || null; v.idleSince = null; fleetVer++;
+}
+function nearestDepot(v) {
+  let best = null;
+  for (const c of G.depots) {
+    if (VT[v.type].air && !C[c].air) continue;
+    const st = routeSteps(v, v.city, c, false); if (!st || !st.length) continue;
+    const h = st.reduce((a, x) => a + x.h, 0);
+    if (!best || h < best.h) best = { c, h, steps: st };
+  }
+  return best;
+}
+function plannerDispatch() {
+  const quiet = demand(G.t) < .7;
+  const idle = G.vs.filter(v => autoOf(v) && v.status === 'idle' && v.hold <= 0);
+  if (!idle.length) return;
+  // 1. services: cheap at a depot in quiet hours; only urgent ones in busy hours
+  for (const v of idle) {
+    const atDep = G.depots.includes(v.city), c = repairCost(v);
+    if (v.idleSince == null) v.idleSince = G.t;
+    if (v.cond >= 99.5 || G.cash < c + 1000) { v.after = null; continue; }
+    if (v.after === 'service' && atDep) { v.after = null; repair(v.id, 'plan'); continue; }
+    if (v.cond < 40) { repair(v.id, 'plan'); continue; }
+    if (quiet && atDep && v.cond < PC.svcDep) { repair(v.id, 'plan'); continue; }
+    if (quiet && !atDep && v.cond < PC.svcRun && !VT[v.type].local) {
+      const d = nearestDepot(v);
+      if (d && d.h <= 3.5) { sendTrip(v, d.steps, `Heading to the ${C[d.c].n} depot for a service`, 'service'); G.st.planRuns = (G.st.planRuns || 0) + 1; log(`🧠 ${v.name} is off to the ${C[d.c].n} depot for a service while it’s quiet.`); }
+    }
+  }
+  // 2. jobs: score every vehicle against every job, then hand out the best matches first
+  const free = idle.filter(v => v.status === 'idle' && v.hold <= 0);
+  const pairs = [];
+  for (const v of free) {
+    const mode = autoOf(v), sp = specialsOf(v), cap = capOf(v);
+    for (const j of G.jobs) {
+      const p = plan(v, j);
+      if (!p.ok || p.eta > j.limit * PC.margin || !autoAllows(mode, j, p)) continue; // keeps a 10% safety margin
+      const r = riskTotal(p.risk), profit = (j.pay - p.cost) * (1 - r * .9);
+      if (profit <= 0) continue;
+      const special = j.tags.some(t => sp.includes(t));
+      let sc = profit / Math.max(.5, p.eta);
+      sc *= 1 - PC.fit + PC.fit * Math.min(1, j.w / cap * 4);                 // right-sized vehicle for the load
+      if (special) sc *= PC.spec;                                      // what it was upgraded for
+      const next = G.jobs.filter(x => x !== j && x.o === j.d && x.w <= cap).length;
+      sc *= 1 + Math.min(5, next) * PC.next + (G.depots.includes(j.d) ? .05 : 0); // ends where more work is
+      pairs.push({ v, j, sc, special });
+    }
+  }
+  pairs.sort((a, b) => b.sc - a.sc);
+  const usedV = new Set(), usedJ = new Set();
+  for (const pr of pairs) {
+    if (usedV.has(pr.v.id) || usedJ.has(pr.j.id)) continue;
+    usedV.add(pr.v.id); usedJ.add(pr.j.id);
+    dispatch(pr.v.id, pr.j.id, 'plan', pr.special);
+  }
+  // 3. a vehicle idle for 4+ hours moves empty to where the work is
+  for (const v of free) {
+    if (usedV.has(v.id) || v.status !== 'idle' || v.hold > 0 || VT[v.type].local) continue;
+    if (G.t - v.idleSince < PC.repo) continue;
+    let best = null;
+    for (const c of CITIES) {
+      if (c.id === v.city || (VT[v.type].air && !c.air)) continue;
+      const n = G.jobs.filter(j => j.o === c.id && j.w <= capOf(v)).length; if (n < PC.repoMin) continue;
+      const st = routeSteps(v, v.city, c.id, false); if (!st) continue;
+      const h = st.reduce((a, x) => a + x.h, 0); if (h > 4) continue;
+      const sc = n / (1 + h); if (!best || sc > best.sc) best = { c: c.id, steps: st, sc, n };
+    }
+    if (best) { sendTrip(v, best.steps, `Moving empty to ${C[best.c].n}, where the work is`); G.st.planRuns = (G.st.planRuns || 0) + 1; log(`🧠 ${v.name} is moving empty to ${C[best.c].n} (${best.n} jobs waiting there).`); }
+    else v.idleSince = G.t - 2; // look again in a couple of hours
   }
 }
 
@@ -526,12 +620,12 @@ function dispatch(vid, jid, auto, special) {
   const r = p.risk; let out = null;
   for (const k of ['police', 'hijack', 'theft', 'accident', 'damage']) if (r[k] && Math.random() < r[k]) { out = { k, at: k === 'damage' ? 1 : rnd(.15, .85) }; break; }
   job.out = out;
-  v.job = job; v.steps = p.steps; v.si = 0; v.sp = 0; v.status = 'busy';
+  v.job = job; v.steps = p.steps; v.si = 0; v.sp = 0; v.status = 'busy'; v.trip = null; v.idleSince = null;
   v.dropTotal = p.steps.filter(s => s.drop).reduce((s, x) => s + x.h, 0); v.dropDone = 0;
   if (!auto || sel.job === job.id) sel.job = null;
   fleetVer++;
   if (!auto) sfx('go');
-  log(`${auto ? '🤖 ' : ''}${special ? '⭐ ' : ''}${VT[v.type].ico} ${v.name} took ${job.cargo} (${C[job.o].n} → ${C[job.d].n}) for ${money(job.pay)}.`);
+  log(`${auto === 'plan' ? '🧠 ' : auto ? '🤖 ' : ''}${special ? '⭐ ' : ''}${VT[v.type].ico} ${v.name} took ${job.cargo} (${C[job.o].n} → ${C[job.d].n}) for ${money(job.pay)}.`);
   if (!auto) { save(); render(); }
 }
 
@@ -561,7 +655,7 @@ function tick(dt) {
   G.t += dt;
   for (const v of G.vs) vehicleTick(v, dt);
   // new jobs
-  G.genAcc += dt * (2.3 + G.disp * .7) * (.75 + G.rep / 120);
+  G.genAcc += dt * (2.3 + G.disp * .7) * (.75 + G.rep / 120) * demand(G.t) * 1.3;
   while (G.genAcc >= 1) { G.genAcc--; genJob(); }
   const n = G.jobs.length;
   G.jobs = G.jobs.filter(j => j.exp > G.t);
@@ -572,7 +666,7 @@ function vehicleTick(v, dt) {
   while (rem > 1e-9) {
     if (v.hold > 0) {
       const u = Math.min(rem, v.hold); v.hold -= u; rem -= u;
-      if (v.hold <= 1e-9) { v.hold = 0; if (v.impound) { v.impound = false; log(`${v.name} is released from the police pound.`); fleetVer++; } }
+      if (v.hold <= 1e-9) { v.hold = 0; if (v.servicing) { v.servicing = false; log(`${v.name} is back from its service.`); fleetVer++; } if (v.impound) { v.impound = false; log(`${v.name} is released from the police pound.`); fleetVer++; } }
       continue;
     }
     if (v.status !== 'busy') return;
@@ -627,7 +721,7 @@ function repHit(n) { G.rep = Math.max(0, G.rep - n); }
 function repGain(n) { G.rep = Math.min(100, G.rep + n * (1 - G.rep / 115)); }
 function finishJob(v) {
   delete apUntil[v.id];
-  const j = v.job; v.status = 'idle'; v.steps = []; v.si = 0; v.sp = 0; v.job = null; fleetVer++;
+  const j = v.job; v.status = 'idle'; v.steps = []; v.si = 0; v.sp = 0; v.job = null; v.trip = null; v.idleSince = G.t; fleetVer++;
   if (!j) return;
   v.city = j.d; v.jobs++;
   if (j.failed) { G.st.fails++; log(`${v.name} reached ${C[j.d].n} with nothing to deliver.`, 'b'); return; }
@@ -651,12 +745,13 @@ function endOfDay() {
   const fleetVal = G.vs.reduce((s, v) => s + v.val, 0);
   const ins = G.ins ? Math.round(60 + fleetVal * .0007) : 0;
   const intr = Math.round(G.loan * .0035);
-  spend(up + rent + ins + intr);
+  const pfee = plannerOn() ? PLAN_FEE : 0;
+  spend(up + rent + ins + intr + pfee);
   G.vs.forEach(v => v.val *= .995);
   G.heat = Math.max(0, G.heat - 3);
   const r = G.today.rev, c = G.today.cost;
   G.hist.push({ day, rev: r, cost: c, cash: G.cash });
-  log(`Day ${day} closed. Takings ${money(r)}, costs ${money(c)} (wages & upkeep ${money(up)}${rent ? ', depot rent ' + money(rent) : ''}${ins ? ', insurance ' + money(ins) : ''}, loan interest ${money(intr)}).`);
+  log(`Day ${day} closed. Takings ${money(r)}, costs ${money(c)} (wages & upkeep ${money(up)}${rent ? ', depot rent ' + money(rent) : ''}${ins ? ', insurance ' + money(ins) : ''}${pfee ? ', planner ' + money(pfee) : ''}, loan interest ${money(intr)}).`);
   note(`📒 Day ${day} done: takings ${money(r)}, costs ${money(c)}. Net ${money(r - c)}.`, r - c >= 0 ? 'g' : '');
   G.today = { rev: 0, cost: 0 };
   // overdrawn?
@@ -690,10 +785,13 @@ function sellVehicle(id) {
     log(`Sold ${v.name} for ${money(p)}.`); save(); render();
   });
 }
+const serviceHours = v => G.depots.includes(v.city) ? 2 : 3;
 function repair(id, auto) {
   const v = G.vs.find(x => x.id === id), c = v && repairCost(v);
   if (!v || v.status !== 'idle' || v.hold > 0 || G.cash < c || v.cond >= 99.5) return;
-  spend(c); v.cond = 100; fleetVer++; log(`${auto ? '🤖 ' : ''}Serviced ${v.name} for ${money(c)}.`);
+  const h = serviceHours(v);
+  spend(c); v.cond = 100; v.hold = h; v.servicing = true; v.idleSince = null; fleetVer++;
+  log(`${auto === 'plan' ? '🧠 ' : auto ? '🤖 ' : ''}${v.name} is in for a service in ${C[v.city].n}: ${money(c)}, ${h} hours (${demandWord(G.t).replace(/[^A-Za-z]/g, '').toLowerCase()} time).`);
   if (!auto) { sfx('go'); save(); render(); }
 }
 function upgrade(id, k) {
@@ -714,6 +812,8 @@ function buyCo(k) {
   else if (k === 'disp' && G.disp < 3 && G.cash >= DISPATCH[G.disp].c) { spend(DISPATCH[G.disp].c); G.disp++; log(`Built the ${DISPATCH[G.disp - 1].n}. More jobs on the board.`, 'g'); }
   else if (k === 'mkt') { const c = mktCost(); if (G.cash < c) return; spend(c); G.mkt++; repGain(7); log(`Ran an advertising campaign. Reputation up.`, 'g'); }
   else if (k === 'autod' && !G.autoD && G.cash >= AUTO_COST) { spend(AUTO_COST); G.autoD = true; fleetVer++; log('Installed the auto-dispatch system. Set each vehicle to Safe, Mid or Risky in the Fleet tab.', 'g'); }
+  else if (k === 'plan' && G.autoD && !G.plan && G.cash >= PLAN_COST) { spend(PLAN_COST); G.plan = true; G.planOn = true; fleetVer++; log('Installed the advanced planner. It now runs every vehicle on auto.', 'g'); }
+  else if (k === 'planToggle' && G.plan) { G.planOn = !G.planOn; fleetVer++; log(G.planOn ? 'Advanced planner switched on.' : 'Advanced planner switched off: vehicles on auto pick their own jobs again, and there’s no daily fee.'); }
   else if (k === 'ins') { G.ins = !G.ins; log(G.ins ? 'Took out fleet insurance.' : 'Cancelled fleet insurance.'); }
   else if (k === 'bribe') { const c = bribeCost(); if (G.cash < c || G.heat < 1) return; spend(c); G.heat = Math.max(0, G.heat - 40); log('Bought a solicitor a very long lunch. Heat down.'); }
   else return;
@@ -846,8 +946,8 @@ function highlightJob(job) {
 function renderStats() {
   const nw = netWorth();
   const day = Math.min(DAYS, dayOf(G.t)), hr = G.t % 24, sun = hr >= 6 && hr < 20 ? '☀️' : '🌙';
-  let h = `<div class="st"><small>Day</small><b>${day} / ${DAYS}</b></div>
-    <div class="st"><small>Time</small><b>${sun} ${clock(G.t)}</b></div>
+  let h = `<div class="st"><small>Day</small><b>${DOW[dowOf(Math.min(G.t, DAYS * 24 - .01))]} ${day} / ${DAYS}</b></div>
+    <div class="st" title="Work is busiest 8am–6pm on weekdays, quiet at night and at weekends"><small>Time · ${demandWord(G.t)}</small><b>${sun} ${clock(G.t)}</b></div>
     <div class="st"><small>Cash</small><b style="color:${G.cash < 0 ? 'var(--bad)' : 'inherit'}">${money(G.cash)}</b></div>
     <div class="st"><small>Loan</small><b>${money(G.loan)}</b></div>
     <div class="st"><small>Net worth</small><b>${money(nw)}</b></div>
@@ -928,17 +1028,18 @@ function fleetHTML() {
       const what = { drive: `Driving to ${C[s.b] ? C[s.b].n : ''}`, ferry: `On the ${s.fn}`, fly: `Flying to ${C[s.b] ? C[s.b].n : ''}`, load: `Loading in ${C[s.a].n}`, unload: `Unloading in ${C[s.a].n}`, local: `Delivering around ${C[s.a].n}` }[s.k] || '';
       const due = v.job && !v.job.failed ? (G.t + left > v.job.due ? ` <span class="warn">running late</span>` : ` <span class="good">on time</span>`) : '';
       status = `${v.hold > 0 ? '<span class="warn">⏸ Delayed</span> · ' : ''}${what} · <b>${esc(v.job ? v.job.cargo : '')}</b> to ${v.job ? C[v.job.d].n : ''} · ${hrs(left)} left${v.job && v.job.failed ? ' <span class="bad">(cargo lost)</span>' : due}`;
-    } else status = v.hold > 0 ? `<span class="warn">Held up in ${C[v.city].n}: ${hrs(v.hold)}</span>` : `<span class="good">Idle in ${C[v.city].n}</span>`;
+    } else status = v.servicing ? `<span class="warn">🔧 In for a service in ${C[v.city].n}: ${hrs(v.hold)} left</span>` : v.hold > 0 ? `<span class="warn">Held up in ${C[v.city].n}: ${hrs(v.hold)}</span>` : `<span class="good">Idle in ${C[v.city].n}</span>`;
+    if (v.status === 'busy' && !v.job && v.trip) { const left = v.steps.slice(v.si).reduce((a, x) => a + x.h, 0) - v.sp + v.hold; status = `🧠 ${esc(v.trip)} · ${hrs(left)} left`; }
     const rc = repairCost(v), canFix = v.status === 'idle' && !v.hold && v.cond < 99.5;
     const open = sel.upV === v.id;
     const am = autoOf(v);
-    h += `<div class="card fv"><div class="top"><div class="nm">${t.ico} ${esc(v.name)}${am ? `<span class="abadge" style="background:${AUTO[am].c}">🤖 ${AUTO[am].n}</span>` : ''} <span class="sub">${t.n}</span></div><div class="sub">${Math.round(v.odo).toLocaleString('en-GB')} km · ${v.jobs} jobs</div></div>
+    h += `<div class="card fv"><div class="top"><div class="nm">${t.ico} ${esc(v.name)}${am ? `<span class="abadge" style="background:${AUTO[am].c}">${plannerOn() ? '🧠' : '🤖'} ${AUTO[am].n}</span>` : ''} <span class="sub">${t.n}</span></div><div class="sub">${Math.round(v.odo).toLocaleString('en-GB')} km · ${v.jobs} jobs</div></div>
       <div style="font-size:13px;margin-top:3px">${status}</div>
       <div class="sub" style="margin-top:4px">Capacity <b>${kg(capOf(v))}</b> · Speed <b>${Math.round(spdOf(v))} km/h</b> · Fuel <b>£${fuelOf(v).toFixed(2)}/km</b> · Upkeep <b>${money(t.upkeep)}/day</b></div>
       <div class="sub" style="margin-top:3px">Condition ${Math.round(v.cond)}%</div><div class="meter"><i style="width:${v.cond}%;background:${v.cond > 70 ? 'var(--ok)' : v.cond > 40 ? '#ef6c00' : 'var(--bad)'}"></i></div>
       <div class="btns">
         <button class="btn sm ${open ? 'dark' : ''}" data-a="ups" data-v="${v.id}">${open ? 'Hide upgrades' : '🔧 Upgrades'}</button>
-        <button class="btn sm ghost" data-a="fix" data-v="${v.id}" ${canFix && G.cash >= rc ? '' : 'disabled'}>Service ${v.cond < 99.5 ? money(rc) : '(as new)'}</button>
+        <button class="btn sm ghost" data-a="fix" data-v="${v.id}" ${canFix && G.cash >= rc ? '' : 'disabled'}>Service${v.cond < 99.5 ? ' · ' + serviceHours(v) + 'h' : ''} ${v.cond < 99.5 ? money(rc) : '(as new)'}</button>
         <button class="btn sm ghost" data-a="sell" data-v="${v.id}" ${v.status === 'idle' && !v.hold && G.vs.length > 1 ? '' : 'disabled'}>Sell ${money(resale(v))}</button>
       </div>
       ${G.autoD ? specialLine(v, am) : ''}
@@ -992,6 +1093,9 @@ function companyHTML() {
       ${G.disp < 3 ? `<div class="btns"><button class="btn sm" data-a="disp" ${G.cash >= DISPATCH[G.disp].c ? '' : 'disabled'}>Build ${DISPATCH[G.disp].n} · ${money(DISPATCH[G.disp].c)}</button></div>` : ''}</div>
     <div class="card"><b>🤖 Auto-dispatch system</b> ${G.autoD ? '<span class="good">✓ Installed</span>' : ''}<br><span class="sub">Lets vehicles pick their own jobs while you’re busy. Switch each one to <b>Safe</b> (no risk), <b>Mid</b> (up to 15% risk) or <b>Risky</b> (anything, dodgy parcels too) in the Fleet tab. It only takes jobs it can deliver on time and at a profit, and books a service when a vehicle drops below 50%. Vehicles go for the loads they’re built for first: urgent jobs for motorbikes, cold chain for a fridge, high value for security, fragile for suspension, dodgy crates for a secret compartment.</span>
       ${G.autoD ? `<div class="sub" style="margin-top:4px">${G.vs.filter(v => autoOf(v)).length} of ${G.vs.length} vehicles on auto.</div>` : `<div class="btns"><button class="btn sm" data-a="autod" ${G.cash >= AUTO_COST ? '' : 'disabled'}>Install · ${money(AUTO_COST)}</button></div>`}</div>
+    <div class="card"><b>🧠 Advanced planner</b> ${G.plan ? (G.planOn ? '<span class="good">✓ Running</span>' : '<span class="warn">Switched off</span>') : ''}<br><span class="sub">An upgrade for auto-dispatch. Instead of each vehicle grabbing the best job it can see, the planner matches the whole fleet at once: the right-sized vehicle for each load, special loads weighed against pay, a 10% safety margin on deadlines, and jobs that finish where more work is waiting. It books services for quiet times (nights and weekends) at a depot, where they’re cheaper, and moves vehicles that have sat idle for 4 hours to where the work is.<br>It costs <b>${money(PLAN_FEE)} a day</b> while switched on, and it plays safe, so with a small fleet or careful hands-on play it may not pay for itself.</span>
+      ${!G.plan ? `<div class="btns"><button class="btn sm" data-a="plan" ${G.autoD && G.cash >= PLAN_COST ? '' : 'disabled'}>${G.autoD ? 'Install · ' + money(PLAN_COST) : 'Needs auto-dispatch first'}</button></div>`
+        : `<div class="btns"><button class="btn sm ${G.planOn ? 'ghost' : ''}" data-a="planToggle">${G.planOn ? 'Switch off (save £' + PLAN_FEE + '/day)' : 'Switch on'}</button></div>${G.st.planRuns ? `<div class="sub" style="margin-top:4px">Planner trips so far: ${G.st.planRuns}</div>` : ''}`}</div>
     <div class="card"><b>🛡️ Fleet insurance</b> ${G.ins ? '<span class="good">✓ Covered</span>' : ''}<br><span class="sub">Pays 75% of what you owe when high-value cargo is stolen and half of spill clean-ups. Costs about ${money(60 + G.vs.reduce((s, v) => s + v.val, 0) * .0007)} a day.</span>
       <div class="btns"><button class="btn sm ${G.ins ? 'ghost' : ''}" data-a="ins">${G.ins ? 'Cancel insurance' : 'Take out insurance'}</button></div></div>
     <div class="card"><b>📣 Advertising campaign</b><br><span class="sub">Boosts reputation. Higher reputation means more jobs, better pay (×${repMult().toFixed(2)} now), high-value jobs from ⭐20 and air freight from ⭐30.</span>
@@ -1079,6 +1183,8 @@ function help() {
    <li><b>Grow:</b> buy bigger vehicles, open depots, build a dispatch office for more jobs, and get to ⭐30 for air freight. A cargo plane makes serious money.</li>
    <li><b>⏸ Auto-pause</b> (top right) stops the clock whenever a free vehicle could take a new job.</li>
    <li><b>🤖 Auto-dispatch</b> (Company tab) lets vehicles find their own jobs. Set each one to Safe, Mid or Risky in the Fleet tab. They hunt for their ⭐ special loads first: urgent jobs for 🏍️ motorbikes, and the loads their upgrades are made for.</li>
+   <li><b>🧠 Advanced planner</b> (Company tab, after auto-dispatch) runs the whole auto fleet together and times services. It has a daily fee, so switch it off when it isn’t earning its keep.</li>
+   <li><b>Busy and quiet times:</b> day 1 is a Monday. Most jobs come in 8am–6pm on weekdays; nights and weekends are quiet (Sunday quietest). A service takes 2 hours at a depot or 3 hours anywhere else, so quiet times are the time to do it.</li>
    <li><b>🏍️ Motorbikes</b> are cheap and very fast, carry small parcels anywhere, and are perfect for ⏱️ urgent jobs.</li>
    <li>Ferries link Dover–Calais, Liverpool–Dublin and Glasgow–Belfast.</li>
   </ul>
@@ -1138,7 +1244,7 @@ function startNew() {
   save(); startPlay(); help();
 }
 function startPlay() {
-  apSeen = {}; apUntil = {};
+  apSeen = {}; apUntil = {}; $('#toasts').innerHTML = '';
   $('#title').classList.add('hidden'); $('#game').classList.remove('hidden');
   vehEls = {}; drawMap(); boardVer++; fleetVer++; render(); setSpeed(0);
 }

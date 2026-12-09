@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'parcelrush', when: '2026-12-09 16:10', kind: 'update', title: 'Advanced planner, busy hours and timed services',
+    notes: ['New 🧠 Advanced planner (Company tab, after auto-dispatch): plans the whole auto fleet together, picks the right vehicle for each load and keeps a safety margin on deadlines',
+      'It books services for quiet times at your depots and moves idle vehicles to where the work is. It costs £250 a day while switched on, so it pays off with a big fleet',
+      'The week now has a rhythm: day 1 is a Monday, weekdays 8am–6pm are busy, nights and weekends are quiet',
+      'A service now takes 2 hours at a depot or 3 hours elsewhere, so pick your moment'] },
   { game: 'parcelrush', when: '2026-12-09 15:05', kind: 'update', title: 'Motorbikes, auto-pause and auto-dispatch',
     notes: ['New 🏍️ Courier Motorbike: cheap, the fastest thing on the road, and made for ⏱️ urgent jobs',
       'More small urgent parcels between cities for motorbikes to grab',
