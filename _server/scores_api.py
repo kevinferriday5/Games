@@ -1327,13 +1327,29 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def restart_when_changed():
+    # When a new version is pulled, exit so systemd starts it. Exit code 3 (not 0) so the service comes back
+    # even if the unit only has Restart=on-failure. A new file that doesn't compile is skipped (the old code
+    # keeps running) instead of taking the scores down.
+    import py_compile
     path = os.path.abspath(__file__)
     start = os.path.getmtime(path)
     while True:
         time.sleep(20)
         try:
-            if os.path.getmtime(path) != start:
-                os._exit(0)
+            now = os.path.getmtime(path)
+            if now == start:
+                continue
+            time.sleep(3)                     # let git finish writing the file
+            if os.path.getmtime(path) != now:
+                continue
+            try:
+                py_compile.compile(path, cfile=os.path.join(os.path.dirname(path), ".restart-check.pyc"), doraise=True)
+            except Exception as e:
+                print("new scores_api.py doesn't compile, keeping the old one running:", e, flush=True)
+                start = now
+                continue
+            print("scores_api.py changed, restarting", flush=True)
+            os._exit(3)
         except OSError:
             pass
 
