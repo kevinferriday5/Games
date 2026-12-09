@@ -72,7 +72,7 @@ player's browser runs the game (the host) and the others send it their moves:
                    quick: join the fullest open public room of that game, or make one;
                    create: make a private room with a 4-letter code; code: join by code.
                    Returns {room, code, host, members, seq}. The first member is host;
-                   if the host goes quiet for 8 s the next member becomes host.
+                   if the host goes quiet for 15 s (or leaves) the next member becomes host.
   POST arena/sync  {"uid","room","since","wait","msgs":[{"to":"host"|"all"|uid,"k":key,"d":data}]}
                    sends messages and returns everything for you after `since`, waiting up
                    to `wait` ms (max 1000) when there is nothing yet. A message with a key
@@ -375,7 +375,7 @@ def live_poll(q):
 # ---------------------------------------------------------------- arena rooms (memory only)
 ARENA_MAX_PER_MIN = 15000        # 4 players at ~20 requests a second each, possibly from one household
 ARENA_MAX_MEMBERS = 4
-ARENA_QUIET = 8                  # seconds without a sync before a member is dropped
+ARENA_QUIET = 15                 # seconds without a sync before a member is dropped (closing the tab sends leave at once)
 ARENA_LOG = 900                  # messages kept per room
 ARENA_KEEP = 12                  # seconds an unkeyed message is kept
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
