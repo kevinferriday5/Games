@@ -291,7 +291,8 @@ const PAINTS = [0xff3b3b, 0xffb020, 0xffe23f, 0x4be37a, 0x1fc8c8, 0x38b6ff, 0x5b
 function stats(lo) {
   const B = BODIES[lo.body] || BODIES.bruiser, L = lo.lv;
   return {
-    hw: B.hw, hl: B.hl, tall: B.tall,
+    // hit box = the whole car you see: body plus wheels sticking out, plus the bumper (bigger bumper, longer box)
+    hw: B.hw + .27 + .016 * L.wheels, hl: B.hl + .2 + .05 * L.bumper, tall: B.tall,
     mass: B.mass * (1 + .05 * L.armor),
     vmax: 26 + 1.7 * L.engine,
     eng: 17 * (1 + .12 * L.engine) * B.acc,
@@ -475,8 +476,7 @@ const MAPS = {
       { t: 'box', x: 26, z: 0, hw: 2.6, hl: 14, a: 0, h: 0, col: 0xc04040, deep: 1 }, { t: 'box', x: -26, z: 0, hw: 2.6, hl: 14, a: 0, h: 0, col: 0xc04040, deep: 1 },
       { t: 'box', x: 0, z: 0, hw: 7, hl: 7, a: 0, h: 0, col: 0x3a8f5a, deep: 60 },
       { t: 'box', x: 0, z: 15.5, hw: 1.8, hl: 9, a: 0, h: 0, col: 0xd9a400, deep: .6 }, { t: 'box', x: 0, z: -15.5, hw: 1.8, hl: 9, a: 0, h: 0, col: 0xd9a400, deep: .6 },
-      { t: 'box', x: 15.5, z: 0, hw: 9, hl: 1.8, a: 0, h: 0, col: 0xd9a400, deep: .6 }, { t: 'box', x: -15.5, z: 0, hw: 9, hl: 1.8, a: 0, h: 0, col: 0xd9a400, deep: .6 },
-      { t: 'ramp', x: -30, z: -30, hw: 3, hl: 4, a: PI / 4, h: 1.2 }, { t: 'ramp', x: 30, z: 30, hw: 3, hl: 4, a: -3 * PI / 4, h: 1.2 }],
+      { t: 'box', x: 15.5, z: 0, hw: 9, hl: 1.8, a: 0, h: 0, col: 0xd9a400, deep: .6 }, { t: 'box', x: -15.5, z: 0, hw: 9, hl: 1.8, a: 0, h: 0, col: 0xd9a400, deep: .6 }],
     walls: null, safe: [[-26, -26], [26, -26], [-26, 26], [26, 26]],
     way: [[-26, -26], [26, -26], [-26, 26], [26, 26], [0, 26], [0, -26], [26, 0], [-26, 0], [0, 0]],
     spawn: listSpawns([[-30, -30], [30, 30], [30, -30], [-30, 30], [-20, -32], [32, 20], [20, -32], [-32, 20], [-32, -20], [20, 32], [32, -20], [-20, 32]]),
@@ -514,7 +514,7 @@ const MAPS = {
     theme: { sky: 0x9fc6e6, fog: 0xcfe0ee, floor: 0x6f7680, side: 0x4a4f57, below: 'water', wall: [0x2b6cb0, 0xf2f2f2] },
     floor: [{ t: 'box', x: 0, z: 0, hw: 58, hl: 44, a: 0, h: 0 },
       ...[-30, -10, 10, 30].flatMap((x, i) => [-18, 18].map((z, k) => ({ t: 'box', x, z, hw: 3.1, hl: 7.5, a: 0, h: 2.6, cont: 1, col: CONT_COLS[(i * 2 + k) % CONT_COLS.length] }))),
-      { t: 'ramp', x: -10, z: -31.5, hw: 3.1, hl: 6, a: 0, h: 2.6 }, { t: 'ramp', x: 30, z: 31.5, hw: 3.1, hl: 6, a: PI, h: 2.6 }],
+      { t: 'ramp', x: -10, z: -31.5, hw: 3.1, hl: 6, a: 0, h: 2.6 }, { t: 'ramp', x: 10, z: 31.5, hw: 3.1, hl: 6, a: PI, h: 2.6 }],
     pads: [{ x: 0, z: 0, a: PI / 2, hw: 2.5, hl: 5 }, { x: 20, z: 36, a: -PI / 2, hw: 2.5, hl: 5 }, { x: -20, z: -36, a: PI / 2, hw: 2.5, hl: 5 }],
     walls: { t: 'rect', hw: 58, hl: 44 }, spawn: n => rectSpawns(n, 50, 36),
     props(r, add) { for (let i = 0; i < 8; i++) add('barrel', null, null, 0, 8, 50); for (let i = 0; i < 8; i++) add('crate', null, null, null, 8, 50); for (let i = 0; i < 6; i++) add('cone', null, null, 0, 8, 50); } },
@@ -535,6 +535,9 @@ function pieceH(p, x, z) {
   const s = Math.sin(p.a), c = Math.cos(p.a), lx = dx * c - dz * s, lz = dx * s + dz * c;
   if (Math.abs(lx) > p.hw || Math.abs(lz) > p.hl) return -Infinity;
   return p.t === 'ramp' ? (p.b || 0) + (p.h - (p.b || 0)) * (lz + p.hl) / (2 * p.hl) : p.h;
+}
+function groundAt(x, z, maxH) { // highest floor under (x, z) that a car could be standing on from height maxH
+  let h = -Infinity; for (const p of MAP.floor) { const v = pieceH(p, x, z); if (v > h && v <= maxH) h = v; } return h;
 }
 function ground(x, z) { let h = -Infinity; for (const p of MAP.floor) { const v = pieceH(p, x, z); if (v > h) h = v; } return h; }
 
@@ -583,7 +586,7 @@ function spawnProps(seed) {
         const t = r() * TAU, d = rmin + r() * (rmax - rmin);
         let px = Math.sin(t) * d, pz = Math.cos(t) * d;
         if (MAP.walls && MAP.walls.t === 'rect') { px = (r() * 2 - 1) * (MAP.walls.hw - 6); pz = (r() * 2 - 1) * (MAP.walls.hl - 6); }
-        if (free(px, pz, 2)) { x = px; z = pz; break; }
+        if (free(px, pz, 2) && (kind !== 'barrel' || spawns.every(s => (s.x - px) ** 2 + (s.z - pz) ** 2 > 144))) { x = px; z = pz; break; }
       }
       if (x == null) return;
     }
@@ -728,7 +731,7 @@ function inertCar(c, dt) {
 }
 function integrate(b, dt) { b.x += b.vx * dt; b.z += b.vz * dt; b.a += b.w * dt; if (b.a > PI * 8 || b.a < -PI * 8) b.a = wrapA(b.a); }
 function vert(b, dt) {
-  const gh = ground(b.x, b.z);
+  const gh = groundAt(b.x, b.z, b.y + .7);
   if (b.grounded) {
     if (gh < b.y - .4) b.grounded = false;
     else { b.vy = clamp((gh - b.y) / dt, -3, 14); b.y = gh; return 0; }
@@ -745,9 +748,9 @@ function tilt(c, dt) {
   if (c.grounded) {
     const sa = Math.sin(c.a), ca = Math.cos(c.a);
     let tp = 0, tr = 0;
-    const hF = ground(c.x + sa * 1.4, c.z + ca * 1.4), hB = ground(c.x - sa * 1.4, c.z - ca * 1.4);
+    const hF = groundAt(c.x + sa * 1.4, c.z + ca * 1.4, c.y + .7), hB = groundAt(c.x - sa * 1.4, c.z - ca * 1.4, c.y + .7);
     if (hF > -1e3 && hB > -1e3) tp = -Math.atan((hF - hB) / 2.8);
-    const hR = ground(c.x + ca * 1, c.z - sa * 1), hL = ground(c.x - ca * 1, c.z + sa * 1);
+    const hR = groundAt(c.x + ca * 1, c.z - sa * 1, c.y + .7), hL = groundAt(c.x - ca * 1, c.z + sa * 1, c.y + .7);
     if (hR > -1e3 && hL > -1e3) tr = Math.atan((hL - hR) / 2);
     const vf = c.vx * sa + c.vz * ca;
     tr += clamp(c.w * vf * .006, -.12, .12);
@@ -781,10 +784,12 @@ function launch(c, dv, by, nx, nz) { // c was hit hard: pop it into the air and 
 }
 
 // ------------------------------------------------------------------ props
-function propStep(p, dt) {
-  if (p.gone || p.out) return;
-  if (p.sleep && p.grounded) return;
+function propForces(p, dt) {
+  if (p.gone || p.out || (p.sleep && p.grounded)) return;
   if (p.grounded) { const k = Math.exp(-2.4 * dt); p.vx *= k; p.vz *= k; p.w *= Math.exp(-3 * dt); }
+}
+function propMove(p, dt) {
+  if (p.gone || p.out || (p.sleep && p.grounded)) return;
   integrate(p, dt);
   vert(p, dt);
   if (p.y < -8) { p.out = true; p.dirty = true; }
@@ -801,9 +806,10 @@ function collideAll() {
   for (const p of PROPS) if (!p.gone && !p.out) bodies.push(p);
   const n = bodies.length;
   for (let i = 0; i < n; i++) {
-    const A = bodies[i], oa = own(A), ra = rad(A);
+    const A = bodies[i], ra = rad(A), oa0 = own(A) || A.predT > 0;
     for (let j = i + 1; j < n; j++) {
-      const B = bodies[j], ob = own(B);
+      const B = bodies[j];
+      let oa = oa0, ob = own(B) || B.predT > 0;
       if (!oa && !ob) continue;
       if (A.kind === 'prop' && B.kind === 'prop' && A.sleep && B.sleep) continue;
       const dx = B.x - A.x, dz = B.z - A.z, rr = ra + rad(B);
@@ -814,6 +820,10 @@ function collideAll() {
       else if (A.shape === 'circle' && B.shape === 'circle') ct = circleCircle(A, B);
       else { if (A.shape === 'circle') { X = B; Y = A; ox = ob; oy = oa; } ct = circleBox(Y, X); }
       if (!ct) continue;
+      if (MODE !== 'solo' && ox !== oy && !(window.CK && CK.noPredict)) {   // online: move what my car hits straight away too; its owner's update takes over a moment later
+        const mine = ox ? X : Y, other = ox ? Y : X;
+        if (mine.kind === 'car' && own(mine)) { other.predT = other.kind === 'car' ? .3 : .8; if (other.kind === 'prop') other.sleep = false; ox = oy = true; }
+      }
       const pre = X.kind === 'car' && Y.kind === 'car'
         ? [Math.max(0, X.vx * ct.nx + X.vz * ct.nz), Math.max(0, -(Y.vx * ct.nx + Y.vz * ct.nz))] : null;
       const e = X.kind === 'car' && Y.kind === 'car' ? .32 : X.kind === 'prop' && Y.kind === 'prop' ? .2 : (X.kind === 'prop' ? X.e : Y.e);
@@ -826,7 +836,7 @@ function collideAll() {
       }
     }
   }
-  for (const b of bodies) if (own(b)) collideStatic(b);
+  for (const b of bodies) if (own(b) || b.predT > 0) collideStatic(b);
 }
 function collideStatic(b) {
   const W = MAP.walls;
@@ -2310,6 +2320,7 @@ async function netLoop() {
       handleSync(r);
     } catch (e) {
       if (NET.gen !== gen) return;
+      if (!e.status) { NET.lastErr = String(e && e.stack || e).slice(0, 400); console.warn('net', NET.lastErr); }
       NET.fails++;
       if (e.status === 404) { netLost('The room closed.'); return; }
       NET.status = 'Connection wobbly… retrying';
@@ -3125,24 +3136,40 @@ function step(dt) {
   const frozen = GS.phase === 'count' || GS.phase === 'wait';
   const me = CAR.get(MYID);
   if (me && own(me) && !me.dead) { if (window.CK && CK.botMe) { me.ai = me.ai || newAI(); aiThink(me, dt); } else Object.assign(me.inp, $('pauseov') ? { thr: 0, steer: 0, hb: 0, boost: 0 } : INPUT); }
+  // forces and steering once per step...
+  let fast = 0;
   for (const c of CARS) {
     if (c.out && c.y < -60) continue;
-    if (own(c)) {
-      if (!c.dead) { if (c.isAI) aiThink(c, dt); carDrive(c, dt, frozen); } else inertCar(c, dt);
-      integrate(c, dt);
-      const imp = vert(c, dt); if (imp > 0) landed(c, imp);
-      tilt(c, dt);
-      if (!c.out && c.y < -7) {
-        if (GS.phase === 'fight') { c.out = true; if (auth) eliminate(c, 'fell'); else if (c.id === MYID) UI.bigBanner('SPLASH!', 'You fell off', 2.5); }
-        else if (c.y < -16) respawnCar(c);   // between rounds a fall just puts you back
-      }
-    } else if (MODE === 'host') hostRemote(c, dt); else clientRemote(c, dt);
+    if (own(c)) { if (!c.dead) { if (c.isAI) aiThink(c, dt); carDrive(c, dt, frozen); } else inertCar(c, dt); }
+    else if (c.predT > 0) { c.predT -= dt; inertCar(c, dt); }
+    else if (MODE === 'host') hostRemote(c, dt); else clientRemote(c, dt);
+    fast = Math.max(fast, Math.hypot(c.vx, c.vz) + Math.abs(c.w) * c.hl);
   }
-  if (auth) {
-    for (const p of PROPS) propStep(p, dt);
-    for (let i = GS.booms.length - 1; i >= 0; i--) { const b = GS.booms[i]; b.t -= dt; if (b.t <= 0) { GS.booms.splice(i, 1); explodeAt(b.x, b.y, b.z, b.by); } }
-  } else for (const p of PROPS) clientRemote(p, dt);
-  collideAll();
+  for (const p of PROPS) {
+    if (p.gone || p.out) continue;
+    if (auth || p.predT > 0) { if (p.predT > 0) p.predT -= dt; propForces(p, dt); } else clientRemote(p, dt);
+    fast = Math.max(fast, Math.hypot(p.vx, p.vz));
+  }
+  // ...then movement and collisions in small slices, so nothing moves more than ~30 cm between checks
+  const n = clamp(Math.ceil(fast * dt / .3), 1, 6), sdt = dt / n;
+  for (let s = 0; s < n; s++) {
+    for (const c of CARS) {
+      if ((c.out && c.y < -60) || !(own(c) || c.predT > 0)) continue;
+      integrate(c, sdt);
+      const imp = vert(c, sdt); if (imp > 0) landed(c, imp);
+    }
+    for (const p of PROPS) if (auth || p.predT > 0) propMove(p, sdt);
+    collideAll();
+  }
+  for (const c of CARS) {
+    if (!own(c) || (c.out && c.y < -60)) continue;
+    tilt(c, dt);
+    if (!c.out && c.y < -7) {
+      if (GS.phase === 'fight') { c.out = true; if (auth) eliminate(c, 'fell'); else if (c.id === MYID) UI.bigBanner('SPLASH!', 'You fell off', 2.5); }
+      else if (c.y < -16) respawnCar(c);   // between rounds a fall just puts you back
+    }
+  }
+  if (auth) for (let i = GS.booms.length - 1; i >= 0; i--) { const b = GS.booms[i]; b.t -= dt; if (b.t <= 0) { GS.booms.splice(i, 1); explodeAt(b.x, b.y, b.z, b.by); } }
 }
 function respawnCar(c) {
   const sp = MAP.spawn(12)[Math.floor(Math.random() * 12)];
@@ -3224,8 +3251,8 @@ function frame(now) {
 attract();
 UI.menuInfo();
 requestAnimationFrame(frame);
-window.CK = { camHold: false, camera, get MAP() { return MAP; }, MAPS, ground, pieceH, get BOTS() { return BOTS; }, leagueRows, noRender: false, botMe: false, endFight, loadMap, buildArena, placeAtSpawns, startIntermission, setLoadout, GS, get CARS() { return CARS; }, get MODE() { return MODE; }, get MYID() { return MYID; }, get NET() { return NET; }, get PROPS() { return PROPS; }, step, CAR: () => CAR, INPUT, startCountdown, SAVE: () => SAVE, UI };
-
+window.CK = { satBox, PK, BODIES, camHold: false, camera, get MAP() { return MAP; }, MAPS, ground, pieceH, get BOTS() { return BOTS; }, leagueRows, noRender: false, botMe: false, endFight, loadMap, buildArena, placeAtSpawns, startIntermission, setLoadout, GS, get CARS() { return CARS; }, get MODE() { return MODE; }, get MYID() { return MYID; }, get NET() { return NET; }, get PROPS() { return PROPS; }, step, CAR: () => CAR, INPUT, startCountdown, SAVE: () => SAVE, UI };
+if (/[?&]norender\b/.test(location.search)) CK.noRender = true;   // test hook: run without drawing
 </script>
 </body>
 </html>
