@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'starbrawl', when: '2026-12-09 21:15', kind: 'update', title: 'Full roster battles, and the computer picks its own ships',
+    notes: ['New Full roster battle: you and the computer each get one of every ship and fight until one side has none left',
+      'The computer now chooses its own ships, and counters the ship you have out as the battle goes on (or set it to Random, or pick its ship yourself in a duel)',
+      'Fixed: after a fleet battle the result screen sometimes never appeared, so the next round could not start',
+      'Fixed: a ship that bumped into the planet could vanish from the screen'] },
   { game: 'rampartriot', when: '2026-12-09 19:00', kind: 'update', title: 'Hire hundreds, and swap out the weak ones',
     notes: ['New 👥 Battlements in the Wall tab: up to 5 rows of troops behind each other, over 300 on a full wall',
       'Troops stand closer together, so every wall holds more',

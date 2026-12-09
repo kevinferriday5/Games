@@ -129,7 +129,7 @@ const ROCKS = 6;
 function newWorld(seed, opts = {}) {
   const W = {
     t: 0, rng: RNG(seed || 1), seed: seed || 1, ships: [null, null], objs: [], rocks: [], ev: [],
-    planet: { x: ARENA_W / 2, y: ARENA_H / 2, r: PLANET_R, spin: 0 }, opts, idn: 1,
+    planet: { x: ARENA_W / 2, y: ARENA_H / 2, r: PLANET_R, spin: 0, vx: 0, vy: 0 }, opts, idn: 1,
   };
   for (let i = 0; i < ROCKS; i++) W.rocks.push(newRock(W));
   return W;
@@ -396,7 +396,7 @@ function bounce(a, b, ma, mb, c, rest = 1) {
   const nx = c.dx / c.d, ny = c.dy / c.d; // from a to b
   const rv = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
   const pen = c.r - c.d;
-  const ta = mb / (ma + mb), tb = ma / (ma + mb);
+  const ta = !isFinite(mb) ? 1 : !isFinite(ma) ? 0 : mb / (ma + mb), tb = !isFinite(ma) ? 1 : !isFinite(mb) ? 0 : ma / (ma + mb);
   if (isFinite(ma)) { a.x = wrapX(a.x - nx * pen * ta); a.y = wrapY(a.y - ny * pen * ta); }
   if (isFinite(mb)) { b.x = wrapX(b.x + nx * pen * tb); b.y = wrapY(b.y + ny * pen * tb); }
   if (rv >= 0) return 0;
@@ -948,6 +948,8 @@ const SHIPS = [
     spc: (s, f, W, c) => c.dist < s.r + 200 + f.r * 0.8 && Math.abs(c.ae) < 0.22 } },
 ];
 const SHIP_BY = Object.fromEntries(SHIPS.map(d => [d.id, d]));
+// win chance of each ship (row) against each other ship (column), in SHIPS order, one base-36 digit each (0-35 = 0-100%), from headless computer-vs-computer fights
+const MATCH_S = 'ii00049d7499mm0mdmd000m0dii004m0m99m4zz00izz000000zzi90z0z9zzdszqdzmz0z9q0zzzqiizzvzzzzzzzzzzz4zzzzzzvziiz9qzzzdzzqzzqz4zdqmmvd000i0idv4ix9040mz09400iqzz0qzimzvzqvz0vvzz9z9v0vmd049idil9dms09vzdz000i04sqq00m0eisiioi0v4dq0idi1qvq00044q7i4iqi0mvzd0d4d0qqd000v0mhvi4o49zqqq009v0iqvm0mi9diiviqqdm9vd0m0m0md0700247b9b9id49b9f04b94bd0000q0ziiv9mi0vvvz000009zz909zzqzzqmvzizzzz0m0z4zdzm00v444d0dq40i04m000v04mi000z40v49qo40zizz000q04d0d09d0mm094q40v0iv000m0im00000009m9mk00d04i000009zzzvvzqzzzzzzzzzzzzizqzqzzz000q0zimzdvzdzzzz0i0v4zzzq0mvqzmvqzozzzzzz9zivdzdz909z4iim4dqz049dz044i0izzz0dzzzyzzzvzvzzzz9vmzizmz00di4v99idoq0vviq000i0i';
 
 // ---------------------------------------------------------------- shared pieces
 function shatter(W, o, quiet) {
@@ -2246,7 +2248,7 @@ const MUS = {
 const SAVE_KEY = 'starbrawl-v1';
 const CAPTAINS = ['Vexa', 'Orrin', 'Tamsa', 'Kelbrin', 'Juno Pike', 'Marrow', 'Sel', 'Quorra', 'Doshi', 'Fenwick', 'Ilsa Crane', 'Brannoc', 'Tavi', 'Ruk', 'Nell Ash', 'Zeph', 'Ombra', 'Hollis', 'Pell', 'Yarrow', 'Castellan Mo', 'Wren', 'Grist', 'Laszlo', 'Ondine', 'Bex', 'Tumble', 'Snorri', 'Avel', 'Kip', 'Hester', 'Drogo', 'Myrrh', 'Saffi', 'Torvald', 'Ula', 'Corvin', 'Pip', 'Ingra', 'Morrow'];
 const DIFF_MUL = { easy: 0.5, normal: 1, hard: 1.6 };
-let SET = { sound: true, music: true, stick: 'point', diff: 'normal', game: 'duel', arena: -1, budget: 150, pick: 'choose', streak: 0, best: 0, fleets: [[], []], last: [null, null] };
+let SET = { sound: true, music: true, stick: 'point', diff: 'normal', game: 'duel', arena: -1, budget: 150, pick: 'choose', cpu: 'smart', streak: 0, best: 0, fleets: [[], []], last: [null, null] };
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s) SET = { ...SET, ...s }; } catch (e) { }
 function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SET)); } catch (e) { } }
 let HOOK = false;
@@ -2384,7 +2386,7 @@ function show(id, back) {
   backFn = back || null; G.scr = id === 'none' ? 'battle' : id;
   setTimeout(() => { const it = navItems(); const pref = it.find(e => e.dataset.def) || it[0]; if (pref && !$('.scr.on .foc')) focusEl(pref); }, 30);
 }
-function hideAll() { for (const s of UI.querySelectorAll('.scr')) s.classList.remove('on'); backFn = null; }
+function hideAll() { for (const s of UI.querySelectorAll('.scr')) s.classList.remove('on'); backFn = null; if (!G.demo) G.scr = 'battle'; for (const e of document.querySelectorAll('.foc')) e.classList.remove('foc'); }
 function mkScreen(id, html, cls = '') { let el = $('#' + id); if (!el) { el = document.createElement('div'); el.id = id; UI.appendChild(el); } el.className = 'scr ' + cls; el.innerHTML = html; return el; }
 function bind(root, sel, fn) { for (const e of root.querySelectorAll(sel)) e.onclick = ev => { AU.init(); AU.play('uiOk'); fn(e, ev); }; }
 
@@ -2399,14 +2401,14 @@ function titleScreen() {
       <button class="btn big hot" data-nav data-def data-p="1">1 Player vs Computer</button>
       <button class="btn big" data-nav data-p="2">2 Players</button>
       <button class="btn" data-nav data-p="0">Watch the computer fight</button>
-      <div class="row"><button class="btn sm" data-nav id="bShips">Ship guide</button><button class="btn sm" data-nav id="bHelp">Controls</button>${hs ? '<button class="btn sm" data-nav id="bHs">Fleet scores</button><button class="btn sm" data-nav id="bHs2">Win streaks</button>' : ''}</div>
+      <div class="row"><button class="btn sm" data-nav id="bShips">Ship guide</button><button class="btn sm" data-nav id="bHelp">Controls</button>${hs ? '<button class="btn sm" data-nav id="bHs">Fleet scores</button><button class="btn sm" data-nav id="bHs3">Roster scores</button><button class="btn sm" data-nav id="bHs2">Win streaks</button>' : ''}</div>
       <div class="row"><button class="btn sm" data-nav id="bSnd">Sound: ${SET.sound ? 'on' : 'off'}</button><button class="btn sm" data-nav id="bMus">Music: ${SET.music ? 'on' : 'off'}</button><button class="btn sm" data-nav id="bStk">Stick: ${SET.stick === 'point' ? 'point to steer' : 'classic turn'}</button></div>
     </div>
     <div class="foot">25 ships, each with its own weapon and special. Duel one ship at a time, or build a fleet and fight it out ship by ship.<br>Two players share the keyboard (WASD + F/G and arrows + . /) or use gamepads.</div>`, 'dim');
   bind(el, '[data-p]', b => { G.players = +b.dataset.p; setupScreen(); });
   bind(el, '#bShips', () => browse({ mode: 'gallery', title: 'Ship guide', back: titleScreen }));
   bind(el, '#bHelp', () => helpScreen(titleScreen));
-  if (hs) { bind(el, '#bHs', () => showScores('victory')); bind(el, '#bHs2', () => showScores('streak')); }
+  if (hs) { bind(el, '#bHs', () => showScores('victory')); bind(el, '#bHs2', () => showScores('streak')); bind(el, '#bHs3', () => showScores('roster')); }
   bind(el, '#bSnd', b => { SET.sound = !SET.sound; AU.setOn(SET.sound); save(); b.textContent = 'Sound: ' + (SET.sound ? 'on' : 'off'); });
   bind(el, '#bMus', b => { SET.music = !SET.music; AU.setMusic(SET.music); save(); b.textContent = 'Music: ' + (SET.music ? 'on' : 'off'); });
   bind(el, '#bStk', b => { SET.stick = SET.stick === 'point' ? 'turn' : 'point'; save(); b.textContent = 'Stick: ' + (SET.stick === 'point' ? 'point to steer' : 'classic turn'); });
@@ -2418,15 +2420,19 @@ function setupScreen() {
   const cpu = G.players !== 2;
   const el = mkScreen('sSetup', `<div class="panel" style="margin:auto;width:min(620px,96vw)">
     <h2>${G.players === 1 ? '1 Player vs Computer' : G.players === 2 ? '2 Players' : 'Watch the computer'}</h2>
-    <div class="opt"><label>Battle</label>${seg('game', [['duel', 'Duel: one ship each'], ['fleet', 'Fleet battle']], SET.game)}</div>
+    <div class="opt"><label>Battle</label>${seg('game', [['duel', 'Duel: one ship each'], ['fleet', 'Fleet battle'], ['roster', 'Full roster: every ship once']], SET.game)}</div>
     <div class="opt" id="oBud"><label>Fleet points</label>${seg('budget', [[60, '60'], [100, '100'], [150, '150'], [200, '200'], [300, '300']], SET.budget)}</div>
-    <div class="opt"><label>Ships</label>${seg('pick', [['choose', 'I choose'], ['random', 'Random']], SET.pick)}</div>
+    <div class="opt"><label>${G.players === 2 ? 'Ships' : 'Your ships'}</label>${seg('pick', [['choose', 'I choose'], ['random', 'Random']], SET.pick)}</div>
+    ${cpu ? `<div class="opt" id="oCpu"><label>Computer’s ships</label>${seg('cpu', [['smart', 'It chooses'], ['random', 'Random'], ['mine', 'I choose for it']], SET.cpu)}</div>` : ''}
     ${cpu ? `<div class="opt"><label>Computer</label>${seg('diff', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']], SET.diff)}</div>` : ''}
     <div class="opt"><label>Arena</label>${seg('arena', [[-1, 'Random'], ...THEMES.map((t, i) => [i, t.name])], SET.arena)}</div>
     <div class="row" style="margin-top:14px"><button class="btn" data-nav id="bBack">Back</button><button class="btn big hot" data-nav data-def id="bGo">Next</button></div>
     <div class="foot" id="sInfo" style="margin-top:8px"></div></div>`, 'dim');
   const upd = () => { $('#oBud').style.display = SET.game === 'fleet' ? '' : 'none';
-    $('#sInfo').textContent = SET.game === 'fleet' ? 'Fleet battle: spend points on ships. When a ship is destroyed, its side sends in the next one. The survivor keeps its damage.' : 'Duel: one ship each, fight to the end. Rematch as often as you like.'; };
+    const mine = el.querySelector('[data-seg="cpu"] [data-v="mine"]'); if (mine) mine.style.display = SET.game === 'duel' && G.players === 1 ? '' : 'none';
+    $('#sInfo').textContent = (SET.game === 'fleet' ? 'Fleet battle: spend points on ships. When a ship is destroyed, its side sends in the next one. The survivor keeps its damage.'
+      : SET.game === 'roster' ? 'Full roster: both sides get one of every ship (25 each). Lose a ship and you send in another; the first side with nothing left loses.'
+      : 'Duel: one ship each, fight to the end. Rematch as often as you like.') + (cpu && SET.cpu === 'smart' ? ' The computer picks its own ships, and picks counters to yours as the battle goes on.' : ''); };
   for (const r of el.querySelectorAll('[data-seg]')) bind(r, 'button', b => { const k = r.dataset.seg; let v = b.dataset.v; if (k === 'budget' || k === 'arena') v = +v; SET[k] = v; save(); for (const x of r.children) x.classList.toggle('sel', x === b); upd(); });
   bind(el, '#bBack', titleScreen);
   bind(el, '#bGo', () => beginPicks());
@@ -2538,6 +2544,43 @@ function browse(o) {
   setDet(BR.sel);
   show('sPick', o.back || null);
 }
+// how the computer chooses: MATCH holds each ship's win rate against each other ship (from headless computer-vs-computer fights)
+const MATCH = (() => { const n = SHIPS.length, M = {}; for (let a = 0; a < n; a++) { M[SHIPS[a].id] = {}; for (let b = 0; b < n; b++) M[SHIPS[a].id][SHIPS[b].id] = a === b ? 0.5 : parseInt(MATCH_S[a * n + b], 36) / 35; } return M; })();
+const RATING = Object.fromEntries(SHIPS.map(d => [d.id, SHIPS.reduce((t, e) => t + MATCH[d.id][e.id], 0) / SHIPS.length]));
+const PICK_NOISE = { easy: 0.5, normal: 0.12, hard: 0.04 };
+function cpuPick(i, left, foe, blind) {
+  const uniq = [...new Set(left)], noise = PICK_NOISE[SET.diff] ?? 0.12;
+  const enemy = foe ? null : [...new Set(!blind && remaining(1 - i).length ? remaining(1 - i) : SHIPS.map(d => d.id))];
+  if (!foe) { // blind pick: a weighted draw, so strong ships come up often but not every time
+    const k = { easy: 0, normal: 7, hard: 14 }[SET.diff] ?? 7;
+    const w = uniq.map(c => Math.exp(k * (enemy.reduce((t, e) => t + MATCH[c][e], 0) / enemy.length - (uniq.length > 3 ? SHIP_BY[c].cost * 0.002 : 0))));
+    let r = Math.random() * w.reduce((a, x) => a + x, 0); for (let j = 0; j < uniq.length; j++) { r -= w[j]; if (r <= 0) return uniq[j]; } return uniq[0];
+  }
+  let best = uniq[0], bs = -1e9;
+  for (const c of uniq) {
+    let p;
+    if (foe) { p = MATCH[c][foe.def.id]; const frac = clamp(foe.crew / foe.maxCrew, 0.05, 1); p = 1 - (1 - p) * Math.pow(frac, 0.8); // a damaged enemy is easier
+      if (p > 0.75 && uniq.length > 1) p -= SHIP_BY[c].cost * 0.005; } // finish it off with something cheap, keep the big guns
+    else p = enemy.reduce((t, e) => t + MATCH[c][e], 0) / enemy.length - (uniq.length > 3 ? SHIP_BY[c].cost * 0.002 : 0);
+    const sc = p + Math.random() * noise;
+    if (sc > bs) { bs = sc; best = c; }
+  }
+  return best;
+}
+function smartFleet(budget) {
+  const k = { easy: 0, normal: 4, hard: 9 }[SET.diff] ?? 4;
+  let bestF = null, bestV = -1;
+  for (let t = 0; t < 40; t++) { // try a few weighted random fleets, keep the strongest for the money
+    const f = []; let left = budget;
+    while (f.length < 14) { const fit = SHIPS.filter(s => s.cost <= left); if (!fit.length) break;
+      const w = fit.map(s => Math.exp(RATING[s.id] * k) * (f.filter(x => x === s.id).length ? 0.4 : 1)), tw = w.reduce((a, b) => a + b, 0);
+      let r = Math.random() * tw, pick = fit[0]; for (let j = 0; j < fit.length; j++) { r -= w[j]; if (r <= 0) { pick = fit[j]; break; } }
+      f.push(pick.id); left -= pick.cost; if (left < 5) break; }
+    const v = f.reduce((a, id) => a + Math.pow(RATING[id], 2) * 10, 0) + (k ? 0 : Math.random() * 100);
+    if (v > bestV) { bestV = v; bestF = f; }
+  }
+  return bestF;
+}
 function randomFleet(budget, rng = Math.random) {
   const f = []; let left = budget, tries = 0;
   while (f.length < 14 && tries++ < 200) { const fit = SHIPS.filter(s => s.cost <= left); if (!fit.length) break; const d = fit[Math.floor(rng() * fit.length)]; f.push(d.id); left -= d.cost; if (left < 5) break; }
@@ -2550,17 +2593,21 @@ function beginPicks() {
   G.sides.forEach((s, i) => s.name = G.players === 2 ? 'Player ' + (i + 1) : G.players === 1 ? (i === 0 ? 'You' : 'Computer') : 'Computer ' + (i + 1));
   const rnd = () => SHIPS[Math.floor(Math.random() * SHIPS.length)].id;
   const steps = [];
-  if (SET.game === 'fleet') {
+  if (SET.game === 'roster') {
+    for (const sd of G.sides) sd.fleet = SHIPS.map(d => d.id);
+  } else if (SET.game === 'fleet') {
     for (const i of [0, 1]) steps.push(next => {
       const sd = G.sides[i];
-      if (!sd.human || SET.pick === 'random') { sd.fleet = randomFleet(SET.budget); next(); return; }
+      if (!sd.human) { sd.fleet = SET.cpu === 'random' ? randomFleet(SET.budget) : smartFleet(SET.budget); next(); return; }
+      if (SET.pick === 'random') { sd.fleet = randomFleet(SET.budget); next(); return; }
       browse({ mode: 'fleet', side: i, who: sd.name, title: 'Build your fleet', budget: SET.budget, fleet: (SET.fleets[i] || []).filter(id => SHIP_BY[id]).slice(), back: setupScreen,
         done: f => { sd.fleet = f; SET.fleets[i] = f; save(); next(); } });
     });
   } else {
     for (const i of [0, 1]) steps.push(next => {
       const sd = G.sides[i];
-      if (SET.pick === 'random' || (!sd.human && G.players !== 1)) { sd.fleet = [rnd()]; next(); return; }
+      if (!sd.human && (SET.cpu !== 'mine' || G.players !== 1)) { sd.fleet = [SET.cpu === 'random' ? rnd() : cpuPick(i, SHIPS.map(d => d.id), null, true)]; next(); return; }
+      if (sd.human && SET.pick === 'random') { sd.fleet = [rnd()]; next(); return; }
       if (!sd.human) { // 1 player: you may pick the computer's ship too
         browse({ mode: 'pick', side: 1, who: 'Computer', title: 'Pick the computer’s ship', sel: SET.last[1] || undefined, back: setupScreen, done: id => { sd.fleet = [id]; next(); } });
         return;
@@ -2581,7 +2628,7 @@ function startMatch() {
   setScene(theme, seed);
   G.matchT = 0; G.dmg = [0, 0];
   for (const sd of G.sides) { sd.dead = []; sd.used = []; sd.cur = null; }
-  if (SET.game === 'duel') { for (const [i, sd] of G.sides.entries()) launch(i, sd.fleet[0]); MUS.start('battle'); G.scr = 'battle'; setupTouch(G.players === 2 ? 2 : G.players === 1 ? 1 : 0); flashMsg('Fight!'); }
+  if (SET.game === 'duel') { for (const [i, sd] of G.sides.entries()) launch(i, sd.fleet[0]); if (G.players === 1 && SET.cpu === 'smart') setTimeout(() => flashMsg('Computer picked ' + SHIP_BY[G.sides[1].fleet[0]].name, '', '#ff9a3a'), 900); MUS.start('battle'); G.scr = 'battle'; setupTouch(G.players === 2 ? 2 : G.players === 1 ? 1 : 0); flashMsg('Fight!'); }
   else { G.scr = 'battle'; MUS.start('battle'); setupTouch(G.players === 2 ? 2 : G.players === 1 ? 1 : 0); pickQueue([0, 1]); }
 }
 function launch(i, id, keep) {
@@ -2597,7 +2644,10 @@ function pickQueue(q) {
   if (!q.length) { G.picking = false; hideAll(); setupTouch(G.players === 2 ? 2 : G.players === 1 ? 1 : 0); flashMsg('Fight!'); return; }
   const i = q[0], sd = G.sides[i], left = remaining(i);
   const take = id => { launch(i, id); pickQueue(q.slice(1)); };
-  if (!sd.human || SET.pick === 'random') { take(left[Math.floor(Math.random() * left.length)]); return; }
+  if (!sd.human) {
+    const foe = sd.used.length ? G.W.ships[1 - i] : null, id = SET.cpu === 'random' ? left[Math.floor(Math.random() * left.length)] : cpuPick(i, left, foe && foe.alive ? foe : null);
+    take(id); if (sd.used.length > 1 || (sd.used.length === 1 && q.length === 1 && foe)) flashMsg(`${sd.name} sends in ${SHIP_BY[id].name}`, '', i ? '#ff9a3a' : '#3ad0ff'); return; }
+  if (SET.pick === 'random') { take(left[Math.floor(Math.random() * left.length)]); return; }
   G.picking = true; setupTouch(0);
   const uniq = [...new Set(left)];
   browse({ mode: 'next', side: i, who: sd.name, title: sd.dead.length ? 'Send in your next ship' : 'Choose your first ship', list: uniq, sel: uniq[0], overlay: true,
@@ -2657,6 +2707,12 @@ function endMatch(winner) {
     else { if (SET.streak) scoreLine = `Streak of ${SET.streak} ended`; SET.streak = 0; }
     save();
   }
+  if (vsCpu && SET.game === 'roster' && winner === 0) {
+    const s0 = W.ships[0], shipsLeft = remaining(0).length, crewLeft = (s0 && s0.alive ? s0.crew : 0) + remaining(0).filter(id => !(s0 && s0.alive && id === sd[0].cur)).reduce((a, id) => a + SHIP_BY[id].crew, 0);
+    const score = Math.round((1000 * shipsLeft + 10 * crewLeft) * DIFF_MUL[SET.diff]);
+    scoreLine = `Roster score: ${score.toLocaleString('en-GB')} (${shipsLeft} ships left)`;
+    if (window.KGScores && !HOOK) setTimeout(() => KGScores.submit('starbrawl', 'roster', score, { diff: SET.diff, ships: shipsLeft, crew: crewLeft }), 1600);
+  }
   if (vsCpu && SET.game === 'fleet' && winner === 0) {
     const enemy = fleetCost(sd[1].fleet);
     const s0 = W.ships[0], crewLeft = (s0 && s0.alive ? s0.crew : 0) + remaining(0).filter((id, k, a) => !(s0 && s0.alive && id === sd[0].cur && a.indexOf(id) === k)).reduce((a, id) => a + SHIP_BY[id].crew, 0);
@@ -2671,12 +2727,12 @@ function endMatch(winner) {
     <div style="color:#c8d4ff;margin:6px 0">${esc(sub)}</div>
     ${G.players === 2 ? `<div style="font-size:22px;font-weight:900;margin:8px 0"><span style="color:var(--cy)">${G.tally[0]}</span> – <span style="color:var(--or)">${G.tally[1]}</span></div>` : ''}
     ${scoreLine ? `<div style="color:#ffd86a;font-weight:800;margin:6px 0">${esc(scoreLine)}</div>` : ''}
-    <div class="row" style="margin-top:14px"><button class="btn hot" data-nav data-def id="bRe">Rematch</button><button class="btn" data-nav id="bNew">${SET.game === 'fleet' ? 'New fleets' : 'New ships'}</button><button class="btn" data-nav id="bMenu">Menu</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn hot" data-nav data-def id="bRe">Rematch</button><button class="btn" data-nav id="bNew">${SET.game === 'duel' ? 'New ships' : SET.game === 'fleet' ? 'New fleets' : 'Change settings'}</button><button class="btn" data-nav id="bMenu">Menu</button></div>
     ${window.KGScores && vsCpu ? '<div class="row" style="margin-top:8px"><button class="btn sm" data-nav id="bHs">High scores</button></div>' : ''}</div>`, 'dim');
   bind(el, '#bRe', () => { if (SET.pick === 'random' && SET.game === 'duel') beginPicks(); else startMatch(); });
-  bind(el, '#bNew', () => beginPicks());
+  bind(el, '#bNew', () => SET.game === 'roster' ? setupScreen() : beginPicks());
   bind(el, '#bMenu', () => { G.tally = [0, 0]; titleScreen(); });
-  if ($('#bHs')) bind(el, '#bHs', () => showScores(SET.game === 'duel' ? 'streak' : 'victory'));
+  if ($('#bHs')) bind(el, '#bHs', () => showScores(SET.game === 'duel' ? 'streak' : SET.game === 'roster' ? 'roster' : 'victory'));
   setTimeout(() => { if (G.over && G.scr === 'battle') show('sResult', () => { G.tally = [0, 0]; titleScreen(); }); }, 700);
   setupTouch(0);
 }
@@ -2701,6 +2757,7 @@ $('#tPause').onclick = () => togglePause();
 
 function showScores(board) {
   if (!window.KGScores) return;
+  if (board === 'roster') { KGScores.show('starbrawl', 'roster', { title: 'Starbrawl: full roster wins', sub: 'Full roster battles won against the computer: 1,000 per ship you still have + 10 per crew, × difficulty (Easy ×0.5, Normal ×1, Hard ×1.6).', label: 'Score', fmt: s => Number(s).toLocaleString('en-GB'), extra: r => r.meta ? `${r.meta.ships ?? '?'} ships left · ${r.meta.diff || ''}` : '' }); return; }
   if (board === 'streak') { KGScores.show('starbrawl', 'streak', { title: 'Starbrawl: duel win streaks', sub: 'Most duels won in a row against the computer on Normal or Hard.', label: 'Wins in a row', fmt: s => s + (s == 1 ? ' win' : ' wins') }); return; }
   KGScores.show('starbrawl', 'victory', { title: 'Starbrawl: fleet victories', sub: 'Fleet battles won against the computer. 100 per enemy fleet point destroyed + 10 per crew you kept, × difficulty (Easy ×0.5, Normal ×1, Hard ×1.6).', label: 'Score',
     fmt: s => Number(s).toLocaleString('en-GB'), extra: r => r.meta ? `${r.meta.budget || '?'} pts · ${r.meta.diff || ''}` : '' });
@@ -2756,7 +2813,7 @@ function drawPanel(s, i, x, y, w, sm) {
   const col = i ? '#ff9a3a' : '#3ad0ff', sd = G.sides[i] || {};
   const pip = sm ? 5 : 7, gap = 2, perRow = Math.floor((w - 20) / (pip + gap));
   const rowsC = Math.ceil(s.maxCrew / perRow), rowsE = Math.ceil(s.maxEnergy / perRow);
-  const h = 44 + (rowsC + rowsE) * (pip + gap) + 18 + (SET.game === 'fleet' ? 22 : 0);
+  const h = 44 + (rowsC + rowsE) * (pip + gap) + 18 + (SET.game !== 'duel' && !G.demo ? 22 : 0);
   hx.save(); hx.globalAlpha = 0.92;
   rr(x, y, w, h, 12); hx.fillStyle = 'rgba(8,12,30,.62)'; hx.fill(); hx.strokeStyle = col + '66'; hx.lineWidth = 1; hx.stroke();
   hx.fillStyle = col; hx.fillRect(i ? x + w - 4 : x, y + 10, 4, 24);
@@ -2772,7 +2829,7 @@ function drawPanel(s, i, x, y, w, sm) {
   if (s.st.blaze) st.push('comet!'); if (s.st.y) st.push('arrow form'); if (s.st.glory) st.push(`armed ${s.st.glory}/3`);
   const brd = G.W.objs.filter(o => o.alive && o.board === s).length; if (brd) st.push(`boarders ×${brd}`);
   hx.font = '700 11px system-ui'; hx.fillStyle = '#ffd86a'; hx.fillText(st.join(' · ') || ' ', tx, yy + 8);
-  if (SET.game === 'fleet' && sd.fleet) {
+  if (SET.game !== 'duel' && sd.fleet) {
     const left = remaining(i), cost = left.reduce((a, id) => a + SHIP_BY[id].cost, 0) - (s.alive ? 0 : 0);
     hx.font = '700 11px system-ui'; hx.fillStyle = '#9fb0e0'; hx.fillText(`Fleet: ${left.length} ship${left.length === 1 ? '' : 's'} · ${cost} pts`, tx, yy + 26);
   }
