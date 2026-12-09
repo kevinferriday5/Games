@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'parcelrush', when: '2026-12-09 15:05', kind: 'update', title: 'Motorbikes, auto-pause and auto-dispatch',
+    notes: ['New 🏍️ Courier Motorbike: cheap, the fastest thing on the road, and made for ⏱️ urgent jobs',
+      'More small urgent parcels between cities for motorbikes to grab',
+      '⏸ Auto-pause (top right) stops the clock when a free vehicle can take a job',
+      '🤖 Auto-dispatch in the Company tab: set each vehicle to Safe, Mid or Risky and it finds its own jobs',
+      'Auto vehicles hunt for the loads they are built for first: urgent for motorbikes, cold chain with a fridge, high value with security, fragile with suspension'] },
   { game: 'spellwrack', when: '2026-12-09 13:10', kind: 'update', title: 'A whole new look: painted arenas, new art and sound',
     notes: ['Painted stone arenas in three styles, lit by the wizards and their spells',
       'The floor changes with the world: silver runes glow under Law, molten cracks open under Chaos',

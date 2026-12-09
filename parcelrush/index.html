@@ -290,7 +290,8 @@ function roadInfo(a, b) {
 
 /* ----------------------------------------------------------- vehicles */
 const VT = {
-  bike:  { n: 'Cargo E-Bike', short: 'Bike', ico: '🚲', price: 2400, cap: 40, speed: 24, perKm: 0.02, upkeep: 55, local: true, d: 'City jobs only. Cheap, nippy, never stuck in traffic.' },
+  bike:  { n: 'Cargo E-Bike', short: 'Bike', ico: '🚲', price: 2400, cap: 40, speed: 24, perKm: 0.02, upkeep: 55, local: true, city: 999, two: true, d: 'City jobs only. Cheap, nippy, never stuck in traffic.' },
+  moto:  { n: 'Courier Motorbike', short: 'Moto', ico: '🏍️', price: 6500, cap: 60, speed: 110, perKm: 0.09, upkeep: 75, city: 45, two: true, d: 'The fastest thing on the road. Small parcels anywhere, and urgent jobs are its speciality. Weaves through city traffic.' },
   van:   { n: 'Panel Van', short: 'Van', ico: '🚐', price: 18000, cap: 1200, speed: 85, perKm: 0.22, upkeep: 130, d: 'The workhorse. Parcels and pallets anywhere by road.' },
   luton: { n: 'Luton Box Van', short: 'Luton', ico: '🚚', price: 32000, cap: 3500, speed: 80, perKm: 0.32, upkeep: 165, d: 'Big box, tail lift. Furniture and bulk orders.' },
   rigid: { n: '7.5t Rigid Truck', short: 'Truck', ico: '🚛', price: 58000, cap: 7500, speed: 72, perKm: 0.48, upkeep: 220, d: 'Proper freight. Palletised loads up to 7.5 tonnes.' },
@@ -313,7 +314,7 @@ const capOf = v => VT[v.type].cap * (1 + .25 * v.up.cap);
 const spdOf = v => VT[v.type].speed * (1 + .12 * v.up.eng);
 const fuelOf = v => VT[v.type].perKm * (1 - .12 * v.up.eco) * (1 + (100 - v.cond) / 300);
 const upCost = (v, k) => Math.max(150, Math.round(VT[v.type].price * UPS[k].f * (v.up[k] + 1) / 10) * 10);
-const upAllowed = (v, k) => !(VT[v.type].air && k === 'fridge');
+const upAllowed = (v, k) => !(VT[v.type].air && k === 'fridge') && !(v.type === 'bike' && k === 'secret');
 const resale = v => v.val * .72 * (.6 + .4 * v.cond / 100);
 const repairCost = v => Math.round((100 - v.cond) * VT[v.type].price * .0009 * (G.depots.includes(v.city) ? .7 : 1));
 
@@ -328,7 +329,7 @@ const TAGS = {
   air:     { n: 'Air freight', ico: '✈️', c: '#3949ab', m: 1 },
 };
 const CARGO = {
-  small: ['Documents', 'Spare keys', 'Birthday cake', 'Takeaway order', 'Laptop repair', 'Prescription', 'Signed contract', 'Concert tickets', 'Phone case order', 'Sourdough starter'],
+  small: ['Documents', 'Spare keys', 'Passport', 'Court papers', 'Blood samples', 'Server hard drive', 'Replacement part', 'Birthday cake', 'Takeaway order', 'Laptop repair', 'Prescription', 'Signed contract', 'Concert tickets', 'Phone case order', 'Sourdough starter'],
   normal: ['Office chairs', 'Books', 'Car parts', 'Clothing', 'Garden furniture', 'Paint tins', 'Tyres', 'Flat-pack wardrobes', 'Bicycles', 'Printer paper', 'Rubber ducks', 'Board games', 'Pet food', 'Gym equipment', 'Garden gnomes', 'Bathroom tiles', 'Mattresses', 'Christmas trees', 'Tinned beans'],
   fragile: ['Antique vases', 'Wedding cake', 'Glass panels', 'Chandelier', 'Fish tank', 'Grandfather clock', 'Pottery', 'Stained glass', 'Mirror collection'],
   value: ['Gold watches', 'Laptops', 'Designer handbags', 'Smartphones', 'Fine wine', 'Art prints', 'Rare coins', 'Racing saddles'],
@@ -357,25 +358,26 @@ function genJob() {
   const r = Math.random(); let kind = 'road';
   if (r < .28) kind = 'local';
   else if (r < .42 && G.rep >= 30 && C[o].air) kind = 'air';
-  let d = o, dist, w, tags = [];
+  let d = o, dist, w, tags = [], courier = false;
   if (kind === 'local') { dist = rint(4, 28); w = Math.random() < .6 ? rint(1, 40) : rint(40, 900); }
   else if (kind === 'air') { do d = pick(AIRPORTS); while (d === o); dist = Math.round(hav(C[o], C[d]) * 1.05); w = rint(150, 8000); tags.push('air'); }
   else {
     d = wCity(o); dist = roadInfo(o, d).km;
     const q = Math.random();
-    w = q < .42 ? rint(20, 1200) : q < .72 ? rint(1200, 3500) : q < .9 ? rint(3500, 7500) : rint(8000, 24000);
+    if (q < .18) { w = rint(1, 55); courier = true; }
+    else w = q < .48 ? rint(20, 1200) : q < .75 ? rint(1200, 3500) : q < .91 ? rint(3500, 7500) : rint(8000, 24000);
   }
   const dodgy = kind !== 'air' && Math.random() < .085;
   if (dodgy) { tags = ['dodgy']; w = Math.min(w, rint(5, 600)); }
   else {
-    if (Math.random() < .2) tags.push('urgent');
+    if (Math.random() < (courier ? .55 : .2)) tags.push('urgent');
     if (Math.random() < .17) tags.push('fragile');
     if (G.rep >= 20 && Math.random() < .13) tags.push('value');
     if (kind !== 'local' && Math.random() < .08) tags.push('hazmat');
     else if (Math.random() < .11) tags.push('cold');
   }
   const main = tags.find(t => ['dodgy', 'value', 'hazmat', 'cold', 'fragile'].includes(t));
-  let cargo = main ? pick(CARGO[main]) : (w <= 40 ? pick(CARGO.small) : pick(CARGO.normal));
+  let cargo = main ? pick(CARGO[main]) : (w <= 55 ? pick(CARGO.small) : pick(CARGO.normal));
   if (main === 'value' || main === 'hazmat') w = Math.min(w, rint(10, kind === 'local' ? 300 : 6000));
   if (tags.includes('value') && w <= 40 && kind === 'local') cargo = pick(['Diamond ring', 'Gold watch', 'Rare stamp']);
   // pay
@@ -428,10 +430,11 @@ function plan(v, job) {
   if (job.w > capOf(v)) return { ok: false, why: 'Too heavy (max ' + kg(capOf(v)) + ')' };
   if (job.tags.includes('cold') && !t.air && !v.up.fridge) return { ok: false, why: 'Needs a fridge unit' };
   if (job.tags.includes('hazmat') && !G.adr) return { ok: false, why: 'Needs ADR licence' };
+  if (job.tags.includes('hazmat') && t.two) return { ok: false, why: 'No hazardous loads on two wheels' };
   const lt = Math.min(2, .2 + job.w / 10000);
   const s1 = routeSteps(v, v.city, job.o, false); if (!s1) return { ok: false, why: 'No route' };
   const steps = [...s1, { k: 'load', a: job.o, b: job.o, h: lt, drop: true }];
-  if (job.kind === 'local') steps.push({ k: 'local', a: job.o, b: job.o, km: job.dist, h: job.dist / Math.min(spdOf(v), t.local ? spdOf(v) : 30), drop: true });
+  if (job.kind === 'local') steps.push({ k: 'local', a: job.o, b: job.o, km: job.dist, h: job.dist / Math.min(spdOf(v), t.city || 30), drop: true });
   else { const s2 = routeSteps(v, job.o, job.d, true); if (!s2) return { ok: false, why: 'No route' }; steps.push(...s2); }
   steps.push({ k: 'unload', a: job.d, b: job.d, h: lt * .7, drop: true });
   const eta = steps.reduce((s, x) => s + x.h, 0);
@@ -447,6 +450,18 @@ const AUTO = {
   risky: { n: 'Risky', c: '#1d1d1b', d: 'Anything that pays, dodgy parcels included.' },
 };
 const autoOf = v => G.autoD && v.auto && AUTO[v.auto] ? v.auto : null;
+// The loads a vehicle is built for. Auto-dispatch looks for these first.
+function specialsOf(v) {
+  const t = VT[v.type], sp = [];
+  if (v.type === 'moto') sp.push('urgent');
+  if (t.air) sp.push('air');
+  if (v.up.fridge) sp.push('cold');
+  if (v.up.sec) sp.push('value');
+  if (v.up.susp) sp.push('fragile');
+  if (v.up.susp && G.adr && !t.two) sp.push('hazmat');
+  if (v.up.secret) sp.push('dodgy');
+  return sp;
+}
 function autoAllows(mode, job, p) {
   const r = riskTotal(p.risk), dodgy = job.tags.includes('dodgy');
   if (mode === 'safe') return r === 0 && !dodgy;
@@ -460,16 +475,19 @@ function autoDispatch() {
     if (!mode || v.status !== 'idle' || v.hold > 0) continue;
     // book a service when worn out, if the money is there
     if (v.cond < 50 && G.cash >= repairCost(v) + 500) { repair(v.id, true); }
+    // special loads it is built for come first; anything else only if none are going
+    const sp = specialsOf(v);
     let best = null;
     for (const j of G.jobs) {
       const p = plan(v, j);
       if (!p.ok || p.late || !autoAllows(mode, j, p)) continue;
       const r = riskTotal(p.risk), profit = (j.pay - p.cost) * (1 - r * .8);
       if (profit <= 0) continue;
+      const special = j.tags.some(t => sp.includes(t)) ? 1 : 0;
       const sc = profit / Math.max(.5, p.eta);
-      if (!best || sc > best.sc) best = { j, sc };
+      if (!best || special > best.special || (special === best.special && sc > best.sc)) best = { j, sc, special };
     }
-    if (best) dispatch(v.id, best.j.id, true);
+    if (best) dispatch(v.id, best.j.id, true, best.special);
   }
 }
 
@@ -498,7 +516,7 @@ function checkAutoPause() {
   return true;
 }
 
-function dispatch(vid, jid, auto) {
+function dispatch(vid, jid, auto, special) {
   const v = G.vs.find(x => x.id === vid), job = G.jobs.find(j => j.id === jid);
   if (!v || !job) return;
   const p = plan(v, job); if (!p.ok) return;
@@ -513,7 +531,7 @@ function dispatch(vid, jid, auto) {
   if (!auto || sel.job === job.id) sel.job = null;
   fleetVer++;
   if (!auto) sfx('go');
-  log(`${auto ? '🤖 ' : ''}${VT[v.type].ico} ${v.name} took ${job.cargo} (${C[job.o].n} → ${C[job.d].n}) for ${money(job.pay)}.`);
+  log(`${auto ? '🤖 ' : ''}${special ? '⭐ ' : ''}${VT[v.type].ico} ${v.name} took ${job.cargo} (${C[job.o].n} → ${C[job.d].n}) for ${money(job.pay)}.`);
   if (!auto) { save(); render(); }
 }
 
@@ -923,6 +941,7 @@ function fleetHTML() {
         <button class="btn sm ghost" data-a="fix" data-v="${v.id}" ${canFix && G.cash >= rc ? '' : 'disabled'}>Service ${v.cond < 99.5 ? money(rc) : '(as new)'}</button>
         <button class="btn sm ghost" data-a="sell" data-v="${v.id}" ${v.status === 'idle' && !v.hold && G.vs.length > 1 ? '' : 'disabled'}>Sell ${money(resale(v))}</button>
       </div>
+      ${G.autoD ? specialLine(v, am) : ''}
       ${G.autoD ? `<div class="amode">🤖 Auto jobs: ${['off', 'safe', 'mid', 'risky'].map(m => `<button class="${m} ${(am || 'off') === m ? 'on' : ''}" data-a="auto" data-v="${v.id}" data-m="${m}" title="${m === 'off' ? 'You choose this vehicle’s jobs' : AUTO[m].d}">${m === 'off' ? 'Off' : AUTO[m].n}</button>`).join('')}</div>` : ''}`;
     if (open) {
       h += `<div class="ups">`;
@@ -937,6 +956,12 @@ function fleetHTML() {
     h += `</div>`;
   }
   return h;
+}
+function specialLine(v, mode) {
+  const sp = specialsOf(v);
+  if (!sp.length) return `<div class="sub" style="margin-top:6px">⭐ No special loads yet. Fit a fridge, security, suspension or a secret compartment and auto-dispatch will hunt for those jobs first.</div>`;
+  const blocked = t => { if (!mode) return false; const fj = { tags: [t], kind: 'road' }; return !autoAllows(mode, fj, { risk: risks(v, fj) }); };
+  return `<div class="sub" style="margin-top:6px">⭐ On auto, looks for these first: ${sp.map(t => `<span class="chip" style="background:${TAGS[t].c};${mode && blocked(t) ? 'opacity:.4;text-decoration:line-through' : ''}" title="${mode && blocked(t) ? 'Its risk is too high for ' + AUTO[mode].n + ' mode' : ''}">${TAGS[t].ico} ${TAGS[t].n}</span>`).join(' ')}${mode && sp.some(blocked) ? ' <span class="sub">(crossed out = too risky for this mode)</span>' : ''}</div>`;
 }
 function shopHTML() {
   const depSel = id => `<select data-dep="${id}">${G.depots.filter(c => !VT[id].air || C[c].air).map(c => `<option value="${c}" ${sel.dep[id] === c ? 'selected' : ''}>${C[c].n}</option>`).join('')}</select>`;
@@ -965,7 +990,7 @@ function companyHTML() {
       ${G.adr ? '' : `<div class="btns"><button class="btn sm" data-a="adr" ${G.cash >= 7500 ? '' : 'disabled'}>Train drivers · ${money(7500)}</button></div>`}</div>
     <div class="card"><b>📡 Dispatch office</b> <span class="pips">${'●'.repeat(G.disp)}${'○'.repeat(3 - G.disp)}</span><br><span class="sub">${G.disp ? DISPATCH[G.disp - 1].n + '. ' : ''}More jobs come in, and the board holds ${boardCap()}${G.disp < 3 ? ` (${boardCap() + 5} next level)` : ''}.</span>
       ${G.disp < 3 ? `<div class="btns"><button class="btn sm" data-a="disp" ${G.cash >= DISPATCH[G.disp].c ? '' : 'disabled'}>Build ${DISPATCH[G.disp].n} · ${money(DISPATCH[G.disp].c)}</button></div>` : ''}</div>
-    <div class="card"><b>🤖 Auto-dispatch system</b> ${G.autoD ? '<span class="good">✓ Installed</span>' : ''}<br><span class="sub">Lets vehicles pick their own jobs while you’re busy. Switch each one to <b>Safe</b> (no risk), <b>Mid</b> (up to 15% risk) or <b>Risky</b> (anything, dodgy parcels too) in the Fleet tab. It only takes jobs it can deliver on time and at a profit, and books a service when a vehicle drops below 50%.</span>
+    <div class="card"><b>🤖 Auto-dispatch system</b> ${G.autoD ? '<span class="good">✓ Installed</span>' : ''}<br><span class="sub">Lets vehicles pick their own jobs while you’re busy. Switch each one to <b>Safe</b> (no risk), <b>Mid</b> (up to 15% risk) or <b>Risky</b> (anything, dodgy parcels too) in the Fleet tab. It only takes jobs it can deliver on time and at a profit, and books a service when a vehicle drops below 50%. Vehicles go for the loads they’re built for first: urgent jobs for motorbikes, cold chain for a fridge, high value for security, fragile for suspension, dodgy crates for a secret compartment.</span>
       ${G.autoD ? `<div class="sub" style="margin-top:4px">${G.vs.filter(v => autoOf(v)).length} of ${G.vs.length} vehicles on auto.</div>` : `<div class="btns"><button class="btn sm" data-a="autod" ${G.cash >= AUTO_COST ? '' : 'disabled'}>Install · ${money(AUTO_COST)}</button></div>`}</div>
     <div class="card"><b>🛡️ Fleet insurance</b> ${G.ins ? '<span class="good">✓ Covered</span>' : ''}<br><span class="sub">Pays 75% of what you owe when high-value cargo is stolen and half of spill clean-ups. Costs about ${money(60 + G.vs.reduce((s, v) => s + v.val, 0) * .0007)} a day.</span>
       <div class="btns"><button class="btn sm ${G.ins ? 'ghost' : ''}" data-a="ins">${G.ins ? 'Cancel insurance' : 'Take out insurance'}</button></div></div>
@@ -1053,7 +1078,8 @@ function help() {
    <li><b>Upgrades</b> on each vehicle cut those risks, carry more, go faster and save fuel. Worn vehicles burn more fuel and break down, so service them.</li>
    <li><b>Grow:</b> buy bigger vehicles, open depots, build a dispatch office for more jobs, and get to ⭐30 for air freight. A cargo plane makes serious money.</li>
    <li><b>⏸ Auto-pause</b> (top right) stops the clock whenever a free vehicle could take a new job.</li>
-   <li><b>🤖 Auto-dispatch</b> (Company tab) lets vehicles find their own jobs. Set each one to Safe, Mid or Risky in the Fleet tab.</li>
+   <li><b>🤖 Auto-dispatch</b> (Company tab) lets vehicles find their own jobs. Set each one to Safe, Mid or Risky in the Fleet tab. They hunt for their ⭐ special loads first: urgent jobs for 🏍️ motorbikes, and the loads their upgrades are made for.</li>
+   <li><b>🏍️ Motorbikes</b> are cheap and very fast, carry small parcels anywhere, and are perfect for ⏱️ urgent jobs.</li>
    <li>Ferries link Dover–Calais, Liverpool–Dublin and Glasgow–Belfast.</li>
   </ul>
   <p><b>Controls:</b> Space pauses, 1/2/3 sets the speed. Your game saves itself every night.</p>
