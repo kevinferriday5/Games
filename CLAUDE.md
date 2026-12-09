@@ -103,13 +103,21 @@ Push straight to `main`; there is no review step.
   biggest readable canvas), plus browser, screen, page and recent script errors (`window.KG_ERRORS`, collected by
   `shared/tracker.js`). The form switches between "🐞 Something's wrong" and "💬 Feedback or an idea" (`kind`, stored
   in the report's info; `KGReport.open({ kind: 'feedback' })`); `onSent` is called after sending. Pictures are kept big
-  (up to 2560 px, ~8 MB max) and sent in 256 KB base64 pieces (`slot`, `part`, `final`; the server appends them to
-  `<id>-tmp-<slot>.part`), because Nginx allows only 1 MB per request; a failed one is retried once smaller; the thank-you note
-  says why any didn't make it. Opened from the "🐞 Report a problem" button under every game's back tab (it shows
+  (up to 2560 px, ~8 MB max; PNG/JPEG files under 6 MB go as they are) and sent in base64 pieces (`slot`, `part`,
+  `final`; the server appends them to `<id>-tmp-<slot>.part`). Pieces start at 192 KB and halve on a 413 or dropped
+  connection, down to 8 KB, so it copes with a small Nginx body limit; if a picture still fails, the reason goes to
+  `POST /api/issues/<id>/note` (shown in the admin report's Details as "picture upload problem") and the thank-you
+  note says why. Bump the `report.js?v=N` tags (homepage, tracker.js, guide.js) when you change it. Opened from the "🐞 Report a problem" button under every game's back tab (it shows
   when the tab is hovered or tapped open), the 🐞 on each homepage card, the footer, and Joy ("🐞 Report a problem" /
   "💬 Give feedback": pick a recent game, another game from a list, or the site, then the form opens filled in). Server: `POST /api/issues`, then
   `POST /api/issues/<id>/shot` per picture (files in `~/game-data/issue-shots/`); the admin page lists them
   (`GET /api/issues`, pictures via `/api/issues/<id>/shot/<n>` with the admin key), with Mark fixed / Reopen / Delete.
+- Updates and fixes: `shared/updates.js` holds `KG_UPDATES` (`{ game, when: 'YYYY-MM-DD HH:MM' UK time, kind: 'update' | 'fix',
+  title, notes: [...] }`). WHEN YOU UPDATE OR FIX A GAME, ADD AN ENTRY at the top (plain words, what players will notice).
+  For 7 days the homepage card shows 🔄 UPDATED (or 🔧 FIXED) on its picture plus an "Updated … ago" line (unless it is
+  showing NEW); clicking it opens the What's new pop-up with that game's history. In the game, `shared/tracker.js` shows
+  "Updated since you last played" once to returning players (`kg-recent`), for entries up to 30 days old
+  (`kg-upd-seen-<game>`). Bump `updates.js?v=N` in `index.html` and `tracker.js` after editing it.
 - `_server/` — the score service. Not served to the public.
 
 ## Games

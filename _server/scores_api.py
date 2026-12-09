@@ -93,6 +93,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -747,6 +748,10 @@ class Handler(BaseHTTPRequestHandler):
                     if hit_limit(shot_hits, ip, 600, 2000):
                         return self.reply(429, {"error": "slow down"})
                     return self.post_shot(int(p[2]), self.big_body())
+                if len(p) == 4 and NUM.match(p[2]) and p[3] == "note":   # the page says why a picture didn't make it
+                    if hit_limit(shot_hits, ip, 600, 2000):
+                        return self.reply(429, {"error": "slow down"})
+                    return self.post_note(int(p[2]), self.body())
                 if len(p) == 4 and NUM.match(p[2]) and p[3] == "status":
                     if not self.is_admin():
                         return self.reply(403, {"error": "admin only"})
@@ -757,8 +762,13 @@ class Handler(BaseHTTPRequestHandler):
                         con.execute("UPDATE issues SET status=? WHERE id=?", (st, int(p[2])))
                         con.commit()
                     return self.reply(200, {"ok": True})
-            except (Bad, ValueError, KeyError, TypeError, json.JSONDecodeError):
-                return self.reply(400, {"error": "bad request"})
+            except Bad as e:
+                return self.reply(400, {"error": "bad request: %s" % e})
+            except (ValueError, KeyError, TypeError, json.JSONDecodeError) as e:
+                return self.reply(400, {"error": "bad request: %s" % str(e)[:120]})
+            except Exception as e:                       # shows in: journalctl -u games-scores
+                traceback.print_exc()
+                return self.reply(500, {"error": "server error: %s" % str(e)[:160]})
             return self.reply(404, {"error": "not found"})
         if p[:2] == ["api", "saves"] or p[:2] == ["api", "pass"]:
             ip = self.headers.get("X-Real-IP") or self.client_address[0]
@@ -938,6 +948,23 @@ class Handler(BaseHTTPRequestHandler):
             con.execute("UPDATE issues SET shots=? WHERE id=?", (n, iid))
             con.commit()
         self.reply(200, {"ok": True, "n": n})
+
+    def post_note(self, iid, data):
+        uid = self.uid_of(data)
+        note = clean_text(data.get("note", ""), 400)
+        with lock:
+            row = con.execute("SELECT uid, ts, info FROM issues WHERE id=?", (iid,)).fetchone()
+            if not row or row[0] != uid or time.time() * 1000 - row[1] > 2 * 3600 * 1000:
+                return self.reply(403, {"error": "can't add a note to that report"})
+            try:
+                info = json.loads(row[2] or "{}")
+            except ValueError:
+                info = {}
+            info.setdefault("upload", []).append(note)
+            info["upload"] = info["upload"][-8:]
+            con.execute("UPDATE issues SET info=? WHERE id=?", (json.dumps(info)[:20000], iid))
+            con.commit()
+        self.reply(200, {"ok": True})
 
     def list_issues(self, q):
         st = (q.get("status") or ["all"])[0]

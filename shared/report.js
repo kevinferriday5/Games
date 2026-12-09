@@ -179,26 +179,33 @@
         const r = await fetch('/api/issues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), name, game: g, text, device, info }) });
         const j = await r.json(); if (!r.ok) throw new Error(j.error || 'failed');
         let sent = 0, why = '';
-        const PIECE = 49152;           // base64 characters per request (a multiple of 4, so each piece decodes on its own); small, so no web server limit gets in the way
+        // Pictures go up in pieces. Start with 192 KB; if the web server says "too large" (413) or the connection drops,
+        // halve the piece and try that piece again, down to 8 KB, so any upload limit is fine.
+        let piece = 196608;
+        const errText = async r => { let t = ''; try { const raw = await r.text(); try { t = JSON.parse(raw).error || raw; } catch (e) { t = raw; } } catch (e) { }
+          return `${r.status} ${String(t).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}`.slice(0, 140); };
         const up = async (d, slot) => {
-          const b64 = d.split(',').pop(); let r = null;
-          for (let part = 0, at = 0; at < b64.length; part++, at += PIECE) {
-            const final = at + PIECE >= b64.length;
-            r = await fetch(`/api/issues/${j.id}/shot`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ uid: uid(), slot, part, final, data: b64.slice(at, at + PIECE) }) });
-            if (!r.ok) return r;
+          const b64 = d.split(',').pop(); let part = 0, at = 0, last = null;
+          while (at < b64.length) {
+            const final = at + piece >= b64.length;
+            let r = null, err = '';
+            try {
+              r = await fetch(`/api/issues/${j.id}/shot`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ uid: uid(), slot, part, final, data: b64.slice(at, at + piece) }) });
+            } catch (e) { err = 'connection dropped'; }
+            if (r && r.ok) { at += piece; part++; last = r; continue; }
+            if ((err || r.status === 413) && piece > 8192) { piece = Math.max(8192, piece / 2); continue; }   // smaller pieces, same place
+            return { ok: false, why: err || await errText(r) };
           }
-          return r;
+          return { ok: true, last };
         };
+        const note = t => fetch(`/api/issues/${j.id}/note`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), note: t }) }).catch(() => { });
         for (let i = 0; i < shots.length; i++) {
-          msg(`Sending pictures… ${i + 1} of ${shots.length}`);   // (pieces go one after another)
-          let rr = null;
-          try { rr = await up(shots[i], i + 1); } catch (e) { }
-          if (!rr || !rr.ok) {        // try once more with a smaller copy (too big, or the connection hiccuped)
-            try { rr = await up(await toJpeg(shots[i], 700000), i + 1); } catch (e) { why = why || (e && e.message) || 'no connection'; }
-          }
-          if (rr && rr.ok) sent++;
-          else if (rr) { let t = ''; try { t = (await rr.text()).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80); } catch (e) { } why = why || `${rr.status}${t ? ' ' + t : ''}`; }
+          msg(`Sending pictures… ${i + 1} of ${shots.length}`);
+          const res = await up(shots[i], i + 1);
+          if (res.ok) { sent++; continue; }
+          why = why || res.why;
+          note(`Picture ${i + 1} didn't upload: ${res.why} (${Math.round(shots[i].length * 0.75 / 1024)} KB, piece ${Math.round(piece / 1024)} KB)`);
         }
         box.innerHTML = `<button class="x" aria-label="Close">✕</button><div class="done"><b>✅</b><h2>Thanks! ${kind === 'feedback' ? 'Feedback' : 'Report'} sent.</h2><p class="sub">Kev will take a look${sent < shots.length ? ` (${shots.length - sent} picture${shots.length - sent > 1 ? 's' : ''} didn’t make it${why ? ': ' + esc(why) : ''})` : ''}.</p><button class="b y" id="ok">Back to ${inGame ? 'the game' : 'the arcade'}</button></div>`;
         box.querySelector('.x').onclick = close; box.querySelector('#ok').onclick = close;

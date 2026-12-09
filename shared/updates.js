@@ -1,0 +1,48 @@
+/* Kevarcade "Just updated" notes.
+ *
+ * ADD AN ENTRY HERE (at the top) WHENEVER YOU UPDATE OR FIX A GAME, in plain words for players:
+ *   { game: '<folder>', when: 'YYYY-MM-DD HH:MM' (UK time it went live), kind: 'update' | 'fix',
+ *     title: 'short headline', notes: ['what changed, one line each', ...] }
+ * The homepage card then shows 🔄 UPDATED (or 🛠️ FIXED) for 7 days with the headline, and a "What's new" pop-up with
+ * the last few entries. Players who played the game before the update see a "Updated since you last played" note
+ * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
+ */
+window.KG_UPDATES = [
+  { game: 'dopewars', when: '2026-12-09 00:17', kind: 'update', title: 'Living painted scenes',
+    notes: ['Every part of town is a painted scene that moves', 'The subway ride is now drawn live as you travel'] },
+  { game: 'grandprix', when: '2026-12-09 00:08', kind: 'update', title: 'Detailed 3D cars and a living track',
+    notes: ['Proper 3D cars in each team’s colours, with turning wheels', 'The track shows rubber lines, launch marks, lock-ups, spins and crashes',
+      'Rain soaks in and a dry line appears as it clears'] },
+  { game: 'crunchkings', when: '2026-12-09 00:00', kind: 'update', title: 'Painted arenas and paint jobs',
+    notes: ['Every arena has its own painted floor, sky and scenery', 'Skid marks, scorch marks, paint splats and oil build up during a round',
+      'Pick a paint job and stripe colour in the garage', 'Glossy paint that gets scratched where you’re hit'] },
+  { game: 'basketballclub', when: '2026-12-08 23:56', kind: 'update', title: 'Better court, smoother players',
+    notes: ['Painted hardwood court with your club on it, floor reflections, LED boards and a live centre screen',
+      'Rounder, smoother players with proper shadows', 'Fixed: subs no longer sit on the court in the first game'] },
+  { game: 'portallords', when: '2026-12-08 23:48', kind: 'update', title: 'New Skirmish mode',
+    notes: ['Skirmish: 2 to 4 wizards all against all on one map', 'Each seat can be a person or the computer, taking turns on one screen', 'Balance changes'] },
+  { game: 'emberwood', when: '2026-12-08 23:47', kind: 'update', title: 'Make your own camper',
+    notes: ['Character maker: colours, hair, hat, height, build and a starting perk for each player',
+      'Aim with the mouse and click the item bar, sack and workbench', 'Restart a run or go back to the menu from pause'] },
+  { game: 'squirmish', when: '2026-12-08 23:36', kind: 'update', title: 'Team builder and 3D view',
+    notes: ['Build your own teams: colours, hats and faces', '3D view, slow-mo on big hits and some crazy new weapons', 'Fixed: the screen shaking forever in 3D'] },
+  { game: 'knucklealley', when: '2026-12-08 23:25', kind: 'update', title: 'Painted look and a fighter maker',
+    notes: ['A hand-painted art style for streets and buildings, in 2D and 3D', 'Build your own fighter', 'Button prompts, remappable controls, and a second player can drop in'] },
+  { game: 'ashvale', when: '2026-12-08 23:24', kind: 'update', title: 'Online high scores',
+    notes: ['A high-score table for the furthest campaign level', 'Bring your progress over from the Claude page with a progress code'] },
+  { game: 'fruitmerge', when: '2026-12-08 19:53', kind: 'update', title: 'Shaped fruit and bounce',
+    notes: ['Fruit are real shapes now and bounce', 'Slower falls, and a monster watching you'] },
+  { game: 'parcelrush', when: '2026-12-08 17:01', kind: 'update', title: 'Auto-pause and auto-dispatch',
+    notes: ['The game pauses when something needs you', 'Auto-dispatch sends free vans out for you'] },
+  { game: 'tennisclub', when: '2026-12-08 16:56', kind: 'update', title: 'Play the points yourself',
+    notes: ['Move your player, click to aim and time your shots', 'A camera that follows the rally'] },
+];
+
+window.KGUpdates = (function () {
+  const T = w => { const t = new Date(String(w).replace(' ', 'T')); return isNaN(t) ? 0 : +t; };
+  const all = () => (window.KG_UPDATES || []).slice().sort((a, b) => T(b.when) - T(a.when));
+  const forGame = id => all().filter(u => u.game === id);
+  // the update to flag on the card: newest one in the last `days` days
+  const recent = (id, days) => { const u = forGame(id)[0]; return u && Date.now() - T(u.when) < (days || 7) * 864e5 ? u : null; };
+  return { all, forGame, recent, time: T };
+})();

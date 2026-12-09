@@ -12,6 +12,40 @@
   if (!m || ['admin', 'shared', 'brand', 'thumbs'].includes(m[1])) return;
   const game = m[1];
 
+  // ---- "Updated since you last played": a one-off note inside the game for returning players (from /shared/updates.js)
+  (function updNote() {
+    let lastPlayed = 0, seen = 0;
+    try {
+      const r = (JSON.parse(localStorage.getItem('kg-recent') || '[]') || []).find(x => x && x.g === game); lastPlayed = r ? r.t : 0;
+      seen = +localStorage.getItem('kg-upd-seen-' + game) || 0;
+    } catch (e) { }
+    if (!lastPlayed) return;                       // first visit: nothing to compare with
+    const sc = document.createElement('script'); sc.src = '/shared/updates.js?v=1';
+    sc.onload = () => {
+      const list = window.KGUpdates ? KGUpdates.forGame(game) : [], since = Math.max(lastPlayed, seen);
+      const fresh = list.filter(u => KGUpdates.time(u.when) > since && Date.now() - KGUpdates.time(u.when) < 30 * 864e5).slice(0, 3);
+      if (!fresh.length) return;
+      try { localStorage.setItem('kg-upd-seen-' + game, String(Date.now())); } catch (e) { }
+      const show = () => {
+        if (!document.body) return void document.addEventListener('DOMContentLoaded', show, { once: true });
+        const host = document.createElement('div'); host.style.cssText = 'all:initial;position:fixed;left:0;top:0;width:0;height:0;z-index:2147483001';
+        const root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+        const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        root.innerHTML = `<style>.b{position:fixed;left:50%;top:14px;transform:translateX(-50%);width:min(420px,calc(100vw - 24px));box-sizing:border-box;background:#10182b;color:#e8f2ff;
+          border:2px solid #46b8ff;border-radius:16px;padding:12px 14px;box-shadow:0 12px 40px rgba(0,0,0,.6);font:500 14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+          h3{margin:0 0 6px;font-size:15px;color:#9fdcff} b{color:#fff} ul{margin:4px 0 8px;padding-left:18px} li{margin:1px 0;color:#cfe2f7}
+          button{float:right;font:700 13px system-ui,sans-serif;border-radius:999px;padding:6px 14px;cursor:pointer;border:0;background:#46b8ff;color:#04203a}</style>
+          <div class="b" role="status"><h3>🔄 Updated since you last played</h3>${fresh.map(u => `<b>${u.kind === 'fix' ? '🛠️ ' : ''}${esc(u.title)}</b><ul>${(u.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>`).join('')}<button>Got it</button></div>`;
+        const close = () => host.remove();
+        root.querySelector('button').onclick = close;
+        ['keydown', 'pointerdown', 'mousedown', 'click', 'touchstart'].forEach(t => root.querySelector('.b').addEventListener(t, e => e.stopPropagation()));
+        document.body.appendChild(host); setTimeout(close, 15000);
+      };
+      show();
+    };
+    (document.head || document.documentElement).appendChild(sc);
+  })();
+
   // ---- Recently played (for the homepage "Carry on" strip; kept even when play counting is off, it never leaves the browser)
   const noteRecent = () => {
     try {
@@ -77,7 +111,7 @@
         e.preventDefault(); e.stopPropagation(); close();
         const go = () => window.KGReport && KGReport.open({ game });
         if (window.KGReport) return go();
-        const sc = document.createElement('script'); sc.src = '/shared/report.js?v=4'; sc.onload = go; document.head.appendChild(sc);
+        const sc = document.createElement('script'); sc.src = '/shared/report.js?v=5'; sc.onload = go; document.head.appendChild(sc);
       });
       ['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(k => rpb.addEventListener(k, e => e.stopPropagation()));
       const touchy = matchMedia('(hover: none)').matches;
