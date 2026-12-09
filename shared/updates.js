@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'spellwrack', when: '2026-12-09 13:10', kind: 'update', title: 'A whole new look: painted arenas, new art and sound',
+    notes: ['Painted stone arenas in three styles, lit by the wizards and their spells',
+      'The floor changes with the world: silver runes glow under Law, molten cracks open under Chaos',
+      'Battles leave their mark: scorch marks, slime, craters and bloodstains stay on the floor',
+      'Sharper, bigger creatures that breathe, hop, fly, lunge, flash when hit and shatter when they fall',
+      'New spell effects: lightning, fire breath, curses, unmasking and summoning circles',
+      'Clearer sounds for every spell, hit and turn, and a fresh spell picker with chance bars',
+      'A computer battle plays behind the title menu'] },
   { game: 'crunchkings', when: '2026-12-09 12:45', kind: 'update', title: 'A controls guide, and nitro explained',
     notes: ['New ❓ Controls & guide with the buttons for keyboard, tablet and gamepad, plus what nitro, drift and the garage do',
       'It opens by itself the first time you play; press H or tap ❓ any time',
