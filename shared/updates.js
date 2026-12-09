@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'rampartriot', when: '2026-12-09 19:00', kind: 'update', title: 'Hire hundreds, and swap out the weak ones',
+    notes: ['New 👥 Battlements in the Wall tab: up to 5 rows of troops behind each other, over 300 on a full wall',
+      'Troops stand closer together, so every wall holds more',
+      'When the wall is full, Swap in sends your weakest troops home (40% back) and puts better ones in their place',
+      'New 🏠 button on every troop card sends one home for 40% back; training stays with the type',
+      'Hiring lots of the same troop costs a lot less than before'] },
   { game: 'crunchkings', when: '2026-12-09 17:40', kind: 'update', title: 'New phone and tablet driving, and cars that fall apart',
     notes: ['New touch controls: steer with your left thumb on the steering-wheel strip, and use the GAS and BRAKE pedals, ⚡ NITRO and DRIFT under your right thumb',
       'Controls and screen layout sized for phones, held sideways or upright',

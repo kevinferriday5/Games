@@ -99,6 +99,8 @@ h1, h2, h3, .disp { font-family: 'Lilita One', Nunito, sans-serif; font-weight: 
 .buy.alt { background: linear-gradient(#7fd35a, #4f9a35); }
 .buy.no { background: rgba(255,255,255,.07); color: #8d8070; box-shadow: none; cursor: default; }
 .buy.max { background: rgba(255,255,255,.05); color: var(--mute); box-shadow: none; }
+.buy.home { flex: 0 0 auto; gap: 4px; padding: 8px 9px; background: rgba(255,255,255,.08); color: var(--text); box-shadow: none; font-size: 12px; }
+.buy.home .cost { color: var(--green); }
 .buy .cost { white-space: nowrap; }
 .card.locked { opacity: .55; filter: grayscale(.7); }
 .card.locked .ic { background: #2b2520; }
@@ -296,6 +298,7 @@ const TOWER_IDS = Object.keys(TOWERS);
 
 const WALLUP = {
   len:    { n: 'Wall length', ic: '📏', cost: 150, g: 3.1, max: 9, desc: 'More wall, more room for troops. Past level 4 it wraps round the sides and up the field.' },
+  rows:   { n: 'Battlements', ic: '👥', cost: 900, g: 3.4, max: 4, desc: 'A deeper walkway with another whole row of troops behind the first. Up to 5 rows. This is how you get hundreds.' },
   h:      { n: 'Wall height', ic: '🏯', cost: 220, g: 2.0, max: 30, desc: 'Troops higher up see further and hit harder. The wall gets tougher too.' },
   stone:  { n: 'Stonework', ic: '🪨', cost: 70, g: 1.55, max: 200, desc: 'Better stone. More wall to chew through, and it shrugs off a bit of every hit.' },
   spikes: { n: 'Wall spikes', ic: '📌', cost: 300, g: 1.6, max: 200, desc: 'Anything hitting the wall gets a spike for its trouble.' },
@@ -349,7 +352,10 @@ const typeMul = l => Math.pow(1.25, l) * Math.pow(2, Math.floor(l / 10));
 const taxRate = l => l <= 0 ? 0 : 0.45 * l * goldMul(Math.max(1, S.runBest)) * crownMul();
 const trapMul = () => (1 + 0.12 * (S.staff.engineer || 0)) * crownMul();
 function unitCount(t) { let n = 0; for (const u of S.units) if (u.t === t) n++; return n; }
-function hireCost(t) { const U = UNITS[t]; return Math.ceil(U.cost * Math.pow(1.13, unitCount(t)) * Math.pow(1.035, S.units.length)); }
+const HIRE_G = 1.055, HIRE_T = 1.012;
+function hireCostAt(t, n, tot) { return Math.ceil(UNITS[t].cost * Math.pow(HIRE_G, n) * Math.pow(HIRE_T, tot)); }
+function hireCost(t) { return hireCostAt(t, unitCount(t), S.units.length); }
+function refundOf(t) { return Math.floor(hireCostAt(t, Math.max(0, unitCount(t) - 1), Math.max(0, S.units.length - 1)) * 0.4); }
 function trainCost(t) { const l = S.tl[t] || 0; return Math.ceil(UNITS[t].up * Math.pow(1.6, l)); }
 function staffCost(id) { const s = STAFF[id], l = S.staff[id] || 0; return Math.ceil(s.cost * Math.pow(s.g, l)); }
 function towerCost(id) { const s = TOWERS[id], l = S.towers[id] || 0; return Math.ceil(s.cost * Math.pow(s.g, l)); }
@@ -368,7 +374,7 @@ function newSave(keep) {
   const s = {
     v: 1, gold: 45, wave: 1, best: 0, runBest: 0, auto: true,
     units: [{ t: 'archer', n: nameGen(), k: 0 }, { t: 'archer', n: nameGen(), k: 0 }],
-    tl: {}, wall: { len: 0, h: 0, stone: 0, spikes: 0, moat: 0, floor: 0, oil: 0 }, staff: {}, towers: {}, bow: 0,
+    tl: {}, wall: { len: 0, rows: 0, h: 0, stone: 0, spikes: 0, moat: 0, floor: 0, oil: 0 }, staff: {}, towers: {}, bow: 0,
     crowns: 0, heir: 1, wallHp: 1, spellCd: {},
     stats: { kills: 0, shots: 0, waves: 0, heads: 0, drowned: 0, chickens: 0, cows: 0, retires: 0, time: 0, bosses: 0, gold: 0, falls: 0 },
     rate: 0, last: Date.now(), set: { snd: 1, gfx: 2, nums: 1, music: 1 }, tut: 0, seen: {},
@@ -386,7 +392,7 @@ function fixSave(s) {
 }
 
 // ==== WALL GEOMETRY
-const LEN_HW = [165, 235, 305, 380, 455];
+const LEN_HW = [165, 235, 305, 380, 455], SLOT_GAP = 26, ROW_GAP = 10;
 let GEO = null;
 function wallGeom() {
   const len = S.wall.len | 0, hw = LEN_HW[Math.min(len, 4)], arm = Math.max(0, len - 4) * 85;
@@ -396,9 +402,14 @@ function wallGeom() {
   const g = { hw, arm, pts, segs, total: tot, slots: [] };
   // slots every 38 units; the middle is the captain's spot
   const sc = arm > 0 ? arm + hw : hw; // s of the centre
-  for (let s = 19; s < tot; s += 38) {
-    const p = geoAt(g, s); if (!p.arm && Math.abs(p.x - 500) < 24) continue;
-    g.slots.push({ s, x: p.x, y: p.y, arm: p.arm, pri: p.arm ? 1000 + (WALL_Y - p.y) : Math.abs(p.x - 500) });
+  const rows = 1 + (S.wall.rows || 0); g.rows = rows;
+  for (let s = 13; s < tot; s += SLOT_GAP) {
+    const p = geoAt(g, s);
+    for (let r = 0; r < rows; r++) {
+      if (r === 0 && !p.arm && Math.abs(p.x - 500) < 18) continue; // the captain's spot
+      const ox = p.arm ? (p.x < 500 ? -1 : 1) * r * ROW_GAP : 0, oy = p.arm ? 0 : -2 + r * ROW_GAP;
+      g.slots.push({ s, row: r, ox, oy, x: p.x + ox, y: p.y + oy, arm: p.arm, pri: (p.arm ? 1000 + (WALL_Y - p.y) : Math.abs(p.x - 500)) + r * 30 });
+    }
   }
   g.centre = sc;
   g.slots.sort((a, b) => a.pri - b.pri);
@@ -468,7 +479,7 @@ function organise(silent) {
     const N = fighters.length + clerics.length; clerics.forEach((c, k) => order.splice(Math.min(order.length, Math.floor((k + 0.5) * N / clerics.length)), 0, c));
     order.forEach((t, k) => { t.slot = k < val.length ? val[k].i : -1; });
   }
-  for (const t of ts) { if (t.slot >= 0 && t.slot < slots.length) t.ts = slots[t.slot].s; }
+  for (const t of ts) { if (t.slot >= 0 && t.slot < slots.length) { const sl = slots[t.slot]; t.ts = sl.s; t.ox = sl.ox; t.oy = sl.oy; t.row = sl.row; } }
   // clerics' aura: anyone within 100 of a cleric's slot
   const cs = ts.filter(t => t.t === 'cleric' && t.slot >= 0).map(t => slots[t.slot]);
   for (const t of ts) { if (t.slot < 0) { t.aura = false; continue; } const sl = slots[t.slot]; t.aura = t.t !== 'cleric' && cs.some(c => Math.hypot(c.x - sl.x, c.y - sl.y) < 100); }
@@ -705,7 +716,7 @@ function updTroops(dt) {
       continue;
     }
     if (Math.abs(t.ts - t.s) > 0.5) { const sp = 95 * dt; t.s += clamp(t.ts - t.s, -sp, sp); t.walk = true; } else t.walk = false;
-    const p = geoAt(GEO, t.s); t.x = p.x; t.y = p.y; t.arm = p.arm;
+    const p = geoAt(GEO, t.s); t.x = p.x + (t.ox || 0); t.y = p.y + (t.oy || 0); t.arm = p.arm;
     t.anim = Math.max(0, t.anim - dt * 3);
     if (t.slot < 0) continue;
     const U = UNITS[t.t];
@@ -1086,17 +1097,29 @@ function buy(kind, id) {
     const s = WALLUP[id]; if ((S.wall[id] || 0) >= s.max) return false; if (s.need && !(S.staff[s.need] > 0)) return false;
     c = wallCost(id); if (S.gold < c) return false; S.gold -= c;
     const f = B.wallHp / wallMax(); S.wall[id] = (S.wall[id] || 0) + 1; B.wallHp = f * wallMax() + (id === 'stone' || id === 'h' ? wallMax() * 0.05 : 0); B.wallHp = Math.min(B.wallHp, wallMax());
-    if (id === 'len') organise(false);
+    if (id === 'len' || id === 'rows') organise(false);
     FX.snd('build', 500); return true;
   }
+  if (kind === 'swap') {
+    if (!unlocked(id)) return false; const w = weakest(id); if (!w) return false;
+    c = Math.max(1, hireCost(id) - refundOf(w.t)); if (S.gold < c) return false;
+    dismiss(w, true, true); S.gold -= c; const u = { t: id, n: nameGen(), k: 0 }; S.units.push(u); const t = addTroop(u, true); organise(true);
+    if (Math.random() < 0.3) FX.bubble(t, pick(['Shove up!', 'My turn.', 'Thanks for keeping it warm.'])); FX.snd('hire', 500); return true;
+  }
+  if (kind === 'home') { const w = homeOne(id); if (!w) return false; dismiss(w); FX.snd('click', 500); return true; }
   if (kind === 'bow') { c = bowCost(); if (S.gold < c) return false; S.gold -= c; S.bow++; FX.snd('up', 500); return true; }
   return false;
 }
-function dismiss(t) {
+function dismiss(t, noRefund, quiet) {
   const i = B.troops.indexOf(t); if (i < 0) return 0;
+  const refund = noRefund ? 0 : refundOf(t.t);
   B.troops.splice(i, 1); const j = S.units.indexOf(t.u); if (j >= 0) S.units.splice(j, 1);
-  const refund = Math.floor(hireCost(t.t) * 0.4); S.gold += refund; FX.poof(t.x, t.y - wallZ() * 0.62); organise(true); return refund;
+  S.gold += refund; FX.poof(t.x, t.y - wallZ() * 0.62); if (!quiet) organise(true); return refund;
 }
+// the troop that's worth least, of any type weaker than this one
+function typePower(id) { const U = UNITS[id]; return U.dmg * U.rate * typeMul(S.tl[id] || 0) * (U.aoe ? 2.2 : U.chain ? 2.5 : U.pierce ? 1.6 : 1) * (id === 'cleric' ? 1.6 : 1); }
+function weakest(id) { const p = typePower(id); let w = null, wp = p; for (const t of B.troops) { if (t.t === id) continue; const q = typePower(t.t); if (q < wp || (w && q === wp && t.u.k < w.u.k)) { wp = q; w = t; } } return w; }
+function homeOne(id) { let w = null; for (const t of B.troops) if (t.t === id && (!w || t.u.k < w.u.k)) w = t; return w; }
 function retire() {
   const c = crownsFor(S.runBest); if (c <= 0) return false;
   const keep = { crowns: S.crowns + c, best: S.best, stats: S.stats, set: S.set, heir: S.heir + 1, seen: S.seen };
@@ -1104,7 +1127,7 @@ function retire() {
   S = newSave(keep); newBattle(); return c;
 }
 
-if (typeof module !== 'undefined') module.exports = { get S() { return S; }, set S(v) { S = v; }, get B() { return B; }, newSave, fixSave, newBattle, step, buy, retire, cast, hireCost, trainCost, staffCost, towerCost, wallCost, bowCost, UNITS, UNIT_IDS, STAFF, STAFF_IDS, TOWERS, TOWER_IDS, WALLUP, crownsFor, unlocked, fmt, wallMax, hpMul, goldMul, get GEO() { return GEO; } };
+if (typeof module !== 'undefined') module.exports = { get S() { return S; }, set S(v) { S = v; }, get B() { return B; }, newSave, fixSave, newBattle, step, buy, retire, cast, hireCost, trainCost, staffCost, towerCost, wallCost, bowCost, UNITS, UNIT_IDS, STAFF, STAFF_IDS, TOWERS, TOWER_IDS, WALLUP, crownsFor, unlocked, fmt, wallMax, hpMul, goldMul, get GEO() { return GEO; }, weakest, typePower, refundOf };
 
 // ==== RENDER (canvas 2D; everything is drawn in code)
 const ZS = 0.62; // how far up the screen one unit of height goes
@@ -1469,7 +1492,7 @@ function drawTroopFigure(c, t, F) {
   // weapon, turned towards the target
   c.save(); c.translate(0, -s * 1.15);
   const ang = Math.atan2(sa, ca);
-  const draw = t.cd != null && UNITS[t.t] ? clamp(1 - t.cd / 0.35, 0, 1) * (B.state === 'fight' ? 1 : 0) : 0;
+  const draw = t.drawAmt != null ? t.drawAmt : t.cd != null && UNITS[t.t] ? clamp(1 - t.cd / 0.35, 0, 1) * (B.state === 'fight' ? 1 : 0) : 0;
   if (t.t === 'archer') {
     c.rotate(ang); const pull = draw * 5 * (1 - t.anim);
     c.strokeStyle = F || '#7a4f26'; c.lineWidth = 1.6; c.beginPath(); c.arc(4, 0, 7, -1.25, 1.25); c.stroke();
@@ -1495,14 +1518,26 @@ function drawTroopFigure(c, t, F) {
   c.restore();
   c.restore();
 }
+// troops are drawn from cached pictures: 16 facings × 3 draw states × fired/not, made on first use
+const TSPR = new Map(); let TSPR_K = 0;
+function troopSprite(type, ai, di, an) {
+  const k = Math.max(1, SC * DPR * TVS); if (Math.abs(k - TSPR_K) > 0.01) { TSPR.clear(); TSPR_K = k; }
+  const key = type + '|' + ai + '|' + di + '|' + an; let s = TSPR.get(key); if (s) return s;
+  s = document.createElement('canvas'); s.width = Math.ceil(80 * k); s.height = Math.ceil(66 * k);
+  const c = s.getContext('2d'); c.scale(k, k); c.translate(40, 54);
+  drawTroopFigure(c, { t: type, aim: ai * TAU / 16 - Math.PI, anim: an ? 0.8 : 0, drawAmt: di / 2, x: 0, walk: false });
+  TSPR.set(key, s); return s;
+}
 function drawTroop(c, t) {
-  const h = wallZ() * ZS, rise = t.enter > 0 ? t.enter : 0;
-  c.save(); c.translate(t.x, t.y - h - 2 + rise * 30); c.scale(TVS, TVS);
+  const h = wallZ() * ZS, rise = t.enter > 0 ? t.enter : 0, bob = t.walk ? Math.abs(Math.sin(B.t * 10 + t.x)) * 1.2 : 0;
+  c.save(); c.translate(t.x, t.y - h - 2 + rise * 30 - bob * TVS); c.scale(TVS, TVS);
   if (rise > 0) c.globalAlpha = 1 - rise * 0.5;
   if (SEL && SEL.t === t) { c.strokeStyle = '#ffe08a'; c.lineWidth = 1.5; ell(c, 0, 0, 11, 5); c.stroke(); }
-  drawTroopFigure(c, t);
+  const ai = ((Math.round((t.aim + Math.PI) / (TAU / 16)) % 16) + 16) % 16;
+  const d = B.state === 'fight' && t.cd != null ? clamp(1 - t.cd / 0.35, 0, 1) : 0, di = d > 0.75 ? 2 : d > 0.25 ? 1 : 0;
+  c.drawImage(troopSprite(t.t, ai, di, t.anim > 0.3 ? 1 : 0), -40, -54, 80, 66);
   const r = rankOf(t.u.k);
-  if (r > 0) { c.fillStyle = '#ffd34d'; c.font = 'bold 6px sans-serif'; c.textAlign = 'center'; c.fillText('★'.repeat(Math.min(r, 5)), 0, -27); }
+  if (r > 0) { c.fillStyle = '#ffd34d'; const n = Math.min(r, 5); for (let i = 0; i < n; i++) c.fillRect(-n * 1.6 + i * 3.2, -29, 2.2, 2.2); }
   c.restore();
 }
 function drawCaptain(c) {
@@ -1699,23 +1734,24 @@ function brickPattern(tier) {
 }
 function stoneTier() { return Math.min(STONE_COLS.length - 1, Math.floor((S.wall.stone + 1) / 2.2)); }
 function drawWallH(c) {
-  const g = GEO, h = wallZ() * ZS, T = 13, x0 = 500 - g.hw, x1 = 500 + g.hw, tier = stoneTier(), [base, dk, lt] = STONE_COLS[tier];
+  const g = GEO, h = wallZ() * ZS, T = 13, TS = T + ((g.rows || 1) - 1) * ROW_GAP, x0 = 500 - g.hw, x1 = 500 + g.hw, tier = stoneTier(), [base, dk, lt] = STONE_COLS[tier];
   const hpF = clamp(B.wallHp / wallMax(), 0, 1);
   // palisade on the bits the stone doesn't reach
   const stake = (x) => { c.fillStyle = '#6e5130'; c.fillRect(x - 3.5, WALL_Y - 26, 7, 34); c.fillStyle = '#8a6a44'; c.fillRect(x - 3.5, WALL_Y - 26, 3, 34); c.beginPath(); c.moveTo(x - 3.5, WALL_Y - 26); c.lineTo(x, WALL_Y - 33); c.lineTo(x + 3.5, WALL_Y - 26); c.fillStyle = '#7a5a36'; c.fill(); };
   for (let x = 24; x < x0 - 4; x += 8) stake(x);
   for (let x = x1 + 8; x < 980; x += 8) stake(x);
   // shadow on the town side
-  c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x0 + 6, WALL_Y + T, x1 - x0, h * 0.5);
+  c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x0 + 6, WALL_Y + TS, x1 - x0, h * 0.5);
   // south face
-  c.save(); c.translate(0, WALL_Y + T - h); c.fillStyle = brickPattern(tier); c.fillRect(x0, 0, x1 - x0, h); c.restore();
-  const fg = c.createLinearGradient(0, WALL_Y + T - h, 0, WALL_Y + T); fg.addColorStop(0, 'rgba(255,255,255,.08)'); fg.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = fg; c.fillRect(x0, WALL_Y + T - h, x1 - x0, h);
+  c.save(); c.translate(0, WALL_Y + TS - h); c.fillStyle = brickPattern(tier); c.fillRect(x0, 0, x1 - x0, h); c.restore();
+  const fg = c.createLinearGradient(0, WALL_Y + TS - h, 0, WALL_Y + TS); fg.addColorStop(0, 'rgba(255,255,255,.08)'); fg.addColorStop(1, 'rgba(0,0,0,.35)'); c.fillStyle = fg; c.fillRect(x0, WALL_Y + TS - h, x1 - x0, h);
   // the walkway on top
-  c.fillStyle = lt; c.fillRect(x0, WALL_Y - T - h, x1 - x0, T * 2);
-  c.fillStyle = 'rgba(0,0,0,.12)'; for (let x = x0 + 14; x < x1; x += 22) c.fillRect(x, WALL_Y - T - h, 1, T * 2);
-  c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x0, WALL_Y + T - h - 2, x1 - x0, 2);
+  c.fillStyle = lt; c.fillRect(x0, WALL_Y - T - h, x1 - x0, T + TS);
+  c.fillStyle = 'rgba(0,0,0,.12)'; for (let x = x0 + 14; x < x1; x += 22) c.fillRect(x, WALL_Y - T - h, 1, T + TS);
+  c.fillStyle = 'rgba(0,0,0,.07)'; for (let r = 1; r < (g.rows || 1); r++) c.fillRect(x0, WALL_Y + 3 + (r - 1) * ROW_GAP - h, x1 - x0, 1);
+  c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(x0, WALL_Y + TS - h - 2, x1 - x0, 2);
   // stairs up from the town in the middle
-  c.fillStyle = dk; for (let i = 0; i < 5; i++) c.fillRect(478 + i * 0, WALL_Y + T - h + i * h / 5, 44, h / 5 - 1);
+  c.fillStyle = dk; for (let i = 0; i < 5; i++) c.fillRect(478 + i * 0, WALL_Y + TS - h + i * h / 5, 44, h / 5 - 1);
   // merlons on the outer edge
   for (let x = x0 + 2; x < x1 - 8; x += 22) {
     c.fillStyle = base; c.fillRect(x, WALL_Y - T - h - 9, 12, 9); c.fillStyle = lt; c.fillRect(x, WALL_Y - T - h - 13, 12, 5); c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(x + 10, WALL_Y - T - h - 9, 2, 9);
@@ -1726,19 +1762,19 @@ function drawWallH(c) {
   if (hpF < 0.65) {
     const R = seeded(11); c.strokeStyle = 'rgba(20,12,6,.6)'; c.lineWidth = 1.2;
     const n = Math.floor((0.65 - hpF) * 30);
-    for (let i = 0; i < n; i++) { let x = x0 + R() * (x1 - x0), y = WALL_Y + T - h + R() * h; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (R() - 0.5) * 10; y += R() * 5; c.lineTo(x, Math.min(WALL_Y + T, y)); } c.stroke(); }
+    for (let i = 0; i < n; i++) { let x = x0 + R() * (x1 - x0), y = WALL_Y + TS - h + R() * h; c.beginPath(); c.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (R() - 0.5) * 10; y += R() * 5; c.lineTo(x, Math.min(WALL_Y + TS, y)); } c.stroke(); }
   }
   // torches
-  for (let x = x0 + 40; x < x1 - 20; x += 120) { if (Math.abs(x - 500) < 30) continue; c.fillStyle = '#4a3420'; c.fillRect(x - 1, WALL_Y + T - h + 2, 2, 7); TORCHES.push([x, WALL_Y + T - h + 1]); }
+  for (let x = x0 + 40; x < x1 - 20; x += 120) { if (Math.abs(x - 500) < 30) continue; c.fillStyle = '#4a3420'; c.fillRect(x - 1, WALL_Y + TS - h + 2, 2, 7); TORCHES.push([x, WALL_Y + TS - h + 1]); }
   // oil cauldrons
   const oil = Math.min(10, S.wall.oil || 0);
   for (let i = 0; i < oil; i++) { const cx = 500 + ((i % 2 ? 1 : -1) * (Math.floor(i / 2) + 0.5) * (g.hw * 2 / Math.max(2, oil + 1))); c.fillStyle = '#2b2b2e'; ell(c, cx, WALL_Y - T - h + 4, 6, 4); c.fill(); c.fillStyle = '#3a2a12'; ell(c, cx, WALL_Y - T - h + 2.5, 4.5, 2); c.fill(); if (Math.random() < 0.05) part({ k: 'smoke', x: cx, y: WALL_Y - 12, z: wallZ() + 8, vz: 20, life: 1.2, sz: 4, col: '#cfc6b8', g: 0, a: 0.5 }); }
 }
 function drawArm(c, side) {
-  const g = GEO, h = wallZ() * ZS, T = 13, x = 500 + side * g.hw, yTop = WALL_Y - g.arm, tier = stoneTier(), [base, dk, lt] = STONE_COLS[tier];
-  c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(x - T + 8, yTop, T * 2 + h * 0.4, g.arm);
-  c.save(); c.translate(0, -h); c.fillStyle = brickPattern(tier); c.fillRect(x - T, yTop - T, T * 2, g.arm + T); c.restore();
-  c.fillStyle = lt; c.globalAlpha = 0.85; c.fillRect(x - T + 3, yTop - T - h + 3, T * 2 - 6, g.arm + T - 3); c.globalAlpha = 1;
+  const g = GEO, h = wallZ() * ZS, T = 13, ext = ((g.rows || 1) - 1) * ROW_GAP, x = 500 + side * g.hw, xa = side < 0 ? x - T - ext : x - T, aw = T * 2 + ext, yTop = WALL_Y - g.arm, tier = stoneTier(), [base, dk, lt] = STONE_COLS[tier];
+  c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(xa + 8, yTop, aw + h * 0.4, g.arm);
+  c.save(); c.translate(0, -h); c.fillStyle = brickPattern(tier); c.fillRect(xa, yTop - T, aw, g.arm + T); c.restore();
+  c.fillStyle = lt; c.globalAlpha = 0.85; c.fillRect(xa + 3, yTop - T - h + 3, aw - 6, g.arm + T - 3); c.globalAlpha = 1;
   // merlons on the field side
   const mx = x - side * (T - 3);
   for (let y = yTop - T + 4; y < WALL_Y - T - 4; y += 22) { c.fillStyle = base; c.fillRect(mx - 5, y - h - 9, 10, 9 + 6); c.fillStyle = lt; c.fillRect(mx - 5, y - h - 12, 10, 4); }
@@ -1910,8 +1946,8 @@ function render(dt) {
   for (const k of B.chicks) L.push({ y: k.y, f: () => { c.save(); c.translate(k.x, k.y); c.scale(TVS, TVS); c.scale(Math.cos(k.a) < 0 ? -1 : 1, 1); const hop = Math.abs(Math.sin(k.t * 20)) * 3; c.fillStyle = '#fff6e5'; ell(c, 0, -5 - hop, 5, 4); c.fill(); circ(c, 4, -9 - hop, 2.8); c.fill(); c.fillStyle = '#e5372b'; circ(c, 4.5, -12 - hop, 1.3); c.fill(); c.fillStyle = '#f0a020'; c.beginPath(); c.moveTo(6.5, -9 - hop); c.lineTo(9, -8.5 - hop); c.lineTo(6.5, -8 - hop); c.fill(); c.fillStyle = '#222'; c.fillRect(-1, -9 - hop + 0, 0, 0); c.restore(); } });
   for (const id of TOWER_IDS) if (S.towers[id]) L.push({ y: TOWERS[id].y, f: () => drawTower(c, id) });
   if (GEO.arm > 0) { L.push({ y: WALL_Y - GEO.arm - 30, f: () => drawArm(c, -1) }); L.push({ y: WALL_Y - GEO.arm - 30, f: () => drawArm(c, 1) }); }
-  L.push({ y: WALL_Y + 13, f: () => drawWallH(c) });
-  for (const t of B.troops) L.push({ y: (t.arm ? t.y + 0.5 : WALL_Y + 14), f: () => drawTroop(c, t) });
+  L.push({ y: WALL_Y + 10, f: () => drawWallH(c) });
+  for (const t of B.troops) L.push({ y: (t.arm ? t.y + 0.5 : WALL_Y + 14 + (t.oy || 0)), f: () => drawTroop(c, t) });
   L.push({ y: WALL_Y + 14.5, f: () => drawCaptain(c) });
   drawTown(c, L);
   for (const v of VILL) L.push({ y: v.y, f: () => drawVillager(c, v) });
@@ -2096,7 +2132,7 @@ function welcomeBack(secs) {
 // ---------- buying
 function costAt(k, id, i) {
   switch (k) {
-    case 'hire': { const U = UNITS[id]; return Math.ceil(U.cost * Math.pow(1.13, unitCount(id) + i) * Math.pow(1.035, S.units.length + i)); }
+    case 'hire': return hireCostAt(id, unitCount(id) + i, S.units.length + i);
     case 'train': return Math.ceil(UNITS[id].up * Math.pow(1.6, (S.tl[id] || 0) + i));
     case 'staff': { const s = STAFF[id]; return Math.ceil(s.cost * Math.pow(s.g, (S.staff[id] || 0) + i)); }
     case 'tower': { const s = TOWERS[id]; return Math.ceil(s.cost * Math.pow(s.g, (S.towers[id] || 0) + i)); }
@@ -2111,14 +2147,25 @@ function limitOf(k, id) {
   if (k === 'wall') { const s = WALLUP[id]; if (s.need && !(S.staff[s.need] > 0)) return -1; return s.max - (S.wall[id] || 0); }
   return 1e9;
 }
+function swapMulti(id) {
+  if (!unlocked(id)) return { n: 0, c: 0, lim: 0 };
+  const p = typePower(id), weak = B.troops.filter(t => t.t !== id && typePower(t.t) < p).sort((a, b) => typePower(a.t) - typePower(b.t) || a.u.k - b.u.k);
+  const lim = weak.length; if (!lim) return { n: 0, c: 0, lim: 0 };
+  const want = BUYN === 'max' ? lim : Math.min(BUYN, lim), cnt = {}, tot = S.units.length; for (const t of B.troops) cnt[t.t] = (cnt[t.t] || 0) + 1;
+  let n = 0, c = 0;
+  while (n < want) { const w = weak[n], nc = Math.max(1, hireCostAt(id, cnt[id] || 0, tot) - Math.floor(hireCostAt(w.t, Math.max(0, cnt[w.t] - 1), tot - 1) * 0.4)); if (BUYN === 'max' && c + nc > S.gold) { if (n === 0) { c = nc; n = 1; } break; } c += nc; n++; cnt[id] = (cnt[id] || 0) + 1; cnt[w.t]--; }
+  return { n, c, lim };
+}
 function multi(k, id) {
+  if (k === 'swap') return swapMulti(id);
+  if (k === 'home') { const lim = unitCount(id); if (!lim) return { n: 0, c: 0, lim: 0 }; const n = BUYN === 'max' ? lim : Math.min(BUYN, lim), cnt = lim, tot = S.units.length; let c = 0; for (let i = 0; i < n; i++) c += Math.floor(hireCostAt(id, cnt - 1 - i, tot - 1 - i) * 0.4); return { n, c, lim, refund: true }; }
   const lim = limitOf(k, id); if (lim <= 0) return { n: 0, c: 0, lim };
   const want = BUYN === 'max' ? Math.min(lim, 500) : Math.min(BUYN, lim); let n = 0, c = 0;
   while (n < want) { const nc = costAt(k, id, n); if (BUYN === 'max' && c + nc > S.gold) { if (n === 0) { c = nc; n = 1; } break; } c += nc; n++; }
   return { n, c, lim };
 }
 function doBuy(k, id, el) {
-  const m = multi(k, id); if (m.n <= 0 || S.gold < m.c) { if (el) { el.animate([{ transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], 180); } snd.play('click'); return; }
+  const m = multi(k, id); if (m.n <= 0 || (!m.refund && S.gold < m.c)) { if (el) { el.animate([{ transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], 180); } snd.play('click'); return; }
   const first = (k === 'staff' && !(S.staff[id] > 0)) || (k === 'tower' && !(S.towers[id] > 0));
   let done = 0; for (let i = 0; i < m.n; i++) if (buy(k, id)) done++; else break;
   if (!done) return;
@@ -2154,7 +2201,8 @@ function unitStat(id) {
 function tabTroops() {
   const used = S.units.length, slots = GEO.slots.length;
   let h = sect('On the wall', `${used} / ${slots} spots${used >= slots ? ' · <b style="color:var(--red)">full</b>' : ''}`);
-  if (used >= slots) h += `<div class="d" style="padding:0 6px 8px;color:var(--mute)">The wall is full. Make it longer in the 🧱 Wall tab, or tap a troop on the wall to dismiss them.</div>`;
+  if (used >= slots) h += `<div class="d" style="padding:0 6px 8px;color:var(--mute)">The wall is full. <b style="color:var(--text)">Swap in</b> sends your weakest troops home (you get 40% back) and puts better ones in their place. Or add 📏 length and 👥 Battlements rows in the 🧱 Wall tab.</div>`;
+  else h += `<div class="d" style="padding:0 6px 8px;color:var(--mute)">🏠 sends one home for 40% back. Training stays with the type, so nothing's wasted.</div>`;
   let shownLocked = 0;
   for (const id of UNIT_IDS) {
     const U = UNITS[id];
@@ -2168,7 +2216,7 @@ function tabTroops() {
     h += card({
       ic: U.ic, c: U.col, title: U.n, lv: '×' + n, em: 'Lv ' + l + (l >= 10 ? ' · mastery ×' + Math.pow(2, Math.floor(l / 10)) : ''), desc: U.desc,
       stat: unitStat(id) + `<br><span style="color:var(--mute)">Training: +25% a level, doubles every 10 (${nextM} to go)</span>`,
-      btns: btn('hire', id, used >= slots ? 'Wall full' : 'Hire') + btn('train', id, 'Train', 'alt'),
+      btns: (used >= slots ? (weakest(id) ? btn('swap', id, 'Swap in') : btn('hire', id, 'Wall full')) : btn('hire', id, 'Hire')) + btn('train', id, 'Train', 'alt') + (n ? btn('home', id, '🏠', 'home') : ''),
       extra: roster.length ? `<details class="roster" data-r="${id}" ${OPEN.has(id) ? 'open' : ''}><summary>The ${roster.length === 1 ? 'one' : roster.length} on the wall</summary><ul>${roster.map(u => `<li>${esc(u.n)} ${'★'.repeat(Math.min(5, rankOf(u.k)))} <span style="opacity:.7">${Math.floor(u.k)}</span></li>`).join('')}</ul></details>` : '',
     });
   }
@@ -2177,6 +2225,7 @@ function tabTroops() {
 function wallEff(id) {
   const w = S.wall, l = w[id] || 0;
   switch (id) {
+    case 'rows': return `${GEO.rows} row${GEO.rows > 1 ? 's' : ''} of troops · ${GEO.slots.length} spots in all` + (l < 4 ? ` · next row adds about ${Math.round(GEO.slots.length / GEO.rows)}` : '');
     case 'len': return `${GEO.slots.length} spots for troops` + (l < 4 ? ' · wraps round the sides from level 5' : l < 9 ? ` · arms reach ${GEO.arm} paces up the field` : ' · as long as it gets');
     case 'h': return `+${Math.round(Math.min(l, 20) * 5)}% range · +${l * 4}% damage · ${Math.round(wallZ())} ft tall`;
     case 'stone': return `${MATERIALS[Math.min(MATERIALS.length - 1, l)]} · wall ${fmt(wallMax())} · shrugs off ${Math.round(Math.min(0.4, 0.004 * l + 0.01 * Math.min(10, l)) * 100)}%`;
@@ -2252,6 +2301,7 @@ function renderTab(force) {
 function updButtons() {
   for (const el of $('tabBody').querySelectorAll('.buy[data-k]')) {
     const k = el.dataset.k, id = el.dataset.id, m = multi(k, id), cost = el.querySelector('.cost');
+    if (k === 'home') { el.className = 'buy home'; cost.textContent = m.n ? '+' + fmt(m.c) + (m.n > 1 ? ' ×' + m.n : '') : ''; continue; }
     if (m.lim <= 0) { el.className = 'buy max'; cost.textContent = m.lim < 0 ? '🔒' : k === 'hire' && unlocked(id) ? '' : 'MAX'; continue; }
     el.className = 'buy' + (k === 'train' ? ' alt' : '') + (S.gold < m.c ? ' no' : '');
     cost.textContent = '🪙 ' + fmt(m.c) + (m.n > 1 ? ' ×' + m.n : '');
@@ -2348,7 +2398,7 @@ function showInfo(t, sx, sy) {
   el.innerHTML = `<h3>${U.ic} ${esc(t.u.n)}</h3><div style="color:var(--mute);font-size:12px">${U.n}${r ? ' · ' + '★'.repeat(Math.min(5, r)) : ''} · ${Math.floor(t.u.k)} kills</div>
     <div class="q">“${esc(pick(QUIPS[t.t]))}”</div>
     <div style="font-size:12px">${unitStat(t.t).replace(/<br>.*/, '')}${t.aura ? '<br>✨ Blessed by a cleric: +18% speed' : ''}</div>
-    <div style="display:flex;gap:6px;margin-top:8px"><button id="iDis">Dismiss (+🪙 ${fmt(Math.floor(hireCost(t.t) * 0.4))})</button><button id="iClose">Close</button></div>`;
+    <div style="display:flex;gap:6px;margin-top:8px"><button id="iDis">Send home (+🪙 ${fmt(refundOf(t.t))})</button><button id="iClose">Close</button></div>`;
   el.classList.remove('hide');
   el.style.left = clamp(sx - 115, 6, VW - 236) + 'px'; el.style.top = clamp(sy - 190, 6, VH - 200) + 'px';
   let armed = false;
