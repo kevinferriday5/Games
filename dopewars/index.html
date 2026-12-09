@@ -292,6 +292,7 @@ const Snd = {
       case 'buy': N(0.08, 500, 1, 0.18, 'lowpass'); T(1100, 0.07, 'square', 0.03, null, 0.04); T(1650, 0.1, 'square', 0.025, null, 0.1); break;
       case 'sell': for (let i = 0; i < 4; i++) T(1200 + i * 220, 0.09, 'square', 0.03, null, i * 0.055); break;
       case 'bell': T(988, 0.9, 'triangle', 0.12, 980); T(1976, 0.5, 'sine', 0.04); T(988, 0.8, 'triangle', 0.1, 980, 0.32); T(1976, 0.4, 'sine', 0.03, null, 0.32); break;
+      case 'brake': T(2600, 1.1, 'sine', 0.05, 1900); T(3100, 0.9, 'sine', 0.025, 2500, 0.1); N(1.0, 3500, 4, 0.05, 'bandpass'); break;
       case 'cart': for (let i = 0; i < 6; i++) { N(0.05, 260, 2, 0.12, 'bandpass', i * 0.16); T(i % 2 ? 520 : 440, 0.05, 'triangle', 0.05, null, i * 0.16 + 0.02); } N(1.0, 120, 0.5, 0.06, 'lowpass'); break;
       case 'quack': for (let i = 0; i < 2; i++) { T(620, 0.16, 'sawtooth', 0.07, 330, i * 0.22); N(0.14, 1100, 3, 0.06, 'bandpass', i * 0.22); } break;
       case 'ogre': T(92, 0.7, 'sawtooth', 0.09, 58); N(0.6, 220, 0.7, 0.08, 'lowpass'); break;
@@ -1186,10 +1187,138 @@ function openMap() {
   mode = 'map'; uiFor(); Snd.play('page');
 }
 function closeMap() { mode = 'game'; uiFor(); $('mapTip').classList.add('hidden'); }
+
+// ============================================================ the subway ride (drawn live between stops)
+const MAPT = 0.55, RIDE_D = 3.4;
+function rideLine(a, b) { const A = DIST[a].id, B = DIST[b].id; const l = LINES.find(x => (x[0] === A && x[1] === B) || (x[0] === B && x[1] === A)) || LINES.find(x => x.includes(B)); return l ? l[2] : '#ee352e'; }
+function ridePos(f) { return f - Math.sin(TAU * f) / TAU; }
+function rideSpeed(f) { return 1 - Math.cos(TAU * f); }
+function newRide(a, b) {
+  const A = DIST[a].id, B = DIST[b].id, el = ['bronx', 'coney'].includes(A) || ['bronx', 'coney'].includes(B), r = mulb(hashStr(G.seed + ':ride:' + G.day + ':' + b));
+  return { a, b, t0: tNow, f: 0, view: r() < 0.42 ? 'inside' : el ? 'el' : 'tunnel', outside: el ? 'el' : 'tunnel', atm: atmosFor({ seed: G.seed, day: G.day + 1 }), col: rideLine(a, b), seed: Math.floor(r() * 9999), sounds: {} };
+}
+function stationSign(c, x, y, s, name, col, n) {
+  c.font = `${Math.round(13 * s)}px "Barlow", "Helvetica Neue", Arial, sans-serif`; c.font = `800 ${Math.round(14 * s)}px "Barlow", "Helvetica Neue", Arial, sans-serif`;
+  const tw = c.measureText(name).width, w = tw + 48 * s, h = 26 * s;
+  c.fillStyle = '#111'; rr(c, x - w / 2, y, w, h, 3 * s); c.fill(); c.fillStyle = '#fff'; c.fillRect(x - w / 2, y + 3 * s, w, 1.2 * s);
+  c.fillStyle = col; circ(c, x - w / 2 + 15 * s, y + h / 2 + 1, 8.5 * s); c.fillStyle = col === '#fccc0a' ? '#111' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${Math.round(10 * s)}px "Bungee", Impact, sans-serif`; c.fillText(String(n), x - w / 2 + 15 * s, y + h / 2 + 1.5);
+  c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = `800 ${Math.round(14 * s)}px "Barlow", "Helvetica Neue", Arial, sans-serif`; c.fillText(name, x - w / 2 + 30 * s, y + h / 2 + 1);
+}
+function trainWindows(c, x, y, w, h, t, k, seed, night) {
+  const r = mulb(seed * 31 + k * 7); const nw = Math.floor(w / 36);
+  for (let i = 0; i < nw; i++) {
+    const wx = x + 10 + i * 36, wy = y + h * 0.15, ww = 22, wh = h * 0.3;
+    c.fillStyle = night ? 'rgba(255,226,150,.92)' : 'rgba(205,225,235,.55)'; rr(c, wx, wy, ww, wh, 2); c.fill();
+    if (night) addLight(c, wx + ww / 2, wy + wh / 2, 34, '255,220,150', 0.55);
+    if (r() < 0.6) { c.fillStyle = 'rgba(25,25,35,.85)'; const hx = wx + 5 + r() * 12, hy = wy + wh * 0.55; circ(c, hx, hy, wh * 0.2); c.fillRect(hx - wh * 0.26, hy + wh * 0.16, wh * 0.52, wh * 0.4); if (k === 0 && i === 1) { c.fillRect(hx - wh * 0.32, hy - wh * 0.28, wh * 0.64, wh * 0.08); c.fillRect(hx - wh * 0.16, hy - wh * 0.44, wh * 0.32, wh * 0.18); } }
+  }
+}
+function drawTrain(c, cx, deck, s, t, seed, night, braking) {
+  const cw = 150 * s, ch = 40 * s, n = 4, gap = 6 * s, x0 = cx - (n * (cw + gap)) / 2, ty = deck - ch - 7 * s + Math.sin(t * 23) * 0.7;
+  c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(x0, deck - 6 * s, n * (cw + gap), 4 * s);
+  for (let k = 0; k < n; k++) { const x = x0 + k * (cw + gap); trainCar(c, x, ty, cw, ch, t, seed + k); trainWindows(c, x, ty, cw, ch, t, k, seed, night); c.fillStyle = '#2a2a30'; for (const wx of [x + cw * 0.18, x + cw * 0.82]) { circ(c, wx, deck - 5 * s, 4.5 * s); } if (k < n - 1) { c.fillStyle = '#3a3a42'; c.fillRect(x + cw, ty + ch * 0.3, gap, ch * 0.5); } }
+  const hx = x0 + n * (cw + gap) - gap; c.fillStyle = '#fffbe0'; circ(c, hx - 3 * s, ty + ch * 0.7, 3 * s); addLight(c, hx + 30 * s, ty + ch * 0.7, 90 * s, '255,250,215', night ? 1 : 0.6);
+  if (night) { const g = c.createLinearGradient(hx, 0, hx + 200 * s, 0); g.addColorStop(0, 'rgba(255,250,215,.35)'); g.addColorStop(1, 'rgba(255,250,215,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(hx, ty + ch * 0.62); c.lineTo(hx + 220 * s, ty + ch * 0.2); c.lineTo(hx + 220 * s, ty + ch * 1.2); c.lineTo(hx, ty + ch * 0.78); c.fill(); }
+  if (braking) { for (let i = 0; i < 10; i++) { const k = i % n, sx = x0 + k * (cw + gap) + (i % 2 ? cw * 0.82 : cw * 0.18), ph = (t * 7 + i * 0.37) % 1; c.fillStyle = `rgba(255,${180 + ph * 60},80,${1 - ph})`; circ(c, sx - ph * 18 * s, deck - 4 * s - Math.sin(ph * 3) * 8 * s, 1.4 * s); } addLight(c, x0 + cw * 0.5, deck, 50 * s, '255,190,90', 0.6); }
+  return { x0, ty, len: n * (cw + gap) };
+}
+function rideEl(c, W, H, t, S, f, tr) {
+  const s = clamp(Math.min(H / 330, W / 560), 0.55, 2.2), gy = H * 0.9, deck = H * 0.62, night = ATM && ATM.dark > 0.2, St = S * W * 5, Smax = W * 5;
+  sky(c, W, H, '#7fb8e0', '#eef2ee'); clouds(c, W, H, t + St * 0.003, 'rgba(255,255,255,.6)', 4);
+  c.save(); c.translate(-((St * 0.05) % (W * 1.1)), 0); skyline(c, W * 2.3, deck - H * 0.04, H * 0.42, '#8f9cb3', 41, night); c.restore();
+  const bw = 175 * s, off = St * 0.32, i0 = Math.floor(off / bw) - 1;
+  for (let i = i0; i < i0 + Math.ceil(W / bw) + 3; i++) { const r = mulb(hashStr('b' + i)); r(); tenement(c, i * bw - off, gy - 6 * s, bw - 10 * s, H * (0.42 + r() * 0.25), { col: ['#8a4a3a', '#7a5a44', '#9a5a40', '#6a4a40'][((i % 4) + 4) % 4], seed: 300 + i, fire: i % 3 === 0, shop: i % 2 === 0, awn: ['#2f6b4a', '#c0392b', '#3d5a8a'][((i % 3) + 3) % 3], night: true }, t); }
+  ground(c, W, H, gy, '#4a4a52', '#2a2a30'); c.fillStyle = '#8a8a90'; c.fillRect(0, gy, W, 2);
+  for (let k = 0; k < 2; k++) { const x = ((t * 120 + k * W * 0.55 + St * 0.9) % (W + 300)) - 150; c.save(); c.translate(W - x, 0); c.scale(-1, 1); taxi(c, 0, gy + 9 * s, s * 0.75, t); c.restore(); }
+  const pw = 160 * s, po = ((St % pw) + pw) % pw; c.fillStyle = '#3a3f46'; for (let x = -po; x < W + pw; x += pw) { c.fillRect(x, deck + 6 * s, 9 * s, gy - deck); c.fillRect(x - 6 * s, deck + 6 * s, 21 * s, 6 * s); }
+  const stX = W * 0.5 + (Smax - St);
+  if (stX > -W && stX < W * 2) { const pwid = 760 * s; c.fillStyle = '#6a6e76'; c.fillRect(stX - pwid / 2, deck - 70 * s, pwid, 6 * s); c.fillStyle = '#4a4e56'; for (let x = stX - pwid / 2; x <= stX + pwid / 2; x += 95 * s) c.fillRect(x, deck - 66 * s, 5 * s, 66 * s); c.fillStyle = '#5a5e66'; c.beginPath(); c.moveTo(stX - pwid / 2 - 10 * s, deck - 70 * s); c.lineTo(stX, deck - 92 * s); c.lineTo(stX + pwid / 2 + 10 * s, deck - 70 * s); c.fill(); for (let x = stX - pwid / 2 + 60 * s; x < stX + pwid / 2; x += 190 * s) { streetlamp(c, x, deck - 2 * s, s * 0.55, t, true); } for (let k = 0; k < 4; k++) fig(c, stX - pwid * 0.35 + k * pwid * 0.22, deck - 1, s * 0.62, Object.assign({ ph: k }, PEDS[(k + tr.seed) % PEDS.length]), t); stationSign(c, stX - pwid * 0.25, deck - 62 * s, s, DIST[tr.b].name, tr.col, tr.b + 1); stationSign(c, stX + pwid * 0.25, deck - 62 * s, s, DIST[tr.b].name, tr.col, tr.b + 1); }
+  c.fillStyle = '#4a5058'; c.fillRect(0, deck, W, 9 * s); c.strokeStyle = '#3a3f46'; c.lineWidth = 2; c.beginPath(); const lw = 18 * s, lo = ((St % lw) + lw) % lw; for (let x = -lo; x < W + lw; x += lw) { c.moveTo(x, deck); c.lineTo(x + lw / 2, deck + 9 * s); c.lineTo(x + lw, deck); } c.stroke();
+  drawTrain(c, W * 0.5, deck, s, t, tr.seed, night, f > 0.74 && f < 0.98);
+  const fp = 420 * s, fo = ((St * 2.2) % fp + fp) % fp; c.fillStyle = 'rgba(30,32,38,.9)'; for (let x = -fo; x < W + fp; x += fp) c.fillRect(x, 0, 16 * s, H);
+  return gy;
+}
+function rideTunnel(c, W, H, t, S, f, tr) {
+  const s = clamp(Math.min(H / 330, W / 560), 0.55, 2.2), deck = H * 0.7, St = S * W * 5, Smax = W * 5, v = rideSpeed(f);
+  const g = c.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#24242c'); g.addColorStop(0.6, '#1a1a20'); g.addColorStop(1, '#0e0e12'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  const rib = 110 * s, ro = ((St % rib) + rib) % rib; c.fillStyle = 'rgba(255,255,255,.04)'; for (let x = -ro; x < W + rib; x += rib) c.fillRect(x, 0, 14 * s, deck);
+  c.strokeStyle = 'rgba(10,10,12,.9)'; c.lineWidth = 2.4 * s; for (let k = 0; k < 3; k++) { c.beginPath(); for (let x = -ro; x < W + rib; x += rib) { c.moveTo(x, H * (0.14 + k * 0.05)); c.quadraticCurveTo(x + rib / 2, H * (0.17 + k * 0.05), x + rib, H * (0.14 + k * 0.05)); } c.stroke(); }
+  const lp = 300 * s, lo = ((St % lp) + lp) % lp;
+  for (let x = -lo; x < W + lp; x += lp) { const len = 6 * s + v * 40 * s; c.fillStyle = '#fff3c8'; rr(c, x - len / 2, H * 0.27, len, 4 * s, 2 * s); c.fill(); addLight(c, x, H * 0.29, 120 * s, '255,230,170', 0.9); c.fillStyle = '#c0392b'; circ(c, x + 40 * s, H * 0.5, 2 * s); addLight(c, x + 40 * s, H * 0.5, 16 * s, '255,60,60', 0.7); }
+  const stX = W * 0.5 + (Smax - St);
+  if (stX > -W * 1.2 && stX < W * 2.2) {
+    const pwid = 900 * s, x0 = stX - pwid / 2; c.fillStyle = '#e6e2d6'; c.fillRect(x0, 0, pwid, deck); c.strokeStyle = 'rgba(0,0,0,.08)'; c.lineWidth = 1; c.beginPath(); for (let y = 0; y < deck; y += 9 * s) { c.moveTo(x0, y); c.lineTo(x0 + pwid, y); } for (let x = x0; x < x0 + pwid; x += 18 * s) { c.moveTo(x, 0); c.lineTo(x, deck); } c.stroke();
+    c.fillStyle = tr.col; c.fillRect(x0, H * 0.36, pwid, 6 * s); c.fillRect(x0, H * 0.36 + 34 * s, pwid, 6 * s);
+    c.fillStyle = '#8a5a3a'; c.fillRect(x0, H * 0.36 + 8 * s, pwid, 24 * s); c.fillStyle = '#f4efe4'; c.font = `${Math.round(14 * s)}px "Bungee", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let k = 0; k < 3; k++) c.fillText(DIST[tr.b].name.toUpperCase(), x0 + pwid * (0.17 + k * 0.33), H * 0.36 + 21 * s);
+    c.fillStyle = '#2f4f8a'; for (let x = x0 + 70 * s; x < x0 + pwid; x += 150 * s) { c.fillRect(x, 0, 12 * s, deck); addLight(c, x + 70 * s, H * 0.1, 90 * s, '255,245,220', 0.8); }
+    for (let k = 0; k < 4; k++) fig(c, x0 + pwid * (0.15 + k * 0.23), deck - 4, s * 0.62, Object.assign({ ph: k }, PEDS[(k + tr.seed) % PEDS.length]), t);
+    stationSign(c, stX, H * 0.12, s, DIST[tr.b].name, tr.col, tr.b + 1);
+    c.fillStyle = '#f2c230'; c.fillRect(x0, deck - 3 * s, pwid, 4 * s);
+  }
+  c.fillStyle = '#2a2622'; c.fillRect(0, deck, W, H - deck); c.fillStyle = '#6a6e76'; c.fillRect(0, deck + 12 * s, W, 3 * s); c.fillRect(0, deck + 24 * s, W, 3 * s);
+  const so = ((St % (26 * s)) + 26 * s) % (26 * s); c.fillStyle = '#3a3026'; for (let x = -so; x < W; x += 26 * s) c.fillRect(x, deck + 9 * s, 12 * s, 22 * s);
+  drawTrain(c, W * 0.5, deck + 8 * s, s, t, tr.seed, true, f > 0.74 && f < 0.98);
+  return deck;
+}
+const ADS = ['LEARN BREAKDANCE IN 3 DAYS', 'SAL’S SURPLUS: EVERYTHING MUST GO', 'NEED CASH? ASK FOR HARRY', 'DAN’S: IF IT GOES BANG', 'THE RUSTY NAIL: CHEAP ROUNDS', 'LOST? SO ARE WE. MTA'];
+function rideInside(c, W, H, t, S, f, tr) {
+  const s = clamp(Math.min(W / 900, H / 520), 0.45, 2.2), St = S * W * 5, Smax = W * 5, acc = Math.sin(TAU * f), lean = -acc * 0.07, ug = tr.outside === 'tunnel';
+  const flick = mulb(Math.floor(t * 9) + tr.seed)() < 0.05;
+  const wy0 = H * 0.2, wy1 = H * 0.5, wins = [[0.05, 0.3], [0.37, 0.63], [0.7, 0.95]];
+  c.save(); c.translate(W / 2, H); c.rotate(Math.sin(t * 2.3) * 0.004 + lean * 0.06); c.translate(-W / 2, -H);
+  const winPath = () => { for (const [a, b] of wins) { if (c.roundRect) c.roundRect(W * a, wy0, W * (b - a), wy1 - wy0, 14 * s); else c.rect(W * a, wy0, W * (b - a), wy1 - wy0); } };
+  c.save(); c.beginPath(); winPath(); c.clip();
+  const stX = W * 0.5 + (Smax - St) * 0.6;
+  if (ug) {
+    c.fillStyle = '#141418'; c.fillRect(0, 0, W, H); const lp = 260 * s, lo = ((St * 0.9 % lp) + lp) % lp, v = rideSpeed(f);
+    for (let x = -lo; x < W + lp; x += lp) { const len = 8 * s + v * 70 * s; c.fillStyle = 'rgba(255,240,190,.9)'; rr(c, x - len / 2, H * 0.3, len, 5 * s, 2 * s); c.fill(); }
+    if (stX > -W && stX < W * 2) { const pwid = 1100 * s; c.fillStyle = '#e6e2d6'; c.fillRect(stX - pwid / 2, 0, pwid, H); c.fillStyle = tr.col; c.fillRect(stX - pwid / 2, H * 0.3, pwid, 5 * s); c.fillStyle = '#8a5a3a'; c.fillRect(stX - pwid / 2, H * 0.3 + 6 * s, pwid, 26 * s); c.fillStyle = '#f4efe4'; c.font = `${Math.round(15 * s)}px "Bungee", Impact, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; for (let k = 0; k < 3; k++) c.fillText(DIST[tr.b].name.toUpperCase(), stX - pwid / 2 + pwid * (0.17 + k * 0.33), H * 0.3 + 20 * s); }
+  } else {
+    sky(c, W, H * 0.7, '#7fb8e0', '#eef2ee'); c.save(); c.translate(-((St * 0.1) % (W * 1.1)), 0); skyline(c, W * 2.3, H * 0.55, H * 0.3, '#8f9cb3', 41, ATM && ATM.dark > 0.2); c.restore();
+    const bw = 150 * s, off = St * 0.55, i0 = Math.floor(off / bw) - 1; for (let i = i0; i < i0 + Math.ceil(W / bw) + 3; i++) { const r = mulb(hashStr('w' + i)); r(); tenement(c, i * bw - off, H * 0.62, bw - 8 * s, H * (0.2 + r() * 0.2), { col: ['#8a4a3a', '#7a5a44', '#9a5a40'][((i % 3) + 3) % 3], seed: 500 + i, night: true }, t); }
+    if (stX > -W && stX < W * 2) { c.fillStyle = '#5a5e66'; c.fillRect(stX - 600 * s, H * 0.42, 1200 * s, H); stationSign(c, stX, H * 0.3, s * 1.2, DIST[tr.b].name, tr.col, tr.b + 1); }
+  }
+  c.restore();
+  c.fillStyle = '#c9ccd2'; c.beginPath(); c.rect(0, 0, W, H); winPath(); c.fill('evenodd'); c.fillStyle = 'rgba(160,200,230,.12)'; c.beginPath(); winPath(); c.fill();
+  c.strokeStyle = '#8a8e96'; c.lineWidth = 4 * s; for (const [a, b] of wins) { rr(c, W * a, wy0, W * (b - a), wy1 - wy0, 14 * s); c.stroke(); }
+  graffiti(c, W * 0.3, H * 0.52, W * 0.07, H * 0.06, tr.seed + 3);
+  c.fillStyle = '#e8e4d8'; c.fillRect(0, 0, W, H * 0.04); for (let k = 0; k < 4; k++) { c.fillStyle = flick && k === 1 ? '#8a8a80' : '#fffbea'; c.fillRect(W * (0.05 + k * 0.25), H * 0.015, W * 0.18, H * 0.02); addLight(c, W * (0.14 + k * 0.25), H * 0.03, 210 * s, '255,250,225', flick && k === 1 ? 0.2 : 0.75); }
+  for (let k = 0; k < 4; k++) { const ax = W * (0.03 + k * 0.245), aw = W * 0.21; c.fillStyle = ['#f4efe4', '#ffe9a8', '#d8eef4', '#f8d4d4'][k]; c.fillRect(ax, H * 0.07, aw, H * 0.1); c.fillStyle = '#222'; c.font = `800 ${Math.round(clamp(aw / 20, 8, 15))}px "Barlow", Arial, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ADS[(k + tr.seed) % ADS.length], ax + aw / 2, H * 0.12, aw - 8); }
+  c.fillStyle = '#9a9ea6'; c.fillRect(0, H * 0.055, W, 3 * s);
+  for (let k = 0; k < 9; k++) { const hx = W * (0.08 + k * 0.105), ang = lean * 3 + Math.sin(t * 2 + k) * 0.03; c.save(); c.translate(hx, H * 0.06); c.rotate(ang); c.strokeStyle = '#cfd2d8'; c.lineWidth = 2 * s; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, 30 * s); c.stroke(); c.lineWidth = 3 * s; c.beginPath(); c.ellipse(0, 36 * s, 5 * s, 7 * s, 0, 0, TAU); c.stroke(); c.restore(); }
+  const floorY = H * 0.86, k1 = Math.max(s * 1.6, H * 0.17 / 58), figH = 58 * k1, seatY = floorY - 0.2 * figH;
+  const seated = [[0.58, PPL.oldlady], [0.84, Object.assign({}, PEDS[(tr.seed + 2) % PEDS.length], { item: 'paper' })], [0.12, PEDS[(tr.seed + 4) % PEDS.length]]];
+  for (const [px, o] of seated) fig(c, W * px, floorY + 0.12 * figH, k1, Object.assign({ ph: px * 9 }, o), t);
+  c.fillStyle = '#e8862a'; rr(c, 0, seatY - 5 * s, W, 14 * s, 5 * s); c.fill(); c.fillStyle = '#c46a1c'; c.fillRect(0, seatY + 9 * s, W, floorY - seatY - 9 * s); c.fillStyle = 'rgba(0,0,0,.18)'; c.fillRect(0, floorY - 6 * s, W, 6 * s);
+  c.fillStyle = '#7a7e86'; c.fillRect(0, floorY, W, H - floorY); c.fillStyle = 'rgba(255,255,255,.05)'; for (let k = 0; k < 40; k++) c.fillRect((k * 97.3) % W, floorY + (k * 13.7) % (H - floorY), 3, 2);
+  c.fillStyle = '#d8dbe0'; for (const px of [0.33, 0.68]) { c.fillRect(W * px - 3 * s, 0, 6 * s, floorY); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(W * px - 2 * s, 0, 1.5 * s, floorY); c.fillStyle = '#d8dbe0'; }
+  const standers = [[0.3, Object.assign(playerOpts(G), { armUp: true, flip: false })], [0.72, Object.assign({ armUp: Math.sin(t * 3) > 0 }, PPL.breaker)]];
+  for (const [px, o] of standers) { c.save(); c.translate(W * px, H * 0.985); c.rotate(lean); fig(c, 0, 0, k1 * 1.12, o, t); c.restore(); }
+  c.restore();
+  if (flick) { c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(0, 0, W, H); }
+  return floorY;
+}
+function drawRide(c, W, H, t, tr, el) {
+  const f = clamp(el / RIDE_D, 0, 1), S = ridePos(f);
+  ATM = tr.view === 'tunnel' ? Object.assign({}, tr.atm, { dark: 0.55, darkCol: '8,8,14', wx: 'clear', grade: null, rays: false }) : tr.view === 'inside' ? Object.assign({}, tr.atm, { dark: tr.outside === 'tunnel' ? 0.2 : Math.min(0.3, tr.atm.dark), wx: 'clear', rays: false }) : tr.atm;
+  LIGHTS = [];
+  const gy = tr.view === 'el' ? rideEl(c, W, H, t, S, f, tr) : tr.view === 'tunnel' ? rideTunnel(c, W, H, t, S, f, tr) : rideInside(c, W, H, t, S, f, tr);
+  paintAtmos(c, W, H, gy, t); ATM = null; LIGHTS = null;
+  c.save(); const s = clamp(Math.min(W, H) / 420, 0.85, 1.4);
+  c.font = `800 ${Math.round(15 * s)}px "Barlow", Arial, sans-serif`; const label = `Riding to ${DIST[tr.b].name}`, tw = c.measureText(label).width;
+  c.fillStyle = 'rgba(18,18,22,.82)'; rr(c, 12, 12, tw + 64 * s, 34 * s, 6); c.fill(); c.fillStyle = tr.col; circ(c, 12 + 18 * s, 12 + 17 * s, 10 * s);
+  c.fillStyle = tr.col === '#fccc0a' ? '#111' : '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `${Math.round(11 * s)}px "Bungee", Impact, sans-serif`; c.fillText(String(tr.b + 1), 12 + 18 * s, 12 + 18 * s);
+  c.fillStyle = '#f4f2ea'; c.textAlign = 'left'; c.font = `800 ${Math.round(15 * s)}px "Barlow", Arial, sans-serif`; c.fillText(label, 12 + 34 * s, 12 + 17 * s);
+  c.textAlign = 'right'; c.font = `700 ${Math.round(12 * s)}px "Barlow", Arial, sans-serif`; c.fillStyle = 'rgba(244,242,234,.7)'; c.fillText(IS_TOUCH ? 'Tap to skip' : 'Click or press any key to skip', W - 14, H - 14);
+  const fade = el < 0.3 ? 1 - el / 0.3 : f > 0.93 ? (f - 0.93) / 0.07 : 0; if (fade > 0) { c.fillStyle = `rgba(6,6,9,${fade})`; c.fillRect(0, 0, W, H); }
+  c.restore();
+  if (!tr.sounds.go) { tr.sounds.go = 1; Snd.play('train'); } if (f > 0.72 && !tr.sounds.brake) { tr.sounds.brake = 1; Snd.play('brake'); }
+}
+function skipRide() { if (travelAnim && tNow - travelAnim.t0 > MAPT + 0.35) travelAnim.t0 = tNow - MAPT - RIDE_D; }
 function startTravel(dest) {
   if (travelAnim) return;
   if (dest === G.loc) { toast('You’re already here. Riding the subway in a circle is for tourists.'); return; }
-  travelAnim = { a: G.loc, b: dest, t0: tNow, f: 0 }; Snd.play('cart'); $('mapTip').classList.add('hidden'); $('mapHead').classList.add('hidden');
+  travelAnim = newRide(G.loc, dest); Snd.play('cart'); $('mapTip').classList.add('hidden'); $('mapHead').classList.add('hidden');
 }
 function arrive(dest) {
   travelAnim = null; G.day++; G.loc = dest; const lines = [atmosLabel(atmosFor(G))]; arriveT = tNow;
@@ -1581,7 +1710,7 @@ function showMapTip(h, cx, cy, touch) {
   const go = $('mapGo'); if (go) go.onclick = ev => { ev.stopPropagation(); startTravel(h); };
 }
 let lastPtr = 'mouse';
-cv.addEventListener('pointerdown', e => { lastPtr = e.pointerType || 'mouse'; });
+cv.addEventListener('pointerdown', e => { lastPtr = e.pointerType || 'mouse'; if (mode === 'map' && travelAnim) skipRide(); });
 cv.addEventListener('mousemove', e => {
   if (mode !== 'map' || travelAnim || lastPtr !== 'mouse') return; const { x, y } = mapXY(e), h = mapHit(x, y); mapHover = h; cv.style.cursor = h >= 0 ? 'pointer' : 'default';
   showMapTip(h, e.clientX, e.clientY, false);
@@ -1607,7 +1736,7 @@ addEventListener('keydown', e => {
   if (mode === 'title') { if (k === 'Enter') { e.preventDefault(); startNew(false); } else if (lk === 'c' && !typing) cont(); return; }
   if (typing) return;
   if (lk === 'm') { Snd.toggle(); hud(); return; }
-  if (mode === 'map') { if (travelAnim) return; if (k === 'Escape' || lk === 't') closeMap(); const n = +k; if (n >= 1 && n <= 6) startTravel(n - 1); return; }
+  if (mode === 'map') { if (travelAnim) { skipRide(); return; } if (k === 'Escape' || lk === 't') closeMap(); const n = +k; if (n >= 1 && n <= 6) startTravel(n - 1); return; }
   if (mode !== 'game' || busy()) return;
   if (lk === 'h') return openHelp();
   if (k === 'ArrowDown' || k === 'ArrowUp') { sel = (sel + (k === 'ArrowDown' ? 1 : GOODS.length - 1)) % GOODS.length; renderMarket(); const r = document.querySelector('tr.gr.sel'); if (r) r.scrollIntoView({ block: 'nearest' }); e.preventDefault(); Snd.play('click'); return; }
@@ -1634,7 +1763,7 @@ function frame(now) {
   try {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (mode === 'title') drawTitle(ctx, W, H, tNow);
-    else if (mode === 'map') { ctx.fillStyle = '#121216'; ctx.fillRect(0, 0, W, H); if (travelAnim) { travelAnim.f = (tNow - travelAnim.t0) / 1.3; if (travelAnim.f >= 1) { arrive(travelAnim.b); } } if (mode === 'map') { ctx.save(); ctx.translate(0, 64); drawMap(ctx, W, H - 64, tNow, travelAnim ? -1 : mapHover, G, travelAnim); ctx.restore(); } }
+    else if (mode === 'map') { ctx.fillStyle = '#121216'; ctx.fillRect(0, 0, W, H); const el2 = travelAnim ? tNow - travelAnim.t0 : 0; if (travelAnim && el2 >= MAPT + RIDE_D) arrive(travelAnim.b); if (mode === 'map') { if (travelAnim && el2 >= MAPT) drawRide(ctx, W, H, tNow, travelAnim, el2 - MAPT); else { if (travelAnim) travelAnim.f = el2 / MAPT * 0.45; ctx.save(); ctx.translate(0, 64); drawMap(ctx, W, H - 64, tNow, travelAnim ? -1 : mapHover, G, travelAnim); ctx.restore(); if (travelAnim && el2 > MAPT * 0.5) { ctx.fillStyle = `rgba(6,6,9,${clamp((el2 - MAPT * 0.5) / (MAPT * 0.5), 0, 1)})`; ctx.fillRect(0, 0, W, H); } } } }
     else if (mode === 'game') { drawGame(ctx); placeCrier(); }
     else if (mode === 'end' && endInfo) { const st = modalOpen() ? $('msheet').getBoundingClientRect().top : H * 0.6; drawEnding(ctx, W, H, tNow, endInfo.rank, endInfo.dead, Math.max(200, st - 8)); }
     drawFx(ctx);
