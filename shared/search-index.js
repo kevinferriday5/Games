@@ -23,6 +23,7 @@ window.KG_LIKE = {
 "fragrantharbour": "19ht47x 1inm0n8 344hlj 9cwx4y",
 "fruitmerge": "11728zq 17tf3cy 18kn2yv 1bwgbim 1cbd7pg 1dxjgzb 1gmcobh 1ohk2cq 1qiik8k 1wwcl2b 4ynklv 6dimrn 7en9m8 galkkf ihnqqh kgxbtc lezryl qqmmeg vy8wri",
 "geckogobble": "17121gv 19cvbmu 1kgppmb 1qkb8md 1tq44ba 8bcked ayts9 neen63 oiw3ap t82ceq",
+"glowstrike": "11fm7e4 13o82td 13y5s8y 14s5nnz 16fxhl8 17wdjkr 18qzj50 19frpyu 19njtsc 19zqq4g 1dyt8j4 1g8yiw8 1gw4nii 1ke4rpd 1pe26d1 1pegdom 1pqxg3r 1px9y5f 1qde726 1r2ep7a 1rm70op 1tml0yb 1tshd28 1wjduss 2kowt5 4phndr 5sm0mj 6ml6rp 7ovq17 8qzxgx 8v869 9ikshq 9zngma bwenvh cd6h4n clz4sb en4ju4 esob5x f3pw80 go1s1j go80yz ipvn02 kp9xpb ldvur8 q5r4rs rj5kq tipb7z v2t7t1 z8efpt zrrkm1",
 "godspan": "137pp94 18a489 1fzypd5 1hglgsg 1jdwcb1 1m5jw4y 1stqcmn exf08h iernw0 mocx2y qbacue vksnw3",
 "grandprix": "13ao7da 13r383a 13ryrh 18rigcd 19y64jv 1bzk7tc 1bzpr68 1du109j 1h9d5ef 1j9p1cf 1jug6bo 1m6yv5a 1n6lsmu 1tgebhb 1us356a 1ymmj8v 5hxvj1 5l48l4 6afo61 b01nu0 coze2 huqptz iwooi4 ji3w3b nbmz42 ngazon nztk96 r77rig sn0chz tponpm whtmcp xq8rq5 yw55me",
 "gravewake": "11g9d07 11qdwln 15bc84e 16rgc6f 1c617jb 1gz170v 1jwj0zq 1mye8oo 1os30vs 1p67bqn 1pe26d1 1phv4az 1q611cn 1t2vnfi 1v7lv42 6ml6rp 6rrm12 9xbtq0 9zngma df03kr esob5x f761s6 fxoxm8 kbc7t3 pnjjp8 vj565r vn5ayk wr3wd",
