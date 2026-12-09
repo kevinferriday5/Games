@@ -1035,7 +1035,8 @@ function flipRender(body, html) {
 }
 async function fetchLatest(limit) {
   const r = await fetch('/api/scores/latest?limit=' + limit, { cache: 'no-store' });
-  return r.ok ? ((await r.json()).rows || []).filter(onBoard) : [];
+  if (!r.ok) throw new Error('HTTP ' + r.status);   // a server error is not "no scores"
+  return ((await r.json()).rows || []).filter(onBoard);
 }
 async function loadLatest() {
   const body = document.getElementById('latestBody'); if (!body) return;
@@ -1053,7 +1054,10 @@ async function loadLatest() {
     document.getElementById('ltNew').textContent = n ? `${n} new since your last visit` : '';
     if (LB.saved) lbSave(list); else if (LB.first) setTimeout(() => { lbSave(list); LB.saved = true; }, 8000);
     LB.first = false;
-  } catch (e) { if (LB.first) body.innerHTML = '<tr><td colspan="4" class="lt-empty">Scores can’t be loaded right now.</td></tr>'; }
+  } catch (e) {
+    if (LB.first) body.innerHTML = '<tr><td colspan="4" class="lt-empty">Can’t reach the high scores just now. Trying again…</td></tr>';
+    clearTimeout(LB.retry); LB.retry = setTimeout(loadLatest, 5000);
+  }
 }
 loadLatest(); setInterval(() => { if (document.visibilityState === 'visible') loadLatest(); }, 20000);
 
@@ -1268,16 +1272,29 @@ document.getElementById('hbJoy').onclick = () => KGGuide.open();
 document.getElementById('hbReq').onclick = () => KGFeedback.openRequests();
 
 // Current No. 1 for each game with a score table
-SECTIONS.flatMap(s => s.games).filter(g => g.scores).forEach(async g => {
-  const el = document.getElementById('champ-' + g.id);
-  try {
-    const r = await fetch(`/api/scores/${g.id}/${g.scores.board}?limit=1`, { cache: 'no-store' });
-    const top = r.ok ? ((await r.json()).rows || [])[0] : null;
-    el.innerHTML = top
-      ? `<span class="tag">🏆 No. 1</span> <b>${esc(top.name)}</b> · ${esc(g.scores.fmt(top.score, g.scores.board))}`
-      : `<span class="tag">🏆</span> <span>No high score yet. Be the first!</span>`;
-  } catch (e) { el.innerHTML = `<span class="tag">🏆 High scores</span>`; }
-});
+// A few at a time (phones and busy connections choke on 40 at once); failures are retried, never shown as "no score".
+(() => {
+  const todo = SECTIONS.flatMap(s => s.games).filter(g => g.scores);
+  let wait = 4000;
+  async function one(g) {
+    const el = document.getElementById('champ-' + g.id); if (!el) return true;
+    try {
+      const r = await fetch(`/api/scores/${g.id}/${g.scores.board}?limit=1`, { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const top = ((await r.json()).rows || [])[0];
+      el.innerHTML = top
+        ? `<span class="tag">🏆 No. 1</span> <b>${esc(top.name)}</b> · ${esc(g.scores.fmt(top.score, g.scores.board))}`
+        : `<span class="tag">🏆</span> <span>No high score yet. Be the first!</span>`;
+      return true;
+    } catch (e) { return false; }
+  }
+  async function run(list) {
+    const failed = [], q = list.slice();
+    await Promise.all(Array.from({ length: 4 }, async () => { while (q.length) { const g = q.shift(); if (!(await one(g))) failed.push(g); } }));
+    if (failed.length) { setTimeout(() => run(failed), wait); wait = Math.min(wait * 2, 60000); }
+  }
+  run(todo);
+})();
 </script>
 </body>
 </html>
