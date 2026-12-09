@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'burstbuddies', when: '2026-12-09 16:15', kind: 'update', title: 'Upgrades to shoot, and a much flashier look',
+    notes: ['Glowing upgrade orbs now float across the gap: shoot one to grab it',
+      'Team upgrades: ⚡ Rapid Fire, ❄️ Ceiling Brake and ✖️2 Double Points',
+      'Special shots for whoever hits the orb: 🌈 Rainbow (matches the biggest group it lands next to), 💣 Bomb and 🔩 Drill (bores through 6 blocks)',
+      'The aim line now keeps the colour of your shot until it lands',
+      'Blocks shine, wobble when things burst and squash when a shot sticks; glowing shots with trails; bouncy ceiling; livelier buddies with recoil',
+      'Blocks that would burst with your next shot light up',
+      'Stages are rebuilt with smaller colour clumps, so they take real aiming (your stars are kept)'] },
   { game: 'parcelrush', when: '2026-12-09 16:10', kind: 'update', title: 'Advanced planner, busy hours and timed services',
     notes: ['New 🧠 Advanced planner (Company tab, after auto-dispatch): plans the whole auto fleet together, picks the right vehicle for each load and keeps a safety margin on deadlines',
       'It books services for quiet times at your depots and moves idle vehicles to where the work is. It costs £250 a day while switched on, so it pays off with a big fleet',
