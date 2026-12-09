@@ -56,6 +56,7 @@
     crumblekeep:     { mood: ['action', 'conquer'], len: 'quick', depth: 1 },
     flickstar:       { mood: ['action'], len: 'medium', depth: 2 },
     emberwood:       { mood: ['action', 'build'], len: 'medium', depth: 2, friends: 'screen' },
+    farhaven:        { mood: ['build', 'puzzle'], len: 'medium', depth: 2 },
     knucklealley:    { mood: ['action'], len: 'medium', depth: 2, friends: 'screen' },
     snake:           { mood: ['action'], len: 'quick', depth: 1 },
   };
