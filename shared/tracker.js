@@ -77,7 +77,7 @@
         e.preventDefault(); e.stopPropagation(); close();
         const go = () => window.KGReport && KGReport.open({ game });
         if (window.KGReport) return go();
-        const sc = document.createElement('script'); sc.src = '/shared/report.js'; sc.onload = go; document.head.appendChild(sc);
+        const sc = document.createElement('script'); sc.src = '/shared/report.js?v=4'; sc.onload = go; document.head.appendChild(sc);
       });
       ['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(k => rpb.addEventListener(k, e => e.stopPropagation()));
       const touchy = matchMedia('(hover: none)').matches;

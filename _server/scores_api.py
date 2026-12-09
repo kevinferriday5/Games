@@ -744,7 +744,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.reply(429, {"error": "Lots of reports from here just now. Try again in a few minutes."})
                     return self.post_issue(self.big_body(30000))
                 if len(p) == 4 and NUM.match(p[2]) and p[3] == "shot":
-                    if hit_limit(shot_hits, ip, 600, 400):
+                    if hit_limit(shot_hits, ip, 600, 2000):
                         return self.reply(429, {"error": "slow down"})
                     return self.post_shot(int(p[2]), self.big_body())
                 if len(p) == 4 and NUM.match(p[2]) and p[3] == "status":
@@ -908,7 +908,7 @@ class Handler(BaseHTTPRequestHandler):
         part = int(data.get("part", 0) or 0)
         final = bool(data.get("final", True)) if "part" in data else True
         slot = int(data.get("slot", 0) or 0)
-        if not 0 <= slot <= 4 or part < 0 or part > 60:
+        if not 0 <= slot <= 4 or part < 0 or part > 400:
             raise Bad("slot")
         with lock:
             row = con.execute("SELECT uid, ts, shots FROM issues WHERE id=?", (iid,)).fetchone()

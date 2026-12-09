@@ -329,7 +329,7 @@
     } });
     choices([['📝 Open the form again', () => openForm(game, kind), true], ['🏠 Back', () => menu()]]);
     if (window.KGReport) return go();
-    const sc = document.createElement('script'); sc.src = '/shared/report.js'; sc.onload = go; document.head.appendChild(sc);
+    const sc = document.createElement('script'); sc.src = '/shared/report.js?v=4'; sc.onload = go; document.head.appendChild(sc);
   }
   async function start(label) {
     if (label && log.querySelector('.joy-pick')) { log.innerHTML = ''; }

@@ -144,7 +144,15 @@
       if (shots.length >= MAX_SHOTS) return msg(`Up to ${MAX_SHOTS} pictures.`, 'bad');
       try { shots.push(await toJpeg(u)); drawShots(); msg(''); } catch (e) { msg('That picture couldn’t be used.', 'bad'); }
     }
-    async function addFiles(list) { for (const f of [...list].filter(f => /^image\//.test(f.type))) await addUrl(await fileToUrl(f)); }
+    async function addFiles(list) {
+      for (const f of [...list].filter(f => /^image\//.test(f.type))) {
+        // a normal PNG or JPEG screenshot goes as it is (no re-saving, so it stays sharp and small); others are converted
+        if (/^image\/(png|jpeg)$/.test(f.type) && f.size <= 6000000) {
+          if (shots.length >= MAX_SHOTS) { msg(`Up to ${MAX_SHOTS} pictures.`, 'bad'); break; }
+          shots.push(await fileToUrl(f)); drawShots(); msg('');
+        } else await addUrl(await fileToUrl(f));
+      }
+    }
     const drop = $('drop');
     drop.onclick = () => $('f').click(); drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('f').click(); } };
     $('f').onchange = () => { addFiles($('f').files); $('f').value = ''; };
@@ -171,7 +179,7 @@
         const r = await fetch('/api/issues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: uid(), name, game: g, text, device, info }) });
         const j = await r.json(); if (!r.ok) throw new Error(j.error || 'failed');
         let sent = 0, why = '';
-        const PIECE = 262144;          // base64 characters per request (a multiple of 4, so each piece decodes on its own)
+        const PIECE = 49152;           // base64 characters per request (a multiple of 4, so each piece decodes on its own); small, so no web server limit gets in the way
         const up = async (d, slot) => {
           const b64 = d.split(',').pop(); let r = null;
           for (let part = 0, at = 0; at < b64.length; part++, at += PIECE) {
@@ -183,7 +191,7 @@
           return r;
         };
         for (let i = 0; i < shots.length; i++) {
-          msg(`Sending pictures… ${i + 1} of ${shots.length}`);
+          msg(`Sending pictures… ${i + 1} of ${shots.length}`);   // (pieces go one after another)
           let rr = null;
           try { rr = await up(shots[i], i + 1); } catch (e) { }
           if (!rr || !rr.ok) {        // try once more with a smaller copy (too big, or the connection hiccuped)

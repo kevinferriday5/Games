@@ -10,7 +10,8 @@ Push straight to `main`; there is no review step.
 - `index.html` — the homepage. To add a game, add one entry to `SECTIONS` in its script
   (id, `added: 'YYYY-MM-DD HH:MM'` (UK time it went live), title, emoji, blurb, and `scores` if it has a
   high-score table; `scores.also` lists extra boards for the Latest high scores table, and `fmt(score, board)` gets the board). The game with the latest `added` is shown at the top as the New arrival (and keeps its
-  place in its section). Cards are compact on tablets (about 4 across) and phones (2–3 across, no blurb). Sections: Strategy, RTS, God games,
+  place in its section). Games added in the last 7 days also get a NEW badge on their card (`isNew()`; only games
+  added after `NEW_SINCE` = 2026-12-09 00:05, so the older games don't). Cards are compact on tablets (about 4 across) and phones (2–3 across, no blurb). Sections: Strategy, RTS, God games,
   Trading, Sports management, RPG, Survival, Puzzle & time management, Arcade. Empty sections are hidden.
   A section can have subsections: `subs: [...]` on the section and `sub: '...'` on a game (no `sub` = the first one).
   Arcade has 'Arcade action' (default) and 'Arcade classics' (Gecko Gobble, Snake).
