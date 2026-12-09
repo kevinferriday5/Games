@@ -686,6 +686,9 @@ function canPlace(type, team, x, y, ignoreUnits) {
     if (m.depth[c] > 0) return { ok: false, why: 'In water', x, y, spot };
     if (m.slope[c] > (t.wall ? 0.9 : 0.62)) return { ok: false, why: 'Too steep', x, y, spot };
   }
+  if (!t.spot) for (const sp of m.spots) {
+    if (Math.abs(sp.x - cxp) < t.fp[0] * CELL / 2 + 14 && Math.abs(sp.y - cyp) < t.fp[1] * CELL / 2 + 14) return { ok: false, why: 'Covers a metal spot', x, y, spot };
+  }
   if (!ignoreUnits) {
     const r = Math.max(t.fp[0], t.fp[1]) * CELL / 2;
     for (const u of nearby(x, y, r + 20)) {
@@ -1429,7 +1432,7 @@ function nukeHit(x, y, team) {
 }
 // ---- builders
 function buildWork(b, fr, power) {
-  b.nano = fr.id;
+  b.nano = fr.id; fr.lastWork = S.t;
   const t = T[fr.t];
   addJob(b.team, fr.t, power, k => {
     if (fr.dead || fr.bp >= 1) return;
@@ -1477,6 +1480,7 @@ function updateBld(e, dt) {
       const ut = e.q[0];
       addJob(e.team, ut, t.bp + help, k => {
         e.fp += k;
+        e.lastProd = S.t;
         if (e.fp >= 1) {
           e.fp = 0;
           const done = e.q.shift();
@@ -3024,6 +3028,15 @@ function drawBld(c, e) {
     c.strokeStyle = rgba('#a6ffcf', 0.8); c.lineWidth = 2; c.beginPath(); c.moveTo(-w / 2, ly); c.lineTo(w / 2, ly); c.stroke();
     c.restore();
     hpBar(c, e.x, e.y + t.fp[1] * CELL / 2 + 4, Math.min(60, t.fp[0] * CELL * 0.8), e.bp, '#7fd0ff');
+    // label it, and flag it when nobody is building it
+    if (e.team === R.me || R.spectate) {
+      const idle = S.t - (e.lastWork || e.born) > 45;
+      const fs = 12 / Math.max(0.6, R.cam.z);
+      c.font = `bold ${fs}px "Chakra Petch",system-ui`; c.textAlign = 'center';
+      const txt = (idle ? '⚠ Unfinished ' : 'Building ') + Math.floor(e.bp * 100) + '%';
+      c.lineWidth = 3 / R.cam.z; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(txt, e.x, e.y - t.fp[1] * CELL / 2 - 6 / R.cam.z);
+      c.fillStyle = idle ? `rgba(255,${180 + Math.sin(R.time * 6) * 60 | 0},80,1)` : '#9fe8ff'; c.fillText(txt, e.x, e.y - t.fp[1] * CELL / 2 - 6 / R.cam.z);
+    }
     return;
   }
   c.drawImage(b.c, -b.h, -b.h, b.h * 2, b.h * 2);
@@ -3062,7 +3075,11 @@ function drawBld(c, e) {
   }
   c.restore();
   if (e.hp < t.hp || R.sel.has(e.id)) hpBar(c, e.x, e.y + t.fp[1] * CELL / 2 + 4, Math.min(60, t.fp[0] * CELL * 0.8), e.hp / t.hp);
-  if (t.fac && e.q.length && e.team === R.me) hpBar(c, e.x, e.y - t.fp[1] * CELL / 2 - 8, 40, e.fp, '#7fd0ff');
+  if (t.fac && e.q.length && e.team === R.me) {
+    hpBar(c, e.x, e.y - t.fp[1] * CELL / 2 - 8, 40, e.fp, '#7fd0ff');
+    const tm = S.teams[e.team];
+    if (tm.stallE || tm.stallM || e.capped) { const fs = 12 / Math.max(0.6, R.cam.z); c.font = `bold ${fs}px "Chakra Petch",system-ui`; c.textAlign = 'center'; const txt = e.capped ? 'Unit limit' : tm.stallE ? '⚡ Low energy' : '⬢ Low metal'; c.lineWidth = 3 / R.cam.z; c.strokeStyle = 'rgba(0,0,0,0.8)'; c.strokeText(txt, e.x, e.y - t.fp[1] * CELL / 2 - 14 / R.cam.z); c.fillStyle = '#ff9a7a'; c.fillText(txt, e.x, e.y - t.fp[1] * CELL / 2 - 14 / R.cam.z); }
+  }
   damageSmoke(e, t);
 }
 function damageSmoke(e, t) {
@@ -3378,6 +3395,15 @@ function checkAlerts() {
       if (!onScreen) { UI.toast('⚠ Under attack! (Space to look)', 'bad'); AU.play('alarm'); }
     }
   }
+  // buildings left half-built
+  for (const e of S.ents) {
+    if (e.dead || e.team !== R.me || e.bp >= 1 || e.warned || e.bp <= 0) continue;
+    if (S.t - (e.lastWork || e.born) > 150) { e.warned = true; UI.toast('🚧 ' + T[e.t].name + ' left unfinished: right-click it with a builder', 'bad'); UI.alerts.push({ x: e.x, y: e.y, t: R.time }); }
+  }
+  // factories starved of resources
+  const busy = S.ents.some(e => !e.dead && e.team === R.me && T[e.t].fac && e.bp >= 1 && e.q.length);
+  if (busy && (tm.stallE || tm.stallM)) { UI.stallT = (UI.stallT || 0) + 0.2; } else UI.stallT = 0;
+  if (UI.stallT > 6 && R.time - (UI._stallWarn || -99) > 25) { UI._stallWarn = R.time; UI.toast(tm.stallE ? '⚡ Out of energy: factories are crawling. Build Sun Arrays or Wind Mills' : '⬢ Out of metal: build Extractors on metal spots', 'bad'); AU.play('err'); }
   const c = E(tm.cmd);
   if (c && c.hp < T.cmd.hp * 0.4 && c.lastHit > S.t - 30 && R.time - (UI._cmdWarn || 0) > 15) { UI._cmdWarn = R.time; UI.toast('★ Commander badly damaged!', 'bad'); AU.play('alarm'); UI.alerts.push({ x: c.x, y: c.y, t: R.time }); }
 }
@@ -3436,6 +3462,7 @@ function setSel(ids, add) {
   if (!add) R.sel.clear();
   for (const id of ids) R.sel.add(id);
   UI.dirty = true;
+  if (S && UI.state === 'game') { buildPanels(); UI._sig = null; }
   if (ids.length) AU.play('sel');
 }
 // ---- orders from the player
@@ -3771,7 +3798,7 @@ function buildPanels() {
   if (builders.length) {
     const opts = [...new Set(builders.flatMap(b => T[b.t].build))];
     const cats = [['Economy', k => /^(mex|amex|solar|wind|conv|depot|fusion)$/.test(k)], ['Factory', k => T[k].fac || k === 'nano'], ['Defence', k => T[k].armed || /^(radar|wall|aegis|silo)$/.test(k)]];
-    cats.forEach(([n, f], i) => { if (!opts.some(f)) return; const b = document.createElement('button'); b.className = 'tab' + (UI.tab === i ? ' on' : ''); b.textContent = n; b.onclick = () => { UI.tab = i; UI.dirty = true; }; tabs.appendChild(b); });
+    cats.forEach(([n, f], i) => { if (!opts.some(f)) return; const b = document.createElement('button'); b.className = 'tab' + (UI.tab === i ? ' on' : ''); b.textContent = n; b.onclick = () => { UI.tab = i; buildPanels(); UI._sig = null; }; tabs.appendChild(b); });
     if (!opts.some(cats[UI.tab][1])) UI.tab = 0;
     const list = opts.filter(cats[UI.tab][1]);
     list.forEach((k, i) => {
@@ -3782,12 +3809,18 @@ function buildPanels() {
       UI.hot[key] = pick;
     });
     // tab hotkeys
-    UI.hot['F'] = () => { UI.tab = (UI.tab + 1) % 3; UI.dirty = true; };
+    UI.hot['F'] = () => { UI.tab = (UI.tab + 1) % 3; buildPanels(); UI._sig = null; };
   } else if (facs.length) {
     const f = facs[0];
     const rep = document.createElement('button'); rep.className = 'ob' + (f.rep ? ' on' : ''); rep.textContent = '↻ Repeat'; rep.title = 'Repeat the queue';
     rep.onclick = () => { const v = !f.rep; for (const x of facs) x.rep = v; UI.dirty = true; }; orders.appendChild(rep);
     const clr = document.createElement('button'); clr.className = 'ob'; clr.textContent = 'Clear'; clr.title = 'Empty the queue'; clr.onclick = () => { for (const x of facs) { x.q.length = 0; x.fp = 0; } UI.dirty = true; }; orders.appendChild(clr);
+    const unfinished = facs.filter(x => x.bp < 1);
+    if (unfinished.length) {
+      const w = document.createElement('div'); w.style.cssText = 'grid-column:1/-1;font-size:12px;color:#ffc070;font-weight:700;line-height:1.3';
+      w.textContent = '🚧 Not finished yet (' + Math.floor(unfinished[0].bp * 100) + '%). Select a builder and right-click this factory to finish it. Units you queue start when it is done.';
+      grid.appendChild(w);
+    }
     const opts = [...new Set(facs.flatMap(x => T[x.t].make))];
     opts.forEach((k, i) => {
       const key = KEYS[i];

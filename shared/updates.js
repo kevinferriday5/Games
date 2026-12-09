@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'overforge', when: '2026-12-09 11:16', kind: 'fix', title: 'Factories you leave half-built now tell you',
+    notes: ['A factory your builder walked away from shows “Unfinished” on the map and in its panel, with how to finish it',
+      'Units queued in an unfinished factory start as soon as it is done',
+      'Factories show “Low energy” or “Low metal” when a shortage is slowing them, with a tip to fix it',
+      'Buildings can no longer be placed over metal spots',
+      'Build hotkeys switch straight away when you change tab'] },
   { game: 'athleticsclub', when: '2026-12-09 01:10', kind: 'update', title: 'A living stadium with little 3D athletes',
     notes: ['Athletes are little 3D figures in their club kit, with running arms and legs and shadows',
       'Tiered stands with seats, aisles, a roof and a crowd that does the Mexican wave',
