@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'crunchkings', when: '2026-12-09 17:40', kind: 'update', title: 'New phone and tablet driving, and cars that fall apart',
+    notes: ['New touch controls: steer with your left thumb on the steering-wheel strip, and use the GAS and BRAKE pedals, ⚡ NITRO and DRIFT under your right thumb',
+      'Controls and screen layout sized for phones, held sideways or upright',
+      'Big hits now knock bits off: bumpers, spoilers, mirrors, lights, doors and even wheels fly off and bounce round the arena',
+      'Windows shatter, panels dent deeper, and a wrecked car throws its wheels',
+      'Harder, bouncier crashes with a camera kick and a flash on big hits, plus sparks when you scrape past cars and walls',
+      'Cars get grilles, number plates, mirrors and aerials, and they come back fully fixed after each round'] },
   { game: 'burstbuddies', when: '2026-12-09 16:15', kind: 'update', title: 'Upgrades to shoot, and a much flashier look',
     notes: ['Glowing upgrade orbs now float across the gap: shoot one to grab it',
       'Team upgrades: ⚡ Rapid Fire, ❄️ Ceiling Brake and ✖️2 Double Points',
