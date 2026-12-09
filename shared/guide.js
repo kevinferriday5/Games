@@ -28,6 +28,7 @@
     overforge:       { mood: ['conquer', 'build'], len: 'long', depth: 3 },
     geckogobble:     { mood: ['action'], len: 'quick', depth: 1 },
     glowstrike:      { mood: ['action'], len: 'quick', depth: 1 },
+    starbrawl:       { mood: ['action'], len: 'quick', depth: 2, friends: 'screen' },
     horsearcher:     { mood: ['action'], len: 'quick', depth: 2 },
     earthshapers:    { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
     earthshapers2:   { mood: ['build', 'conquer'], len: 'long', depth: 3 },
