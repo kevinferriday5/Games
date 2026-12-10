@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'fannoncodder', when: '2026-12-10 20:35', kind: 'update', title: 'Smoother play and every control on screen', notes: [
+    'A controls bar along the bottom shows every button and key, lit up as you use them: left mouse to move, right mouse to fire, middle mouse or Q for a grenade, E for a rocket. Click Grenade or Rocket on the bar to use them too. H hides it.',
+    'With a gamepad the bar switches to pad buttons. On tablets and phones the grenade and rocket buttons are labelled and show how many you have left.',
+    'Holding the left button now steers the squad smoothly straight at the cursor, and the camera glides and looks ahead where you\u2019re running.',
+    'Smoother frame rate: scorch marks and footprints no longer cause little stutters.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 20:40', kind: 'update', title: 'Paint shop, plus dirt and dents you can see', notes: [
     '🎨 Paint shop: 14 paint jobs (Hot Rod flames, Pinky Patrol, Galaxy, Tiger, Zebra, Gold Rush, Banana and more), or mix your own colours and pattern. Paint the whole fleet from FLEET, or one vehicle from its panel.',
     'Dirty vehicles now look it: mud builds up low down and washes off. Damage shows as scratches, rust, dents and a broken headlight.'
