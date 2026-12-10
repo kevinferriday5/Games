@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'starbrawl', when: '2026-12-10 12:45', kind: 'update', title: 'Mouse controls, keys on screen and ship tips',
+    notes: ['Left mouse button fires and right mouse button uses the special; Shift now works as special too',
+      'Your keys are shown at the bottom of the screen all through the fight, with a tip for the ship you are flying',
+      'A card under each ship panel sums up what that ship does, its strengths and its weak spots (H hides it)',
+      'The ship picker now shows each ship’s strengths and weaknesses too'] },
   { game: 'crunchkings', when: '2026-12-10 09:35', kind: 'update', title: 'Rebirth into new leagues, with jumping, rockets and more!',
     notes: ['♻️ Rebirth: once you own the Car Builder, have a design, power 35 and 5 wins, start again in the Pro League (your designs are kept)',
       '10 leagues to climb, each with bigger prize money, higher upgrade levels, extra tuning points and extras for your designs',
