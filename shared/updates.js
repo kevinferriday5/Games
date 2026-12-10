@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'crunchkings', when: '2026-12-10 08:05', kind: 'update', title: 'Stuck? Respawn button, and mystery boost pads',
+    notes: ['Stuck on something or tipped over? A 🔄 STUCK? RESPAWN button pops up: tap it and your car is put back somewhere clear (your damage stays)',
+      'Respawn any time with R on a keyboard, Y on a gamepad (when the button shows) or from the ☰ menu, with 8 seconds between goes',
+      'Boost pads are now ❓ mystery pads: the arrows flow both ways and nobody knows which way you will be fired until you roll on',
+      'The pad flashes green when it sends you forwards and red when it throws you backwards'] },
   { game: 'starbrawl', when: '2026-12-09 21:15', kind: 'update', title: 'Full roster battles, and the computer picks its own ships',
     notes: ['New Full roster battle: you and the computer each get one of every ship and fight until one side has none left',
       'The computer now chooses its own ships, and counters the ship you have out as the battle goes on (or set it to Random, or pick its ship yourself in a duel)',

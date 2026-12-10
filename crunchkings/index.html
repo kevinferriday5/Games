@@ -27,6 +27,12 @@ button{font:inherit;color:inherit;cursor:pointer;border:0}
 #phase{font-family:Bungee,Impact,sans-serif;font-size:15px;letter-spacing:.08em;color:var(--y)}
 #timer{font-family:Bungee,Impact,sans-serif;font-size:34px;line-height:1}
 #left{font-weight:800;font-size:14px;opacity:.9}
+#bStuck{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);pointer-events:auto;z-index:5;padding:12px 20px;border-radius:30px;border:3px solid #fff;
+  background:linear-gradient(180deg,#ffd23f,#ff9f1c);color:#2a1a00;font:900 20px/1 system-ui,sans-serif;box-shadow:0 6px 0 #a35a00,0 0 24px rgba(255,210,63,.6);animation:stuckP 1s ease-in-out infinite;white-space:nowrap}
+#bStuck b{font-weight:900} #bStuck small{margin-left:8px;font-size:12px;background:rgba(0,0,0,.25);color:#fff;padding:3px 7px;border-radius:7px;vertical-align:2px}
+#bStuck.cd{filter:grayscale(.7);animation:none} #bStuck:active{transform:translateX(-50%) translateY(4px);box-shadow:0 2px 0 #a35a00}
+@keyframes stuckP{50%{transform:translateX(-50%) scale(1.07)}}
+body.touch #bStuck{bottom:auto;top:29%}
 #hudBtns{position:absolute;top:10px;left:12px;display:flex;gap:8px;pointer-events:auto}
 .hb{width:46px;height:46px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font-size:22px;line-height:1;pointer-events:auto}
 #info{position:absolute;top:64px;left:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;max-width:230px;font-size:13px}
@@ -183,6 +189,7 @@ body.touch #gToggle{bottom:auto;top:172px}
 <canvas id="c"></canvas>
 
 <div id="hud" class="hide">
+  <button id="bStuck" class="hide" aria-label="Stuck? Respawn somewhere clear">🔄 STUCK? <b id="bStuckT">RESPAWN</b><small id="bStuckK">R</small></button>
   <div id="hudBtns"><button id="bPause" class="hb" aria-label="Menu">☰</button><button id="bLeague" class="hb" aria-label="League">🏆</button><button id="bGuide" class="hb" aria-label="Controls and guide">❓</button></div>
   <div id="top"><div id="phase"></div><div id="timer"></div><div id="left"></div></div>
   <div id="info"><div id="mapn"></div><div id="cash"></div><div id="earn"></div><div id="players"></div></div>
@@ -750,12 +757,18 @@ function carDrive(c, dt, frozen) {
     if (Math.abs(inp.thr) < .05 && Math.hypot(c.vx, c.vz) < .4) { c.vx *= .8; c.vz *= .8; c.w *= .8; }
   } else { c.w *= 1 - .3 * dt; c.lastF = 0; }
   c.onPad = false;
-  if (c.grounded && !frozen) for (const pd of MAP.pads || []) {
-    const s = Math.sin(pd.a), co = Math.cos(pd.a), dx = c.x - pd.x, dz = c.z - pd.z;
-    if (Math.abs(dx * co - dz * s) < pd.hw && Math.abs(dx * s + dz * co) < pd.hl) {
-      c.onPad = true;
-      if (c.vx * s + c.vz * co < st.vmax * 1.55) { c.vx += s * 55 * dt; c.vz += co * 55 * dt; }
-    }
+  // mystery pads: arrows both ways; each time you roll on, it's a coin flip which way it fires you
+  if (c.grounded && !frozen) {
+    let on = -1;
+    (MAP.pads || []).forEach((pd, i) => {
+      const s = Math.sin(pd.a), co = Math.cos(pd.a), dx = c.x - pd.x, dz = c.z - pd.z;
+      if (Math.abs(dx * co - dz * s) >= pd.hw || Math.abs(dx * s + dz * co) >= pd.hl) return;
+      on = i; c.onPad = true;
+      if (c.padI !== i) { c.padI = i; c.padDir = Math.random() < .5 ? 1 : -1; HOOK.pad(c, i, c.padDir); }
+      const d = c.padDir;
+      if ((c.vx * s + c.vz * co) * d < st.vmax * 1.55) { c.vx += d * s * 55 * dt; c.vz += d * co * 55 * dt; }
+    });
+    if (on < 0) c.padI = -1;
   }
   c.wheelSpin += vf * dt / st.wr;
 }
@@ -1032,7 +1045,7 @@ function aiThink(c, dt) {
 const INTER_T = 30, COUNT_T = 3, FIGHT_T = 150, END_T = 6;
 const HUMANS = new Map();   // uid -> {uid, name, lo, carId, ready, pending}
 let nextCarId = 1;
-const HOOK = { contact() {}, wall() {}, land() {}, wreck() {}, feed() {}, pop() {}, boom() {}, smash() {}, phase() {}, pay() {}, push() {}, tp() {} };
+const HOOK = { contact() {}, wall() {}, land() {}, wreck() {}, feed() {}, pop() {}, boom() {}, smash() {}, phase() {}, pay() {}, push() {}, tp() {}, pad() {} };
 
 function carCount() { return 10 + (GS.round >= 5 ? 1 : 0) + (GS.round >= 10 ? 1 : 0); }
 function humanPower() { let s = 0, n = 0; for (const h of HUMANS.values()) { s += power(h.lo); n++; } return n ? s / n / PARTS.length : 0; }
@@ -1296,6 +1309,13 @@ const TEX = {
     const r = rng(5); for (let i = 0; i < 70; i++) { g.fillStyle = r() < .5 ? 'rgba(255,210,60,.6)' : 'rgba(140,10,0,.55)'; g.beginPath(); g.arc(r() * 128, r() * 128, 4 + r() * 12, 0, TAU); g.fill(); }
   }),
   grid: canvasTex(64, 64, (g) => { g.fillStyle = '#0d0a24'; g.fillRect(0, 0, 64, 64); g.strokeStyle = '#ff3bd4'; g.lineWidth = 2; g.strokeRect(0, 0, 64, 64); }),
+  chev: canvasTex(64, 64, (g) => { g.lineJoin = 'round'; g.beginPath(); g.moveTo(8, 46); g.lineTo(32, 20); g.lineTo(56, 46); g.lineTo(45, 46); g.lineTo(32, 32); g.lineTo(19, 46); g.closePath(); g.lineWidth = 4; g.strokeStyle = 'rgba(20,0,40,.7)'; g.stroke(); g.fillStyle = '#fff'; g.fill(); }),
+  mystery: canvasTex(64, 128, (g) => {
+    const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#2fd6ff'); gr.addColorStop(.5, '#b23bff'); gr.addColorStop(1, '#2fd6ff'); g.fillStyle = gr; g.fillRect(0, 0, 64, 128);
+    g.fillStyle = 'rgba(255,255,255,.18)'; for (let i = -64; i < 128; i += 16) { g.beginPath(); g.moveTo(0, i); g.lineTo(64, i + 32); g.lineTo(64, i + 40); g.lineTo(0, i + 8); g.fill(); }
+    g.strokeStyle = '#ffd23f'; g.lineWidth = 5; g.strokeRect(2.5, 2.5, 59, 123);
+    g.font = '900 46px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.strokeStyle = '#2a0040'; g.strokeText('?', 32, 66); g.fillStyle = '#ffd23f'; g.fillText('?', 32, 66);
+  }),
   arrow: canvasTex(64, 64, (g) => { g.fillStyle = 'rgba(30,200,255,.55)'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#e8fbff'; g.beginPath(); g.moveTo(8, 44); g.lineTo(32, 18); g.lineTo(56, 44); g.lineTo(46, 44); g.lineTo(32, 30); g.lineTo(18, 44); g.fill(); }),
   water: canvasTex(64, 64, (g) => { g.fillStyle = '#2b7fd6'; g.fillRect(0, 0, 64, 64); g.fillStyle = 'rgba(255,255,255,.25)'; for (const [x, y] of [[16, 16], [48, 48]]) { g.beginPath(); g.arc(x, y, 8, 0, TAU); g.fill(); } }),
 };
@@ -1320,12 +1340,13 @@ const geo = (k, f) => { if (!GEO[k]) { GEO[k] = f(); GEO[k].userData.shared = 1;
 
 // ------------------------------------------------------------------ arena
 let world = new THREE.Group(); scene.add(world);
-let shrinkers = [], wallRing = null, crowd = [], animTex = [], bumperMeshes = [], sweepers = [];
+let shrinkers = [], wallRing = null, crowd = [], animTex = [], bumperMeshes = [], sweepers = [], padFx = [];
+function padFlash(i, dir) { const p = padFx[i]; if (p) { p.flash = .8; p.dir = dir; } }
 function disposeGroup(g) { g.traverse(o => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); if (o.material && o.material.userData && o.material.userData.own) { (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map && m.map !== TEX.stud) m.map.dispose(); m.dispose(); }); } }); }
 function mat(color, opts = {}) { const m = new THREE.MeshStandardMaterial(Object.assign({ color, roughness: .75 }, opts)); m.userData.own = 1; return m; }
 function buildArena() {
   disposeGroup(world); scene.remove(world); world = new THREE.Group(); scene.add(world);
-  shrinkers = []; wallRing = null; crowd = []; animTex = []; bumperMeshes = []; sweepers = [];
+  shrinkers = []; wallRing = null; crowd = []; animTex = []; bumperMeshes = []; sweepers = []; padFx = [];
   const T = MAP.theme;
   scene.background = new THREE.Color(T.sky);
   scene.fog = new THREE.Fog(T.fog, 90, 320);
@@ -1438,12 +1459,18 @@ function buildArena() {
     m.position.set(q.x, 1.5, q.z); m.castShadow = true; add(m);
     if (q.bump) { const ring = new THREE.Mesh(geo('pr' + q.r, () => new THREE.TorusGeometry(q.r + .05, .22, 8, 32)), new THREE.MeshBasicMaterial({ color: 0x3bffe8 })); ring.material.userData.own = 1; ring.rotation.x = PI / 2; ring.position.y = 1.2; m.add(ring); bumperMeshes.push({ q, m, ring, flash: 0 }); }
   }
-  for (const pd of MAP.pads || []) {
-    const tx = texRep(TEX.arrow, 1, pd.hl / pd.hw);
-    const m = new THREE.Mesh(new THREE.BoxGeometry(pd.hw * 2, .06, pd.hl * 2), new THREE.MeshBasicMaterial({ map: tx, transparent: true, toneMapped: false }));
-    m.material.userData.own = 1; m.position.set(pd.x, ground(pd.x, pd.z) + .04, pd.z); m.rotation.y = pd.a; add(m);
-    animTex.push([tx, 0, -1.6]);
-  }
+  (MAP.pads || []).forEach((pd, i) => {   // mystery pads: chevrons flow both ways, so you can't tell which way it will fire you
+    const g = new THREE.Group(); g.position.set(pd.x, ground(pd.x, pd.z) + .04, pd.z); g.rotation.y = pd.a;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(pd.hw * 2, .06, pd.hl * 2), new THREE.MeshBasicMaterial({ map: TEX.mystery, toneMapped: false }));
+    base.material.userData.own = 1; g.add(base);
+    const fl = [1, -1].map(d => {
+      const tx = texRep(TEX.chev, 1, pd.hl / pd.hw * .8);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(pd.hw * 1.7, pd.hl * 1.9), new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, toneMapped: false }));
+      m.material.userData.own = 1; m.rotation.set(-PI / 2, 0, d > 0 ? PI : 0); m.position.y = .035 + (d > 0 ? .004 : .008); m.renderOrder = 2; g.add(m);
+      animTex.push([tx, 0, -1.4]); return m;
+    });
+    add(g); padFx.push({ i, base, up: fl[0], dn: fl[1], flash: 0, dir: 1 });
+  });
   for (const s of MAP.sweep || []) {
     const g = new THREE.Group(); g.position.set(s.x, 0, s.z);
     const bar = new THREE.Mesh(new THREE.BoxGeometry(s.hw * 2, 1.2, s.hl * 2), mat(0xffffff, { map: texRep(TEX.hazard, 1, s.hl / 1.5), roughness: .4, metalness: .4 }));
@@ -1786,6 +1813,13 @@ function updateWorldAnim(dt) {
   for (const m of shrinkers) { if (m.crown) { m.crown.rotation.y += dt; m.crown.position.y += Math.sin(performance.now() / 400) * .005; } else m.scale.set(GS.shrink, 1, GS.shrink); }
   for (const [t, s, v] of animTex) { t.offset.x += s * dt; t.offset.y += (v != null ? v : s * .6) * dt; }
   for (const w of sweepers) w.g.rotation.y = (w.s.a0 || 0) + GS.swT * w.s.w;
+  const tp = performance.now() / 1000;
+  for (const p of padFx) {   // flicker between the two directions; after a launch, show only the way it went
+    p.flash = Math.max(0, p.flash - dt);
+    let a; if (p.flash > 0) a = p.dir > 0 ? 1 : 0; else { const k = .5 + .5 * Math.sin(tp * 6.5 + p.i * 1.7); a = .15 + .85 * k; }
+    p.up.material.opacity = a; p.dn.material.opacity = p.flash > 0 ? 1 - a : 1.15 - a;
+    p.base.material.color.set(p.flash > 0 ? (p.dir > 0 ? 0x8dffb0 : 0xff8d8d) : 0xffffff);
+  }
   const tt = performance.now() / 1000, o = P_DEB.o;
   for (const cr of crowd) {
     const hype = CROWD_HYPE;
@@ -2647,15 +2681,16 @@ const fmt$ = n => '$' + Math.round(n).toLocaleString('en-GB');
 const KEYS = new Set();
 let lastDev = 'key';   // which controls the player used last: key | touch | pad (picks the button names we show)
 const CONTROLS = {
-  key: [['W|↑', 'Gas'], ['S|↓', 'Brake, then reverse'], ['A|D|←|→', 'Steer'], ['Shift|E', '⚡ Nitro: hold for a speed boost'], ['Space', 'Drift (handbrake) for tight turns'],
+  key: [['W|↑', 'Gas'], ['S|↓', 'Brake, then reverse'], ['A|D|←|→', 'Steer'], ['Shift|E', '⚡ Nitro: hold for a speed boost'], ['Space', 'Drift (handbrake) for tight turns'], ['R', '🔄 Stuck? Respawn somewhere clear'],
     ['G', 'Garage, in the 30-second break'], ['L', 'League table'], ['Tab', 'Watch another car when you’re out'], ['M', 'Sound on/off'], ['Esc', 'Pause and menu'], ['H', 'This guide']],
   touch: [['◀ ▶', 'Left thumb: press or slide on the steering wheel strip to steer'], ['GAS', 'Right thumb: the tall green pedal, hold to go'], ['BRAKE', 'The red pedal: brake, then hold to reverse'],
-    ['⚡ NITRO', 'Above the gas pedal: hold for a speed boost'], ['DRIFT', 'Above the brake: handbrake for tight turns'], ['☰', 'Pause and menu'], ['🏆', 'League table'], ['❓', 'This guide'], ['Tap', 'Watch another car when you’re out']],
+    ['⚡ NITRO', 'Above the gas pedal: hold for a speed boost'], ['DRIFT', 'Above the brake: handbrake for tight turns'], ['🔄', 'Stuck? The respawn button pops up: tap it (also in the ☰ menu)'], ['☰', 'Pause and menu'], ['🏆', 'League table'], ['❓', 'This guide'], ['Tap', 'Watch another car when you’re out']],
   pad: [['Left stick', 'Steer'], ['RT', 'Gas (right trigger)'], ['LT', 'Brake, then reverse (left trigger)'], ['A', '⚡ Nitro: hold for a speed boost'], ['X|B', 'Drift'],
-    ['Y', 'Garage in the break, or watch another car'], ['Start', 'Pause and menu'], ['Back', 'League table'], ['D-pad|A', 'Move around menus and press buttons · B closes']],
+    ['Y', 'Respawn when the 🔄 STUCK? button shows; otherwise garage in the break, or watch another car'], ['Start', 'Pause and menu'], ['Back', 'League table'], ['D-pad|A', 'Move around menus and press buttons · B closes']],
 };
 const NITRO_KEY = { key: 'Shift', touch: '⚡', pad: 'A' };
 const WHATS = [
+  ['❓ Mystery pads', 'The glowing purple pads with arrows both ways fire you off at speed, but nobody knows which way until you roll on: forwards or backwards! The pad flashes green or red to show which way it went.'],
   ['⚡ Nitro', 'A burst of speed, with flames out of the exhaust. The blue bar shows how much is left, and it refills by itself. Upgrade Nitro in the garage for longer boosts and faster refills. Boost into someone’s side for a massive hit!'],
   ['💨 Drift', 'Pulls the handbrake so the back slides round. Great for spinning to face a car that just went past you.'],
   ['💥 Hitting', 'Hit them with your front bumper: it does the most damage and protects you. Their side is a T-BONE. Red barrels explode, ramps launch you.'],
@@ -2675,6 +2710,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyL') UI.toggleLeague();
   if (e.code === 'KeyH') UI.toggleHelp();
   if (e.code === 'KeyM') UI.toggleSound();
+  if (e.code === 'KeyR' && !e.repeat) unstick();
   if (e.code === 'Escape') UI.pause();
   AUD.init();
 });
@@ -2699,7 +2735,7 @@ function pollInput() {
     if (p.buttons[0] && p.buttons[0].pressed) boost = 1;
     if ((p.buttons[2] && p.buttons[2].pressed) || (p.buttons[1] && p.buttons[1].pressed)) hb = 1;
     if (p.buttons[9] && p.buttons[9].pressed && !UI.padStart) { UI.padStart = 1; UI.pause(); } else if (!(p.buttons[9] && p.buttons[9].pressed)) UI.padStart = 0;
-    if (p.buttons[3] && p.buttons[3].pressed && !UI.padY) { UI.padY = 1; if (GS.phase === 'inter') UI.toggleGarage(true); else UI.nextSpec(); } else if (!(p.buttons[3] && p.buttons[3].pressed)) UI.padY = 0;
+    if (p.buttons[3] && p.buttons[3].pressed && !UI.padY) { UI.padY = 1; if (STUCK.shown) unstick(); else if (GS.phase === 'inter') UI.toggleGarage(true); else UI.nextSpec(); } else if (!(p.buttons[3] && p.buttons[3].pressed)) UI.padY = 0;
     if (p.buttons[8] && p.buttons[8].pressed && !UI.padBk) { UI.padBk = 1; UI.toggleLeague(true); } else if (!(p.buttons[8] && p.buttons[8].pressed)) UI.padBk = 0;
   }
   INPUT.thr = clamp(thr, -1, 1); INPUT.steer = clamp(steer, -1, 1); INPUT.hb = hb ? 1 : 0; INPUT.boost = boost ? 1 : 0;
@@ -2871,6 +2907,11 @@ const UI = {
     if (UI.garageOpen) UI.renderGarage();
   },
   toggleSound() { SAVE.sound = !SAVE.sound; persist(); AUD.setMute(); $('bSound').textContent = SAVE.sound ? '🔊 SOUND ON' : '🔇 SOUND OFF'; },
+  showStuck(on) {
+    const b = $('bStuck'); b.classList.toggle('hide', !on);
+    if (on) $('bStuckK').textContent = lastDev === 'pad' ? 'Y' : lastDev === 'touch' ? 'TAP' : 'R';
+  },
+  stuckCd(cd) { const b = $('bStuck'); b.classList.toggle('cd', cd > 0); $('bStuckT').textContent = cd > 0 ? `READY IN ${Math.ceil(cd)}` : 'RESPAWN'; },
   pause() {
     if (GS.phase === 'menu') return;
     let ov = $('pauseov');
@@ -2880,11 +2921,12 @@ const UI = {
     ov.innerHTML = `<div class="card" style="text-align:center"><div class="big" style="font-size:34px;margin-bottom:6px">${MODE === 'solo' ? 'PAUSED' : 'MENU'}</div>
       ${NET.on ? `<p>Room code <b class="big" style="color:var(--y);font-size:22px">${esc(NET.code)}</b><br><small>Friends can join with this code between rounds.</small></p>` : ''}
       <div class="row"><button class="btn y" id="pRes">KEEP PLAYING</button><button class="btn r" id="pQuit">LEAVE</button></div>
-      <div class="row"><button class="btn" id="pSnd" style="font-size:14px">${SAVE.sound ? '🔊 SOUND ON' : '🔇 SOUND OFF'}</button><button class="btn" id="pHelp" style="font-size:14px">❓ CONTROLS</button><button class="btn" id="pGfx" style="font-size:14px">${SAVE.gfx === 'fast' ? '⚡ GRAPHICS: FAST' : '✨ GRAPHICS: AUTO'}</button></div></div>`;
+      <div class="row"><button class="btn" id="pSnd" style="font-size:14px">${SAVE.sound ? '🔊 SOUND ON' : '🔇 SOUND OFF'}</button><button class="btn" id="pHelp" style="font-size:14px">❓ CONTROLS</button>${canUnstick() ? '<button class="btn" id="pStuck" style="font-size:14px">🔄 STUCK? RESPAWN</button>' : ''}<button class="btn" id="pGfx" style="font-size:14px">${SAVE.gfx === 'fast' ? '⚡ GRAPHICS: FAST' : '✨ GRAPHICS: AUTO'}</button></div></div>`;
     document.body.appendChild(ov);
     $('pRes').onclick = () => UI.pause();
     $('pQuit').onclick = () => UI.toMenu();
     $('pHelp').onclick = () => { UI.pause(); UI.toggleHelp(true); };
+    if ($('pStuck')) $('pStuck').onclick = () => { UI.pause(); unstick(); };
     $('pGfx').onclick = () => { SAVE.gfx = SAVE.gfx === 'fast' ? 'auto' : 'fast'; persist(); if (SAVE.gfx === 'fast') setGfx(2); $('pGfx').textContent = SAVE.gfx === 'fast' ? '⚡ GRAPHICS: FAST' : '✨ GRAPHICS: AUTO (reload for full)'; };
     $('pSnd').onclick = () => { UI.toggleSound(); $('pSnd').textContent = SAVE.sound ? '🔊 SOUND ON' : '🔇 SOUND OFF'; };
   },
@@ -3105,6 +3147,7 @@ $('garage').addEventListener('click', e => {
 $('gToggle').onclick = () => UI.toggleGarage(true);
 $('bPause').onclick = () => UI.pause();
 $('bGuide').onclick = () => UI.toggleHelp(true);
+$('bStuck').onclick = e => { e.stopPropagation(); unstick(); };
 $('helpTabs').addEventListener('click', e => { const b = e.target.closest('.tabb'); if (b) UI.renderHelp(b.dataset.dev); });
 $('bLeague').onclick = () => UI.toggleLeague(true);
 $('bLeagueM').onclick = () => UI.toggleLeague(true);
@@ -3202,6 +3245,13 @@ function playFx(e, local) {
     case '$': if (!GS.demo) UI.pay(e[1]); break;
     case 'u': { const c = CAR.get(e[1]); if (c && own(c)) applyPush(c, e[2], e[3], e[4], e[5], e[6]); break; }
     case 't': { const c = CAR.get(e[1]); if (c && c.id === MYID && MODE === 'client') Object.assign(c, { x: e[2], z: e[3], a: e[4], vx: 0, vz: 0, vy: 0, w: 0, y: Math.max(0, ground(e[2], e[3])), grounded: true, roll: 0, pitch: 0, rollV: 0, pitchV: 0 }); break; }
+    case 'pd': {
+      padFlash(e[1], e[2]);
+      const pd = MAP.pads && MAP.pads[e[1]];
+      if (pd) AUD.burst(e[2] > 0 ? 'highpass' : 'lowpass', e[2] > 0 ? 2600 : 700, .45, .3);
+      if (e[3] === MYID && !GS.demo) UI.hint(e[2] > 0 ? '⬆️ Mystery pad: FORWARDS!' : '🔀 Mystery pad: BACKWARDS! Whoops!', 1.3);
+      break;
+    }
     case 'bp': { const b = bumperMeshes[e[1]]; if (b) { b.flash = 1; AUD.boing(b.q.x, b.q.z); } break; }
   }
 }
@@ -3286,6 +3336,10 @@ Object.assign(HOOK, {
   feed(html) { emit(['f', html]); },
   pop(car, text, cash) { if (!car.isAI) emit(['p', car.id, text, cash]); },
   pay(res) { emit(['$', res]); },
+  pad(c, i, dir) {
+    if (MODE !== 'client') { if (cdOK('pd' + i, .25)) emit(['pd', i, dir, c.id]); }
+    else if (c.id === MYID) playFx(['pd', i, dir, c.id], true);
+  },
   tp(c) { if (MODE === 'host' && c.owner !== 'host') { c.rep = null; emit(['t', c.id, R2(c.x), R2(c.z), R2(c.a)]); } },
   phase(ph) {
     if (GS.demo) { if (ph === 'end') setTimeout(() => { if (GS.demo) attract(); }, 2500); return; }
@@ -3342,6 +3396,57 @@ function respawnCar(c) {
   const sp = MAP.spawn(12)[Math.floor(Math.random() * 12)];
   Object.assign(c, { x: sp.x, z: sp.z, a: sp.a, vx: 0, vz: 0, vy: 0, w: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, grounded: true, out: false });
   c.y = Math.max(0, ground(c.x, c.z));
+}
+// ------------------------------------------------------------------ unstick: put your own car back somewhere clear
+// The 🔄 button pops up when you're stuck (hardly moved for 3 s while pressing the controls, or tipped over);
+// R, pad Y (while the button shows) and the pause menu do it any time. 8 s between goes; damage is kept.
+const STUCK = { hist: [], acc: 0, tip: 0, tryT: 0, cd: 0, shown: false };
+function canUnstick() { const me = CAR.get(MYID); return !!(me && own(me) && !me.dead && !me.out && me.y > -5 && (GS.phase === 'fight' || GS.phase === 'inter')); }
+function unstickSpot(me) {
+  const others = CARS.filter(c => c !== me && !c.dead && !c.out && c.y > -5), ok = (x, z) => ground(x, z) > -3;
+  let best = null, bd = -1;
+  for (const sp of MAP.spawn(12)) for (const f of [1, .8, .6, .45, .3]) {
+    const x = sp.x * f, z = sp.z * f, g = ground(x, z);
+    if (!(g > -3) || !ok(x + 4.5, z) || !ok(x - 4.5, z) || !ok(x, z + 4.5) || !ok(x, z - 4.5)) continue;   // on the floor, not at an edge
+    let d = 60; for (const o of others) d = Math.min(d, Math.hypot(o.x - x, o.z - z));
+    for (const p of PROPS) if (Math.hypot(p.x - x, p.z - z) < 3) d -= 8;
+    d += Math.random() * 4;
+    if (d > bd) { bd = d; best = { x, z, a: sp.a, y: g }; }
+    break;   // the outermost good spot on this line is enough
+  }
+  return best;
+}
+function unstick() {
+  const me = CAR.get(MYID);
+  if (!canUnstick()) return false;
+  if (STUCK.cd > 0) { UI.hint(`🔄 Respawn ready in ${Math.ceil(STUCK.cd)} s`, 1.4); return false; }
+  const sp = unstickSpot(me);
+  if (!sp) { UI.hint('No clear spot to respawn right now', 1.5); return false; }
+  STUCK.cd = 8;
+  smoke(me.x, me.y + .6, me.z, 16, .55, 1.5, 3); sparks(me.x, me.y + .8, me.z, 14, 6);
+  Object.assign(me, { x: sp.x, z: sp.z, a: sp.a, vx: 0, vz: 0, vy: 0, w: 0, roll: 0, pitch: 0, rollV: 0, pitchV: 0, grounded: true });
+  me.y = sp.y + .05;
+  smoke(me.x, me.y + .5, me.z, 18, .1, 1.6, 2.5); sparks(me.x, me.y + 1, me.z, 18, 7);
+  CAM.yaw = 0; CAM.shake = .3; AUD.boing(me.x, me.z);
+  STUCK.hist.length = 0; STUCK.tip = 0; STUCK.tryT = 0;
+  UI.hint('🔄 Respawned! Back into the fight', 1.6);
+  return true;
+}
+function updStuck(dt) {
+  STUCK.cd = Math.max(0, STUCK.cd - dt);
+  const me = CAR.get(MYID);
+  let show = false;
+  if (canUnstick() && !UI.pausedSolo) {
+    STUCK.acc += dt;
+    if (STUCK.acc >= .25) { STUCK.acc = 0; STUCK.hist.push([me.x, me.y, me.z]); if (STUCK.hist.length > 13) STUCK.hist.shift(); }
+    const h = STUCK.hist, a = h[0], b = h[h.length - 1];
+    const moved = h.length >= 13 ? Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) : 99;   // over the last 3 s
+    STUCK.tip = (Math.abs(me.roll) > 1 || Math.abs(me.pitch) > 1) ? STUCK.tip + dt : 0;
+    STUCK.tryT = (Math.abs(INPUT.thr) > .3 || Math.abs(INPUT.steer) > .3) ? 3 : STUCK.tryT - dt;
+    show = (moved < 2.5 && STUCK.tryT > 0) || STUCK.tip > 1.5;
+  } else { STUCK.hist.length = 0; STUCK.tip = 0; }
+  if (show !== STUCK.shown) { STUCK.shown = show; UI.showStuck(show); }
+  if (show) UI.stuckCd(STUCK.cd);
 }
 let lastSimT = performance.now();
 function simCatchUp() { // a hidden host tab gets few animation frames: keep the arena running from the network loop
@@ -3416,15 +3521,14 @@ function frame(now) {
   } else if (GS.phase !== 'menu') tgt = UI.specTarget() || me;
   if (!CK.camHold) updateCamera(dt, tgt, mode);
   if (!CK.noRender) renderer.render(scene, camera);
-  if (!GS.demo && GS.phase !== 'menu') UI.hud(dt);
+  if (!GS.demo && GS.phase !== 'menu') { UI.hud(dt); updStuck(dt); } else if (STUCK.shown) { STUCK.shown = false; UI.showStuck(false); }
   AUD.engine(!GS.demo && me && own(me) ? me : null);
-  if (me && me.onPad && !UI.wasPad) AUD.burst('highpass', 2600, .45, .3);
   UI.wasPad = !!(me && me.onPad);
 }
 attract();
 UI.menuInfo();
 requestAnimationFrame(frame);
-window.CK = { get FLY() { return FLY; }, satBox, PK, BODIES, camHold: false, camera, get MAP() { return MAP; }, MAPS, ground, pieceH, get BOTS() { return BOTS; }, leagueRows, noRender: false, botMe: false, endFight, loadMap, buildArena, placeAtSpawns, startIntermission, setLoadout, GS, get CARS() { return CARS; }, get MODE() { return MODE; }, get MYID() { return MYID; }, get NET() { return NET; }, get PROPS() { return PROPS; }, step, CAR: () => CAR, INPUT, startCountdown, SAVE: () => SAVE, UI };
+window.CK = { get FLY() { return FLY; }, padFlash, unstick, STUCK, unstickSpot, satBox, PK, BODIES, camHold: false, camera, get MAP() { return MAP; }, MAPS, ground, pieceH, get BOTS() { return BOTS; }, leagueRows, noRender: false, botMe: false, endFight, loadMap, buildArena, placeAtSpawns, startIntermission, setLoadout, GS, get CARS() { return CARS; }, get MODE() { return MODE; }, get MYID() { return MYID; }, get NET() { return NET; }, get PROPS() { return PROPS; }, step, CAR: () => CAR, INPUT, startCountdown, SAVE: () => SAVE, UI };
 if (/[?&]norender\b/.test(location.search)) CK.noRender = true;   // test hook: run without drawing
 </script>
 </body>
