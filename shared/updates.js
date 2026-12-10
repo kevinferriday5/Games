@@ -8,6 +8,9 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 20:15', kind: 'fix', title: 'Season scores are back on the high score tables', notes: [
+    'Finishing Season 1 or Season 2 puts your score on that season\u2019s high score table again (shown on the homepage too). Scores already sent are still there.'
+  ] },
   { game: 'fannoncodder', when: '2026-12-10 20:35', kind: 'update', title: 'Smoother play and every control on screen', notes: [
     'A controls bar along the bottom shows every button and key, lit up as you use them: left mouse to move, right mouse to fire, middle mouse or Q for a grenade, E for a rocket. Click Grenade or Rocket on the bar to use them too. H hides it.',
     'With a gamepad the bar switches to pad buttons. On tablets and phones the grenade and rocket buttons are labelled and show how many you have left.',
