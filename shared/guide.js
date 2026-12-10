@@ -34,6 +34,7 @@
     earthshapers:    { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
     earthshapers2:   { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     godspan:         { mood: ['conquer', 'build'], len: 'long', depth: 3 },
+    kindlecinder:    { mood: ['build'], len: 'long', depth: 2 },
     dopewars:        { mood: ['trade'], len: 'quick', depth: 1 },
     bullsbears:      { mood: ['trade'], len: 'medium', depth: 2 },
     tattoriches:     { mood: ['trade'], len: 'quick', depth: 1 },
