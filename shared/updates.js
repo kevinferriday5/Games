@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'crunchkings', when: '2026-12-10 08:55', kind: 'update', title: 'New: the Car Builder. Design your own car!',
+    notes: ['Own every car and the 🛠️ Car Builder unlocks in the garage (and on the menu) for $5,000',
+      'Design your car step by step: 6 body shapes, stretch the length, width, height and ride height, pick the front and roof, then the wheels',
+      'Bolt on up to 6 extras: big wing, rockets, bull horns, shark fin, roof spikes, a crown and more. They fly off when you get smashed!',
+      'Paint it your way, then share out 11 tuning points between speed, grip, toughness, hitting and launch',
+      'Watch it on a spinning turntable with live stat bars, rev the engine or crash-test it, and hit 🎲 for a surprise design',
+      'Save up to 3 designs and drive them online: your friends see your car too'] },
   { game: 'crunchkings', when: '2026-12-10 08:05', kind: 'update', title: 'Stuck? Respawn button, and mystery boost pads',
     notes: ['Stuck on something or tipped over? A 🔄 STUCK? RESPAWN button pops up: tap it and your car is put back somewhere clear (your damage stays)',
       'Respawn any time with R on a keyboard, Y on a gamepad (when the button shows) or from the ☰ menu, with 8 seconds between goes',
