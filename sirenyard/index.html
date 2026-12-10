@@ -370,9 +370,9 @@ const VEH = {
   amb: { name: 'Ambulance', sz: 2, nav: 2, svc: 'medic', cost: 11000, crew: [2, 3], role: 'medic', perps: 0, len: 6.2, wid: 2.25, mass: 3300, power: 180, top: 32, grip: 0.95, lvl: 2, emoji: '🚑', desc: 'Two paramedics, a stretcher and a quick run to hospital.' },
   fire: { name: 'Fire engine', sz: 3, nav: 3, svc: 'fire', cost: 24000, crew: [2, 6], role: 'fire', perps: 0, len: 8.2, wid: 2.5, mass: 9500, power: 340, top: 27, grip: 0.9, lvl: 4, emoji: '🚒', desc: 'Four firefighters, water tank and hoses. Needs a large bay or a garage.' },
   inter: { name: 'Interceptor', sz: 1, nav: 3, svc: 'police', cost: 16000, crew: [1, 2], role: 'officer', perps: 1, len: 4.9, wid: 1.95, mass: 1550, power: 290, top: 47, grip: 1.22, lvl: 5, emoji: '🏎️', desc: 'Very fast, sticks to the road. Made for car chases.' },
-  scooter: { name: 'Police scooter', sz: 1, svc: 'police', cost: 3200, crew: [1, 1], role: 'officer', perps: 0, len: 1.8, wid: 0.75, mass: 190, power: 22, top: 22, grip: 1.0, lvl: 1, emoji: '🛵', bike: true, nav: 1, desc: 'Cheap and cheerful. One rider, slow on the open road but nips through traffic. Can\u2019t take prisoners.' },
-  moto: { name: 'Police tourer', sz: 1, svc: 'police', cost: 7500, crew: [1, 2], role: 'officer', perps: 0, len: 2.4, wid: 0.95, mass: 360, power: 115, top: 42, grip: 1.08, lvl: 2, emoji: '🏍️', bike: true, nav: 2, desc: 'A big comfy bike with panniers. Room for a rider and a passenger. Can\u2019t take prisoners.' },
-  sport: { name: 'Police sports bike', sz: 1, svc: 'police', cost: 15000, crew: [1, 1], role: 'officer', perps: 0, len: 2.1, wid: 0.8, mass: 230, power: 190, top: 62, grip: 1.16, lvl: 4, emoji: '🏁', bike: true, nav: 3, desc: 'Ridiculously fast. One rider, tucked in tight. First to every call, and catches anything. Can\u2019t take prisoners.' },
+  scooter: { name: 'Police scooter', sz: 1, svc: 'police', cost: 3200, crew: [1, 1], role: 'officer', perps: 0, len: 1.8, wid: 0.75, mass: 190, power: 22, top: 22, grip: 1.0, lvl: 1, emoji: '🛵', bike: true, nav: 1, desc: 'Cheap and cheerful. One rider, slow on the open road but nips through traffic. Can\u2019t carry prisoners, so it radios for a car.' },
+  moto: { name: 'Police tourer', sz: 1, svc: 'police', cost: 7500, crew: [1, 2], role: 'officer', perps: 0, len: 2.4, wid: 0.95, mass: 360, power: 115, top: 42, grip: 1.08, lvl: 2, emoji: '🏍️', bike: true, nav: 2, desc: 'A big comfy bike with panniers. Room for a rider and a passenger. Can\u2019t carry prisoners, so it radios for a car.' },
+  sport: { name: 'Police sports bike', sz: 1, svc: 'police', cost: 15000, crew: [1, 1], role: 'officer', perps: 0, len: 2.1, wid: 0.8, mass: 230, power: 190, top: 62, grip: 1.16, lvl: 4, emoji: '🏁', bike: true, nav: 3, desc: 'Ridiculously fast. One rider, tucked in tight. First to every call, and catches anything. Can\u2019t carry prisoners, so it radios for a car.' },
 };
 const SVC = { police: { name: 'Police', emoji: '👮', col: '#2f7bff' }, medic: { name: 'Ambulance', emoji: '🚑', col: '#18c37e' }, fire: { name: 'Fire', emoji: '🚒', col: '#ff3d4a' } };
 const ROLES = {
@@ -3153,7 +3153,15 @@ function stolenFlee(I) {
   I.fleeT = 6;
 }
 function vehAvailable(v) { return !v.stall && (v.state === 'home' ? (v.rec.fuel >= 8 || (!countB('pump') && !pol().town)) : !lowFuel(v)) && (v.state === 'home' || ((v.state === 'patrol' || v.state === 'free' || v.state === 'service' || (v.state === 'return' && !v.prisoners.length && !v.patient)) && v.crew.length > 0)) && (v.rec.dmg || 0) < 95 && (v.state === 'home' || !crewOf(v).some(p => p.rec.inj)); }
-function canServe(v, I) { const n = I.T.need[v.T.svc]; if (!n) return false; if (v.T.bike && I.T.tpl === 'arrest' && !I.units.some(u => u.T.perps > 0)) return false; return I.units.filter(u => u.T.svc === v.T.svc).length < n + (I.T.brawl ? 1 : 0); }
+function canServe(v, I) { const n = I.T.need[v.T.svc]; if (!n) return false; const extra = (I.T.brawl ? 1 : 0) + (I.wantVan && v.T.perps > 0 && !I.units.some(u => u.T.perps > 0) ? 1 : 0); return I.units.filter(u => u.T.svc === v.T.svc).length < n + extra; }
+// a bike crew has someone in cuffs and nowhere to put them: radio for a car (sent at once if auto-dispatch is on)
+function requestTransport(I, o) {
+  if (I.wantVan) return; I.wantVan = true;
+  const nm = o ? esc(o.rec.name.split(' ')[0]) : 'The bike crew';
+  ilog(I, `🏍️ ${nm}: “Got one in cuffs. Need a car to take them in.”`); ui.radio(`🏍️ ${nm}: “One in cuffs at the ${I.T.name.toLowerCase()}, can I get a car for transport?”`);
+  if (!(S.auto.police && autoReady())) toast(`🏍️ ${I.T.icon} <b>${I.T.name}</b>: the bike crew have someone in cuffs and need a car to take them in.`, 'r', () => { const v = nearestCage(I); if (v) sendUnit(v, I); else toast('No police car or van free right now.', 'r'); }, '🚓 Send a car');
+}
+function nearestCage(I) { let best = null, bd = 1e9; for (const v of VEHS) { if (v.T.svc !== 'police' || !v.T.perps || !vehAvailable(v) || v.inc || (v.state === 'home' && !crewFor(v))) continue; const d = dist(v.x, v.z, I.x, I.z) + (v.state === 'home' ? 40 : 0); if (d < bd) { bd = d; best = v; } } return best; }
 function sendUnit(v, I, quiet) {
   if (!I.T.need[v.T.svc]) return false;
   if (coopOthers(I)) { if (!quiet) { toast(`🤝 ${esc(claimName(I.claim))}\u2019s depot is handling this one.`, 'b'); AU.sfx.error(); } return false; }
@@ -3450,6 +3458,13 @@ function policeLogic(I, dt) {
         else { j.cuff = 0.3; a.stop(); if (s.st !== 'down') a.pose = 'handsup'; }
       } else { if (!o.a.moving || (o.chaseT = (o.chaseT || 0) - dt) <= 0) { o.chaseT = 0.25; o.a.goTo(a.x, a.z, d > 4 || s.st === 'flee'); } }
     }
+    if (j.k === 'hold') { // holding a prisoner until a car arrives
+      const s = j.s; j.t += I.units.some(u => u.T.svc === 'police' && u.T.perps > 0) ? dt * 0.25 : dt; o.a.pose = 'radio'; s.a.pose = 'cuffed'; o.a.face(s.a.x, s.a.z); s.a.face(o.a.x, o.a.z);
+      if (I.units.some(u => u.state === 'onscene' && u.T.svc === 'police' && u.T.perps > u.prisoners.length + (u.reserved || 0))) { o.job = { k: 'escort', s }; o.a.pose = null; continue; }
+      if (!I.units.some(u => u.T.svc === 'police' && u.T.perps > 0)) { if (!I.wantVan) requestTransport(I, o); }
+      if (j.t > 140) { o.job = { k: 'caution', s, t: 3.5 }; ilog(I, '📝 No car came, so they got words of advice and were let go.'); }
+      continue;
+    }
     if (j.k === 'escort') {
       const s = j.s, a = s.a;
       if (!j.v) {
@@ -3457,6 +3472,7 @@ function policeLogic(I, dt) {
         const own = vs.find(u => u.crew.includes(o.rec.id)); const v = own || vs[0];
         const reserved = v ? (v.reserved || 0) : 0;
         if (v && v.prisoners.length + reserved < v.T.perps) { j.v = v; v.reserved = reserved + 1; const rp = v.T.perps > 1 ? rearPoint(v) : doorPoint(v, -1); j.pt = rp; o.a.goTo(rp.x + 0.8, rp.z + 0.5, false); s.st = 'escort'; }
+        else if (!I.units.some(u => u.T.svc === 'police' && u.T.perps > 0 && u.state === 'onscene')) { o.job = { k: 'hold', s, t: 0 }; o.a.stop(); s.st = 'escort'; continue; }
         else { j.k = 'caution'; j.t = 3.5; o.a.stop(); s.st = 'escort'; }
       }
       if (j.k === 'escort') {
@@ -3765,6 +3781,7 @@ function updateAuto(dt) {
     if (I.status === 'done' || I.status === 'failed' || I.status === 'gone' || I.timer < delay) continue;
     if (I.T.tpl === 'pursuit' && I.stopped) continue;
     if (coopOthers(I)) continue;
+    if (I.wantVan && S.auto.police && !I.units.some(u => u.T.perps > 0)) { const v = nearestCage(I); if (v && sendUnit(v, I, true)) ui.radio(`${d.desk ? '🗂️' : '🎧'} ${esc(d.rec.name)}: “${unitName(v)}, transport for the bike crew at the ${I.T.name.toLowerCase()}.”`); }
     for (const svc in I.T.need) {
       if (!S.auto[svc]) continue;
       while (I.units.filter(u => u.T.svc === svc).length < I.T.need[svc]) {
@@ -3799,7 +3816,7 @@ function updatePatrols(dt) {
     v.spotT = 60 + R() * 80;
     const live = INCIDENTS.filter(I => I.status !== 'done' && I.status !== 'failed' && I.status !== 'gone').length;
     if (live >= 3 + VEHS.length || R() > 0.55) continue;
-    const night = NIGHT > 0.5, kinds = SPOT_KINDS.filter(k => INC[k] && INC[k].lvl <= S.lvl && Object.keys(INC[k].need).every(s => s === 'police' && svcOK(s)) && (!v.T.bike || INC[k].tpl === 'talk') && (!INC[k].need.police || INC[k].need.police <= 1 || v.T.crew[1] >= 2));
+    const night = NIGHT > 0.5, kinds = SPOT_KINDS.filter(k => INC[k] && INC[k].lvl <= S.lvl && Object.keys(INC[k].need).every(s => s === 'police' && svcOK(s)) && (!INC[k].need.police || INC[k].need.police <= 1 || v.T.crew[1] >= 2));
     if (!kinds.length) continue;
     let tot = 0; const wt = k => INC[k].w * (night && (INC[k].drunk || INC[k].tpl === 'talk') ? 2 : 1); for (const k of kinds) tot += wt(k);
     let r = R() * tot, k = kinds[0]; for (const q of kinds) { r -= wt(q); if (r <= 0) { k = q; break; } }

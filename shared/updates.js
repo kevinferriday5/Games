@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 22:05', kind: 'update', title: 'Bikes can make arrests', notes: [
+    'Police bikes go to arrest calls now. Once they have someone in cuffs they hold on to them and radio for a car or van to take them in.',
+    'With auto-dispatch on, the nearest free car is sent by itself. Otherwise a message pops up with a 🚓 Send a car button.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 21:55', kind: 'update', title: 'Patrols find their own work', notes: [
     'Any police vehicle can go on patrol now (its duty button, or CONTROL › Duties), no control room needed. They drive round town until they\u2019re given a call, then go back to patrolling.',
     'Patrols take any waiting call they pass, and spot trouble nobody has called in yet, like vandals, pickpockets and rowdy drunks. Spotted jobs earn 25% more reputation.'
