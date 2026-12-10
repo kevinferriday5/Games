@@ -456,7 +456,7 @@
     if (REDUCE || st.energy < 0.15 || hr >= 23 || hr < 6) { const n = nest(); D.x = n.x; D.y = n.y - 14 * S; D.mode = 'sleep'; D.sleptAt = now(); }
     else {
       D.x = W + 60; D.y = rnd(140, Math.max(160, H * 0.45)); D.mode = 'fly'; goTo(W * rnd(0.55, 0.8), D.y + rnd(-30, 40), 260); D.nextThink = now() + 3;
-      setTimeout(() => say(st.first ? 'Hi! I’m Toastie 🔥 Click me!' : pick(['Hello again!', 'You’re back! 💗', 'What are we playing?', 'Hi!']), 3), 900);
+      setTimeout(() => say(st.first ? 'Hi! I’m Toastie 🔥 ' + (TOUCH ? 'Tap me!' : 'Click me!') : pick(['Hello again!', 'You’re back! 💗', 'What are we playing?', 'Hi!']), 3), 900);
     }
     raf = requestAnimationFrame(loop); footBtn();
   }

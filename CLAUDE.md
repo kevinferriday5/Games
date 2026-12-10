@@ -12,7 +12,9 @@ Push straight to `main`; there is no review step.
   high-score table; `scores.also` lists extra boards for the Latest high scores table, and `fmt(score, board)` gets the board). The game with the latest `added` is shown at the top as the New arrival (and keeps its
   place in its section). Games added in the last 7 days also get a NEW badge on their card (`isNew()`; only games
   added after `NEW_SINCE` = 2026-12-09 00:05, so the older games don't). Cards are compact on tablets (about 4 across) and phones (2–3 across, no blurb). Sections: Strategy, RTS, God games,
-  Trading, Sports management, RPG, Survival, Puzzle & time management, Arcade. Empty sections are hidden.
+  Trading, Sports management, RPG, D20, Survival, Puzzle & time management, Arcade. Empty sections are hidden, unless they
+  have `soon: '...'`: then a Coming soon tile with a die you can roll (`soonHtml`, `[data-d20]`) shows instead of cards.
+  D20 (dice-rolling tabletop RPG games, theme `t-d20`) is empty for now, waiting for Kev's D20 game; adding its first game replaces the tile.
   A section can have subsections: `subs: [...]` on the section and `sub: '...'` on a game (no `sub` = the first one).
   Arcade has 'Arcade action' (default) and 'Arcade classics' (Gecko Gobble, Snake).
   Games you can play with other people get a badge on their card picture from `MULTI` (next to `DEVICES`):
@@ -37,6 +39,13 @@ Push straight to `main`; there is no review step.
   shows RPM (full left-right waggles a minute, from turns of 14°+ in the last 1.6 s; peak counts after 2 full waggles,
   capped at 1,200). The best goes on high-score game `joystick`, board `rpm` (not a game in `SECTIONS`, so it's left out
   of Latest high scores), sent when it beats `kg-waggle-best` and is 100+; the line under the logo shows the High waggler.
+- `shared/dragon.js` — Toastie, a pet dragon who lives on the homepage: a full-screen canvas (`#kgDragon`, pointer-events
+  none, z-index 400: above the games, under the condensed bar, Joy and pop-ups) plus a small button that follows him for
+  clicks. He follows the mouse at a distance, flies over to a card you hover and comments on it, perches on cards when
+  bored, puffs fire now and then (big flames toast the cards they hit, `.kgd-toasty`), eats snacks you drop, and sleeps in a
+  nest bottom-left when tired or nobody's about (sooner at night), waking when you come back. Click him for his menu
+  (Pet, Snack, Fire, Nap/Wake, Hide); 3 quick clicks tickle him into a fiery sneeze. Tummy/energy/happiness are kept in
+  `kg-dragon-pet`; `kg-dragon` = `off` hides him (the footer has a Hide/Bring back button). `window.KGDragon` is a test hook.
 - `shared/sfx.js` — `KGSfx`: arcade sounds made with Web Audio (no files, original tunes). The homepage plays a random
   start-up jingle on the first tap/click/key (browsers block sound before that), blips on card hover, revs and clicks
   for the joystick, and a fanfare for a new best. The 🔊/🔇 button top right mutes it (`kg-sound` = `off`).
