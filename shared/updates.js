@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 22:30', kind: 'update', title: 'A livelier, better-looking depot', notes: [
+    'The yard looks the part: concrete slabs, cracks, drains, oil drips in the bays, a walkway line, SLOW and in/out arrows at the gate. Tyre marks build up where your vehicles drive most.',
+    'Floodlight masts round the yard light it up at night. Buildings have proper flat roofs with air-con units, skylights and downpipes, and lamps over the doors.',
+    'Vehicles give way to each other in the yard instead of driving through, with a toot if they are kept waiting. Brake lights, white reversing lights and a reversing beeper on the big ones.',
+    'Staff have a life between jobs: little groups for a natter, kickabouts, sitting on benches, officers checking their cars, medics restocking, fire crews polishing their engine (it really gets cleaner).',
+    'New seasons start with a tidy, planned yard: fire station on the left, ambulance bay on the right, offices and cells at the back.',
+    'Season 1 is now 10 days instead of 7 (test runs only reached level 4 in a week, so the interceptor and the last plot of land were out of reach). A season you are part way through gets the extra days. Season 1 scores from the 7-day version stay on the board.',
+  ] },
   { game: 'sirenyard', when: '2026-12-10 22:05', kind: 'update', title: 'Bikes can make arrests', notes: [
     'Police bikes go to arrest calls now. Once they have someone in cuffs they hold on to them and radio for a car or van to take them in.',
     'With auto-dispatch on, the nearest free car is sent by itself. Otherwise a message pops up with a 🚓 Send a car button.'
