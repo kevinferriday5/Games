@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 21:45', kind: 'update', title: 'Season 3, and each season adds a service', notes: [
+    'Season 1 is police only. Season 2 brings the fire service (you start with a fire engine and three firefighters). New Season 3 adds ambulances, with the big calls that need all three services. 12 days, with its own high score table.',
+    'Seasons already in progress keep any vehicles they already have.',
+    'Fixed the calls list squashing its cards flat when lots of calls are waiting.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 20:15', kind: 'fix', title: 'Season scores are back on the high score tables', notes: [
     'Finishing Season 1 or Season 2 puts your score on that season\u2019s high score table again (shown on the homepage too). Scores already sent are still there.'
   ] },

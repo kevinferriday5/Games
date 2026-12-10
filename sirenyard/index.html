@@ -51,8 +51,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 #calls h3{margin:0;padding:8px 12px;font:800 18px "Barlow Condensed";letter-spacing:.05em;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#3a0d18,#13244a);border-bottom:1px solid var(--line)}
 #calls h3 .n{background:var(--red);color:#fff;border-radius:8px;padding:0 7px;font-size:15px}
 #calls h3 .grow{flex:1}
-#callList{overflow:auto;padding:6px;display:flex;flex-direction:column;gap:6px}
-.call{border-radius:10px;background:var(--navy2);border:1px solid var(--line);padding:7px 9px;cursor:pointer;position:relative;overflow:hidden}
+#callList{overflow:auto;min-height:0;flex:1 1 auto;padding:6px;display:flex;flex-direction:column;gap:6px}
+.call{flex-shrink:0;border-radius:10px;background:var(--navy2);border:1px solid var(--line);padding:7px 9px;cursor:pointer;position:relative;overflow:hidden}
 .call:hover{border-color:#5a7fd0}
 .call.sel{border-color:var(--hv);box-shadow:0 0 0 1px var(--hv) inset}
 .call .t{font:700 17px "Barlow Condensed";display:flex;gap:6px;align-items:center}
@@ -2823,8 +2823,8 @@ const xpNeed = l => Math.round(100 * Math.pow(l, 1.35));
 const rankOf = r => ROLES[r.role].ranks[Math.min(9, r.lvl - 1)];
 function makeCandidate() {
   const lv = S.lvl, roles = ['officer', 'officer'];
-  if (lv >= 2) roles.push('medic', 'medic');
-  if (lv >= 4) roles.push('fire', 'fire', 'fire');
+  if (lv >= 2 && svcOK('medic')) roles.push('medic', 'medic');
+  if (lv >= 4 && svcOK('fire')) roles.push('fire', 'fire', 'fire');
   if (countB('control')) roles.push('dispatch');
   roles.push(pick(['clean', 'mech']));
   const role = pick(roles), l = Math.min(1 + Math.floor(R() * R() * (2 + lv * 0.4)), 6);
@@ -2952,7 +2952,7 @@ const hoseLines = new Map();
 const FIRE_LIGHTS = [new THREE.PointLight(0xff7a2a, 0, 40, 1.6), new THREE.PointLight(0xff7a2a, 0, 40, 1.6)]; FIRE_LIGHTS.forEach(l => scene.add(l));
 function unlockedIncs() {
   const ms = COOP.on ? COOP.mateSvc() : new Set(), have = { police: VEHS.some(v => v.T.svc === 'police') || ms.has('police'), medic: VEHS.some(v => v.T.svc === 'medic') || ms.has('medic'), fire: VEHS.some(v => v.T.svc === 'fire') || ms.has('fire') };
-  return Object.keys(INC).filter(k => INC[k].lvl <= S.lvl && (!INC[k].season || !S.season || S.season >= INC[k].season) && Object.keys(INC[k].need).every(sv => have[sv]) && !(INC[k].tpl === 'pursuit' && (STOLEN || COOP.on)));
+  return Object.keys(INC).filter(k => INC[k].lvl <= S.lvl && (!INC[k].season || !S.season || S.season >= INC[k].season) && Object.keys(INC[k].need).every(sv => have[sv] && svcOK(sv)) && !(INC[k].tpl === 'pursuit' && (STOLEN || COOP.on)));
 }
 function busyBld(b) { return INCIDENTS.some(I => I.bld === b && I.status !== 'done' && I.status !== 'failed'); }
 function roadSpot(minDepot = 70) {
@@ -4044,8 +4044,9 @@ function bars(v) {
 }
 // ==== SEASONS: a set number of days, a score at the end, then the next season ====
 const SEASONS = {
-  1: { name: 'Season 1', title: 'First shift', days: 7, board: 'season1', icon: '🚓', blurb: 'One patrol car, two officers and an empty yard. A week to build a station the town can count on. It saves as you go, so play a bit and come back.' },
-  2: { name: 'Season 2', title: 'All hands', days: 10, board: 'season2', icon: '🚒', blurb: 'Bigger calls that need police, ambulances and fire engines together. Open outposts across town to reach them in time. Ten days, saved as you go.' },
+  1: { name: 'Season 1', title: 'First shift', days: 7, board: 'season1', icon: '🚓', svc: ['police'], blurb: 'Police only. One patrol car, two officers and an empty yard: a week to build a police station the town can count on. It saves as you go, so play a bit and come back.' },
+  2: { name: 'Season 2', title: 'Fire and rescue', days: 10, board: 'season2', icon: '🚒', svc: ['police', 'fire'], blurb: 'Your station gets a fire service. House fires, kitchen fires, cats up trees, and gas leaks and lorry fires where police close the road while firefighters deal with it. Ten days.' },
+  3: { name: 'Season 3', title: 'All three services', days: 12, board: 'season3', icon: '🚑', svc: ['police', 'fire', 'medic'], blurb: 'Ambulances join. Patients, pile-ups with a trapped driver, house collapses and mass brawls that need all three services at once. Twelve days.' },
 };
 const PROG_KEY = 'sirenyard-prog';
 function prog() { try { return JSON.parse(localStorage.getItem(PROG_KEY)) || {}; } catch (e) { return {}; } }
@@ -4054,11 +4055,11 @@ const seasonOpen = n => n === 1 || !!prog()['done' + (n - 1)];
 // extra setup for a brand new season
 function seasonSetup() {
   S.repStart = S.rep;
-  if (S.season === 2) {
+  if (S.season >= 2) {
     S.flags.tut = 2; spawnT = 12;
-    for (const t of ['office', 'garage', 'bay', 'custody']) autoPlace(t);
-    for (const t of ['amb', 'fire']) { const b = freeBay(t); if (!b) continue; const rec = { id: nid(), t, bay: b.id, lvl: 0, dmg: 0, fuel: 100, dirt: 0, duty: 'base', call: callsign(t) }; S.vehs.push(rec); addVehicle(rec); }
-    for (const [role, n] of [['medic', 2], ['fire', 2]]) for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.lvl = 2; c.wage = ROLES[role].wage + 35; c.id = nid(); S.staff.push(c); spawnStaff(c); }
+    for (const t of S.season === 3 ? ['office', 'garage', 'bay', 'custody', 'bayL'] : ['office', 'garage', 'bay', 'custody']) autoPlace(t);
+    for (const t of S.season === 3 ? ['amb', 'fire'] : ['fire']) { const b = freeBay(t); if (!b) continue; const rec = { id: nid(), t, bay: b.id, lvl: 0, dmg: 0, fuel: 100, dirt: 0, duty: 'base', call: callsign(t) }; S.vehs.push(rec); addVehicle(rec); }
+    for (const [role, n] of S.season === 3 ? [['medic', 2], ['fire', 2]] : [['fire', 3]]) for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.lvl = 2; c.wage = ROLES[role].wage + 35; c.id = nid(); S.staff.push(c); spawnStaff(c); }
   }
 }
 function autoPlace(t) { // free building in the first free spot (season starts)
@@ -4093,10 +4094,10 @@ function seasonEnd() {
     <div class="vlist" style="max-height:none">${sc.rows.map(r => `<div class="vopt"><span style="font-size:20px">${r[0]}</span><div class="grow"><div class="nm">${r[1]}</div><div class="muted">${r[2]}</div></div><b style="font:800 20px 'Barlow Condensed';color:${r[3] < 0 ? '#ff8a95' : '#7dffb5'}">${r[3] < 0 ? '−' : '+'}${Math.abs(r[3]).toLocaleString()}</b></div>`).join('')}</div>
     <div style="text-align:center;margin:12px 0 4px"><div class="muted">SEASON SCORE</div><div style="font:800 48px 'Barlow Condensed';color:#ffd400">${sc.total.toLocaleString()}</div>${isBest ? '<div style="color:#7dffb5">🏆 Your best yet!</div>' : `<div class="muted">Your best: ${best.toLocaleString()}</div>`}</div>
     <div class="row" style="flex-direction:column;gap:8px;margin-top:8px">
-      ${next ? `<button class="btn hv" data-s="next">${next.icon} Start ${next.name}: ${next.title}</button>` : `<button class="btn hv" data-s="s3">🙋 I want Season 3!</button>`}
+      ${next ? `<button class="btn hv" data-s="next">${next.icon} Start ${next.name}: ${next.title}</button>` : `<button class="btn hv" data-s="s3">🙋 I want Season ${NEXT_S}!</button>`}
       <button class="btn" data-s="board">🏆 ${Sd.name} high scores</button>
       <button class="btn" data-s="free">♾️ Keep this depot going (free play)</button>
-      ${next ? '<button class="btn" data-s="s3">🙋 Ask Kev for Season 3</button>' : ''}
+      ${next ? `<button class="btn" data-s="s3">🙋 Ask Kev for Season ${NEXT_S}</button>` : ''}
     </div></div></div>`, 'pause');
   AU.sfx.fanfare();
   const m = $('modal');
@@ -4109,21 +4110,26 @@ function seasonEnd() {
     if (k === 's3') season3();
   });
 }
-// ---- "I want Season 3": one vote on the Kevarcade requests board, plus an optional note to Kev ----
-const S3_TEXT = 'Siren Yard: Season 3 please! 🚨';
+// ---- "I want the next season": one vote on the Kevarcade requests board, plus an optional note to Kev ----
+const NEXT_S = Math.max(...Object.keys(SEASONS).map(Number)) + 1;
+const S3_TEXT = `Siren Yard: Season ${NEXT_S} please! 🚨`;
+// which services a season lets you run (free play: all of them; an older save keeps what it already had)
+function svcOK(svc) { if (!S || !S.season || !SEASONS[S.season]) return true; return SEASONS[S.season].svc.includes(svc) || ((S.flags && S.flags.keep) || []).includes(svc); }
+const svcWord = svc => ({ police: 'Police cars', medic: 'Ambulances', fire: 'Fire engines' })[svc];
+const svcSeason = svc => +Object.keys(SEASONS).find(n => SEASONS[n].svc.includes(svc));
 async function season3() {
   let uid = ''; try { uid = localStorage.getItem('kg-uid') || ''; } catch (e) {}
-  const done = () => showModal(`<div class="card narrow"><header><h2>🙋 Season 3</h2><button class="ib" data-close>✕</button></header><div class="body">
-    <p>Thanks! Your vote for <b>Season 3</b> is in. Kev counts these to decide what to make next.</p>
+  const done = () => showModal(`<div class="card narrow"><header><h2>🙋 Season ${NEXT_S}</h2><button class="ib" data-close>✕</button></header><div class="body">
+    <p>Thanks! Your vote for <b>Season ${NEXT_S}</b> is in. Kev counts these to decide what to make next.</p>
     <p class="muted">Got ideas for it? New calls, vehicles, places? Tell him:</p>
     <div class="row"><button class="btn hv" data-fb>💬 Send Kev an idea</button><button class="btn" data-close>Close</button></div></div></div>`, true);
   try {
     if (!uid || !/^[A-Za-z0-9_-]{8,64}$/.test(uid)) { uid = 'u' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('kg-uid', uid); }
     const r = await fetch('/api/requests?uid=' + encodeURIComponent(uid)).then(r => r.json());
-    const row = (r.rows || []).find(q => /siren yard/i.test(q.text) && /season 3/i.test(q.text));
+    const row = (r.rows || []).find(q => /siren yard/i.test(q.text) && new RegExp('season ' + NEXT_S, 'i').test(q.text));
     if (row && !row.voted) await fetch(`/api/requests/${row.id}/vote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid }) });
     if (!row) await fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid, name: (window.KGScores && KGScores.getName && KGScores.getName()) || 'A Siren Yard player', text: S3_TEXT }) });
-    const p = prog(); p.s3vote = 1; saveProg(p);
+    const p = prog(); p['s' + NEXT_S + 'vote'] = 1; saveProg(p);
   } catch (e) { toast('Couldn’t reach Kevarcade. Try again later, or use the feedback button.', 'r'); }
   done();
   const fb = $('modal').querySelector('[data-fb]'); if (fb) fb.onclick = () => { closeModal(); openFeedback(); };
@@ -4139,13 +4145,13 @@ function modePicker(hasSave) {
   const tile = (n) => { const Sd = SEASONS[n], open = seasonOpen(n); return `<button class="sc" data-mode="${n}" style="text-align:left;cursor:${open ? 'pointer' : 'not-allowed'};opacity:${open ? 1 : 0.55}"><div class="hd"><div class="av" style="font-size:30px">${open ? Sd.icon : '🔒'}</div><div><div class="nm">${Sd.name}: ${Sd.title}</div><div class="sub">${Sd.days} days${p['best' + n] ? ` · your best ${p['best' + n].toLocaleString()}` : ''}</div></div></div><div class="sub">${open ? Sd.blurb : 'Finish Season ' + (n - 1) + ' to unlock.'}</div></button>`; };
   showModal(`<div class="card"><header><h2>🆕 What do you want to play?</h2><button class="ib" data-close>✕</button></header><div class="body">
     ${hasSave ? '<p class="muted"><b>Starting something new replaces the depot you have.</b></p>' : ''}
-    <div class="grid">${tile(1)}${tile(2)}
+    <div class="grid">${tile(1)}${tile(2)}${tile(3)}
       <button class="sc" data-mode="0" style="text-align:left;cursor:pointer"><div class="hd"><div class="av" style="font-size:30px">♾️</div><div><div class="nm">Free play</div><div class="sub">No day limit</div></div></div><div class="sub">Build at your own pace. Everything unlocks as your reputation grows. Scores go on the station rating board.</div></button>
-      <button class="sc" data-mode="3" style="text-align:left;cursor:pointer;border-style:dashed"><div class="hd"><div class="av" style="font-size:30px">🙋</div><div><div class="nm">Season 3?</div><div class="sub">Not made yet</div></div></div><div class="sub">${p.s3vote ? 'You’ve asked for it. Thanks! Tap to send Kev ideas.' : 'Want more? Tap to tell Kev you want a Season 3.'}</div></button>
+      <button class="sc" data-mode="vote" style="text-align:left;cursor:pointer;border-style:dashed"><div class="hd"><div class="av" style="font-size:30px">🙋</div><div><div class="nm">Season ${NEXT_S}?</div><div class="sub">Not made yet</div></div></div><div class="sub">${p['s' + NEXT_S + 'vote'] ? 'You’ve asked for it. Thanks! Tap to send Kev ideas.' : 'Want more? Tap to tell Kev you want a Season 3.'}</div></button>
     </div></div></div>`, true);
   $('modal').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+    if (b.dataset.mode === 'vote') { if (prog()['s' + NEXT_S + 'vote']) { closeModal(); openFeedback(); } else season3(); return; }
     const n = +b.dataset.mode;
-    if (n === 3) { if (prog().s3vote) { closeModal(); openFeedback(); } else season3(); return; }
     if (n && !seasonOpen(n)) { AU.sfx.error(); return; }
     unlockAudio(); countryPicker(hasSave, n);
   });
@@ -5472,7 +5478,7 @@ function newState(mode = 1) {
     blds: [{ id: 1, t: 'office', c: 13, r: 13, rot: 0, col: 0xe8ecf0 }, { id: 2, t: 'bay', c: 8, r: 14, rot: 0 }, { id: 3, t: 'bay', c: 9, r: 14, rot: 0 }, { id: 4, t: 'planter', c: 16, r: 17, rot: 0 }],
     vehs: [{ id: 5, t: 'patrol', bay: 2, lvl: 0, dmg: 0, duty: 'base', call: 'Bravo 1' }],
     staff: [], cands: [], auto: { police: false, medic: false, fire: false },
-    ...(mode === 2 ? { money: 60000, rep: LEVELS[3], lvl: 4, lot: 1 } : {}),
+    ...(mode === 2 ? { money: 60000, rep: LEVELS[3], lvl: 4, lot: 1 } : mode === 3 ? { money: 90000, rep: LEVELS[4], lvl: 5, lot: 1 } : {}),
     stats: { jobs: 0, arrests: 0, saves: 0, fires: 0, earned: 0, fails: 0, dayEarned: 0, dayJobs: 0 }, flags: { tut: 1 }, sent: 0, best: 0,
   };
 }
@@ -5501,7 +5507,8 @@ function clearWorld() {
 function startGame(s, isNew) {
   clearWorld(); S = s; S.flags = S.flags || {};
   if (S.season && SEASONS[S.season] && !S.coop && (S.days || 0) < SEASONS[S.season].days && !S.flags.seasonOver) S.days = SEASONS[S.season].days; // seasons got longer
-  S.loans = S.loans || []; S.auto = S.auto || { police: false, medic: false, fire: false };
+  S.loans = S.loans || [];
+  if (S.season && !S.flags.keep) S.flags.keep = isNew ? [] : [...new Set((S.vehs || []).map(r => VEH[r.t] && VEH[r.t].svc).filter(Boolean))]; // older saves keep the services they already run S.auto = S.auto || { police: false, medic: false, fire: false };
   setSite(S.site || 0); MAP2D.base = null; clearPosts(); for (const p of S.posts || []) buildPost(p); buildSiteDecor();
   drawLotBase(); buildFence();
   for (const r of S.blds) spawnBuilding(r, false);
@@ -5514,8 +5521,8 @@ function startGame(s, isNew) {
   STARTED = true; spawnT = isNew ? 7 : 15;
   ui.show();
   CAM.tx = CAM.gx = SITE.x; CAM.tz = CAM.gz = SITE.z + 18; CAM.dist = CAM.gd = 85; CAM.pitch = CAM.gp = 0.9; CAM.yaw = CAM.gy = 0.5;
-  if (isNew && S.season === 2) { after(1.2, () => banner('SEASON 2', 'All hands: ' + SEASONS[2].days + ' days')); after(2.5, () => toast('🚒 Season 2: you start with a patrol car, an ambulance and a fire engine. The big calls need all three. Open <b>outposts</b> across town (BUILD) to get there quicker.', 'b')); }
-  else if (isNew) { after(1.2, () => banner(S.season ? 'SEASON 1 · DAY 1' : 'DAY 1', S.season ? 'You have ' + S.days + ' days. Make them count!' : 'Your first shift starts now')); after(2.5, () => toast('👋 Welcome to <b>Siren Yard</b>! This is your depot: one patrol car, two officers and an office. A call will come in shortly…', 'b')); after(8, () => { if (S.flags.tut === 1) spawnIncident('theft'); }); }
+  if (isNew && S.season >= 2) { after(1.2, () => banner('SEASON ' + S.season, SEASONS[S.season].title + ': ' + S.days + ' days')); after(2.5, () => toast(S.season === 2 ? '🚒 Season 2: your station gets a <b>fire engine</b> and three firefighters. Fires, cats up trees, and gas leaks and lorry fires where police close the road. Open <b>outposts</b> across town (BUILD) to get there quicker.' : '🚑 Season 3: <b>ambulances</b> join the fire engines and police. The big calls need all three services at once. Open <b>outposts</b> (BUILD) to reach them in time.', 'b')); }
+  else if (isNew) { after(1.2, () => banner(S.season ? 'SEASON ' + S.season + ' · DAY 1' : 'DAY 1', S.season ? 'You have ' + S.days + ' days. Make them count!' : 'Your first shift starts now')); after(2.5, () => toast('👋 Welcome to <b>Siren Yard</b>! This is your depot: one patrol car, two officers and an office. A call will come in shortly…', 'b')); after(8, () => { if (S.flags.tut === 1) spawnIncident('theft'); }); }
   else { toast('Welcome back. Day ' + S.day + '.', 'b'); if (S.season && S.flags.seasonOver) after(1.2, seasonEnd); }
   saveGame();
 }
@@ -5531,15 +5538,15 @@ function addRep(n) {
   while (S.lvl < LEVELS.length && S.rep >= LEVELS[S.lvl]) {
     S.lvl++;
     const un = [];
-    for (const k in VEH) if (!VEH[k].hidden && VEH[k].lvl === S.lvl) un.push(VEH[k].emoji + ' ' + VEH[k].name);
+    for (const k in VEH) if (!VEH[k].hidden && VEH[k].lvl === S.lvl && svcOK(VEH[k].svc)) un.push(VEH[k].emoji + ' ' + VEH[k].name);
     for (const k in BLD) if (BLD[k].lvl === S.lvl && !BLD[k].decor) un.push(BLD[k].emoji + ' ' + BLD[k].name);
-    for (const k in INC) if (INC[k].lvl === S.lvl) un.push(INC[k].icon + ' ' + INC[k].name + ' calls');
+    for (const k in INC) if (INC[k].lvl === S.lvl && Object.keys(INC[k].need).every(svcOK)) un.push(INC[k].icon + ' ' + INC[k].name + ' calls');
     for (const st of LOT_STAGES) if (st.lvl === S.lvl) un.push('📐 More land to buy');
     banner('LEVEL ' + S.lvl, un.length ? 'Unlocked: ' + un.join(' · ') : 'Reputation rising'); AU.sfx.fanfare();
-    if (S.lvl === 2) after(4, () => toast('🚑 You can now run <b>ambulances</b>. Buy one in FLEET and hire paramedics in STAFF.', 'g'));
+    if (S.lvl === 2 && svcOK('medic')) after(4, () => toast('🚑 You can now run <b>ambulances</b>. Buy one in FLEET and hire paramedics in STAFF.', 'g'));
     if (S.lvl === DESK_LVL) after(9, () => toast('🗂️ Your <b>desk sergeant</b> can now send units for you. Switch it on in <b>CONTROL</b>, then just watch (try 📺 TV mode).', 'g'));
     if (S.lvl === 3) after(4, () => toast('📡 Build a <b>Control room</b> and hire a dispatcher to send units for you, and set cars on patrol.', 'g'));
-    if (S.lvl === 4) after(4, () => toast('🚒 Fire engines unlocked. They need a <b>garage</b> and firefighters.', 'g'));
+    if (S.lvl === 4 && svcOK('fire')) after(4, () => toast('🚒 Fire engines unlocked. They need a <b>garage</b> and firefighters.', 'g'));
   }
 }
 const lvlFrac = () => S.lvl >= LEVELS.length ? 1 : (S.rep - LEVELS[S.lvl - 1]) / (LEVELS[S.lvl] - LEVELS[S.lvl - 1]);
@@ -5951,9 +5958,9 @@ function fleetPanel(tab) {
     body += '<div class="grid">' + VEHS.map(v => `<div class="sc"><div class="hd"><div class="av">${v.T.emoji}</div><div style="flex:1"><div class="nm">${unitName(v)}</div><div class="sub">${v.T.name} · Level ${(v.rec.lvl || 0) + 1}</div></div><span class="tag">${stateName(v)}</span></div>${bars(v)}<div class="sub" style="min-height:16px">${upkeepWhy(v) || ''}</div>${(S.posts || []).length && (v.T.svc === 'medic' || v.T.svc === 'fire') ? `<div class="row" style="margin:2px 0 6px"><span class="sub">Base:</span><div class="seg">${[0, ...S.posts.map(p => p.k)].map(k => `<button data-base="${v.id}:${k}" class="${(v.rec.post || 0) === k ? 'on' : ''}" ${v.state === 'home' ? '' : 'disabled'}>${k ? '🏥 ' + POST_NAMES[k] : '🏠 Depot'}</button>`).join('')}</div></div>` : ''}<div class="row"><button class="btn" data-sel="${v.id}">📍 Show</button><button class="btn" data-drive="${v.id}" ${v.state === 'home' || v.mode === 'ai' ? '' : 'disabled'}>🎮 Drive</button><button class="btn red" data-sellv="${v.id}" ${v.state === 'home' ? '' : 'disabled'}>Sell ${money(v.T.cost * 0.4)}</button></div></div>`).join('') + '</div>';
   } else {
     body += '<div class="grid">' + Object.entries(VEH).filter(([k, T]) => !T.hidden).map(([k, T]) => {
-      const lock = T.lvl > S.lvl, bay = freeBay(k);
+      const sl = !svcOK(T.svc), lock = sl || T.lvl > S.lvl, bay = freeBay(k);
       return `<div class="sc"><div class="hd"><div class="av">${T.emoji}</div><div style="flex:1"><div class="nm">${T.name}</div><div class="sub">${SVC[T.svc].name} · crew ${T.crew[0]}–${T.crew[1]} ${ROLES[T.role].name.toLowerCase()}s</div></div></div><div class="sub">${T.desc}</div>
-      <div class="row" style="justify-content:space-between"><span class="sub">Top ${speedTxt(T.top)}</span><button class="btn hv" data-buy="${k}" data-cost="${T.cost}" ${lock || !bay ? 'disabled' : ''}>Buy ${money(T.cost)}</button></div>${lock ? `<div class="sub">🔒 Level ${T.lvl}</div>` : !bay ? `<div class="sub">Needs a free ${T.sz === 3 ? 'large bay or garage' : T.sz === 2 ? 'parking bay, large bay or garage' : 'bay or garage'}. Build one first.</div>` : ''}</div>`;
+      <div class="row" style="justify-content:space-between"><span class="sub">Top ${speedTxt(T.top)}</span><button class="btn hv" data-buy="${k}" data-cost="${T.cost}" ${lock || !bay ? 'disabled' : ''}>Buy ${money(T.cost)}</button></div>${sl ? `<div class="sub">🔒 ${svcWord(T.svc)} arrive in Season ${svcSeason(T.svc)}</div>` : lock ? `<div class="sub">🔒 Level ${T.lvl}</div>` : !bay ? `<div class="sub">Needs a free ${T.sz === 3 ? 'large bay or garage' : T.sz === 2 ? 'parking bay, large bay or garage' : 'bay or garage'}. Build one first.</div>` : ''}</div>`;
     }).join('') + '</div>';
   }
   showModal(`<div class="card"><header><h2>🚓 Fleet</h2><button class="btn" data-pshop style="margin-left:12px">🎨 Paint shop</button>${innerWidth >= 1280 ? `<button class="btn" data-pin="fleet" style="margin-left:auto;margin-right:8px">📌 ${DOCK.fleet ? 'Unpin' : 'Keep open at the side'}</button>` : ''}<button class="ib" data-close>✕</button></header><div class="body">${body}</div></div>`);
@@ -5966,7 +5973,7 @@ function fleetPanel(tab) {
   m.querySelectorAll('[data-base]').forEach(b => b.onclick = () => { const [id, k] = b.dataset.base.split(':'), v = VEHS.find(q => q.id == id); moveVehicle(v, +k); fleetPanel('own'); });
 }
 function buyVehicle(t) {
-  const T = VEH[t], bay = freeBay(t); if (!bay) return; if (S.money < T.cost) return noMoney();
+  const T = VEH[t], bay = freeBay(t); if (!svcOK(T.svc)) { toast('🔒 ' + svcWord(T.svc) + ' arrive in Season ' + svcSeason(T.svc) + '.', 'b'); return; } if (!bay) return; if (S.money < T.cost) return noMoney();
   S.money -= T.cost; const rec = { id: nid(), t, bay: bay.id, lvl: 0, dmg: 0, duty: 'base', call: callsign(t) }; S.vehs.push(rec);
   const v = addVehicle(rec);
   // delivered: drives in from the edge of town
@@ -6017,7 +6024,7 @@ function menuPanel() {
 }
 function helpPanel() {
   showModal(`<div class="card"><header><h2>❓ How to play</h2><button class="ib" data-close>✕</button></header><div class="body">
-  <h5>SEASONS</h5><p><b>Season 1</b> lasts ${SEASONS[1].days} game days, <b>Season 2</b> ${SEASONS[2].days}. At midnight on the last day you get a score: reputation, jobs, missed calls, money and how well kept your fleet is. Finish Season 1 to unlock Season 2 and its big calls that need police, ambulances and fire engines together. Free play has no limit.</p>
+  <h5>SEASONS</h5><p><b>Season 1</b> (${SEASONS[1].days} game days) is police only. <b>Season 2</b> (${SEASONS[2].days} days) adds the fire service. <b>Season 3</b> (${SEASONS[3].days} days) adds ambulances, and the big calls that need all three. Finish one to unlock the next. At midnight on the last day you get a score: reputation, jobs, missed calls, injuries, money and how well kept your fleet is. Free play has no limit and everything in it.</p>
   <h5>SIT BACK</h5><p>From level ${DESK_LVL} your desk sergeant can send units for you (CONTROL). Vehicles refuel, wash and get repaired by themselves on the way back: build a ⛽ pump, 🫧 wash bay and 🔧 workshop, or hire 🧽 cleaners and 🔧 mechanics. Press <b>📺</b> (or <span class="lb">T</span>) for TV mode: the camera follows the action on its own.</p>
   <h5>PLAY WITH FRIENDS</h5><p>Press <b>🤝</b> to open your game online and get a code. Friends press <b>🤝 Join a friend</b> on the title screen and type it; you let them in. Each gets their own depot on another site in your town. Calls are shared: whoever sends a unit first takes it. More friends, more calls.</p>
   <h5>THE JOB</h5><p>Calls come in on the right. Tap one, then <b>Send</b> a vehicle. Tap it again (or 📍 Show me) to fly over and watch. Your crew run to it, roll out with blue lights, and deal with it when they get there: chasing and cuffing suspects, treating patients, putting out fires.</p>
