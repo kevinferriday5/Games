@@ -8,6 +8,17 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 20:05', kind: 'update', title: 'Things go wrong, staff get hurt, a training room, bikes, loans and mischief', notes: [
+    'Calls can go wrong: suspects resist arrest or win a scuffle and run, patients get worse, fires flare up. Tired, untrained, low-level or badly kitted crews have more trouble. The vehicle list shows 🟢 🟡 🔴 risk for each crew.',
+    'Staff can get hurt. They go to hospital after the job, or to the new 🩹 First aid room for small knocks, and come back when they\u2019re better.',
+    'New 🎓 Training room with desks, screens, a simulator, a treadmill and weights. Staff pop in on their own when they have time (they like levelling up for the pay rise), or send them with 🎓 Train.',
+    'Seasons are longer: Season 1 is a week, Season 2 is ten days, and it saves as you go. New high score tables for the longer seasons.',
+    'Three police bikes: a cheap 🛵 scooter, a 🏍️ tourer that carries two, and a 🏁 very fast sports bike.',
+    'Anything you can\u2019t afford is greyed out. Tap your money for 🏦 the bank: borrow now, pay back a bit each night.',
+    '😈 Mischief: cause a little trouble yourself, then sort it out for the cash. Don\u2019t get caught.',
+    '11 new kinds of call, from pickpockets and pub punch-ups to choking, kitchen fires and runaway bonfires.',
+    'Fixed officers sometimes standing still next to a suspect they couldn\u2019t quite reach.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 19:20', kind: 'update', title: 'Deploy your crew when you drive to a call', notes: [
     'Driving yourself to a call: pull up and press 🚨 Deploy (E or Enter). The crew get out, the camera stays and you watch the job.',
     'Computer drivers take the depot gate gently and little bumps no longer dent the vehicles. Fast crashes still do damage.'
