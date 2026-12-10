@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 15:10', kind: 'update', title: 'Pick your country, a new map view and 23 kinds of call',
+    notes: ['New depots start with a choice: UK, USA, Germany or Australia, each with its own town, side of the road, cars, lights, sirens and money',
+      'The UK town now has proper winding roads; the US is a straight grid',
+      '🗺️ Map view (press M): see every call and every vehicle at once, tap a call to send units',
+      'New calls: noisy parties, drunks, vandals, a cow on the road, a missing child, domestic rows, speeders, shop robberies, falls, cardiac arrests, a baby on the way, park injuries, bin fires, car fires, a cat up a tree and fires in flats',
+      'Fewer calls at the start, and they grow with your fleet',
+      'Picking a call no longer moves the camera. Tap it again, or press 📍 Show me, to fly there',
+      'Parking bays are drawn properly now, with wheel stops. The paint tool has gone'] },
   { game: 'starbrawl', when: '2026-12-10 15:30', kind: 'update', title: 'New: a 1-player campaign with your own upgradeable flagship',
     notes: ['Campaign on the title screen: the Dominion armada is marching on Haven Station, and you have a half-finished flagship and a few weeks',
       'Fly a star map of 14 systems: mine planets for ore, refit the Wayfarer with guns, systems and a special device, and buy escorts',
