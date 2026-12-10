@@ -48,10 +48,12 @@ Push straight to `main`; there is no review step.
   (Pet, Snack, Fire, Nap/Wake, Hide); 3 quick clicks tickle him into a fiery sneeze. Tummy/energy/happiness are kept in
   `kg-dragon-pet`; `kg-dragon` = `off` hides him (the footer has a Hide/Bring back button). `window.KGDragon` is a test hook.
 - Grown-up games: `ADULT` in `index.html` (next to `MULTI`) puts a 🔞 18+ badge on the card picture (bottom left, `.agb`) with the
-  reason. The game page itself loads `shared/agegate.js` as the FIRST script in its `<head>`; that hides the page behind a
-  "Grown-ups only" check: two random questions from a pool of 16 UK adult-life questions (tax code, P45, payslip, insurance
-  excess, MOT…), 4 shuffled answers each; both right = in, remembered on that device for 30 days (`kg-grownup`), a wrong
-  answer = 20 s wait and new questions. A new adult game needs a line in `ADULT`, a line in `GAMES` at the top of
+  reason. The game page itself loads `shared/agegate.js?v=N` as the FIRST script in its `<head>`; that hides the page behind a
+  "Grown-ups only" check of 4 questions: 2 multiple choice (16 UK adult-life questions: tax code, P45, payslip, insurance
+  excess, MOT…, 4 shuffled answers) and 2 typed (12: what PAYE/MOT/VAT/ISA/APR/HMRC stand for, VAT rate, P60, TV licence…),
+  matched loosely by `close()` (case/spaces/punctuation ignored, 1–2 typos allowed on longer answers, numbers exact). All 4
+  right = in, remembered on that device for 30 days (`kg-grownup`). A wrong answer ends that go; 3 goes (`kg-grownup-tries`,
+  kept across reloads), then locked for an hour (`kg-grownup-lock`). A new adult game needs a line in `ADULT`, a line in `GAMES` at the top of
   `agegate.js`, and the script tag. Only `dopewars` for now. It's a speed bump, not proof of age.
 - `shared/sfx.js` — `KGSfx`: arcade sounds made with Web Audio (no files, original tunes). The homepage plays a random
   start-up jingle on the first tap/click/key (browsers block sound before that), blips on card hover, revs and clicks
