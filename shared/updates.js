@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'crunchkings', when: '2026-12-10 09:35', kind: 'update', title: 'Rebirth into new leagues, with jumping, rockets and more!',
+    notes: ['♻️ Rebirth: once you own the Car Builder, have a design, power 35 and 5 wins, start again in the Pro League (your designs are kept)',
+      '10 leagues to climb, each with bigger prize money, higher upgrade levels, extra tuning points and extras for your designs',
+      'In every league after the first, all your rivals drive their own designed cars',
+      'New upgrades as you climb: 🦘 Jump (land on cars to STOMP them), 🚀 Rockets, 🔧 Auto-repair and 🦔 Thorns',
+      '👑 Crowns from each rebirth buy perks you never lose: more cash, a head start, tougher frame, bigger nitro tanks, more design slots',
+      'Jump: J, RB or the 🦘 button · Fire: F, LB or the 🚀 button',
+      'Quick join puts you with players from your own league'] },
   { game: 'crunchkings', when: '2026-12-10 08:55', kind: 'update', title: 'New: the Car Builder. Design your own car!',
     notes: ['Own every car and the 🛠️ Car Builder unlocks in the garage (and on the menu) for $5,000',
       'Design your car step by step: 6 body shapes, stretch the length, width, height and ride height, pick the front and roof, then the wheels',
