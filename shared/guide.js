@@ -62,6 +62,7 @@
     farhaven:        { mood: ['build', 'puzzle'], len: 'medium', depth: 2 },
     knucklealley:    { mood: ['action'], len: 'medium', depth: 2, friends: 'screen' },
     snake:           { mood: ['action'], len: 'quick', depth: 1 },
+    d20:             { mood: ['conquer', 'puzzle'], len: 'long', depth: 3, friends: 'online' },
   };
   const FROM_SECTION = {
     'Strategy': { mood: ['conquer'], len: 'long', depth: 3 },

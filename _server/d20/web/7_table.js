@@ -1,0 +1,316 @@
+
+// =====================================================================================================  TABLE
+async function newTable(mode) {
+  await refreshMe();
+  const camps = (await get('campaigns').catch(() => ({ campaigns: [] }))).campaigns;
+  const free = (S.me.chars || []).filter(c => !c.table);
+  if (!free.length) { toast('Make a hero first (or free one from another game).', true); return heroes(); }
+  const max = mode === 'solo' ? 4 : 1;
+  const sel = [free[0].id];
+  const m = modal(`<h2>${mode === 'solo' ? 'Play solo' : 'Open a party table'}</h2>
+   <div class="sect">Campaign</div><div class="opts" data-camp>${camps.map((c, i) => `<button class="opt ${i ? '' : 'on'}" data-k="${c.id}"><b>${esc(c.title)}</b><small>${esc(c.blurb)}</small><small>Levels ${c.levels[0]}-${c.levels[1]} · ${c.sessions} sessions · ${esc(c.minutes)}</small></button>`).join('')}</div>
+   <div class="sect">${mode === 'solo' ? 'Your heroes (1 to 4: you play them all)' : 'Your hero'}</div><div class="heroes" data-pick>${free.map(c => `<div class="parch hcard ${sel.includes(c.id) ? 'on' : ''}" data-hid="${c.id}" style="${sel.includes(c.id) ? 'box-shadow:0 0 0 3px var(--red)' : ''}"><canvas width="56" height="56" data-face="${c.id}"></canvas><div><div class="nm" style="font-size:22px">${esc(c.name)}</div><div class="sub">${esc(S.srd.classes[c.cls].name)} ${c.level}${c.hardcore ? ' 💀' : ''}</div></div></div>`).join('')}</div>
+   <div class="sect">Tone</div><div class="chips" data-tone><button class="chip on" data-v="family">Family-friendly</button><button class="chip" data-v="dark">Darker campaign</button></div>
+   <div class="sect">Hardcore</div><label class="row"><input type="checkbox" id="hc"> <span>Permanent death: fallen heroes go to the Graveyard for good. Fresh heroes only.</span></label>
+   <div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn" id="go">${mode === 'solo' ? '⚔ Begin the adventure' : '🎲 Open the table'}</button></div>`);
+  drawFaces(m.el, free);
+  let camp = camps[0] && camps[0].id, tone = 'family';
+  $$('[data-camp] .opt', m.el).forEach(b => b.onclick = () => { camp = b.dataset.k; $$('[data-camp] .opt', m.el).forEach(x => x.classList.toggle('on', x === b)); });
+  $$('[data-tone] .chip', m.el).forEach(b => b.onclick = () => { tone = b.dataset.v; $$('[data-tone] .chip', m.el).forEach(x => x.classList.toggle('on', x === b)); });
+  $$('[data-hid]', m.el).forEach(b => b.onclick = () => {
+    const id = b.dataset.hid;
+    if (sel.includes(id)) { if (sel.length > 1) sel.splice(sel.indexOf(id), 1); } else { sel.push(id); if (sel.length > max) sel.shift(); }
+    $$('[data-hid]', m.el).forEach(x => x.style.boxShadow = sel.includes(x.dataset.hid) ? '0 0 0 3px var(--red)' : '');
+  });
+  $('#go', m.el).onclick = async () => {
+    const r = await tryApi('table/new', { mode, campaign: camp, chars: sel, tone, hardcore: $('#hc', m.el).checked, name: S.name });
+    if (r) { m.close(); openTable(r.table); }
+  };
+}
+async function joinTable() {
+  await refreshMe();
+  const free = (S.me.chars || []).filter(c => !c.table);
+  if (!free.length) { toast('Make a hero first.', true); return heroes(); }
+  let pick = free[0].id;
+  const m = modal(`<h2>Join a table</h2><p>Ask the host for the 4-letter code.</p><input id="jcode" maxlength="4" style="font-family:var(--cin);font-size:36px;letter-spacing:.3em;width:200px;text-transform:uppercase;padding:6px 12px;border-radius:10px;border:2px solid rgba(80,50,20,.4);background:#fbf1dc">
+   <div class="sect">Bring a hero</div><div class="heroes">${free.map((c, i) => `<div class="parch hcard" data-hid="${c.id}" style="${i ? '' : 'box-shadow:0 0 0 3px var(--red)'}"><canvas width="56" height="56" data-face="${c.id}"></canvas><div><div class="nm" style="font-size:22px">${esc(c.name)}</div><div class="sub">${esc(S.srd.classes[c.cls].name)} ${c.level}</div></div></div>`).join('')}</div>
+   <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn" id="jgo">Join</button></div>`);
+  drawFaces(m.el, free);
+  $$('[data-hid]', m.el).forEach(b => b.onclick = () => { pick = b.dataset.hid; $$('[data-hid]', m.el).forEach(x => x.style.boxShadow = x === b ? '0 0 0 3px var(--red)' : ''); });
+  $('#jgo', m.el).onclick = async () => { const r = await tryApi('table/join', { code: $('#jcode', m.el).value.toUpperCase(), cid: pick, name: S.name }); if (r) { m.close(); openTable(r.table); } };
+}
+
+let TB = null;   // the open table: {id, since, ver, st, gen}
+function openTable(tid) {
+  TB = { id: tid, since: 0, ver: -1, st: null, gen: (TB ? TB.gen : 0) + 1, first: true, pendingTap: null, lastArt: '' };
+  history.replaceState(null, '', '?table=' + tid);
+  show('table');
+  $('#table').innerHTML = `<div class="tbar"><div class="grow" style="min-width:0"><div class="t1" id="ttitle">…</div><div class="t2" id="tsub"></div></div>
+    <button class="ib" id="tparty" title="Party">👥</button><button class="ib" id="tmap" title="Map">🗺</button><button class="ib" id="tsheet" title="My sheet">📜</button><button class="ib" id="tmenu" title="Menu">☰</button></div>
+   <div class="tmain" id="tmain"><div class="side-l" id="party"></div><div class="center" id="center"><div class="art" id="art"><canvas id="artcv"></canvas><div class="cap" id="artcap"></div><div class="portrait" id="npcp" style="opacity:0"><canvas width="192" height="192"></canvas><span></span></div></div><div class="parch story" id="story"></div><div class="bottom" id="bottom"></div></div><div class="side-r" id="sider"><div class="parch mapbox"><canvas id="mapcv" width="560" height="392"></canvas></div><div class="parch info" id="info"></div></div></div>`;
+  $('#tparty').onclick = () => $('#party').classList.toggle('show');
+  $('#tmap').onclick = () => $('#sider').classList.toggle('show');
+  $('#tsheet').onclick = () => { const st = TB.st; if (!st) return; const mine = st.party.filter(c => st.mine.includes(c.id)); if (mine.length) tableSheet(mine[0]); };
+  $('#tmenu').onclick = tableMenu;
+  syncLoop(TB.gen);
+}
+function tableMenu() {
+  const st = TB.st || {};
+  const m = modal(`<h2>${esc(st.title || 'Table')}</h2>${st.mode === 'party' ? `<p>Table code: <span class="code" style="font-size:26px">${esc(st.code)}</span></p>` : ''}
+   <p>Session ${st.session} of ${st.sessions}: ${esc(st.session_title || '')}<br><i>${esc(st.goal || '')}</i></p>
+   <div class="row"><button class="btn ghost" id="mh">🏠 Back to the tavern</button><button class="btn ghost" id="mhelp">❓ How to play</button><button class="btn ghost" id="mfast">${Q.fast ? '🐢 Normal speed' : '⚡ Fast animations'}</button><button class="btn" id="mleave">🚪 Leave this table</button></div>
+   <p class="tiny muted">Leaving takes your hero out of the game (if a fight is on, they finish it on autopilot). You can just close the page instead: your game is saved.</p>`);
+  $('#mh', m.el).onclick = () => { m.close(); TB = null; history.replaceState(null, '', location.pathname); refreshMe().then(home); };
+  $('#mhelp', m.el).onclick = helpBox;
+  $('#mfast', m.el).onclick = () => { Q.fast = !Q.fast; m.close(); toast(Q.fast ? 'Fast animations on' : 'Normal speed'); };
+  $('#mleave', m.el).onclick = async () => { if (!confirm('Leave this table?')) return; if (await tryApi('table/leave', { table: TB.id })) { m.close(); TB = null; history.replaceState(null, '', location.pathname); await refreshMe(); home(); } };
+}
+async function syncLoop(gen) {
+  let fails = 0;
+  while (TB && TB.gen === gen && S.screen === 'table') {
+    try {
+      const r = await get('sync', { table: TB.id, since: TB.since, ver: TB.ver, wait: TB.first ? 0 : 15000 });
+      if (!TB || TB.gen !== gen) return;
+      fails = 0;
+      handleSync(r);
+    } catch (e) {
+      fails++;
+      if (/not at this table|gone/i.test(e.message)) { toast(e.message, true); TB = null; return home(); }
+      $('#tsub') && ($('#tsub').textContent = 'Reconnecting…');
+      await sleep(Math.min(8000, 1000 * fails));
+    }
+  }
+}
+function handleSync(r) {
+  const first = TB.first;
+  TB.first = false;
+  TB.since = r.seq;
+  if (r.state) { TB.ver = r.state.ver; }
+  const evs = r.events || [];
+  if (first) {
+    if (r.state) applyState(r.state);
+    const story = $('#story');
+    story.innerHTML = '';
+    evs.forEach(e => logEvent(e, false));
+    story.scrollTop = story.scrollHeight;
+    if (r.state && r.state.combat) Combat.enter(r.state, true);
+    return;
+  }
+  // state changes that need no animation go straight in; events animate in order, then the state settles
+  const st = r.state;
+  for (const e of evs) enqueue(() => playEvent(e));
+  if (st) enqueue(async () => applyState(st));
+}
+function applyState(st) {
+  const prev = TB.st;
+  TB.st = st;
+  $('#ttitle').textContent = st.title;
+  $('#tsub').textContent = `Session ${st.session} of ${st.sessions}: ${st.session_title}${st.mode === 'party' ? ' · code ' + st.code : ''}${st.hardcore ? ' · 💀 hardcore' : ''}`;
+  renderParty(st);
+  const artKey = JSON.stringify(st.art) + st.loc.id;
+  if (artKey !== TB.lastArt) { TB.lastArt = artKey; requestAnimationFrame(() => Scene.set($('#artcv'), st.art)); }
+  $('#artcap').textContent = st.scene && st.scene.title ? st.scene.title : st.loc.name;
+  const mc = $('#mapcv'); if (mc) paintMap(mc, st.map);
+  $('#info').innerHTML = `<h4 style="font-family:var(--cin);color:var(--red);margin:0">Session ${st.session}: ${esc(st.session_title)}</h4><p style="margin:4px 0"><i>${esc(st.goal)}</i></p>${st.mode === 'party' ? `<p>Table code <b class="code" style="font-size:22px">${esc(st.code)}</b></p>` : ''}<div class="tiny">${st.seats.map(s => `${s.spot ? '⭐ ' : ''}${esc(s.name)}${s.me ? ' (you)' : ''}${s.here ? '' : ' <i>(away)</i>'}`).join(' · ')}</div>`;
+  if (st.combat) Combat.enter(st, false); else Combat.leave();
+  renderBottom(st);
+  // level-up nudge
+  const mine = st.party.filter(c => st.mine.includes(c.id) && c.level_up);
+  if (mine.length && !(prev && prev.party.some(c => c.id === mine[0].id && c.level_up))) { toast('⭐ ' + mine[0].name + ' can level up! Tap their card.'); sfx('level'); }
+}
+function renderParty(st) {
+  const el = $('#party');
+  el.innerHTML = st.party.map(c => {
+    const seat = st.seats.find(s => s.chars.includes(c.id)) || {};
+    const pct = Math.max(0, 100 * c.hp / c.d.hp_max);
+    return `<div class="parch pcard ${st.mine.includes(c.id) ? 'me' : ''} ${c.hp <= 0 ? 'down' : ''}" data-pc="${c.id}"><canvas width="52" height="52" data-face="${c.id}"></canvas><div class="nm">${seat.spot ? '⭐ ' : ''}${esc(c.name)}</div><div class="sub">${esc(S.srd.classes[c.cls].name)} ${c.level} · ${esc(seat.name || '')}${seat.here === false ? ' <span class="away">(away)</span>' : ''}</div><div class="hpbar"><i style="width:${pct}%"></i></div><div class="meta"><span>HP ${c.hp}/${c.d.hp_max}${c.temp_hp ? ' +' + c.temp_hp : ''}</span><span>AC ${c.d.ac}</span>${(c.conditions || []).map(x => `<span class="stamp" style="font-size:10px">${esc(x.id)}</span>`).join('')}${c.level_up && st.mine.includes(c.id) ? '<span class="lvup" style="padding:0 6px;font-size:11px">Level up!</span>' : ''}${c.dead ? '<span class="stamp">fallen</span>' : ''}</div></div>`;
+  }).join('');
+  drawFaces(el, st.party);
+  $$('[data-pc]', el).forEach(b => b.onclick = () => tableSheet(st.party.find(c => c.id === b.dataset.pc)));
+}
+function tableSheet(c) {
+  const st = TB.st;
+  const mine = st.mine.includes(c.id);
+  const o = { table: true, combat: !!st.combat };
+  if (mine) {
+    o.onUse = async (ch, item) => { if (st.combat) return toast('In a fight, use potions from the battle bar.', true); const r = await tryApi('table/use', { table: TB.id, cid: ch.id, item }); if (r) { m.close(); sfx('heal'); } };
+    o.onCast = (ch, sid) => castOutside(ch, sid);
+    o.after = () => { };
+  }
+  const m = openSheet(c, o);
+  if (!mine) $$('#lvbtn', m.el).forEach(b => b.remove());
+  if (mine && !st.combat && c.spells && c.can_prepare) { const b = document.createElement('button'); b.className = 'btn ghost small'; b.textContent = 'Change prepared spells'; b.onclick = () => prepareBox(c, { after: () => { } }); m.el.querySelector('.sheet').appendChild(b); }
+}
+async function castOutside(c, sid) {
+  const st = TB.st;
+  const x = S.srd.spells[sid];
+  let targets = [];
+  if (['heal', 'buff', 'cleanse', 'stabilize'].includes(x.fx)) {
+    const others = st.party;
+    const pick = await new Promise(res => { const m = modal(`<h3>${esc(x.name)}: on whom?</h3><div class="chips">${others.map(o => `<button class="chip" data-t="${o.id}">${esc(o.name)} (${o.hp}/${o.d.hp_max})</button>`).join('')}</div>`, () => res(null)); $$('[data-t]', m.el).forEach(b => b.onclick = () => { res(b.dataset.t); m.close(); }); });
+    if (!pick) return;
+    targets = [pick];
+  }
+  const r = await tryApi('table/cast', { table: TB.id, cid: c.id, spell: sid, targets });
+  if (r) sfx('spell');
+}
+function renderBottom(st) {
+  const b = $('#bottom');
+  const status = st.paused ? '' : st.busy ? `<div class="status thinking">${st.dm_kind === 'combat' ? 'The DM is deciding what happens' : 'The DM is thinking'}</div>` : '';
+  if (st.paused) {
+    b.innerHTML = `<div class="parch paused"><b>⏸ Paused</b><p>${esc(st.paused.msg)}</p><button class="btn" id="resume">Try again</button></div>`;
+    $('#resume').onclick = () => tryApi('table/resume', { table: TB.id });
+    return;
+  }
+  if (st.status === 'lobby') {
+    b.innerHTML = `<div class="parch card lobby"><h3>Gathering the party</h3><p>Friends join from <b>d20 Tales → Join a table</b> with this code:</p><div class="code">${esc(st.code)}</div>
+      ${st.seats.map(s => `<div class="seat"><b>${esc(s.name)}</b>${s.me ? ' (you)' : ''} with ${s.chars.map(id => esc((st.party.find(c => c.id === id) || {}).name || '')).join(', ')}${s.here ? '' : ' <i>(away)</i>'}</div>`).join('')}
+      <p class="tiny">Up to 4 players. You can start with whoever's here; late arrivals can join between scenes.</p>${st.owner ? `<div class="chips" data-tone2><button class="chip ${st.tone === 'family' ? 'on' : ''}" data-v="family">Family-friendly</button><button class="chip ${st.tone === 'dark' ? 'on' : ''}" data-v="dark">Darker</button></div>` : ''}
+      <button class="btn" id="begin" style="margin-top:10px">⚔ Begin the adventure</button></div>`;
+    $('#begin').onclick = () => tryApi('table/start', { table: TB.id });
+    $$('[data-tone2] .chip').forEach(x => x.onclick = () => tryApi('table/tone', { table: TB.id, tone: x.dataset.v }));
+    return;
+  }
+  if (st.status === 'between') {
+    const ups = st.party.filter(c => st.mine.includes(c.id) && c.level_up);
+    b.innerHTML = `<div class="parch card"><h3>Session ${st.session - 1} complete</h3>${st.memory ? `<p><i>${esc(st.memory)}</i></p>` : ''}${ups.length ? `<p>⭐ Level up first: ${ups.map(c => `<button class="btn gold small" data-lv="${c.id}">${esc(c.name)}</button>`).join(' ')}</p>` : ''}<p>Next: <b>Session ${st.session}: ${esc(st.session_title)}</b>. Take a break, or carry straight on.</p><button class="btn" id="nexts">▶ Begin session ${st.session}</button></div>`;
+    $('#nexts').onclick = () => tryApi('table/start', { table: TB.id });
+    $$('[data-lv]', b).forEach(x => x.onclick = () => { const c = st.party.find(p => p.id === x.dataset.lv); levelUp(c, { after: () => { } }); });
+    return;
+  }
+  if (st.status === 'finished') {
+    b.innerHTML = `<div class="parch card" style="text-align:center"><h3>${esc((st.ending || {}).title || 'The End')}</h3><p>${esc((st.ending || {}).text || '')}</p><div class="row" style="justify-content:center"><button class="btn" id="fin">🏆 Hall of Heroes</button><button class="btn ghost" id="fin2">🏠 Back to the tavern</button></div></div>`;
+    $('#fin').onclick = () => { TB = null; hallPage(); };
+    $('#fin2').onclick = () => { TB = null; history.replaceState(null, '', location.pathname); refreshMe().then(home); };
+    return;
+  }
+  if (st.combat) { b.innerHTML = status; return; }
+  const myRolls = st.pending.rolls.filter(r => r.mine), theirs = st.pending.rolls.filter(r => !r.mine);
+  let html = status;
+  if (myRolls.length) html += myRolls.map(r => `<div class="parch pend"><div><b>${esc(r.who)}</b>: roll <b>${esc(r.label)}</b>${r.adv > 0 ? ' with advantage' : r.adv < 0 ? ' with disadvantage' : ''}<div class="tiny">${esc(r.reason)}</div></div><button class="btn gold" data-roll="${r.id}">🎲 Roll!</button></div>`).join('');
+  if (theirs.length) html += `<div class="status">Waiting for ${theirs.map(r => esc(r.who) + ' (' + esc(r.label) + ')').join(', ')} to roll…</div>`;
+  const ch = st.pending.choices;
+  if (ch && !st.busy && !st.pending.rolls.length) html += `${ch.prompt ? `<div class="status">${esc(ch.prompt)}</div>` : ''}<div class="choices">${ch.list.map((c, i) => `<button class="btn ghost" data-ch="${i}" ${st.spot_me ? '' : 'disabled'}>${esc(c)}</button>`).join('')}</div>`;
+  const mine = st.party.filter(c => st.mine.includes(c.id) && !c.dead);
+  const spotName = (st.seats.find(s => s.spot) || {}).name;
+  html += `<div class="say">${mine.length > 1 ? `<select id="saywho">${mine.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<textarea id="saytxt" maxlength="400" placeholder="${st.spot_me ? 'What do you do?' : 'Chip in… (' + esc(spotName || 'someone') + ' has the spotlight)'}"></textarea><button class="btn" id="saygo">${st.spot_me ? 'Do it' : 'Chip in'}</button>${st.mode === 'party' && st.spot_me ? '<button class="btn ghost small" id="pass" title="Pass the spotlight">Pass</button>' : ''}</div>`;
+  b.innerHTML = html;
+  $$('[data-roll]', b).forEach(x => x.onclick = () => tapRoll(st.pending.rolls.find(r => r.id === x.dataset.roll)));
+  $$('[data-ch]', b).forEach(x => x.onclick = () => { $$('[data-ch]', b).forEach(y => y.disabled = true); tryApi('table/choose', { table: TB.id, i: +x.dataset.ch }); sfx('page'); });
+  const send = async () => { const t = $('#saytxt').value.trim(); if (!t) return; const who = $('#saywho') ? $('#saywho').value : null; $('#saytxt').value = ''; const r = await tryApi('table/act', { table: TB.id, text: t, cid: who }); if (!r) $('#saytxt').value = t; };
+  $('#saygo').onclick = send;
+  $('#saytxt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+  if ($('#pass')) $('#pass').onclick = () => tryApi('table/pass', { table: TB.id });
+  if (myRolls.length && TB.pendingTap !== myRolls[0].id) tapRoll(myRolls[0], true);
+}
+async function tapRoll(r, auto) {
+  if (!r) return;
+  if (auto) {
+    if (TB.prompted === r.id) return;
+    TB.prompted = r.id;
+    await Dice.prompt(`${r.who}: ${r.label}${r.adv > 0 ? ' (advantage)' : r.adv < 0 ? ' (disadvantage)' : ''}`, r.adv ? [20, 20] : [20]);
+  }
+  if (!TB || TB.pendingTap === r.id) return;
+  TB.pendingTap = r.id;
+  if (!auto) sfx('clack');
+  const ok = await tryApi('table/roll', { table: TB.id, id: r.id });
+  if (!ok && TB) TB.pendingTap = null;
+}
+
+// ---- story log
+function logEvent(e, anim) {
+  const story = $('#story');
+  if (!story) return null;
+  const el = document.createElement('div');
+  const C = S.srd;
+  switch (e.t) {
+    case 'narrate': el.className = 'ev narr' + (e.style === 'recap' ? ' recap' : ''); el.textContent = e.text; break;
+    case 'scene': el.className = 'ev scene'; el.innerHTML = `<h3>📍 ${esc(e.title || e.loc_name)}</h3>${e.text ? `<div>${esc(e.text)}</div>` : ''}`; break;
+    case 'travel': el.className = 'ev sys'; el.innerHTML = `🧭 The party travels to <b>${esc(e.name)}</b>.${e.text ? ' ' + esc(e.text) : ''}`; break;
+    case 'npc': { el.className = 'ev npc'; const cv = canvas(56); face(cv.getContext('2d'), 56, Object.assign({ mood: e.mood }, e.portrait)); el.appendChild(cv); const d = document.createElement('div'); d.className = 'bub'; d.innerHTML = `<div class="who">${esc(e.name)}</div>${esc(e.line)}`; el.appendChild(d); break; }
+    case 'player': case 'choice': el.className = 'ev player' + (e.chip ? ' chip' : ''); el.innerHTML = `${esc(e.text)}<small>${esc(e.who)} (${esc(e.player)})${e.t === 'choice' ? ' chose' : ''}${e.chip ? ' chips in' : ''}</small>`; break;
+    case 'roll': el.className = 'ev roll'; el.innerHTML = `<span class="d ${e.d20.v === 20 ? 'crit' : e.d20.v === 1 ? 'fumble' : ''}">${e.d20.v}</span><span><b>${esc(e.who)}</b> ${esc(e.label)}: ${e.total}${e.dc ? ' vs DC ' + e.dc : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? '✓ success' : '✗ fail'}</span>${e.auto ? ' <i class="tiny">(rolled for them)</i>' : ''}</span>`; break;
+    case 'roll_req': el.className = 'ev sys'; el.textContent = `🎲 ${e.who}: roll ${e.label} (${e.reason})`; break;
+    case 'item': el.className = 'ev loot'; el.textContent = `✦ ${e.who} gets ${e.qty > 1 ? e.qty + ' × ' : ''}${e.name}`; break;
+    case 'item_lost': el.className = 'ev loot'; el.textContent = `✧ ${e.who} hands over ${e.name}${e.reason ? ' (' + e.reason + ')' : ''}`; break;
+    case 'gold': el.className = 'ev loot'; el.textContent = e.amount > 0 ? `🪙 ${e.who} +${e.amount} gp` : `🪙 ${e.who} pays ${-e.amount} gp`; break;
+    case 'xp': el.className = 'ev loot'; el.textContent = `⭐ ${e.who} +${e.amount} XP${e.reason ? ' for ' + e.reason : ''}`; break;
+    case 'dmg': el.className = 'ev roll'; el.innerHTML = `💥 <b>${esc(e.who)}</b> takes ${e.amount} ${esc(e.type || '')} damage${e.reason ? ' (' + esc(e.reason) + ')' : ''}: HP ${e.hp}/${e.max}${e.down ? ' — knocked out!' : ''}`; break;
+    case 'heal': el.className = 'ev roll'; el.innerHTML = `💚 <b>${esc(e.who)}</b> heals ${e.amount}${e.reason ? ' (' + esc(e.reason) + ')' : ''}: HP ${e.hp}/${e.max}`; break;
+    case 'cond': el.className = 'ev sys'; el.textContent = `${e.who} is ${e.on ? 'now' : 'no longer'} ${e.cond}`; break;
+    case 'cast': el.className = 'ev sys'; el.textContent = `✨ ${e.who} casts ${e.name}. ${e.msg || ''}`; break;
+    case 'rest': el.className = 'ev sys'; el.textContent = `${e.kind === 'long' ? '🌙' : '☕'} ${e.who} ${e.kind === 'long' ? 'sleeps well' : 'rests a while'}: HP ${e.hp}/${e.max}`; break;
+    case 'session': el.className = 'ev bigend'; el.innerHTML = `<div class="tiny">Session ${e.n}</div><h2>${esc(e.title)}</h2><i>${esc(e.goal)}</i>`; break;
+    case 'session_end': el.className = 'ev bigend'; el.innerHTML = `<h2>End of session ${e.n}</h2>${e.cliffhanger ? `<i>${esc(e.cliffhanger)}</i>` : ''}${e.level_ups && e.level_ups.length ? `<p>⭐ Level up: ${esc(e.level_ups.join(', '))}</p>` : ''}`; break;
+    case 'campaign_end': el.className = 'ev bigend'; el.innerHTML = `<div class="tiny">The End</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>`; break;
+    case 'combat_over': el.className = 'ev bigend'; el.innerHTML = `<h3>${{ won: '⚔ Victory!', lost: '☠ Defeat…', peace: '🕊 The fight ends peacefully', fled: '🏃 You got away!' }[e.result] || 'The fight is over'}</h3>${e.xp ? `<div>+${e.xp} XP each</div>` : ''}${e.fallen && e.fallen.length ? `<div>Fallen for ever: ${esc(e.fallen.join(', '))}</div>` : ''}`; break;
+    case 'grave': el.className = 'ev bigend'; el.innerHTML = `<h3>🪦 ${esc(e.who)} has fallen</h3><div class="tiny">Their name goes to the Graveyard.</div>`; break;
+    case 'epitaph': el.className = 'ev sys'; el.textContent = `Epitaph for ${e.who}: "${e.text}"`; break;
+    case 'paused': el.className = 'ev sys'; el.textContent = '⏸ ' + e.text; break;
+    case 'system': el.className = 'ev sys'; el.textContent = e.text; break;
+    case 'sheet': if (e.kind !== 'levelup') return null; el.className = 'ev loot'; el.textContent = `⭐ ${e.who} reaches level ${e.level}!`; break;
+    case 'c_start': el.className = 'ev bigend'; el.innerHTML = `<h3>⚔ Battle!</h3><div>${esc(e.reason || '')}</div><div class="tiny">${e.foes.map(f => f[1] + ' × ' + esc(f[0])).join(', ')}</div>${e.objective ? `<div class="tiny"><b>Objective:</b> ${esc(e.objective)}</div>` : ''}`; break;
+    default: return null;
+  }
+  story.appendChild(el);
+  while (story.children.length > 250) story.firstChild.remove();
+  story.scrollTop = story.scrollHeight;
+  return el;
+}
+async function typeIn(el, text) {
+  if (Q.fast || !el) return;
+  el.textContent = '';
+  const story = $('#story');
+  let skip = false;
+  const stop = () => { skip = true; };
+  story.addEventListener('pointerdown', stop, { once: true });
+  for (let i = 0; i < text.length && !skip; i += 2) { el.textContent = text.slice(0, i + 2); if (i % 24 === 0) story.scrollTop = story.scrollHeight; await sleep(14); }
+  el.textContent = text;
+  story.scrollTop = story.scrollHeight;
+}
+async function playEvent(e) {
+  if (e.t && e.t.startsWith('c_')) return Combat.event(e);
+  const st = TB && TB.st;
+  switch (e.t) {
+    case 'narrate': { sfx('page'); const el = logEvent(e, true); await typeIn(el, e.text); return; }
+    case 'scene': { if (e.art) { TB.lastArt = ''; Scene.set($('#artcv'), e.art); } $('#artcap').textContent = e.title || e.loc_name; logEvent(e, true); await sleep(300); return; }
+    case 'travel': { logEvent(e, true); await travelAnim(e); if (e.art) Scene.set($('#artcv'), e.art); return; }
+    case 'npc': { const p = $('#npcp'); face($('canvas', p).getContext('2d'), 192, Object.assign({ mood: e.mood }, e.portrait)); $('span', p).textContent = e.name; p.style.opacity = 1; clearTimeout(TB.npcT); TB.npcT = setTimeout(() => p.style.opacity = 0, 9000); logEvent(e, true); await sleep(250); return; }
+    case 'roll': {
+      const mineTap = TB.pendingTap === e.id;
+      TB.pendingTap = null;
+      const txt = `${e.d20.v}${e.mod ? ' ' + sgn(e.mod) : ''}${(e.extra || []).map(x => ' ' + sgn(x.roll.total) + ' ' + x.name).join('')} = <b>${e.total}</b>${e.dc ? ` vs DC ${e.dc}` : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? 'SUCCESS' : 'FAIL'}</span>`;
+      await Dice.d20(e, `${e.who}: ${e.label}`, txt, { quiet: !mineTap && e.auto });
+      sfx(e.success ? 'good' : 'bad');
+      logEvent(e, true);
+      return;
+    }
+    case 'dmg': { if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'ouch'}`, `${e.amount} ${e.type || ''} damage`, 'dmg', { quick: true }); sfx('hit'); logEvent(e, true); return; }
+    case 'heal': { if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'healing'}`, `+${e.amount} HP`, 'heal', { quick: true }); sfx('heal'); logEvent(e, true); return; }
+    case 'item': case 'gold': case 'item_lost': sfx('coin'); logEvent(e, true); await sleep(200); return;
+    case 'xp': sfx('coin'); logEvent(e, true); if (e.levelup) { await sleep(300); } return;
+    case 'cast': sfx('spell'); for (const r of e.rolls || []) await Dice.damage(r.roll, `${e.name}: ${r.who}`, `+${r.gain}`, 'heal', { quick: true }); logEvent(e, true); return;
+    case 'session': sfx('level'); banner('Session ' + e.n); logEvent(e, true); await sleep(900); return;
+    case 'session_end': sfx('level'); banner('End of session'); logEvent(e, true); await sleep(900); return;
+    case 'campaign_end': sfx('crit'); confetti(220); banner(e.title || 'The End'); logEvent(e, true); await sleep(1500); return;
+    case 'combat_over': { banner({ won: 'Victory!', lost: 'Defeat', peace: 'Peace', fled: 'Escaped!' }[e.result] || 'Over'); if (e.result === 'won' || e.result === 'peace') { sfx('crit'); confetti(120); } else sfx('down'); logEvent(e, true); await sleep(1400); Combat.leave(); return; }
+    case 'grave': sfx('down'); logEvent(e, true); await sleep(800); return;
+    case 'paused': logEvent(e, true); sfx('bad'); return;
+    default: logEvent(e, true);
+  }
+}
+async function travelAnim(e) {
+  const st = TB.st; if (!st || !st.map) return;
+  const L = Object.fromEntries(st.map.locations.map(l => [l.id, l]));
+  const pts = (e.path || []).map(id => L[id]).filter(Boolean);
+  if (pts.length < 2) return;
+  const cv = $('#mapcv');
+  const box = $('#sider');
+  const shown = getComputedStyle(box).display !== 'none';
+  if (!shown) { toast('🧭 Travelling to ' + e.name); return; }
+  const m = Object.assign({}, st.map);
+  m.locations = st.map.locations.map(l => Object.assign({}, l, { seen: l.seen || e.path.includes(l.id) }));
+  for (let i = 1; i < pts.length; i++) {
+    for (let k = 0; k <= 20; k++) { const f = k / 20; paintMap(cv, m, { at: pts[i].id, pos: [pts[i - 1].x + (pts[i].x - pts[i - 1].x) * f, pts[i - 1].y + (pts[i].y - pts[i - 1].y) * f] }); await sleep(Q.fast ? 5 : 30); }
+  }
+}

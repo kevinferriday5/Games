@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>d20 Tales usage – Kevarcade admin</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png">
+<style>
+  :root { --card:#231a26; --line:#3d2f42; --text:#f1e8f5; --muted:#a998ae; --gold:#e8c46a; --green:#7fe7a6; --red:#ff8a8a; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background: radial-gradient(130% 60% at 50% 0%, #3a2440 0%, #170f1a 60%, #0d090f 100%) fixed; color: var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px 16px 60px; }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 26px; } h2 { margin: 0 0 10px; font-size: 18px; }
+  p { color: var(--muted); line-height: 1.45; margin: 6px 0; }
+  a { color: var(--gold); }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 16px; }
+  .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { background:#1a131d; border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .tile b { display:block; font-size: 26px; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .meter { height: 10px; background:#120c14; border-radius: 6px; overflow:hidden; margin-top: 8px; }
+  .meter i { display:block; height:100%; background: linear-gradient(90deg, var(--green), var(--gold), #ff6a5a); }
+  table { width:100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align:left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; } td.n, th.n { text-align: right; }
+  .scroll { overflow-x: auto; }
+  label { display:flex; flex-direction:column; gap:4px; font-size: 13px; color: var(--muted); }
+  input { font:inherit; font-size:15px; padding:8px 10px; border-radius:10px; border:1px solid #5a4660; background:#120c14; color:#fff; width: 150px; }
+  input[type=checkbox] { width: 22px; height: 22px; }
+  .row { display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end; }
+  button { font:inherit; font-weight:700; cursor:pointer; border:0; border-radius:10px; padding:9px 16px; background: var(--gold); color:#2a1c05; }
+  #msg { min-height:1.4em; margin-top:10px; font-weight:600; } .ok { color: var(--green); } .bad { color: var(--red); }
+  .pill { display:inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+  .on { background:#1f4a2e; color: var(--green); } .off { background:#4a1f24; color: var(--red); } .warn { background:#4a3a1a; color: var(--gold); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎲 d20 Tales: DM usage</h1>
+  <p>What the Claude Dungeon Master has cost, who used it, and the spending caps. Uses the admin key saved on the <a href="/admin/">admin page</a>.</p>
+
+  <div class="box" id="nokey" style="display:none">
+    <h2>No admin key on this browser</h2>
+    <p>Open the <a href="/admin/">admin page</a> and enter your key there first, then come back.</p>
+  </div>
+
+  <div id="main" style="display:none">
+    <div class="box">
+      <div class="tiles" id="tiles"></div>
+    </div>
+
+    <div class="box">
+      <h2>Caps and model</h2>
+      <p>When today's spending reaches the daily cap, every table pauses politely and saves. A player who reaches their own cap (per UK day) pauses too. Set a cap to 0 to stop the DM.</p>
+      <div class="row">
+        <label>Daily cap ($)<input id="daily" type="number" min="0" max="500" step="0.5"></label>
+        <label>Per player per day ($)<input id="player" type="number" min="0" max="100" step="0.25"></label>
+        <label>Model<input id="model" type="text" style="width:220px"></label>
+        <label>DM switched on<input id="enabled" type="checkbox"></label>
+        <button id="save">Save</button>
+      </div>
+      <div id="msg"></div>
+    </div>
+
+    <div class="box"><h2>Tables open now</h2><div class="scroll" id="live"></div></div>
+    <div class="box"><h2>By day</h2><div class="scroll" id="daily-t"></div></div>
+    <div class="box"><h2>By player (last 14 days)</h2><div class="scroll" id="players"></div></div>
+    <div class="box"><h2>Latest DM calls</h2><div class="scroll" id="recent"></div></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const key = (() => { try { return localStorage.getItem('kg-admin') || ''; } catch (e) { return ''; } })();
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const usd = v => '$' + Number(v || 0).toFixed(v >= 1 ? 2 : 3);
+const k = v => { v = Number(v || 0); return v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(1) + 'k' : String(v); };
+const when = ts => { const d = new Date(ts); return d.toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+function table(head, rows) {
+  if (!rows.length) return '<p>Nothing yet.</p>';
+  return '<table><tr>' + head.map(h => `<th class="${h[1] || ''}">${h[0]}</th>`).join('') + '</tr>' +
+    rows.map(r => '<tr>' + r.map((c, i) => `<td class="${head[i][1] || ''}">${c}</td>`).join('') + '</tr>').join('') + '</table>';
+}
+async function load() {
+  const r = await fetch('/api/d20/admin/usage', { headers: { 'X-Admin-Key': key }, cache: 'no-store' });
+  if (r.status === 403) { $('nokey').style.display = ''; $('nokey').querySelector('h2').textContent = 'That admin key was not accepted'; return; }
+  if (!r.ok) { $('nokey').style.display = ''; $('nokey').querySelector('h2').textContent = 'Could not load usage (' + r.status + ')'; return; }
+  const s = await r.json();
+  $('main').style.display = '';
+  const today = (s.daily.find(d => d.day === s.today) || { calls: 0, cost: 0, errors: 0 });
+  const week = s.daily.slice(0, 7).reduce((a, d) => a + d.cost, 0);
+  const pct = s.caps.daily > 0 ? Math.min(100, 100 * s.spent_today / s.caps.daily) : 100;
+  const keyPill = s.fake ? '<span class="pill warn">stand-in DM (test mode)</span>' : s.key ? '<span class="pill on">API key set</span>' : '<span class="pill off">no API key</span>';
+  $('tiles').innerHTML = `
+    <div class="tile"><b>${usd(s.spent_today)}</b><span>spent today (${esc(s.today)}) of ${usd(s.caps.daily)}</span><div class="meter"><i style="width:${pct}%"></i></div></div>
+    <div class="tile"><b>${today.calls}</b><span>DM calls today${today.errors ? ' · ' + today.errors + ' failed' : ''}</span></div>
+    <div class="tile"><b>${usd(week)}</b><span>last 7 days</span></div>
+    <div class="tile"><b>${s.tables.playing}</b><span>tables playing · ${s.tables.finished} finished · ${s.tables.all} ever</span></div>
+    <div class="tile"><b style="font-size:17px">${esc(s.model)}</b><span>${keyPill} ${s.caps.enabled ? '<span class="pill on">DM on</span>' : '<span class="pill off">DM off</span>'}<br>$${s.prices[0]} in / $${s.prices[1]} out per million tokens</span></div>`;
+  $('daily').value = s.caps.daily; $('player').value = s.caps.player; $('model').value = s.model; $('enabled').checked = !!s.caps.enabled;
+  $('live').innerHTML = table([['Table'], ['Code'], ['Mode'], ['Status'], ['Session', 'n'], ['Players']],
+    s.live.map(t => [esc(t.title), esc(t.code), esc(t.mode), esc(t.status) + (t.busy ? ' · DM thinking' : '') + (t.paused ? ' · <span class="pill warn">paused: ' + esc(t.paused) + '</span>' : ''), t.session, esc(t.players.join(', '))]));
+  $('daily-t').innerHTML = table([['Day'], ['Calls', 'n'], ['Input', 'n'], ['Output', 'n'], ['Cache write', 'n'], ['Cache read', 'n'], ['Failed', 'n'], ['Cost', 'n']],
+    s.daily.map(d => [esc(d.day), d.calls, k(d.inp), k(d.out), k(d.cw), k(d.cr), d.errors, usd(d.cost)]));
+  $('players').innerHTML = table([['Player'], ['ID'], ['Calls', 'n'], ['Cost', 'n'], ['Last call']],
+    s.players.map(p => [esc(p.name || '(no name)'), esc(p.uid) + '…', p.calls, usd(p.cost), when(p.last)]));
+  $('recent').innerHTML = table([['When'], ['Kind'], ['Player'], ['Table'], ['In', 'n'], ['Out', 'n'], ['Cache w/r', 'n'], ['Time', 'n'], ['Cost', 'n'], ['Note']],
+    s.recent.map(c => [when(c.ts), esc(c.kind), esc(c.uid), esc(c.table), k(c.inp), k(c.out), k(c.cw) + ' / ' + k(c.cr), (c.ms / 1000).toFixed(1) + ' s',
+      usd(c.cost), (c.ok ? '' : '<span class="pill off">failed</span> ') + esc(c.note)]));
+}
+$('save').onclick = async () => {
+  const body = { daily_cap: Number($('daily').value), player_cap: Number($('player').value), enabled: $('enabled').checked };
+  if ($('model').value.trim()) body.model = $('model').value.trim();
+  const r = await fetch('/api/d20/admin/settings', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': key }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  $('msg').className = r.ok ? 'ok' : 'bad';
+  $('msg').textContent = r.ok ? 'Saved.' : 'Not saved: ' + (j.error || r.status);
+  if (r.ok) load();
+};
+if (!key) $('nokey').style.display = ''; else { load(); setInterval(load, 30000); }
+</script>
+</body>
+</html>

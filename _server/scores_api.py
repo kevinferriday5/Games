@@ -530,6 +530,39 @@ def arena_sync(data):
                 a["members"][uid]["seen"] = now
 
 
+# ---------------------------------------------------------------- d20 section (tabletop RPGs with a live DM)
+# Its own package (_server/d20) and its own database (~/game-data/d20.db). If it can't load, everything else
+# here carries on as before.
+def server_submit_score(game, board, uid, name, score, meta=None):
+    """Put a score on a board from the server side (the d20 section's achievements). Keeps each player's best."""
+    if not ID.match(game) or not ID.match(board) or not UID.match(uid):
+        return False
+    meta = json.dumps(meta or {})[:1000]
+    name = clean_name(name)
+    now = int(time.time() * 1000)
+    with lock:
+        cur = con.execute("SELECT score FROM scores WHERE game=? AND board=? AND uid=?", (game, board, uid)).fetchone()
+        best = cur is None or score > cur[0]
+        if best:
+            con.execute("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?)", (game, board, uid, name, score, meta, now))
+        else:
+            con.execute("UPDATE scores SET name=? WHERE game=? AND board=? AND uid=?", (name, game, board, uid))
+        con.commit()
+    return best
+
+
+d20api = None
+try:
+    import sys as _sys
+    _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from d20 import api as d20api
+    d20api.init(DATA_DIR, ADMIN_KEY, submit_score=server_submit_score, clean_name=clean_name)
+except Exception:
+    traceback.print_exc()
+    print("d20 section failed to load; everything else is running", flush=True)
+    d20api = None
+
+
 class Bad(Exception):
     pass
 
@@ -658,6 +691,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ routes
     def do_GET(self):
+        if d20api and self.path.startswith("/api/d20/") and d20api.handle(self):
+            return
         if self.live():
             return
         p, q = self.parts()
@@ -700,6 +735,8 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not found"})
 
     def do_POST(self):
+        if d20api and self.path.startswith("/api/d20/") and d20api.handle(self):
+            return
         if self.live():
             return
         p, _ = self.parts()
@@ -1326,29 +1363,52 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, {"ok": True, "voted": voted})
 
 
+def watched_files():
+    """This file plus the d20 package's code (not its tests, tools, data or campaigns)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    out = [os.path.abspath(__file__)]
+    d20dir = os.path.join(here, "d20")
+    if os.path.isdir(d20dir):
+        for f in sorted(os.listdir(d20dir)):
+            if f.endswith(".py"):
+                out.append(os.path.join(d20dir, f))
+    return out
+
+
+def code_stamp():
+    stamp = []
+    for f in watched_files():
+        try:
+            stamp.append((f, os.path.getmtime(f)))
+        except OSError:
+            pass
+    return stamp
+
+
 def restart_when_changed():
     # When a new version is pulled, exit so systemd starts it. Exit code 3 (not 0) so the service comes back
     # even if the unit only has Restart=on-failure. A new file that doesn't compile is skipped (the old code
-    # keeps running) instead of taking the scores down.
+    # keeps running) instead of taking the scores down. Watches this file and the d20 package.
     import py_compile
-    path = os.path.abspath(__file__)
-    start = os.path.getmtime(path)
+    here = os.path.dirname(os.path.abspath(__file__))
+    start = code_stamp()
     while True:
         time.sleep(20)
         try:
-            now = os.path.getmtime(path)
+            now = code_stamp()
             if now == start:
                 continue
-            time.sleep(3)                     # let git finish writing the file
-            if os.path.getmtime(path) != now:
+            time.sleep(3)                     # let git finish writing the files
+            if code_stamp() != now:
                 continue
             try:
-                py_compile.compile(path, cfile=os.path.join(os.path.dirname(path), ".restart-check.pyc"), doraise=True)
+                for f, _ in now:
+                    py_compile.compile(f, cfile=os.path.join(here, ".restart-check.pyc"), doraise=True)
             except Exception as e:
-                print("new scores_api.py doesn't compile, keeping the old one running:", e, flush=True)
+                print("new code doesn't compile, keeping the old one running:", e, flush=True)
                 start = now
                 continue
-            print("scores_api.py changed, restarting", flush=True)
+            print("code changed, restarting", flush=True)
             os._exit(3)
         except OSError:
             pass
