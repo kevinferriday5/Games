@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 20:40', kind: 'update', title: 'Paint shop, plus dirt and dents you can see', notes: [
+    '🎨 Paint shop: 14 paint jobs (Hot Rod flames, Pinky Patrol, Galaxy, Tiger, Zebra, Gold Rush, Banana and more), or mix your own colours and pattern. Paint the whole fleet from FLEET, or one vehicle from its panel.',
+    'Dirty vehicles now look it: mud builds up low down and washes off. Damage shows as scratches, rust, dents and a broken headlight.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 20:05', kind: 'update', title: 'Things go wrong, staff get hurt, a training room, bikes, loans and mischief', notes: [
     'Calls can go wrong: suspects resist arrest or win a scuffle and run, patients get worse, fires flare up. Tired, untrained, low-level or badly kitted crews have more trouble. The vehicle list shows 🟢 🟡 🔴 risk for each crew.',
     'Staff can get hurt. They go to hospital after the job, or to the new 🩹 First aid room for small knocks, and come back when they\u2019re better.',

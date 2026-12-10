@@ -1360,6 +1360,89 @@ function BASECOL(type) {
   return '#888888';
 }
 const LIV = {};
+
+// ---- paint shop: fun paint jobs, for one vehicle or the whole fleet ----
+const PAINTS = {
+  std: { name: 'Standard issue', b: null, a: null, p: 'std', blurb: 'The proper colours for your country.' },
+  retro: { name: 'Seventies', b: '#f2ede0', a: '#e0742a', a2: '#7a4a24', p: 'retro', blurb: 'Groovy stripes, flares optional.' },
+  stealth: { name: 'Stealth', b: '#16181c', a: '#3a3f47', p: 'checks', tc: '#8a929c', blurb: 'They won’t see you coming. Mostly.' },
+  pink: { name: 'Pinky Patrol', b: '#ff5fb2', a: '#ffffff', a2: '#8a2be2', p: 'checks', blurb: 'Fabulous AND on the way.' },
+  gold: { name: 'Gold Rush', b: '#d9a920', a: '#1a1a1a', p: 'checks', tc: '#1a1a1a', blurb: 'For when your station is doing VERY well.' },
+  camo: { name: 'Camouflage', b: '#5a6b3a', a: '#2f3b1e', a2: '#8a8456', p: 'camo', blurb: 'Blends into any hedge.' },
+  flames: { name: 'Hot Rod', b: '#141414', a: '#ff7a00', a2: '#ffd400', p: 'flames', blurb: 'Flames down the sides. Obviously faster.' },
+  tiger: { name: 'Tiger', b: '#f08a12', a: '#141414', p: 'tiger', blurb: 'Grrr.' },
+  galaxy: { name: 'Galaxy', b: '#1c0f3d', a: '#ff4fd8', a2: '#4fc8ff', p: 'stars', blurb: 'Deep space blue-lighting.' },
+  candy: { name: 'Candy cane', b: '#ffffff', a: '#e0182d', p: 'diag', tc: '#e0182d', blurb: 'Festive and very visible.' },
+  zebra: { name: 'Zebra', b: '#f5f5f5', a: '#141414', p: 'zebra', tc: '#141414', blurb: 'Stripes that actually work at crossings.' },
+  rainbow: { name: 'Rainbow', b: '#ffffff', a: '#e8452c', p: 'rainbow', tc: '#141414', blurb: 'Every colour at once.' },
+  banana: { name: 'Banana', b: '#ffe135', a: '#6b4a12', p: 'dots', tc: '#3b2a08', blurb: 'Slightly ripe. Watch your step.' },
+  ocean: { name: 'Seaside', b: '#2aa6c9', a: '#ffffff', a2: '#0b5f8a', p: 'waves', blurb: 'Fish and chips not included.' },
+};
+const PATTERNS = { plain: 'Plain', stripe: 'Racing stripe', checks: 'Checks', flames: 'Flames', dots: 'Spots', stars: 'Stars', tiger: 'Tiger', camo: 'Camo', diag: 'Diagonal', waves: 'Waves', zebra: 'Zebra', rainbow: 'Rainbow' };
+function paintOf(scheme) { if (!scheme || scheme === 'std') return PAINTS.std; if (typeof scheme === 'object') return { name: 'Your own', b: scheme.b, a: scheme.a, a2: scheme.a2 || scheme.a, p: scheme.p }; return PAINTS[scheme] || PAINTS.std; }
+const paintKey = s => !s || s === 'std' ? 'std' : typeof s === 'object' ? 'c' + s.b + s.a + (s.a2 || '') + s.p : s;
+function seeded(k) { let h = 2166136261; for (const ch of String(k)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
+function paintCanvas(type, scheme) {
+  const P = paintOf(scheme), c = mkCanvas(1024, 256), g = c.getContext('2d'), W = 1024, H = 256, rnd = seeded(paintKey(scheme) + type), Wd = CTRY.words;
+  const svc = { patrol: 'police', van: 'police', inter: 'police', amb: 'medic', fire: 'fire' }[type] || 'police';
+  const big = type === 'van' || type === 'amb' || type === 'fire', a2 = P.a2 || P.a;
+  g.fillStyle = P.b; g.fillRect(0, 0, W, H);
+  const pat = P.p;
+  if (pat === 'stripe') { g.fillStyle = P.a; g.fillRect(0, 150, W, 34); g.fillStyle = a2; g.fillRect(0, 192, W, 10); }
+  if (pat === 'retro') { [[P.a, 140, 22], [a2, 168, 16], [P.a, 190, 8]].forEach(([col, y, h]) => { g.fillStyle = col; g.fillRect(0, y, W, h); }); }
+  if (pat === 'checks') { const n = big ? 20 : 16, s = W / n, y = big ? 150 : 120, h = big ? 70 : 64; for (let i = 0; i < n; i++) for (let r = 0; r < 2; r++) if ((i + r) % 2) { g.fillStyle = (r ? a2 : P.a); g.fillRect(i * s, y + r * h / 2, s + 1, h / 2 + 1); } }
+  if (pat === 'flames') { for (let k = 0; k < 2; k++) { g.fillStyle = k ? a2 : P.a; g.beginPath(); const sc = k ? 0.72 : 1; g.moveTo(W, 120 + 30 * (1 - sc)); let x = W; for (let i = 0; i < 7; i++) { const len = (180 + rnd() * 260) * sc, y0 = 120 + i * 18 * sc + 30 * (1 - sc); g.quadraticCurveTo(x - len * 0.6, y0 - 26, x - len, y0 + 6); g.quadraticCurveTo(x - len * 0.55, y0 + 14, W - 40, y0 + 18 * sc); } g.lineTo(W, 250); g.closePath(); g.fill(); } }
+  if (pat === 'dots') { g.fillStyle = P.a; for (let i = 0; i < 70; i++) { g.beginPath(); g.ellipse(rnd() * W, rnd() * H, 6 + rnd() * 16, 5 + rnd() * 10, rnd() * 3, 0, TAU); g.fill(); } }
+  if (pat === 'stars') { const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, P.b); gr.addColorStop(0.5, '#3a1b6b'); gr.addColorStop(1, P.b); g.fillStyle = gr; g.fillRect(0, 0, W, H); for (let i = 0; i < 6; i++) { const x = rnd() * W, y = rnd() * H, r = 60 + rnd() * 120, rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, (i % 2 ? P.a : a2) + '66'); rg.addColorStop(1, '#0000'); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); } g.fillStyle = '#fff'; for (let i = 0; i < 160; i++) { const s = rnd() < 0.1 ? 3 : 1.5; g.fillRect(rnd() * W, rnd() * H, s, s); } }
+  if (pat === 'tiger' || pat === 'zebra') { g.fillStyle = P.a; for (let x = -40; x < W + 40; x += pat === 'zebra' ? 46 : 70 + rnd() * 40) { g.beginPath(); const w = pat === 'zebra' ? 18 : 10 + rnd() * 14, top = pat === 'zebra' ? -10 : rnd() * 60; g.moveTo(x, top); g.quadraticCurveTo(x + 30 + rnd() * 20, H * 0.5, x + (rnd() - 0.5) * 30, H + 10); g.lineTo(x + w + (rnd() - 0.5) * 20, H + 10); g.quadraticCurveTo(x + w + 30, H * 0.5, x + w, top); g.closePath(); g.fill(); } }
+  if (pat === 'camo') { for (let i = 0; i < 90; i++) { g.fillStyle = i % 2 ? P.a : a2; g.beginPath(); const x = rnd() * W, y = rnd() * H; g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x + (rnd() - 0.5) * 120, y + (rnd() - 0.5) * 70); g.closePath(); g.fill(); } }
+  if (pat === 'diag') { g.fillStyle = P.a; for (let x = -H; x < W; x += 64) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 32, H); g.lineTo(x + 32 + H, 0); g.lineTo(x + H, 0); g.closePath(); g.fill(); } }
+  if (pat === 'rainbow') { const cols = ['#e8452c', '#f39a1e', '#f5e20a', '#3cc04a', '#2f7bff', '#7b3fe4']; cols.forEach((col, i) => { g.fillStyle = col; g.fillRect(0, 110 + i * 20, W, 20); }); }
+  if (pat === 'waves') { for (let k = 0; k < 3; k++) { g.fillStyle = k === 1 ? a2 : P.a; g.beginPath(); g.moveTo(0, H); const y0 = 140 + k * 32; for (let x = 0; x <= W; x += 16) g.lineTo(x, y0 + Math.sin(x / 50 + k) * 12); g.lineTo(W, H); g.closePath(); g.fill(); } }
+  // service word, with an outline so it reads on any colour
+  const word = svc === 'medic' ? Wd.medic : svc === 'fire' ? Wd.fire : Wd.police, tx = big ? W * 0.42 : W * 0.5, ty = big ? 128 : 104, size = big ? (word.length > 10 ? 62 : 78) : 46;
+  g.font = `800 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round';
+  g.lineWidth = 10; g.strokeStyle = P.tc ? (P.tc === '#141414' || P.tc === '#1a1a1a' || P.tc === '#3b2a08' ? '#ffffff' : '#000000') : '#000000aa'; g.strokeText(word, tx, ty);
+  g.fillStyle = P.tc || '#ffffff'; g.fillText(word, tx, ty);
+  if (big) { g.fillStyle = '#1b2633'; g.fillRect(W * 0.8, 30, W * 0.13, 70); }
+  if (type === 'inter') { g.fillStyle = '#1b1b1b'; g.fillRect(0, 214, W, 42); }
+  return c;
+}
+function liveryTex(type, scheme) { const k = type + '|' + paintKey(scheme); if (!LIV[k]) LIV[k] = paintKey(scheme) === 'std' ? (LIV[type] || (LIV[type] = livery(type))) : canvasTex(paintCanvas(type, scheme)); return LIV[k]; }
+function paintBase(type, scheme) { const P = paintOf(scheme); return P.b ? parseInt(P.b.slice(1), 16) : parseInt(BASECOL(type).slice(1), 16); }
+// ---- dirt and damage you can see: mud low down, scratches, rust and dents, done in the shader ----
+const GRIME_NOISE = `
+float gh3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float gnoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(gh3(i), gh3(i + vec3(1,0,0)), f.x), mix(gh3(i + vec3(0,1,0)), gh3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(gh3(i + vec3(0,0,1)), gh3(i + vec3(1,0,1)), f.x), mix(gh3(i + vec3(0,1,1)), gh3(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
+const GRIME_COL = `
+{ vec3 q = vPL + uSeed;
+  float n1 = gnoise(q * 2.2), n2 = gnoise(q * 7.0 + 3.1), drip = gnoise(vec3(q.x * 9.0, q.y * 1.3, q.z * 9.0));
+  float low = 1.0 - smoothstep(0.25, 1.4, vWY);
+  float gm = smoothstep(0.18, 0.75, uDirt * (0.25 + 1.1 * low) * (0.55 + 0.6 * n1 + 0.35 * drip));
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.33, 0.26, 0.18) * (0.8 + 0.4 * n2), clamp(gm, 0.0, 0.88));
+  float sc = smoothstep(0.82, 0.87, gnoise(vec3(q.x * 16.0, q.y * 3.0, q.z * 16.0))) * smoothstep(0.08, 0.5, uDmg);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.63, 0.65, 0.67), sc * 0.85);
+  float rs = smoothstep(0.66, 0.85, n2) * smoothstep(0.45, 1.0, uDmg);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.11, 0.05), rs * 0.6);
+  diffuseColor.rgb *= 1.0 - smoothstep(0.65, 1.0, uDmg) * smoothstep(0.5, 0.8, n1) * 0.4; }`;
+const GRIME_DENT = `
+{ vec3 dq = vPL * 2.6 + uSeed * 1.3; vec3 dn = vec3(gnoise(dq), gnoise(dq + 17.0), gnoise(dq + 41.0)) - 0.5;
+  normal = normalize(normal + dn * uDmg * 1.7); }`;
+function grime(mat, U) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uDirt = U.uDirt; sh.uniforms.uDmg = U.uDmg; sh.uniforms.uSeed = U.uSeed;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPL; varying float vWY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPL = position; vWY = (modelMatrix * vec4(position, 1.0)).y;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPL; varying float vWY; uniform float uDirt; uniform float uDmg; uniform float uSeed;' + GRIME_NOISE)
+      .replace('#include <color_fragment>', '#include <color_fragment>' + GRIME_COL)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1.0, clamp(uDirt * 1.3, 0.0, 1.0));')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + GRIME_DENT);
+  };
+  mat.customProgramCacheKey = () => 'grime1';
+  return mat;
+}
+const grimeU = () => ({ uDirt: { value: 0 }, uDmg: { value: 0 }, uSeed: { value: Math.random() * 50 } });
 // ---- vehicles ----
 function profileShape(type, L) {
   const s = new THREE.Shape(), h = L / 2;
@@ -1402,9 +1485,10 @@ function wheel(r, w) {
 function lightSprite(col, sz) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: GLOW, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 })); s.scale.set(sz, sz, 1); return s; }
 const LENS_W = () => new THREE.MeshBasicMaterial({ color: 0x444444 });
 function lens(i, geo) { const on = new THREE.Color(CTRY.lights[i]).lerp(new THREE.Color(0xffffff), 0.45), off = new THREE.Color(CTRY.lights[i]).multiplyScalar(0.18); const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: off })); m.onCol = on; m.offCol = off; return m; }
-function makeMotoMesh(type) {
+function makeMotoMesh(type, scheme) {
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const white = std(0xf4f4f4, 0.3, 0.2), dark = std(0x1d1f24, 0.5, 0.4), hiv = std(CTRY.id === 'us' ? 0x1a2a6a : 0xd9f21d, 0.4, 0.1), blue = std(CTRY.id === 'us' ? 0x1a2a6a : 0x1546c2, 0.35, 0.2), chrome = std(0xd8dde3, 0.15, 0.9);
+  const PS = paintOf(scheme), U = grimeU(), gm = (c, r, m) => grime(new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: m, envMap: ENV, envMapIntensity: 0.8 }), U);
+  const white = gm(PS.b ? parseInt(PS.b.slice(1), 16) : 0xf4f4f4, 0.3, scheme === 'gold' ? 0.55 : 0.2), dark = std(0x1d1f24, 0.5, 0.4), hiv = gm(PS.a ? parseInt(PS.a.slice(1), 16) : CTRY.id === 'us' ? 0x1a2a6a : 0xd9f21d, 0.4, 0.1), blue = std(CTRY.id === 'us' ? 0x1a2a6a : 0x1546c2, 0.35, 0.2), chrome = std(0xd8dde3, 0.15, 0.9);
   const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; body.add(b); return b; };
   const T = VEH[type], half = T.len / 2, wr = type === 'scooter' ? 0.22 : type === 'sport' ? 0.31 : 0.33;
   let bm, riderX = -0.3, riderY = 0.55, lean = 0, lightY = 1.32, lightX = 0.72, headX = 0.9, headY = 0.85, tailX = -half + 0.12, scrn = null;
@@ -1439,17 +1523,18 @@ function makeMotoMesh(type) {
   };
   const rider = mkRider(riderX, riderY, 0.95, lean);
   const pillion = type === 'moto' ? mkRider(-0.78, 0.62, 0.9, 0) : [];
-  return { root, body, wheels, lights, headGlow, tailGlow, beam, pool, doors: [], rear: [], lb: null, H: 1.2, bm, rider, pillion, bike: true };
+  return { root, body, wheels, lights, headGlow, tailGlow, beam, pool, doors: [], rear: [], lb: null, H: 1.2, bm, rider, pillion, bike: true, U };
 }
-function makeVehicleMesh(type, paint) {
-  if (VEH[type] && VEH[type].bike) return makeMotoMesh(type);
+function makeVehicleMesh(type, paint, scheme) {
+  if (VEH[type] && VEH[type].bike) return makeMotoMesh(type, scheme);
   const T = VEH[type] || { len: 4.4, wid: 1.85 }, L = T.len, W = T.wid;
   const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
-  const livKey = type === 'civ' ? 'civ' : type;
+  const livKey = type === 'civ' ? 'civ' : type, fun = paintKey(scheme) !== 'std' && VEH[type];
   if (!LIV[livKey]) LIV[livKey] = livery(livKey);
-  const baseCol = type === 'civ' ? (paint || 0x888888) : (type === 'patrol' || type === 'inter') && CTRY.id === 'us' ? 0xf4f4f4 : parseInt(BASECOL(type).slice(1), 16);
-  const sideMat = type === 'civ' ? std(baseCol, 0.3, 0.3) : new THREE.MeshStandardMaterial({ map: LIV[livKey], roughness: 0.32, metalness: 0.15, envMap: ENV, envMapIntensity: 0.9 });
-  const topMat = std(baseCol, 0.3, 0.2);
+  const baseCol = type === 'civ' ? (paint || 0x888888) : fun ? paintBase(type, scheme) : (type === 'patrol' || type === 'inter') && CTRY.id === 'us' ? 0xf4f4f4 : parseInt(BASECOL(type).slice(1), 16);
+  const U = VEH[type] ? grimeU() : null;
+  const sideMat = type === 'civ' ? std(baseCol, 0.3, 0.3) : grime(new THREE.MeshStandardMaterial({ map: fun ? liveryTex(type, scheme) : LIV[livKey], roughness: paintOf(scheme).p === 'stars' || scheme === 'gold' ? 0.18 : 0.32, metalness: scheme === 'gold' ? 0.55 : 0.15, envMap: ENV, envMapIntensity: 0.9 }), U);
+  const topMat = U ? grime(new THREE.MeshStandardMaterial({ color: baseCol, roughness: 0.3, metalness: scheme === 'gold' ? 0.55 : 0.2, envMap: ENV, envMapIntensity: 0.8 }), U) : std(baseCol, 0.3, 0.2);
   const [bg, H] = extrudeBody(type, L, W);
   const bm = new THREE.Mesh(bg, [sideMat, topMat]); bm.castShadow = true; bm.receiveShadow = true; body.add(bm);
   const rr = { patrol: 0.34, inter: 0.35, civ: 0.33, stolen: 0.34, van: 0.4, amb: 0.42, fire: 0.55 }[type];
@@ -1527,7 +1612,7 @@ function makeVehicleMesh(type, paint) {
     const piv = new THREE.Group(); piv.position.set(-L / 2 - 0.02, (H + 0.4) / 2, sd * (W / 2 - 0.05));
     const pm = new THREE.Mesh(new THREE.BoxGeometry(0.06, H - 0.55, W / 2 - 0.05), topMat); pm.position.set(0, 0, -sd * (W / 4 - 0.02)); piv.add(pm); piv.visible = false; piv.side = sd; body.add(piv); rear.push(piv);
   }
-  return { root, body, wheels, lights, headGlow, tailGlow, beam, pool, doors, rear, lb, H, bm };
+  return { root, body, wheels, lights, headGlow, tailGlow, beam, pool, doors, rear, lb, H, bm, U };
 }
 
 // ---- people ----
@@ -2101,7 +2186,7 @@ function enterPath(v, st) {
 class Veh {
   constructor(rec, civ) {
     this.rec = rec; this.id = rec.id; this.T = VEH[rec.t];
-    this.m = makeVehicleMesh(rec.t, civ); scene.add(this.m.root);
+    this.m = makeVehicleMesh(rec.t, civ, VEH[rec.t] && !civ ? paintFor(rec) : null); scene.add(this.m.root);
     this.x = 0; this.z = 0; this.h = 0; this.vx = 0; this.vy = 0; this.w = 0; this.delta = 0;
     this.in = { thr: 0, steer: 0, hb: 0 };
     this.mode = 'park'; this.state = 'home'; this.crew = []; this.prisoners = []; this.patient = null; this.inc = null;
@@ -2370,6 +2455,7 @@ class Veh {
     this.h = angWrap(this.h + dh); this.x = nx; this.z = nz;
     this.w = 0;
   }
+  repaint() { const old = this.m, seed = old.U ? old.U.uSeed.value : 0; scene.remove(old.root); this.m = makeVehicleMesh(this.rec.t, null, paintFor(this.rec)); if (this.m.U && old.U) { this.m.U.uSeed.value = seed; this.m.U.uDirt.value = (this.rec.dirt || 0) / 100; } scene.add(this.m.root); this.m.root.position.set(this.x, 0, this.z); this.m.root.rotation.y = -this.h; }
   // ---- visuals ----
   updateMesh(dt, time) {
     const M = this.m, T = this.T;
@@ -2403,6 +2489,8 @@ class Veh {
     M.tailGlow.forEach(s => s.material.opacity = braking ? 1 : nightOn ? 0.45 : 0);
     L.tail.forEach(m => m.material.color.setHex(braking ? 0xff2a2a : nightOn ? 0xb01010 : 0x5a0a0a));
     L.head.forEach(m => m.material.color.setHex(nightOn ? 0xffffff : 0xbfc8d0));
+    if (M.U && this.rec) { const dm = this.rec.dmg || 0; M.U.uDirt.value += ((this.rec.dirt || 0) / 100 - M.U.uDirt.value) * Math.min(1, dt * 2); M.U.uDmg.value = dm / 100;
+      if (dm > 45) { const k = L.head.length > 1 ? 1 : 0, flick = dm > 75 && Math.sin(this.flashT * 23) > 0.6; if (!flick) { if (M.headGlow[k]) M.headGlow[k].material.opacity = 0; if (L.head[k]) L.head[k].material.color.setHex(0x2a2d31); } } }
     if (on) M.pool.material.color.setHex(CTRY.lights[A ? 0 : 1]);
     M.pool.material.opacity = on ? (A ? 0.55 : B ? 0.45 : 0.1) * (0.35 + NIGHT * 0.9) : 0;
     for (const sp of [...L.glowB, ...L.glowW, ...M.headGlow, ...M.tailGlow, M.beam, M.pool]) sp.visible = sp.material.opacity > 0.01;
@@ -5328,6 +5416,52 @@ function doTrick(t) {
     toast(`🕵️ <b>Caught!</b> A neighbour’s doorbell camera saw everything. The local paper ran the story: fined ${money(fine)} and your reputation took a knock.`, 'r'); AU.sfx.error();
   });
 }
+
+// ==== 🎨 PAINT SHOP ====
+const RESPRAY = 150;
+function paintFor(rec) { if (!rec || rec.id < 0) return 'std'; return rec.paint || (S && S.fleetPaint) || 'std'; }
+const PREV = {};
+function paintPreview(type, scheme) {
+  const k = type + '|' + paintKey(scheme); if (PREV[k]) return PREV[k];
+  const big = paintKey(scheme) === 'std' ? (LIV[type] || (LIV[type] = livery(type))).image : paintCanvas(type, scheme);
+  const c = mkCanvas(240, 60), g = c.getContext('2d'); g.drawImage(big, 0, 0, 240, 60);
+  return PREV[k] = c.toDataURL('image/jpeg', 0.8);
+}
+let PS_CUSTOM = { b: '#2f7bff', a: '#ffd400', a2: '#ffffff', p: 'flames' };
+function paintShop(v) {
+  const type = v ? (v.T.bike ? 'patrol' : v.rec.t) : 'patrol', n = v ? 1 : VEHS.length, cost = RESPRAY * n, cur = v ? paintFor(v.rec) : S.fleetPaint || 'std';
+  const tile = id => `<button class="sc" data-pz="${id}" data-cost="${cost}" style="padding:6px;text-align:left;${paintKey(cur) === id ? 'outline:2px solid #ffd400' : ''}"><img src="${paintPreview(type, id)}" style="width:100%;border-radius:6px;display:block"><div class="nm" style="margin-top:4px">${PAINTS[id].name}</div><div class="sub">${PAINTS[id].blurb}</div></button>`;
+  showModal(`<div class="card"><header><h2>🎨 Paint shop${v ? ': ' + esc(unitName(v)) : ': the whole fleet'}</h2><button class="ib" data-close>✕</button></header><div class="body">
+    <p class="muted">${v ? 'Pick a paint job for this one.' : `Pick a paint job for all ${n} vehicles (and any you buy later).`} A respray is ${money(RESPRAY)} a vehicle${v ? '' : ` (${money(cost)} in all)`}, and it comes back sparkling clean.${!v ? '' : ' <a href="#" data-fleetpaint style="color:#ffd400">Paint the whole fleet instead</a>'}</p>
+    <div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr))">${Object.keys(PAINTS).map(tile).join('')}</div>
+    <h5 style="margin-top:12px">MIX YOUR OWN</h5>
+    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+      <label class="sub">Body <input type="color" data-cc="b" value="${PS_CUSTOM.b}"></label>
+      <label class="sub">Pattern <input type="color" data-cc="a" value="${PS_CUSTOM.a}"></label>
+      <label class="sub">Second <input type="color" data-cc="a2" value="${PS_CUSTOM.a2}"></label>
+      <select data-cp class="btn" style="padding:4px 8px">${Object.entries(PATTERNS).map(([k, n]) => `<option value="${k}" ${PS_CUSTOM.p === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+      <button class="btn" data-rand>🎲 Surprise me</button>
+    </div>
+    <img data-cprev src="${paintPreview(type, PS_CUSTOM)}" style="width:min(480px,100%);border-radius:8px;margin:8px 0;display:block">
+    <button class="btn hv" data-pz="custom" data-cost="${cost}">🎨 Use my own: ${money(cost)}</button>
+  </div></div>`, true);
+  const m = $('modal');
+  const apply = scheme => {
+    if (S.money < cost) return noMoney(); S.money -= cost; AU.sfx.buy && AU.sfx.buy();
+    const list = v ? [v] : VEHS;
+    if (!v) { S.fleetPaint = typeof scheme === 'object' ? Object.assign({}, scheme) : scheme; for (const q of VEHS) delete q.rec.paint; }
+    else v.rec.paint = typeof scheme === 'object' ? Object.assign({}, scheme) : scheme;
+    for (const q of list) { q.rec.dirt = 0; q.repaint(); for (let i = 0; i < 20; i++) PX.glow.add({ x: q.x + (R() - 0.5) * 3, y: 0.5 + R() * 1.5, z: q.z + (R() - 0.5) * 3, vy: 1 + R(), life: 0.9, s0: 0.5, s1: 0.1, c: [1, 0.85, 0.4] }); }
+    saveGame(); closeModal(); toast(`🎨 ${v ? esc(unitName(v)) + ' looks' : 'The fleet looks'} amazing in <b>${esc(paintOf(scheme).name)}</b>.`, 'g');
+    if (v) { select({ kind: 'veh', ref: v }); flyTo(v.x, v.z, 25); }
+  };
+  m.querySelectorAll('[data-pz]').forEach(b => b.onclick = () => apply(b.dataset.pz === 'custom' ? PS_CUSTOM : b.dataset.pz));
+  const upd = () => { const img = m.querySelector('[data-cprev]'); if (img) img.src = paintPreview(type, PS_CUSTOM); };
+  m.querySelectorAll('[data-cc]').forEach(i => i.oninput = () => { PS_CUSTOM = Object.assign({}, PS_CUSTOM, { [i.dataset.cc]: i.value }); upd(); });
+  const sel = m.querySelector('[data-cp]'); sel.onchange = () => { PS_CUSTOM = Object.assign({}, PS_CUSTOM, { p: sel.value }); upd(); };
+  m.querySelector('[data-rand]').onclick = () => { const hx = () => '#' + Math.floor(R() * 0xffffff).toString(16).padStart(6, '0'); PS_CUSTOM = { b: hx(), a: hx(), a2: hx(), p: pick(Object.keys(PATTERNS)) }; paintShop(v); };
+  const fp = m.querySelector('[data-fleetpaint]'); if (fp) fp.onclick = e => { e.preventDefault(); paintShop(null); };
+}
 // ==== STATE / SAVE ====
 let S = null;
 let NIGHT = 0, SPEED = 1, PAUSED = false, TIME = 0, MODAL = false, STARTED = false;
@@ -5636,6 +5770,7 @@ function renderCtx(force) {
         <button class="btn" data-follow="${v.id}">${CAM.follow === v ? '📍 Following' : '🎥 Follow'}</button>
         ${v.state !== 'home' && v.state !== 'entering' && v.state !== 'boarding' && v.state !== 'leaving' && !v.prisoners.length && !v.patient && v.state !== 'onscene' ? `<button class="btn" data-recall="${v.id}">↩️ Back to base</button>` : ''}
         ${countB('control') && v.T.svc === 'police' ? `<button class="btn" data-duty="${v.id}">${v.rec.duty === 'patrol' ? '🔁 Patrolling' : v.rec.duty === 'reserve' ? '⛔ Reserve' : '🏠 At base'}</button>` : ''}
+        <button class="btn" data-paint="${v.id}">🎨 Paint</button>
         ${hasWS && up ? `<button class="btn grn" data-up="${v.id}" data-cost="${up}">🔧 Tune up ${money(up)}</button>` : ''}
         ${hasWS && v.rec.dmg > 5 && v.state === 'home' ? `<button class="btn" data-fix="${v.id}" data-cost="${v.rec.dmg * 30}">🛠️ Repair ${money(v.rec.dmg * 30)}</button>` : ''}
       </div>`;
@@ -5657,6 +5792,7 @@ function renderCtx(force) {
   el.querySelectorAll('[data-follow]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.follow); CAM.follow = CAM.follow === v ? null : v; CAM.gd = Math.min(CAM.gd, 60); renderCtx(); });
   el.querySelectorAll('[data-recall]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.recall); if (v.inc) { v.inc.units = v.inc.units.filter(u => u !== v); v.inc = null; } v.rec.duty = v.rec.duty === 'patrol' ? 'base' : v.rec.duty; goHome(v); renderCtx(); });
   el.querySelectorAll('[data-duty]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.duty); v.rec.duty = { base: 'patrol', patrol: 'reserve', reserve: 'base' }[v.rec.duty || 'base']; if (v.rec.duty === 'patrol' && v.state === 'home') startPatrol(v); if (v.rec.duty !== 'patrol' && v.state === 'patrol') goHome(v); AU.sfx.click(); renderCtx(); });
+  el.querySelectorAll('[data-paint]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.paint); if (v) paintShop(v); });
   el.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.up), c = upgradeCost(v); if (S.money < c) return noMoney(); S.money -= c; v.rec.lvl = (v.rec.lvl || 0) + 1; AU.sfx.buy(); toast(`🔧 ${unitName(v)} tuned to level ${v.rec.lvl + 1}: faster and grippier.`, 'g'); renderCtx(); saveGame(); });
   el.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.fix), c = Math.round(v.rec.dmg * 30); if (S.money < c) return noMoney(); S.money -= c; v.rec.dmg = 0; AU.sfx.buy(); renderCtx(); });
   el.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { const bl = SEL.ref; bl.rec.col = parseInt(b.dataset.col.slice(1), 16); if (bl.mesh) bl.mesh.userData.wallMat.color.setHex(bl.rec.col); AU.sfx.click(); saveGame(); });
@@ -5820,7 +5956,7 @@ function fleetPanel(tab) {
       <div class="row" style="justify-content:space-between"><span class="sub">Top ${speedTxt(T.top)}</span><button class="btn hv" data-buy="${k}" data-cost="${T.cost}" ${lock || !bay ? 'disabled' : ''}>Buy ${money(T.cost)}</button></div>${lock ? `<div class="sub">🔒 Level ${T.lvl}</div>` : !bay ? `<div class="sub">Needs a free ${T.sz === 3 ? 'large bay or garage' : T.sz === 2 ? 'parking bay, large bay or garage' : 'bay or garage'}. Build one first.</div>` : ''}</div>`;
     }).join('') + '</div>';
   }
-  showModal(`<div class="card"><header><h2>🚓 Fleet</h2>${innerWidth >= 1280 ? `<button class="btn" data-pin="fleet" style="margin-left:auto;margin-right:8px">📌 ${DOCK.fleet ? 'Unpin' : 'Keep open at the side'}</button>` : ''}<button class="ib" data-close>✕</button></header><div class="body">${body}</div></div>`);
+  showModal(`<div class="card"><header><h2>🚓 Fleet</h2><button class="btn" data-pshop style="margin-left:12px">🎨 Paint shop</button>${innerWidth >= 1280 ? `<button class="btn" data-pin="fleet" style="margin-left:auto;margin-right:8px">📌 ${DOCK.fleet ? 'Unpin' : 'Keep open at the side'}</button>` : ''}<button class="ib" data-close>✕</button></header><div class="body">${body}</div></div>`);
   const m = $('modal');
   m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => fleetPanel(b.dataset.tab));
   m.querySelectorAll('[data-sel]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.sel); closeModal(); select({ kind: 'veh', ref: v }); flyTo(v.x, v.z, 60); });
@@ -6194,7 +6330,7 @@ $('bSnd').onclick = () => { SET.snd = !SET.snd; saveSet(); AU.setOn(SET.snd); $(
 $('bSnd').textContent = SET.snd ? '🔊' : '🔇';
 $('bMenu').onclick = menuPanel;
 $('bTV').onclick = () => tvToggle();
-$('modal').addEventListener('click', e => { const t = e.target.closest('[data-pin],[data-prof]'); if (!t) return; if (t.dataset.pin) dockToggle(t.dataset.pin); else { const p = STAFF.get(+t.dataset.prof); if (p) profileCard(p); } });
+$('modal').addEventListener('click', e => { if (e.target.closest('[data-pshop]')) { paintShop(null); return; } const t = e.target.closest('[data-pin],[data-prof]'); if (!t) return; if (t.dataset.pin) dockToggle(t.dataset.pin); else { const p = STAFF.get(+t.dataset.prof); if (p) profileCard(p); } });
 $('clk').parentNode.onclick = () => toast(wxInfo(), 'b');
 $('bCoop').onclick = () => { if (!COOP.on) coopHost(); else if (COOP.host) showInvite(); else showModal(`<div class="card narrow"><header><h2>🤝 ${esc(COOP.hostName || 'Friend')}\u2019s town</h2><button class="ib" data-close>✕</button></header><div class="body"><p>You\u2019re playing online in ${esc(COOP.hostName || 'your friend')}\u2019s town. Your depot here is saved as you go.</p><div class="row" style="justify-content:flex-end"><button class="btn red" data-lv>Leave</button></div></div></div>`), $('modal').querySelector('[data-lv]') && ($('modal').querySelector('[data-lv]').onclick = () => { closeModal(); coopLeave(); }); };
 $('bMis').onclick = () => { if (!STARTED || PLAYER) return; AU.sfx.click(); mischiefPanel(); };
