@@ -5171,6 +5171,9 @@ function keysFor() {
     if (TOOL === 'build') return line('🏗️ BUILD', BUILD ? ['Tap the yard to place', 'drag to look around'] : ['Pick a card', 'tap a building to move or sell it', '🏠 back to the depot']);
     return line('🎥 VIEW', ['Drag to move', 'Pinch to zoom & turn', 'Tap a call to send help', '🏠 back to the depot']);
   }
+  const pad = PAD.used && PAD.padT > PAD.kbT, b = (x, c) => `<span class="k pad" style="${c ? 'color:' + c : ''}">${x}</span>`;
+  if (PLAYER && pad && deployReady(PLAYER)) return line('🚨 AT THE CALL', [b('X', '#5aa9ff') + ' deploy the crew', b('LT') + ' stop first', b('View') + ' hand back']);
+  if (PLAYER && pad) return line('🎮 DRIVING', [b('L-stick') + ' steer', b('RT') + ' gas', b('LT') + ' brake', b('A', '#5bd36b') + ' handbrake', b('Y', '#f2cf1d') + ' lights', b('B', '#ff6b6b') + ' horn', b('RB') + ' camera', b('R-stick') + ' look', b('View') + ' exit']);
   if (PLAYER && deployReady(PLAYER)) return line('🚨 AT THE CALL', [k('E') + ' or ' + k('Enter') + ' deploy the crew', k('S') + ' stop first', k('Esc') + ' hand back']);
   if (PLAYER) return line('🎮 DRIVING', [k('W', '↑') + ' gas', k('S', '↓') + ' brake / reverse', k('A', 'D') + ' steer', k('Space') + ' handbrake', k('L') + ' lights', k('C') + ' camera', k('H') + ' horn', k('Esc') + ' hand back']);
   if (TV.on) return line('📺 TV', [k('T') + ' stop watching', 'click or ' + k('W', 'A', 'S', 'D') + ' to take over']);
@@ -6080,14 +6083,14 @@ function submitScore() {
 
 // ==== CAMERA ====
 const CAM = { tx: 0, tz: 0, yaw: 0.6, pitch: 0.95, dist: 140, gx: 0, gz: 0, gy: 0.6, gp: 0.95, gd: 140, follow: null, shake: 0, mode: 'orbit', dcam: 0 };
-function camShake(a) { CAM.shake = Math.max(CAM.shake, a); }
+function camShake(a) { CAM.shake = Math.max(CAM.shake, a); if (PLAYER) padRumble(a * 2.5, 120 + a * 300); }
 function updateCamera(dt) {
   if (PLAYER) {
     const v = PLAYER, back = [16, 9, 40][CAM.dcam], up = [6.5, 3.2, 45][CAM.dcam];
     const sp = v.spd, lookAhead = clamp(sp * 0.5, 0, 12);
     const vh = v.h + (v.vx < -1 ? 0 : clamp(Math.atan2(v.vy, Math.max(Math.abs(v.vx), 3)) * 0.6, -0.5, 0.5));
     CAM.chaseH = CAM.chaseH === undefined ? v.h : CAM.chaseH + angWrap(vh - CAM.chaseH) * Math.min(1, dt * 3.2);
-    const ch = CAM.chaseH, px = v.x - Math.cos(ch) * back, pz = v.z - Math.sin(ch) * back;
+    const ch = CAM.chaseH + (PAD.drive.look || 0) * 1.9, px = v.x - Math.cos(ch) * back, pz = v.z - Math.sin(ch) * back;
     camera.position.lerp(V3.set(px, up + sp * 0.05, pz), Math.min(1, dt * 6));
     camera.lookAt(v.x + Math.cos(v.h) * lookAhead, 1.4, v.z + Math.sin(v.h) * lookAhead);
     camera.fov = lerp(camera.fov, 55 + sp * 0.35, dt * 2); camera.updateProjectionMatrix();
@@ -6648,11 +6651,52 @@ function playerInput(v, dt) {
   if (k.has('KeyA') || k.has('ArrowLeft')) st -= 1;
   if (k.has('KeyD') || k.has('ArrowRight')) st += 1;
   thr += TIN.gas - TIN.brake; if (TIN.steer) st = TIN.steer;
-  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-  for (const p of pads) if (p) { const ax = p.axes[0] || 0; if (Math.abs(ax) > 0.12) st = ax; const rt = p.buttons[7] ? p.buttons[7].value : 0, lt = p.buttons[6] ? p.buttons[6].value : 0; thr += rt - lt; if (p.buttons[0] && p.buttons[0].pressed) v.in.hb = 1; }
+  const P = PAD.drive; if (Math.abs(P.st) > 0.001) st = P.st; thr += P.thr;
   v.steerS = lerp(v.steerS || 0, st, Math.min(1, dt * (Math.abs(st) > Math.abs(v.steerS || 0) ? 6 : 9)));
-  v.in.steer = v.steerS; v.in.thr = clamp(thr, -1, 1); v.in.hb = (k.has('Space') || TIN.hb) ? 1 : 0;
+  v.in.steer = v.steerS; v.in.thr = clamp(thr, -1, 1); v.in.hb = (k.has('Space') || TIN.hb || P.hb) ? 1 : 0;
 }
+
+// ---- game controller (standard mapping: Xbox / PlayStation / most USB and Bluetooth pads) ----
+// Driving: left stick steers, RT gas, LT brake/reverse, A handbrake, X deploy, Y lights, B horn, RB camera, right stick look round, View/Select hand back.
+// Not driving: Start/Menu drives the selected vehicle.
+const PAD = { used: false, live: false, kbT: 0, padT: 0, prev: {}, drive: { st: 0, thr: 0, hb: 0, look: 0 }, told: false, rum: 0 };
+const dz = (x, d = 0.14) => Math.abs(x) < d ? 0 : Math.sign(x) * ((Math.abs(x) - d) / (1 - d));
+function padRumble(a, ms = 160) {
+  if (!PAD.live || !PAD.used) return; const now = performance.now(); if (now - PAD.rum < 90) return; PAD.rum = now;
+  for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.vibrationActuator && p.vibrationActuator.playEffect) { try { p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(a, 0, 1), weakMagnitude: clamp(a * 0.6, 0, 1) }); } catch (e) {} }
+}
+function pollPad() {
+  const D = PAD.drive; D.st = 0; D.thr = 0; D.hb = 0;
+  const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : []; PAD.live = pads.length > 0;
+  if (!pads.length) { D.look = 0; return; }
+  let st = 0, thr = 0, hb = 0, look = 0, any = false; const down = {};
+  for (const p of pads) {
+    const b = i => p.buttons[i] ? (p.buttons[i].value || (p.buttons[i].pressed ? 1 : 0)) : 0;
+    const ax = dz(p.axes[0] || 0), rx = dz(p.axes[2] || 0, 0.2), rt = b(7), lt = b(6);
+    if (ax) st = Math.sign(ax) * Math.pow(Math.abs(ax), 1.35);
+    if (b(14) > 0.5) st = -1; if (b(15) > 0.5) st = 1;
+    thr += rt - lt; if (b(0) > 0.5) hb = 1; if (rx) look = rx;
+    for (const i of [1, 2, 3, 4, 5, 8, 9, 12, 13]) if (b(i) > 0.5) down[i] = 1;
+    if (ax || rx || rt > 0.05 || lt > 0.05 || p.buttons.some(x => x && x.pressed)) any = true;
+  }
+  if (any) { PAD.padT = performance.now(); if (!PAD.used) { PAD.used = true; } }
+  const was = PAD.prev, hit = i => down[i] && !was[i]; PAD.prev = down;
+  if (!STARTED) return;
+  if (PLAYER) {
+    D.st = st; D.thr = clamp(thr, -1, 1); D.hb = hb; D.look = lerp(D.look, look, 0.25);
+    if (hit(2)) deployNow();
+    if (hit(3)) PLAYER.lights = !PLAYER.lights;
+    if (hit(1) || hit(4)) AU.sfx.horn();
+    if (hit(5)) CAM.dcam = (CAM.dcam + 1) % 3;
+    if (hit(8)) endDrive();
+    if (any && !PAD.told) { PAD.told = true; toast('🎮 Controller ready: <b>left stick</b> steer, <b>RT</b> gas, <b>LT</b> brake, <b>A</b> handbrake, <b>X</b> deploy, <b>Y</b> lights, <b>View</b> hand back.', 'b'); }
+  } else {
+    D.look = 0;
+    if (hit(9) && SEL && SEL.kind === 'veh' && !SEL.ref.ghost && VEHS.includes(SEL.ref)) startDrive(SEL.ref);
+    else if (hit(9) && any) toast('🎮 Pick a vehicle, then press <b>Start</b> to drive it.', 'b');
+  }
+}
+addEventListener('gamepadconnected', () => { PAD.live = true; if (STARTED && !PAD.hello) { PAD.hello = 1; toast('🎮 Controller connected. Pick a vehicle and press <b>Start</b> to drive it.', 'b'); } });
 
 // ---- driving yourself: pull up at the call, then press Deploy to get the crew out ----
 const CREW_WORD = { police: ['officer', 'officers'], medic: ['paramedic', 'paramedics'], fire: ['firefighter', 'firefighters'] };
@@ -6666,7 +6710,7 @@ function updateDeploy(v) {
   const I = deployReady(v), el = $('deploy');
   if (!I) { el.classList.add('hide'); return; }
   const n = crewOf(v).length, w = CREW_WORD[v.T.svc] || ['crew', 'crew'], slow = v.spd < 4;
-  const label = `🚨 Deploy ${n === 1 ? 'your ' + w[0] : n + ' ' + w[1]}<span class="k">${TOUCH ? 'tap' : 'E'}</span>`;
+  const label = `🚨 Deploy ${n === 1 ? 'your ' + w[0] : n + ' ' + w[1]}<span class="k">${TOUCH && !(PAD.used && PAD.padT > PAD.kbT) ? 'tap' : PAD.used && PAD.padT > PAD.kbT ? 'X' : 'E'}</span>`;
   if (el.dataset.l !== label + slow) { el.dataset.l = label + slow; $('dDeploy').innerHTML = label; $('dDeployWhy').textContent = slow ? `${I.T.icon} ${I.T.name}: they get out and start the job, and you watch.` : `${I.T.icon} You’re here. Slow down and pull up.`; }
   $('dDeploy').disabled = !slow; $('dDeploy').style.opacity = slow ? 1 : 0.55;
   el.classList.remove('hide');
@@ -6760,7 +6804,7 @@ function showPlaceBar() {
 }
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-  KEYS.add(e.code);
+  KEYS.add(e.code); PAD.kbT = performance.now();
   if (!STARTED) return;
   if (PLAYER) {
     if (e.code === 'Escape' || e.code === 'KeyX') endDrive();
@@ -6867,6 +6911,7 @@ function frame(now) {
   const hiss = PLAYER ? 0 : [...STAFF.values()].some(p => p.a.pose === 'spray' && p.a.vis && dist(p.a.x, p.a.z, CAM.tx, CAM.tz) < 80) ? 0.6 : 0; AU.hiss(hiss);
   if (selBox.visible = !!(SEL && SEL.kind === 'bld')) { const b = SEL.ref, F = foot(b.t, b.c, b.r, b.rot); selBox.position.set(F.x, 2.5, F.z); selBox.scale.set(F.wx * 3 + 0.4, 5, F.wz * 3 + 0.4); }
   if (SEL && SEL.kind === 'veh' && !PLAYER) { const v = SEL.ref; routeRibbon.set(v.mode === 'ai' && v.route && v.route.pts ? v.route.pts.slice(v.ri || 0) : null, { x: v.x, z: v.z }); }
+  pollPad();
   if (PLAYER) driveHud(dt);
   if (STARTED) {
     uiT -= dt; if (uiT <= 0) { uiT = 0.25; ui.refreshTop(); ui.calls(); if (SEL && (SEL.kind === 'inc' || SEL.kind === 'veh')) renderCtx(); }

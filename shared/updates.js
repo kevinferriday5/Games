@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-11 00:05', kind: 'update', title: 'Drive with a game controller', notes: [
+    'Xbox, PlayStation and most USB or Bluetooth pads work: left stick steers, RT gas, LT brake and reverse, A handbrake.',
+    'X deploys the crew at a call, Y lights and sirens, B horn, RB changes camera, the right stick looks around, View hands back.',
+    'Pick a vehicle and press Start to take it out. The pad rumbles when you hit things, and the controls strip shows pad buttons while you use one.',
+  ] },
   { game: 'd20', when: '2026-12-10 23:14', kind: 'update', title: 'Design your own dice and see your hero in 3D', notes: [
     'Open a hero sheet and tap 🎲 Dice: pick a ready-made set or design your own (resin, marble, gemstone, metal, bone, wood, starry, obsidian, pearl or glass, with your own colours, numbers and glow). Everyone at the table sees your hero roll their own dice.',
     'Tap 🧍 Look to see your hero as a 3D figure on a turntable: change build, height, skin, hair, beard, horns, clothes, cloak and headgear, and try out poses. Armour, weapons and shields show what your hero really carries.',
