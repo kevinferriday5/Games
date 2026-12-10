@@ -69,6 +69,7 @@
     'Trading': { mood: ['trade'], len: 'medium', depth: 2 },
     'Sports management': { mood: ['sport', 'build'], len: 'long', depth: 2 },
     'RPG': { mood: ['conquer'], len: 'long', depth: 3 },
+    'D20': { mood: ['conquer', 'puzzle'], len: 'long', depth: 3 },
     'Puzzle & time management': { mood: ['puzzle'], len: 'medium', depth: 2 },
     'Survival': { mood: ['action', 'build'], len: 'long', depth: 2 },
     'Arcade': { mood: ['action'], len: 'quick', depth: 1 },
@@ -201,9 +202,9 @@
   // Personal picks. The more someone has played, the more picks (none under 5 minutes, never more than 4),
   // and a headline that says what they seem to love: one game, a type of game (homepage section), or a kind of fun.
   const SECTION_PLURAL = { 'Strategy': 'strategy games', 'RTS': 'RTS games', 'God games': 'god games', 'Trading': 'trading games',
-    'Sports management': 'sports management games', 'RPG': 'RPGs', 'Puzzle & time management': 'puzzle and time-management games', 'Survival': 'survival games', 'Arcade': 'arcade games' };
+    'Sports management': 'sports management games', 'RPG': 'RPGs', 'D20': 'dice-rolling D20 games', 'Puzzle & time management': 'puzzle and time-management games', 'Survival': 'survival games', 'Arcade': 'arcade games' };
   const SECTION_ONE = { 'Strategy': 'strategy game', 'RTS': 'RTS', 'God games': 'god game', 'Trading': 'trading game',
-    'Sports management': 'sports management game', 'RPG': 'RPG', 'Puzzle & time management': 'puzzle', 'Survival': 'survival game', 'Arcade': 'arcade game' };
+    'Sports management': 'sports management game', 'RPG': 'RPG', 'D20': 'D20 game', 'Puzzle & time management': 'puzzle', 'Survival': 'survival game', 'Arcade': 'arcade game' };
   const MOOD_LOVE = { puzzle: 'a good puzzle', build: 'building and managing', conquer: 'a good battle', action: 'fast action', trade: 'wheeling and dealing', sport: 'sport' };
   function howMany(mins) { return mins < 5 ? 0 : mins < 30 ? 1 : mins < 90 ? 2 : mins < 240 ? 3 : 4; }
   function forYou(me, n) {
