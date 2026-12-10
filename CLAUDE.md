@@ -41,7 +41,8 @@ Push straight to `main`; there is no review step.
   of Latest high scores), sent when it beats `kg-waggle-best` and is 100+; the line under the logo shows the High waggler.
 - `shared/dragon.js` — Toastie, a pet dragon who lives on the homepage: a full-screen canvas (`#kgDragon`, pointer-events
   none, z-index 400: above the games, under the condensed bar, Joy and pop-ups) plus a small button that follows him for
-  clicks. He follows the mouse at a distance, flies over to a card you hover and comments on it, perches on cards when
+  clicks. Every 30–80 s he chases the mouse (`startChase`): if he catches it he celebrates and stops (`caught`), if not
+  within 10 s he gets bored and gives up (`giveUp`); `D.nextChase` is when he'll try again. He flies over to a card you hover and comments on it, perches on cards when
   bored, puffs fire now and then (big flames toast the cards they hit, `.kgd-toasty`), eats snacks you drop, and sleeps in a
   nest bottom-left when tired or nobody's about (sooner at night), waking when you come back. Click him for his menu
   (Pet, Snack, Fire, Nap/Wake, Hide); 3 quick clicks tickle him into a fiery sneeze. Tummy/energy/happiness are kept in

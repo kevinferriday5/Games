@@ -1,7 +1,8 @@
 /* Toastie, the Kevarcade dragon: a little pet that lives on the homepage.
  * A full-screen canvas (#kgDragon, pointer-events: none, z-index 400: above the games, below the condensed bar,
  * Joy and pop-ups) draws him; a small invisible button follows him so he can be clicked or tapped.
- *  - follows the mouse (keeps a polite distance), eyes always on the pointer; on touch screens he looks at taps
+ *  - chases the mouse every so often (`startChase`): catches it (`caught`, celebrates and stops) or gets bored after 10 s
+ *    (`giveUp`); next chase in 30-80 s (`D.nextChase`). Eyes always on the pointer; on touch screens he looks at taps
  *  - looks at games: flies over to a card you hover and comments; when bored he perches on top of a card
  *  - breathes fire (menu, tickle him with 3 quick clicks, or a little puff now and then); fire toasts cards it hits
  *  - eats: 🍪 Snack drops food, he chases and chomps it (a 🌶️ makes him breathe a big flame)
@@ -71,7 +72,7 @@
   // ---------- the dragon ----------
   const D = { x: 0, y: 0, vx: 0, vy: 0, face: -1, lx: 0, ly: 0, mode: 'fly', tx: 0, ty: 0, max: 240,
     flap: 0, blink: 0, nextBlink: 2, mouth: 0, curl: 0, happyEyes: 0, fire: 0, fireBig: false, fireTick: 0,
-    perch: null, perchF: 0.5, perchUntil: 0, nextThink: 0, chomp: 0, food: null, menuOpen: false, say: null, sleptAt: 0, tickle: [] };
+    perch: null, perchF: 0.5, perchUntil: 0, nextThink: 0, acc: 700, chaseStart: 0, chaseEnd: 0, nextChase: now() + 8 + Math.random() * 12, chomp: 0, food: null, menuOpen: false, say: null, sleptAt: 0, tickle: [] };
   const P = [];                                                    // particles
   const ptr = { x: -1, y: -1, t: -99 };                            // last pointer position + time
   let lastInput = now(), hoverCard = null, hoverSaid = new WeakSet(), running = false, raf = 0, last = 0, frame = 0;
@@ -179,13 +180,36 @@
   addEventListener('resize', resize);
 
   // ---------- simulation ----------
+  // Chasing the pointer: every so often he tries to catch it. Caught = celebrate and stop; not caught in 10 s = bored, gives up.
+  function startChase(t) {
+    D.mode = 'chase'; D.perch = null; D.chaseStart = t; D.chaseEnd = t + 10;
+    say(pick(['I\u2019m gonna get you! 😼', 'Tag! You\u2019re it!', 'Ooh, a cursor! 👀', 'Come here, you!']), 1.8);
+  }
+  function caught(t) {
+    D.mode = 'fly'; D.nextChase = t + rnd(35, 80); D.nextThink = t + 2.5;
+    st.happy = clamp(st.happy + 0.15, 0, 1); D.happyEyes = 1.6; D.mouth = 1; setTimeout(() => { if (!D.fire) D.mouth = 0; }, 350);
+    for (let i = 0; i < 5; i++) P.push({ k: 'heart', x: ptr.x + rnd(-14, 14), y: ptr.y - 6, vx: rnd(-40, 40), vy: rnd(-90, -50), life: 0, max: rnd(0.9, 1.4), s: rnd(10, 15) * S });
+    say(pick(['Got you! 🎉', 'Caught it! 😋', 'GOTCHA!', 'Too easy 😎']), 2); sfx('coin');
+    D.vx = -D.face * 260; D.vy = -140; goTo(D.x - D.face * 150 * S, D.y - 70 * S, 200);   // hop back off the pointer
+  }
+  function giveUp(t) {
+    D.nextChase = t + rnd(30, 70); say(pick(['Too quick for me 😮\u200d💨', 'Pfff… boring 🥱', 'You win. This time.', 'I\u2019m puffed out!']), 2.2);
+    wander(); D.nextThink = t + rnd(5, 9);
+  }
   function think(t) {
+    D.acc = 700;
     if (D.mode === 'sleep' || D.mode === 'tonest' || D.mode === 'eat') return;
     const idle = t - lastInput, hr = new Date().getHours(), night = hr >= 22 || hr < 6;
     if (st.energy < 0.12 || idle > (REDUCE ? 8 : night ? 25 : 55)) { sleep(); return; }
     if (D.food) { D.mode = 'tofood'; D.perch = null; return; }
     if (D.menuOpen) { D.mode = 'fly'; goTo(D.x, D.y, 60); return; }
     if (REDUCE) { D.mode = 'fly'; return; }
+    if (D.mode === 'chase') {
+      const m = mouthPos();
+      if (Math.hypot(ptr.x - m.x, ptr.y - m.y) < 26 * S) { caught(t); return; }
+      if (t > D.chaseEnd) { giveUp(t); return; }
+      D.acc = 1300; goTo(ptr.x - D.face * 38 * S, ptr.y + 7 * S, 290 + (t - D.chaseStart) * 14); return;
+    }
     if (hoverCard && hoverCard.isConnected && !TOUCH) {              // look at the game they're pointing at
       const r = hoverCard.getBoundingClientRect();
       const right = r.right + 70 * S < W, x = right ? r.right + 34 * S : r.left - 34 * S;
@@ -196,11 +220,7 @@
       }
       return;
     }
-    if (t - ptr.t < 3.5 && ptr.x >= 0) {                              // follow the pointer at a polite distance
-      if (D.mode === 'perch') D.perch = null;
-      const side = D.x < ptr.x ? -1 : 1, x = ptr.x + side * 105 * S, y = ptr.y - 60 * S;
-      D.mode = 'follow'; goTo(x < 50 || x > W - 50 ? ptr.x - side * 105 * S : x, y, 300); return;
-    }
+    if (!TOUCH && t > D.nextChase && t - ptr.t < 1.5 && ptr.x >= 0 && st.energy > 0.25) { startChase(t); return; }
     if (D.mode === 'perch' && t < D.perchUntil) return;
     if (t > D.nextThink) { wander(); D.nextThink = t + rnd(5, 10); }
   }
@@ -209,7 +229,7 @@
     // needs
     const flying = D.mode !== 'sleep' && D.mode !== 'perch';
     st.full = clamp(st.full - dt / 700, 0, 1);
-    st.energy = clamp(st.energy + (D.mode === 'sleep' ? dt / 45 : flying ? -dt / 420 : -dt / 1500), 0, 1);
+    st.energy = clamp(st.energy + (D.mode === 'sleep' ? dt / 45 : D.mode === 'chase' ? -dt / 150 : flying ? -dt / 420 : -dt / 1500), 0, 1);
     st.happy = clamp(st.happy - dt / 1400, 0, 1);
     if (awake() && st.full < 0.22 && Math.random() < dt / 22 && !D.say) say(pick(['I’m hungry… 🍖', 'Snack? 🥺', 'My tummy’s rumbling', '🍪?']), 2.6);
 
@@ -231,7 +251,7 @@
     if (D.mode !== 'perch' && D.mode !== 'sleep') {
       const dx = D.tx - D.x, dy = D.ty - D.y, d = Math.hypot(dx, dy) || 1;
       const sp = D.max * Math.min(1, d / 140), wx = dx / d * sp, wy = dy / d * sp;
-      const acc = 700 * dt; let ax = wx - D.vx, ay = wy - D.vy; const am = Math.hypot(ax, ay);
+      const acc = D.acc * dt; let ax = wx - D.vx, ay = wy - D.vy; const am = Math.hypot(ax, ay);
       if (am > acc) { ax *= acc / am; ay *= acc / am; }
       D.vx += ax; D.vy += ay; D.x += D.vx * dt; D.y += D.vy * dt;
       if (d < 8) {
