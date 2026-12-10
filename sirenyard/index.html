@@ -133,7 +133,7 @@ body.mapon #marks .mk,body.mapon #marks .tagv,body.mapon #marks .fl{display:none
 #banner .bs{font:700 20px "Barlow Condensed";background:#000b;border-radius:10px;padding:4px 14px;display:inline-block;margin-top:6px}
 @keyframes bin{from{transform:scale(.4);opacity:0}}
 /* modal */
-#modal{position:fixed;inset:0;background:#030814a8;z-index:40;display:flex;align-items:center;justify-content:center;padding:calc(10px + env(safe-area-inset-top)) 10px 10px}
+#modal{position:fixed;inset:0;background:#030814a8;z-index:60;display:flex;align-items:center;justify-content:center;padding:calc(10px + env(safe-area-inset-top)) 10px 10px}
 .card{background:var(--navy);border:1px solid var(--line);border-radius:18px;width:min(860px,100%);max-height:calc(100dvh - 24px);display:flex;flex-direction:column;box-shadow:0 10px 0 #000a;overflow:hidden;animation:tin .2s}
 .card.narrow{width:min(520px,100%)}
 .card header{display:flex;align-items:center;gap:10px;padding:12px 16px;background:linear-gradient(90deg,#13244a,#0b1730);border-bottom:2px solid #000}
@@ -155,6 +155,8 @@ body.mapon #marks .mk,body.mapon #marks .tagv,body.mapon #marks .fl{display:none
 .kit button.have{border-color:var(--green);color:#b9ffdc;cursor:default}
 .kit button:disabled{opacity:.45;cursor:not-allowed}
 h5{margin:10px 0 6px;font:800 17px "Barlow Condensed";letter-spacing:.06em;color:var(--hv)}
+#tvcap{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:30;background:#0b1730e6;border:1px solid #ffd40066;border-radius:999px;padding:6px 16px;font:700 16px "Barlow Condensed";color:#fff;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+.ib.on{background:var(--hv);color:#000}
 .ubars{display:flex;gap:8px;margin:4px 0 2px}.ub{flex:1;display:flex;align-items:center;gap:3px;font-size:12px}.ub>span{flex:1;height:7px;border-radius:4px;background:#ffffff1a;overflow:hidden}.ub b{display:block;height:100%;border-radius:4px}
 .tog{display:flex;align-items:center;gap:8px;background:var(--navy2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
 .sw2{width:46px;height:26px;border-radius:13px;background:#33415f;position:relative;flex:0 0 auto;transition:.15s}
@@ -198,6 +200,7 @@ body.touch .touchonly{display:grid}
   .bcard{width:96px}
 }
 @media (max-height:520px){#calls{max-height:calc(100dvh - 90px)}}
+@media (max-width:480px){#bHome,.brand{display:none}.ib{width:30px}#top{gap:3px}.spd button[data-s="0"]{display:none}}
 @media (max-width:760px){
   #top{gap:4px;padding-left:6px;padding-right:6px}
   .pill{font-size:14px;padding:3px 6px;gap:3px}
@@ -231,6 +234,8 @@ body.touch .touchonly{display:grid}
     <div class="pill" title="Day and time"><span id="clk">Day 1 08:00</span></div>
     <div class="grow"></div>
     <div class="spd" id="spd"><button data-s="0" title="Pause (P)">⏸</button><button data-s="1" class="on">1×</button><button data-s="2">2×</button><button data-s="3">3×</button></div>
+    <button class="ib" id="bCoop" title="Play with friends online">🤝</button>
+    <button class="ib" id="bTV" title="TV mode: just watch">📺</button>
     <button class="ib" id="bHome" title="Back to the depot">🏠</button>
     <button class="ib" id="bSnd" title="Sound">🔊</button>
     <button class="ib" id="bMenu" title="Menu">☰</button>
@@ -242,6 +247,7 @@ body.touch .touchonly{display:grid}
     <button class="tb" data-tool="fleet"><b>🚓</b>FLEET</button>
     <button class="tb" data-tool="control"><b>📡</b>CONTROL</button>
   </div>
+  <div id="tvcap" class="hide"></div>
   <div id="calls"><h3 id="callsH"><span>📻 CALLS</span><span class="n" id="callN">0</span><span class="grow"></span><span id="autoTag" class="tag hide">AUTO</span></h3><div id="callList"></div></div>
   <div id="ctx" class="hide"></div>
   <div id="buildbar" class="hide"></div>
@@ -269,7 +275,8 @@ body.touch .touchonly{display:grid}
 </div>
 <script type="module">
 // ==== CORE ====
-const GAME = 'sirenyard', SAVE_KEY = 'sirenyard-v1', SET_KEY = 'sirenyard-settings';
+const GAME = 'sirenyard', SET_KEY = 'sirenyard-settings';
+let SAVE_KEY = 'sirenyard-v1';
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -290,7 +297,7 @@ const COUNTRIES = {
 };
 const CTRY = (() => {
   let id = null;
-  try { id = localStorage.getItem('sirenyard-new'); } catch (e) {}
+  try { id = localStorage.getItem('sirenyard-new'); const cj = JSON.parse(localStorage.getItem('sirenyard-coopjoin') || 'null'); if (cj && cj.country) id = cj.country; } catch (e) {}
   if (!id) { try { const s = JSON.parse(localStorage.getItem('sirenyard-v1')); if (s) id = s.country || 'uk'; } catch (e) {} }
   return COUNTRIES[id] || COUNTRIES.uk;
 })();
@@ -415,6 +422,13 @@ const INC = {
   fire: { name: 'House fire', icon: '🔥', need: { fire: 1 }, tpl: 'fire', where: 'house', pay: 2800, rep: 40, lvl: 4, limit: 150, w: 2, blurb: 'Smoke is pouring out of a house.' },
   carfire: { name: 'Car on fire', icon: '🚙', need: { fire: 1 }, tpl: 'fire', small: 'car', where: 'road', pay: 1250, rep: 20, lvl: 5, limit: 160, w: 1.3, blurb: 'A car is burning in the road.' },
   flatfire: { name: 'Fire in flats', icon: '🏢', need: { fire: 2, medic: 1 }, tpl: 'fire', big: true, casualty: true, where: 'flat', pay: 4400, rep: 55, lvl: 6, limit: 170, w: 1, blurb: 'A big fire in a block of flats. Someone needs a paramedic.' },
+  // season 2: the big ones, needing more than one service
+  raid: { name: 'Smash and grab', icon: '💎', need: { police: 2, medic: 1 }, tpl: 'arrest', sus: [2, 3], react: [0.2, 0.45, 0.35], casualty: true, where: 'shop', pay: 2400, rep: 50, lvl: 4, limit: 175, w: 1.4, season: 2, blurb: 'A gang smashed a jeweller\u2019s window. The owner is hurt.' },
+  pileup: { name: 'Pile-up', icon: '🚧', need: { police: 1, medic: 1, fire: 1 }, tpl: 'crash', cars: 3, trapped: true, where: 'road', pay: 4200, rep: 60, lvl: 4, limit: 210, w: 1.3, season: 2, blurb: 'Three cars piled into each other. The driver is trapped: firefighters cut them out, paramedics take over.' },
+  gas: { name: 'Gas leak', icon: '💨', need: { fire: 1, police: 1 }, tpl: 'fire', gas: true, cordon: true, where: 'house', pay: 2600, rep: 38, lvl: 4, limit: 185, w: 1.4, season: 2, blurb: 'A strong smell of gas. Police close the street, firefighters make it safe.' },
+  lorry: { name: 'Lorry fire', icon: '🚛', need: { fire: 2, police: 1 }, tpl: 'fire', small: 'car', lorry: true, cordon: true, where: 'road', pay: 3600, rep: 48, lvl: 5, limit: 175, w: 1, season: 2, blurb: 'A lorry is ablaze. Close the road and put it out.' },
+  collapse: { name: 'House collapse', icon: '🏚️', need: { fire: 2, medic: 1, police: 1 }, tpl: 'fire', big: true, casualty: true, cordon: true, where: 'house', pay: 5600, rep: 75, lvl: 5, limit: 195, w: 0.9, season: 2, blurb: 'A house is burning and part of it has fallen in. Someone is hurt and the street must be closed.' },
+  melee: { name: 'Mass brawl', icon: '🥊', need: { police: 3, medic: 1 }, tpl: 'arrest', sus: [4, 5], react: [0.45, 0.3, 0.25], brawl: true, casualty: true, where: 'shop', pay: 700, rep: 60, lvl: 5, limit: 165, w: 1, season: 2, blurb: 'A huge fight after the match. One person is down.' },
 };
 const LEVELS = [0, 90, 260, 560, 1050, 1800, 2900, 4400, 6500, 9300, 13000];
 const LOT_STAGES = [ // unlocked [c0,c1,r0,r1] cells in the 24x24 yard
@@ -1905,6 +1919,7 @@ function simplifyCells(cells) { // drop cells in a straight run
 }
 // path out of the yard: bay -> gate -> road
 function leavePath(v) {
+  if (v.rec.post) return postLeavePath(v);
   const b = LOT.blds.get(v.rec.bay); if (!b) return null;
   const bi = bayInfo(b), cells = bfs(bi.cells, isGate) || [];
   const pts = [{ x: bi.park.x, z: bi.park.z }, { x: bi.front.x, z: bi.front.z }];
@@ -2517,7 +2532,7 @@ function makeCandidate() {
 }
 function spawnStaff(rec, at) {
   const a = new Actor(LOOKS[rec.role]()); a.collide = false;
-  const d = at || homeDoor(rec.role); a.place(d.x + (Math.random() - 0.5) * 3, d.z + (Math.random() - 0.5) * 2, Math.random() * 6);
+  const d = at || (rec.post ? postGeo(rec.post).door : homeDoor(rec.role)); a.place(d.x + (Math.random() - 0.5) * 3, d.z + (Math.random() - 0.5) * 2, Math.random() * 6);
   const p = { rec, a, st: 'idle', wanderT: Math.random() * 5, veh: null, job: null };
   STAFF.set(rec.id, p); return p;
 }
@@ -2536,7 +2551,7 @@ function giveXP(p, xp) {
 function tire(p, amt) { let k = 1; if (hasTrait(p, 'steady')) k *= 0.8; if (p.rec.kit.vest && p.rec.role === 'officer') k *= 0.85; if (p.rec.kit.ba && p.rec.role === 'fire') k *= 0.5; p.rec.en = Math.max(0, p.rec.en - amt * k); }
 const available = p => p.st === 'idle' || p.st === 'resting' || p.st === 'walkhome';
 function crewFor(v) {
-  const T = v.T, pool = [...STAFF.values()].filter(p => p.rec.role === T.role && available(p) && p.rec.en >= 15);
+  const T = v.T, pool = [...STAFF.values()].filter(p => p.rec.role === T.role && (p.rec.post || 0) === (v.rec.post || 0) && available(p) && p.rec.en >= 15);
   pool.sort((a, b) => (b.rec.en + b.rec.lvl * 10) - (a.rec.en + a.rec.lvl * 10));
   if (pool.length < T.crew[0]) return null;
   return pool.slice(0, Math.min(T.crew[1], T.crew[0] + 1, pool.length));
@@ -2548,7 +2563,7 @@ function board(v, crew, done) {
   v.crew = crew.map(p => p.rec.id); let left = crew.length;
   crew.forEach((p, i) => {
     p.st = 'boarding'; p.veh = v; p.job = null;
-    if (!p.a.vis) { const d = p.restB ? doorOf(p.restB) : homeDoor(p.rec.role); p.a.place(d.x, d.z); p.a.show(true); }
+    if (!p.a.vis) { const d = p.restB && !p.rec.post ? doorOf(p.restB) : staffHome(p); p.a.place(d.x, d.z); p.a.show(true); }
     const side = i % 2 === 0 ? 1 : -1, dp = doorPoint(v, side);
     const go = () => {
       v.doorWant[i % 2 ? 0 : 1] = 1; AU.sfx.door();
@@ -2595,7 +2610,7 @@ function disembarkHome(v) {
       const side = i % 2 === 0 ? 1 : -1; v.doorWant[side > 0 ? 1 : 0] = 1; AU.sfx.door();
       const dp = doorPoint(v, side); p.a.place(dp.x, dp.z); p.a.show(true); p.st = 'walkhome'; p.veh = null; p.a.collide = false; p.a.pose = null;
       after(0.6, () => v.doorWant[side > 0 ? 1 : 0] = 0);
-      const hd = homeDoor(p.rec.role); yardWalk(p.a, hd.x + (Math.random() - 0.5) * 4, hd.z + 1 + Math.random() * 2, false, () => { if (p.st === 'walkhome') p.st = 'idle'; });
+      const hd = staffHome(p); yardWalk(p.a, hd.x + (Math.random() - 0.5) * 4, hd.z + 1 + Math.random() * 2, false, () => { if (p.st === 'walkhome') p.st = 'idle'; });
     });
   });
   v.crew = [];
@@ -2610,6 +2625,7 @@ function updateStaff(dt) {
     } else if (p.st === 'inveh' || p.st === 'scene') r.en = Math.max(0, r.en - dt * 0.02);
     if (r.role === 'dispatch') { if (p.a.vis && p.st === 'idle') { const b = firstB('control'); if (b) { const d = doorOf(b); if (!p.a.moving && dist(p.a.x, p.a.z, d.x, d.z) > 1) yardWalk(p.a, d.x, d.z, false, () => { p.a.show(false); p.st = 'desk'; }); } } continue; }
     if ((r.role === 'clean' || r.role === 'mech') && (p.st === 'work' || p.st === 'towork')) continue;
+    if (r.post && p.st === 'idle' && !p.a.moving) { p.wanderT -= dt; if (p.wanderT <= 0) { p.wanderT = 6 + Math.random() * 8; const d = postGeo(r.post).door; p.a.goTo(d.x + (Math.random() - 0.5) * 6, d.z + 1 + Math.random() * 4, false); p.a.pose = Math.random() < 0.4 ? 'talk' : null; } continue; }
     if (p.st === 'idle' && !p.a.moving) {
       if (hasRest && r.en < 65) { const b = firstB('rest'), d = doorOf(b); p.restB = b; p.st = 'toRest'; yardWalk(p.a, d.x, d.z, false, () => { if (p.st === 'toRest') { p.a.show(false); p.st = 'resting'; } }); continue; }
       p.wanderT -= dt;
@@ -2630,8 +2646,8 @@ let incId = 1, spawnT = 10;
 const hoseLines = new Map();
 const FIRE_LIGHTS = [new THREE.PointLight(0xff7a2a, 0, 40, 1.6), new THREE.PointLight(0xff7a2a, 0, 40, 1.6)]; FIRE_LIGHTS.forEach(l => scene.add(l));
 function unlockedIncs() {
-  const have = { police: VEHS.some(v => v.T.svc === 'police'), medic: VEHS.some(v => v.T.svc === 'medic'), fire: VEHS.some(v => v.T.svc === 'fire') };
-  return Object.keys(INC).filter(k => INC[k].lvl <= S.lvl && Object.keys(INC[k].need).every(sv => have[sv]) && !(INC[k].tpl === 'pursuit' && STOLEN));
+  const ms = COOP.on ? COOP.mateSvc() : new Set(), have = { police: VEHS.some(v => v.T.svc === 'police') || ms.has('police'), medic: VEHS.some(v => v.T.svc === 'medic') || ms.has('medic'), fire: VEHS.some(v => v.T.svc === 'fire') || ms.has('fire') };
+  return Object.keys(INC).filter(k => INC[k].lvl <= S.lvl && (!INC[k].season || !S.season || S.season >= INC[k].season) && Object.keys(INC[k].need).every(sv => have[sv]) && !(INC[k].tpl === 'pursuit' && (STOLEN || COOP.on)));
 }
 function busyBld(b) { return INCIDENTS.some(I => I.bld === b && I.status !== 'done' && I.status !== 'failed'); }
 function roadSpot(minDepot = 70) {
@@ -2640,15 +2656,15 @@ function roadSpot(minDepot = 70) {
   while (tries < 60 && (e.len < 55 || nearGate(p.x, p.z, minDepot) || dist(p.x, p.z, 180, -45) < 50 || INCIDENTS.some(o => dist(o.x, o.z, p.x, p.z) < 60)));
   return { e, t, p };
 }
-function spawnIncident(force) {
-  const keys = unlockedIncs(); if (!keys.length) return null;
+function spawnIncident(force, spec) {
+  const keys = unlockedIncs(); if (!keys.length && !spec) return null;
   let k = force && INC[force] ? force : null;
   if (!k) { let tot = 0; for (const q of keys) tot += INC[q].w; let r = R() * tot; for (const q of keys) { r -= INC[q].w; if (r <= 0) { k = q; break; } } k = k || keys[0]; }
   const T = INC[k];
-  const I = { id: incId++, t: k, T, timer: 0, status: 'wait', units: [], sus: [], pat: null, fire: null, parts: {}, cones: [], props: [], cautioned: 0, prisoners: 0 };
+  const I = { id: spec ? spec.id : incId++, t: k, T, timer: 0, status: 'wait', units: [], sus: [], pat: null, fire: null, parts: {}, cones: [], props: [], cautioned: 0, prisoners: 0 };
   if (T.tpl === 'pursuit') { if (STOLEN) return null; setupPursuit(I); }
   else if (T.where === 'road') {
-    const { e, t, p } = roadSpot();
+    const { e, t, p } = spec ? { e: G.edges[spec.edge], t: spec.et, p: edgeAt(G.edges[spec.edge], spec.et) } : roadSpot();
     Object.assign(I, { edge: e.id, et: t, x: p.x, z: p.z, dx: p.dx, dz: p.dz, block: true });
     if (T.tpl === 'crash') setupCrash(I);
     if (T.tpl === 'animal') setupCow(I);
@@ -2656,6 +2672,7 @@ function spawnIncident(force) {
   } else if (T.where === 'park' || T.where === 'tree') {
     // a spot on the grass near a road
     let best = null;
+    if (spec && spec.tree >= 0) { const tr = CITY.trees[spec.tree], ne = nearestEdge(tr[0], tr[1]); if (ne) best = { tr, ne }; }
     for (let n = 0; n < 60 && !best; n++) {
       const tr = pick(CITY.trees), ne = nearestEdge(tr[0], tr[1]);
       if (!ne || ne.d < 11 || ne.d > (T.where === 'tree' ? 22 : 40) || dist(tr[0], tr[1], 0, 0) < 60 || INCIDENTS.some(o => dist(o.x, o.z, tr[0], tr[1]) < 50)) continue;
@@ -2671,16 +2688,17 @@ function spawnIncident(force) {
     const kinds = T.where === 'shop' ? ['shop'] : T.where === 'flat' ? ['flat'] : T.where === 'any' ? ['house', 'flat', 'shop'] : ['house', 'flat'];
     const cands = CITY.blds.filter(b => kinds.includes(b.kind) && !b.burnt && !busyBld(b) && dist(b.cx, b.cz, 0, 0) > 55);
     if (!cands.length) return null;
-    let b = pick(cands); if (S.lvl <= 1) { const near = cands.filter(c => dist(c.cx, c.cz, 0, 0) < 220); if (near.length) b = pick(near); }
+    let b = pick(cands); if (spec && CITY.blds[spec.b]) b = CITY.blds[spec.b]; else if (S.lvl <= 1) { const near = cands.filter(c => dist(c.cx, c.cz, 0, 0) < 220); if (near.length) b = pick(near); }
     const e = G.edges[b.edge], pr = edgeProject(e, b.door.x, b.door.z), et = clamp(pr.t, 4, e.len - 4), d = edgeAt(e, et);
     Object.assign(I, { bld: b, edge: e.id, et, x: b.door.x, z: b.door.z, dx: d.dx, dz: d.dz });
-    if (T.tpl === 'arrest') setupSuspects(I);
+    if (T.tpl === 'arrest') { setupSuspects(I); if (T.casualty) setupPatient(I, b.door.x + (R() - 0.5) * 5, b.door.z + (R() - 0.5) * 2); }
     if (T.tpl === 'patient') setupPatient(I, b.door.x, b.door.z);
     if (T.tpl === 'fire') setupFire(I);
     if (T.tpl === 'talk') setupParty(I);
     if (T.tpl === 'search') setupSearch(I);
   }
-  INCIDENTS.push(I); AU.sfx.alert();
+  if (spec && spec.x !== undefined && T.where !== 'park' && T.where !== 'tree' && !I.fire) { I.x = spec.x; I.z = spec.z; }
+  INCIDENTS.push(I); AU.sfx.alert(); coopNewIncident(I);
   toast(`📞 ${CTRY.call}: ${T.icon} <b>${T.name}</b>. ${needText(T.need)}`, 'r', () => selectIncident(I, true));
   ui.onIncident(I);
   tutorialHook('incident', I);
@@ -2716,19 +2734,23 @@ function setupFire(I) {
   }
   for (let i = 0; i < (big ? 9 : 6); i++) { const p = bPt(b, (R() * 2 - 1) * (b.hu - 1), (R() * 2 - 1) * (b.hv - 1)); pts.push({ x: p[0], y: b.h * (0.35 + R() * 0.7), z: p[1] }); }
   I.fire = { int: big ? 0.5 : 0.35, max: big ? 0.5 : 0.35, pts, burnT: 0, size: big ? 2.4 : 1 };
+  if (I.T.gas) { I.fire.gas = true; I.fire.int = I.fire.max = 0.6; I.fire.size = 0.8; I.fire.pts = pts.slice(0, 2).map(p => ({ x: b.door.x + (R() - 0.5) * 4, y: 0.8, z: b.door.z + (R() - 0.5) * 2 })); }
   if (I.T.casualty) setupPatient(I, b.door.x + (R() - 0.5) * 6, b.door.z);
 }
 function setupCarFire(I) {
   const m = makeVehicleMesh('civ', pick(CIV_COLS)); scene.add(m.root);
   const nx = I.dz * SIDE, nz = -I.dx * SIDE;
   m.root.position.set(I.x + nx * 3, 0, I.z + nz * 3); m.root.rotation.y = -Math.atan2(I.dz, I.dx) - 0.2;
+  if (I.T.lorry) { m.root.scale.set(2.1, 1.6, 1.25); const box = new THREE.Mesh(new THREE.BoxGeometry(6, 2.6, 2.3), lam(0xd8d8d0)); box.position.set(-1.6, 1.9, 0); m.root.add(box); }
   m.body.traverse(o => { if (o.isMesh && o.material && o.material.color) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.35); } });
   I.props.push({ mesh: m.root });
   I.fire = { int: 0.55, max: 0.55, pts: [{ x: I.x + nx * 3, y: 1.3, z: I.z + nz * 3 }, { x: I.x + nx * 3 + I.dx * 1.5, y: 1.1, z: I.z + nz * 3 + I.dz * 1.5 }], burnT: 0, size: 0.6, small: true };
+  if (I.T.lorry) { I.fire.pts.push({ x: I.x + nx * 3 - I.dx * 3.5, y: 2.6, z: I.z + nz * 3 - I.dz * 3.5 }); I.fire.int = I.fire.max = 0.7; I.fire.size = 1.4; }
   decal.scorch(I.x + nx * 3, I.z + nz * 3, 3.5);
 }
 function setupCrash(I) {
   const h = Math.atan2(I.dz, I.dx), nx = I.dz, nz = -I.dx;
+  if (I.T.cars > 2) { const m = makeVehicleMesh('civ', pick(CIV_COLS)); scene.add(m.root); m.root.position.set(I.x - I.dx * 6 + nx * 0.5, 0, I.z - I.dz * 6 + nz * 0.5); m.root.rotation.y = -(h - 0.5); m.body.scale.x = 0.88; I.props.push({ mesh: m.root, smoke: true }); }
   for (let k = 0; k < 2; k++) {
     const m = makeVehicleMesh('civ', pick(CIV_COLS)); scene.add(m.root);
     const off = k ? -2.6 : 2.2;
@@ -2738,6 +2760,7 @@ function setupCrash(I) {
   }
   decal.glass(I.x, I.z); decal.oil(I.x + 1, I.z - 1); decal.skid(I.x - I.dx * 20, I.z - I.dz * 20, I.x - I.dx * 2, I.z - I.dz * 2, 0.35);
   setupPatient(I, I.x + nx * 5, I.z + nz * 5);
+  if (I.T.trapped) { const car = I.props[I.props.length - 2].mesh; I.pat.trapped = true; I.pat.cut = 0; I.pat.a.place(car.position.x, car.position.z); I.pat.a.show(false); I.pat.car = car; }
 }
 function setupParty(I) {
   for (let i = 0; i < 4; i++) { const a = new Actor(LOOKS.civ()); const b = I.bld; const p = bPt(b, (R() - 0.5) * b.hu * 1.4, b.fs * (b.hv + 2 + R() * 2)); a.place(p[0], p[1], R() * 6); a.pose = 'dance'; I.props.push({ actor: a, party: true }); }
@@ -2812,6 +2835,7 @@ function vehAvailable(v) { return !v.stall && (v.state === 'home' ? (v.rec.fuel 
 function canServe(v, I) { const n = I.T.need[v.T.svc]; if (!n) return false; return I.units.filter(u => u.T.svc === v.T.svc).length < n + (I.T.brawl ? 1 : 0); }
 function sendUnit(v, I, quiet) {
   if (!I.T.need[v.T.svc]) return false;
+  if (coopOthers(I)) { if (!quiet) { toast(`🤝 ${esc(claimName(I.claim))}\u2019s depot is handling this one.`, 'b'); AU.sfx.error(); } return false; }
   if (!vehAvailable(v)) { if (!quiet) { toast('That unit is busy right now.', 'r'); AU.sfx.error(); } return false; }
   if (v.state === 'home') {
     const crew = crewFor(v);
@@ -2825,6 +2849,7 @@ function sendUnit(v, I, quiet) {
     });
   } else { v.inc = I; I.units.push(v); v.lights = true; goRoute(v, I); }
   if (I.status === 'wait') I.status = 'assigned';
+  coopClaim(I);
   if (!quiet) AU.sfx.radio();
   radioLine(v, I);
   tutorialHook('dispatch', I);
@@ -2869,9 +2894,10 @@ function departUnit(v, I) {
   goHome(v);
 }
 function returnRoute(v) {
-  const e1 = G.edges[GATE.split[0]], e2 = G.edges[GATE.split[1]];
+  const gt = v.rec.post ? SITES[v.rec.post].gate : GATE, hs = v.rec.post ? SITES[v.rec.post] : SITE;
+  const e1 = G.edges[gt.split[0]], e2 = G.edges[gt.split[1]];
   const from = { x: v.x, z: v.z, h: v.h };
-  const r1 = planRoute(from, { e: e1, t: e1.len - 8, side: { x: SITE.x, z: SITE.z } }, { kerb: 3.4 }), r2 = planRoute(from, { e: e2, t: 8, side: { x: SITE.x, z: SITE.z } }, { kerb: 3.4 });
+  const r1 = planRoute(from, { e: e1, t: e1.len - 8, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 }), r2 = planRoute(from, { e: e2, t: 8, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 });
   return (!r2 || (r1 && r1.cost <= r2.cost)) ? r1 : r2;
 }
 function goHome(v, fromStation) {
@@ -2882,7 +2908,8 @@ function goHome(v, fromStation) {
 }
 function parkHome(v, instant) {
   const b = LOT.blds.get(v.rec.bay);
-  const finish = () => { v.state = 'home'; v.mode = 'park'; v.lights = false; unloadAtDepot(v); };
+  const finish = () => { v.state = 'home'; v.mode = 'park'; v.lights = false; unloadAtDepot(v); if (v.rec.post) postArrived(v); };
+  if (v.rec.post) { if (instant) { postPark(v); finish(); } else { v.state = 'entering'; v.kin(postEnterPath(v), finish); } return; }
   if (!b) { finish(); return; }
   if (instant) { const bi = bayInfo(b); v.setPose(bi.park.x, bi.park.z, bi.park.h); finish(); return; }
   v.state = 'entering';
@@ -3057,7 +3084,7 @@ function policeLogic(I, dt) {
       const free = I.sus.filter(s => s.a && !s.off && ['idle', 'brawl', 'flee', 'fight', 'comply', 'down'].includes(s.st));
       free.sort((a, b) => dist(a.a.x, a.a.z, o.a.x, o.a.z) - dist(b.a.x, b.a.z, o.a.x, o.a.z));
       if (free.length) { o.job = { k: 'arrest', s: free[0] }; free[0].off = o; o.a.pose = null; }
-      else if (I.T.tpl === 'crash' && !I.parts.police) { o.job = { k: 'cones', n: 0 }; }
+      else if ((I.T.tpl === 'crash' || I.T.cordon) && !I.parts.police) { o.job = { k: 'cones', n: 0 }; }
       else if (I.sus.length && !I.sus.every(s => ['loaded', 'cautioned', 'gone', 'escort', 'cuffed', 'down'].includes(s.st)) && !o.a.moving) { o.a.pose = 'radio'; }
       continue;
     }
@@ -3123,11 +3150,12 @@ function policeLogic(I, dt) {
     }
   }
   const allDone = I.sus.every(s => ['loaded', 'cautioned', 'gone'].includes(s.st));
-  if (I.sus.length && allDone) I.parts.police = true;
+  if (I.sus.length && allDone && (!I.T.cordon || I.coneN)) I.parts.police = true;
 }
 function medicLogic(I, dt) {
   const P = I.pat; if (!P) return;
   const meds = onScene(I, 'medic');
+  if (P.trapped) { meds.forEach((m, i) => { if (!m.job) { m.job = { k: 'wait' }; m.a.goTo(P.a.x + 3 + i, P.a.z + 2, false); } else if (!m.a.moving) m.a.pose = 'radio'; }); return; }
   if (P.st === 'down' && meds.length) {
     meds.forEach((m, i) => { if (!m.job) { m.job = { k: 'treat' }; const ang = i * Math.PI; m.a.goTo(P.a.x + Math.cos(ang) * 0.9, P.a.z + Math.sin(ang) * 0.9, true); } });
     const at = meds.filter(m => !m.a.moving);
@@ -3152,6 +3180,19 @@ function medicLogic(I, dt) {
       amb.rearWant = 1; P.st = 'loaded'; AU.sfx.door();
       after(0.7, () => { P.a.remove(); scene.remove(P.str); amb.rearWant = 0; amb.patient = { bonus: I.T.pay * (I.T.quick ? 0.6 : 0.35) * (meds.some(m => m.rec.kit.defib) ? 1.3 : 1) }; meds.forEach(m => { m.job = null; m.a.pose = null; }); I.parts.medic = true; });
     }
+  }
+}
+function cutLogic(I, dt) { // firefighters cut a trapped driver out of the wreck
+  const P = I.pat, crews = onScene(I, 'fire'), car = P.car.position;
+  crews.forEach((p, i) => {
+    if (!p.job) { p.job = { k: 'cut' }; const ang = i * 2 + 0.6; p.a.goTo(car.x + Math.cos(ang) * 2.1, car.z + Math.sin(ang) * 2.1, true); }
+    if (!p.a.moving) { p.a.pose = 'kneel'; p.a.face(car.x, car.z); P.cut += dt * 0.045 * workMul(p); tire(p, dt * 0.2); if (Math.random() < dt * 4) sparks(car.x + (Math.random() - 0.5) * 2, car.z + (Math.random() - 0.5) * 2); }
+  });
+  if (P.cut >= 1) {
+    P.trapped = false; I.parts.fire = true; P.a.place(car.x + 2.5, car.z + 1); P.a.show(true); P.a.pose = 'down';
+    crews.forEach(p => { p.job = { k: 'done' }; p.a.pose = 'radio'; giveXP(p, 16); });
+    onScene(I, 'medic').forEach(m => m.job = null);
+    ui.radio('🚒 “We\u2019ve cut them out. Over to you, paramedics.”'); ui.fx(P.a, '🔧');
   }
 }
 function fireLogic(I, dt) {
@@ -3179,10 +3220,10 @@ function fireLogic(I, dt) {
   F.int = Math.max(0, F.int - dt * 0.0075 * water / size);
   if (F.int <= 0 && !I.parts.fire) {
     I.parts.fire = true;
-    if (b && !F.small) { setBurnt(b, F.max * 0.55); b.scorched = true; decal.scorch(b.door.x, b.door.z, 5); }
+    if (b && !F.small && !F.gas) { setBurnt(b, F.max * 0.55); b.scorched = true; decal.scorch(b.door.x, b.door.z, 5); }
     crews.forEach(p => { p.job = null; p.a.pose = null; giveXP(p, 16); });
   }
-  if (!crews.length && F.int >= 1) { F.burnT += dt; if (F.burnT > 60) { if (b && !F.small) { b.burnt = true; setBurnt(b, 1); decal.scorch(b.cx, b.cz, 14); } failIncident(I, F.small ? 'The fire burnt itself out. Not a good look.' : 'The building burnt out.'); } }
+  if (!crews.length && F.int >= 1) { F.burnT += dt; if (F.burnT > 60) { if (b && !F.small && !F.gas) { b.burnt = true; setBurnt(b, 1); decal.scorch(b.cx, b.cz, 14); } failIncident(I, F.gas ? 'The gas leak was left too long. The street had to be evacuated.' : F.small ? 'The fire burnt itself out. Not a good look.' : 'The building burnt out.'); } }
 }
 function talkLogic(I, dt) {
   const offs = onScene(I, 'officer'), b = I.bld, door = bPt(b, 0, b.fs * (b.hv + 1.4));
@@ -3273,6 +3314,7 @@ function updateHoses() {
 function fireFx(I, dt, k) {
   const F = I.fire; if (!F || F.int <= 0.01) { if (F && F.int <= 0.01 && I.status !== 'gone' && Math.random() < 0.2) { const p = pick(F.pts); PX.smoke.add({ x: p.x, y: p.y, z: p.z, vy: 1.6, life: 4, s0: 2, s1: 6, c: [0.85, 0.85, 0.85], a0: 0.4, wind: 1 }); } return; }
   const near = dist(I.x, I.z, CAM.tx, CAM.tz) < 280;
+  if (F.gas) { for (const p of F.pts) if (near && Math.random() < F.int * 0.8) PX.smoke.add({ x: p.x + (Math.random() - 0.5) * 3, y: 0.5, z: p.z + (Math.random() - 0.5) * 3, vx: (Math.random() - 0.5), vy: 0.5, vz: (Math.random() - 0.5), life: 4, s0: 1.5, s1: 6, c: [0.75, 0.9, 0.6], a0: 0.22, wind: 1 }); return; }
   for (const p of F.pts) {
     if (near && Math.random() < F.int * 1.4) PX.glow.add({ x: p.x + (Math.random() - 0.5) * 2, y: p.y, z: p.z + (Math.random() - 0.5) * 2, vx: (Math.random() - 0.5) * 0.6, vy: 2 + Math.random() * 2.5, vz: (Math.random() - 0.5) * 0.6, life: 0.6 + Math.random() * 0.5, s0: 2.6 * (0.5 + F.int) * (F.small ? 0.55 : 1), s1: 0.6, c: [1, 0.75, 0.3], c1: [1, 0.25, 0.05], wind: 0.5 });
     if (Math.random() < F.int * 0.5 * (near ? 1 : 0.4)) PX.smoke.add({ x: p.x, y: p.y + 1, z: p.z, vx: (Math.random() - 0.5), vy: 2.5 + Math.random() * 1.5, vz: (Math.random() - 0.5), life: 6 + Math.random() * 4, s0: 3, s1: 14, c: [0.18, 0.17, 0.17], c1: [0.4, 0.4, 0.42], a0: 0.55, wind: 1.6, drag: 0.1 });
@@ -3300,7 +3342,7 @@ function finishIncident(I) {
   const muck = { fire: 28, animal: 25, crash: 12, pursuit: 10, cat: 8 }[T.tpl] || 4;
   for (const v of I.units) v.rec.dirt = Math.min(100, (v.rec.dirt || 0) + muck * (0.7 + R() * 0.6));
   crew.forEach(p => { giveXP(p, 18 + T.rep * 0.6); tire(p, 10); });
-  S.stats.jobs++; if (I.T.tpl === 'fire') S.stats.fires++;
+  S.stats.jobs++; if (I.T.tpl === 'fire') S.stats.fires++; coopEnd(I, true);
   ui.radio(`✅ ${T.name} dealt with. +${rep} reputation${grubby ? ' (−15%: grubby vehicles)' : ''}`);
   for (const v of I.units.slice()) clearUnit(v);
   cleanupIncident(I, 8);
@@ -3308,7 +3350,7 @@ function finishIncident(I) {
 }
 function failIncident(I, why) {
   if (I.status === 'done' || I.status === 'failed') return;
-  I.status = 'failed'; S.stats.fails++;
+  I.status = 'failed'; S.stats.fails++; coopEnd(I, false);
   if (S.flags.tut === 1) { S.flags.tut = 2; spawnT = 20; }
   const lose = Math.round(I.T.rep * 0.6); addRep(-lose);
   toast(`❌ ${why || I.T.name + ': nobody turned up in time.'} −${lose} reputation`, 'r'); AU.sfx.error();
@@ -3336,10 +3378,11 @@ function cleanupIncident(I, delay) {
 function updateIncidents(dt) {
   // spawn
   spawnT -= dt * (NIGHT > 0.5 ? 1.25 : 1);
-  const maxActive = Math.max(1, Math.round(VEHS.length * 0.75)) + Math.floor(S.lvl / 3);
+  const FV = VEHS.length + (COOP.on && COOP.host ? COOP.mateFleet() * 0.75 : 0);
+  const maxActive = Math.max(1, Math.round(FV * 0.75)) + Math.floor(S.lvl / 3);
   const live = INCIDENTS.filter(I => I.status !== 'done' && I.status !== 'failed' && I.status !== 'gone').length;
-  if (spawnT <= 0 && S.flags.tut !== 1) {
-    const base = 85 / (1 + S.lvl * 0.12) / (0.75 + Math.min(VEHS.length, 14) * 0.12);
+  if (spawnT <= 0 && S.flags.tut !== 1 && !(COOP.on && !COOP.host)) {
+    const base = 85 / (1 + S.lvl * 0.12) / (0.75 + Math.min(FV, COOP.on ? 24 : 14) * 0.12);
     spawnT = base * (0.6 + R() * 0.8);
     if (live < maxActive) spawnIncident();
   }
@@ -3347,12 +3390,14 @@ function updateIncidents(dt) {
   for (const I of INCIDENTS) {
     if (I.status === 'done' || I.status === 'failed' || I.status === 'gone') { if (I.fire) fireFx(I, dt, 9); continue; }
     I.timer += dt;
+    if (!coopSim(I)) continue;
     for (const s of I.sus) if (s.st === 'brawl' && Math.random() < dt * 0.5) ui.fx(s.a, pick(['💢', '🤬', '👊']));
     const onsc = I.units.some(u => u.state === 'onscene');
     if (I.T.tpl === 'pursuit') updatePursuit(I, dt);
     else if (!onsc && I.reached === undefined && I.timer > I.T.limit) { failIncident(I); continue; }
     if (I.fire) { fireLogic(I, dt); fireFx(I, dt, fk++); }
-    if (I.sus.length || I.T.tpl === 'crash') policeLogic(I, dt);
+    if (I.sus.length || I.T.tpl === 'crash' || I.T.cordon) policeLogic(I, dt);
+    if (I.pat && I.pat.trapped) cutLogic(I, dt);
     if (I.T.tpl === 'talk') talkLogic(I, dt);
     if (I.T.tpl === 'search') searchLogic(I, dt);
     if (I.T.tpl === 'animal') cowLogic(I, dt);
@@ -3371,13 +3416,19 @@ function updateIncidents(dt) {
 // ---- automation ----
 let autoT = 0;
 function dispatcher() { return [...STAFF.values()].filter(p => p.rec.role === 'dispatch' && (p.st === 'desk' || p.st === 'idle')).sort((a, b) => b.rec.lvl - a.rec.lvl)[0]; }
+// a desk sergeant can send units from level 2 (slowly); a control room with a dispatcher is quicker and smarter
+const DESK_LVL = 2, DESK_DELAY = 14;
+function autoReady() { return (countB('control') && dispatcher()) || S.lvl >= DESK_LVL; }
+function autoDelay() { const d = countB('control') ? dispatcher() : null; return d ? Math.max(1, 9 - d.rec.lvl * 0.9 - (d.rec.kit.headset ? 2 : 0)) : DESK_DELAY; }
 function updateAuto(dt) {
   autoT -= dt; if (autoT > 0) return; autoT = 0.5;
-  const d = dispatcher(); if (!d || !countB('control')) return;
-  const delay = Math.max(1, 9 - d.rec.lvl * 0.9 - (d.rec.kit.headset ? 2 : 0));
+  if (!autoReady()) return;
+  const dd = countB('control') ? dispatcher() : null, d = dd || { rec: { name: 'The desk sergeant', lvl: 1, kit: {} }, desk: true };
+  const delay = autoDelay();
   for (const I of INCIDENTS) {
     if (I.status === 'done' || I.status === 'failed' || I.status === 'gone' || I.timer < delay) continue;
     if (I.T.tpl === 'pursuit' && I.stopped) continue;
+    if (coopOthers(I)) continue;
     for (const svc in I.T.need) {
       if (!S.auto[svc]) continue;
       while (I.units.filter(u => u.T.svc === svc).length < I.T.need[svc]) {
@@ -3386,25 +3437,26 @@ function updateAuto(dt) {
         let best = null, bd = 1e9;
         for (const v of cands) { let dd = dist(v.x, v.z, I.x, I.z); if (d.rec.kit.map) { const r = planRoute({ x: v.x, z: v.z, h: v.h }, { e: G.edges[I.edge || nearestEdge(I.x, I.z).e.id], t: I.et || 0 }); if (r) dd = r.cost; } if (v.state === 'home') dd += 40; if (v.rec.fuel < pol().fuel) dd += 120; if (v.rec.dmg >= 70) dd += 80; if (v.T.svc === 'police' && I.T.tpl === 'pursuit' && v.rec.t === 'inter') dd -= 200; if (I.T.brawl && v.rec.t === 'van') dd -= 60; if (dd < bd) { bd = dd; best = v; } }
         if (!best || !sendUnit(best, I, true)) break;
-        giveXP(d, 4); ui.radio(`🎧 ${esc(d.rec.name)}: “${unitName(best)}, ${I.T.name.toLowerCase()}, go.”`);
+        if (!d.desk) giveXP(d, 4); ui.radio(`${d.desk ? '🗂️' : '🎧'} ${esc(d.rec.name)}: “${unitName(best)}, ${I.T.name.toLowerCase()}, go.”`);
       }
     }
   }
   // send patrol-duty vehicles out
+  if (d.desk) return;
   for (const v of VEHS) if (v.rec.duty === 'patrol' && v.state === 'home' && v.T.svc === 'police' && crewFor(v) && crewFor(v).every(p => p.rec.en > 70)) startPatrol(v);
 }
 // ==== UPKEEP: fuel, dirt, damage; pump, wash bay, workshop; cleaners + mechanics; town service station ====
 const POL_DEF = { fuel: 40, wash: 60, fix: 40, town: 1 };
 function pol() { if (!S.pol) S.pol = Object.assign({}, POL_DEF); return S.pol; }
-const TANK = { patrol: 5000, inter: 4000, van: 4400, amb: 4400, fire: 3500 }; // metres on a full tank
+const TANK = { patrol: 6000, inter: 4800, van: 5300, amb: 5300, fire: 4200 }; // metres on a full tank
 const PRICE = { fuel: [0.8, 2.2], wash: [12, 60], fix: [4, 12] }; // [depot, town]: fuel + repairs per %, washes each
 const SVC_ICON = { fuel: '⛽', wash: '🫧', fix: '🔧' }, SVC_WORD = { fuel: 'fuel', wash: 'a wash', fix: 'repairs' };
 function upkInit(r) { if (r.fuel === undefined) r.fuel = 100; if (r.dirt === undefined) r.dirt = 0; if (r.dmg === undefined) r.dmg = 0; }
-function lowFuel(v) { return v.rec.fuel < Math.max(15, pol().fuel * 0.6); }
+function lowFuel(v) { return v.rec.fuel < Math.max(20, pol().fuel * 0.75); }
 function needs(v) { const p = pol(), r = v.rec, n = []; if (p.wash < 100 && r.dirt >= p.wash) n.push('wash'); if (r.dmg >= p.fix) n.push('fix'); if (r.fuel < p.fuel) n.push('fuel'); return n; }
 const staffRole = role => [...STAFF.values()].filter(p => p.rec.role === role);
-function depotCan(k) { return k === 'fuel' ? countB('pump') > 0 : k === 'wash' ? countB('wash') > 0 || staffRole('clean').length > 0 : countB('workshop') > 0 || staffRole('mech').length > 0; }
-function townNeeds(v) { if (!pol().town || !STATION) return []; const p = pol(), n = needs(v).filter(k => !depotCan(k)); return n.length ? n : []; }
+function depotCan(k, v) { if (v && v.rec.post) return k === 'fuel'; return k === 'fuel' ? countB('pump') > 0 : k === 'wash' ? countB('wash') > 0 || staffRole('clean').length > 0 : countB('workshop') > 0 || staffRole('mech').length > 0; }
+function townNeeds(v) { if (!pol().town || !STATION) return []; const p = pol(), n = needs(v).filter(k => !depotCan(k, v)); return n.length ? n : []; }
 // ---- wear while driving ----
 function wear(v, dt) {
   const r = v.rec; upkInit(r);
@@ -3449,7 +3501,7 @@ function updateStall(v, dt) {
 }
 // ---- service jobs (pump, wash bay, workshop, town station) ----
 const svcBlds = k => [...LOT.blds.values()].filter(b => BLD[b.t].svc === k);
-function depotPlan(v) { const n = needs(v); return ['wash', 'fix', 'fuel'].filter(k => n.includes(k) && svcBlds(k).some(b => !b.busyV)); }
+function depotPlan(v) { if (v.rec.post) return []; const n = needs(v); return ['wash', 'fix', 'fuel'].filter(k => n.includes(k) && svcBlds(k).some(b => !b.busyV)); }
 function fromGate(v) {
   const fh = { x: Math.cos(v.h), z: Math.sin(v.h) }, g0 = { x: SITE.x, z: SITE.z + 36.5 };
   return { pre: [{ pts: hermite({ x: v.x, z: v.z }, { x: fh.x * 9, z: fh.z * 9 }, g0, { x: 0, z: -9 }, 14), rev: false }], pts: [g0, { x: SITE.x, z: SITE.z + 34.5 }], cells: GATE_CELLS.slice() };
@@ -3588,10 +3640,10 @@ function updateHands(dt) {
   if (handT <= 0) {
     handT = 1;
     for (const p of STAFF.values()) {
-      const role = p.rec.role; if ((role !== 'clean' && role !== 'mech') || p.st !== 'idle' || !p.a.vis || p.rec.en < 20) continue;
+      const role = p.rec.role; if ((role !== 'clean' && role !== 'mech') || p.st !== 'idle' || !p.a.vis || p.rec.en < 20 || p.rec.post) continue;
       let best = null, bs = 0;
       for (const v of VEHS) {
-        if (v.state !== 'home' || v.mode !== 'park' || v.hand || v.svc || v.crew.length) continue;
+        if (v.state !== 'home' || v.mode !== 'park' || v.hand || v.svc || v.crew.length || v.rec.post) continue;
         const want = role === 'clean' ? v.rec.dirt - 22 : v.rec.dmg - 12;
         if (role === 'mech' && countB('workshop') && v.rec.dmg >= pol().fix) continue; // the workshop will take it
         if (role === 'clean' && countB('wash') && v.rec.dirt >= pol().wash) continue;
@@ -3649,6 +3701,7 @@ function updateUpkeep(dt) {
     }
   }
   if (STATION && STATION.glow) STATION.glow.material.opacity = NIGHT;
+  for (const r of postRT.values()) r.lamp.material.opacity = NIGHT;
 }
 // what a vehicle is up to, in a few words (tags, fleet list, panel)
 function upkeepWhy(v) {
@@ -3664,15 +3717,540 @@ function bars(v) {
   const r = v.rec, b = (val, col, lbl, ic) => `<span class="ub" title="${lbl} ${Math.round(val)}%"><i>${ic}</i><span><b style="width:${clamp(val, 0, 100)}%;background:${col}"></b></span></span>`;
   return `<div class="ubars">${b(r.fuel, r.fuel < 25 ? '#ff5a5a' : '#ffd400', 'Fuel', '⛽')}${b(100 - r.dirt, r.dirt > 60 ? '#a07a4a' : '#5ad1ff', 'Clean', '🫧')}${b(100 - r.dmg, r.dmg > 40 ? '#ff8a3a' : '#2bd88a', 'Condition', '🔧')}</div>`;
 }
+// ==== SEASONS: a set number of days, a score at the end, then the next season ====
+const SEASONS = {
+  1: { name: 'Season 1', title: 'First shift', days: 4, icon: '🚓', blurb: 'One patrol car, two officers and an empty yard. Four days to build a station the town can count on.' },
+  2: { name: 'Season 2', title: 'All hands', days: 5, icon: '🚒', blurb: 'Bigger calls that need police, ambulances and fire engines together. Open outposts across town to reach them in time.' },
+};
+const PROG_KEY = 'sirenyard-prog';
+function prog() { try { return JSON.parse(localStorage.getItem(PROG_KEY)) || {}; } catch (e) { return {}; } }
+function saveProg(p) { try { localStorage.setItem(PROG_KEY, JSON.stringify(p)); } catch (e) {} }
+const seasonOpen = n => n === 1 || !!prog()['done' + (n - 1)];
+// extra setup for a brand new season
+function seasonSetup() {
+  S.repStart = S.rep;
+  if (S.season === 2) {
+    S.flags.tut = 2; spawnT = 12;
+    for (const t of ['office', 'garage', 'bay', 'custody']) autoPlace(t);
+    for (const t of ['amb', 'fire']) { const b = freeBay(t); if (!b) continue; const rec = { id: nid(), t, bay: b.id, lvl: 0, dmg: 0, fuel: 100, dirt: 0, duty: 'base', call: callsign(t) }; S.vehs.push(rec); addVehicle(rec); }
+    for (const [role, n] of [['medic', 2], ['fire', 2]]) for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.lvl = 2; c.wage = ROLES[role].wage + 35; c.id = nid(); S.staff.push(c); spawnStaff(c); }
+  }
+}
+function autoPlace(t) { // free building in the first free spot (season starts)
+  for (let r = 23; r >= 0; r--) for (let c = 0; c < 24; c++) for (let rot = 0; rot < 4; rot++) {
+    if (canPlace(t, c, r, rot)) continue;
+    const rec = { id: nid(), t, c, r, rot, col: t === 'custody' ? 0xb86a4e : t === 'garage' ? 0xc9d2dc : 0xe8ecf0 }; S.blds.push(rec); spawnBuilding(rec, false); return rec;
+  }
+  return null;
+}
+function seasonScore() {
+  const st = S.stats, rep = Math.max(0, S.rep - (S.repStart || 0));
+  const cond = VEHS.length ? Math.round(VEHS.reduce((a, v) => a + (300 - v.rec.dmg - v.rec.dirt - Math.max(0, 50 - v.rec.fuel)) / 3, 0) / VEHS.length) : 0;
+  const rows = [
+    ['⭐', 'Reputation earned', rep, rep * 10],
+    ['✅', 'Jobs done', st.jobs, st.jobs * 50],
+    ['❌', 'Missed calls', st.fails, -st.fails * 150],
+    ['💷', 'Money in the bank', money(S.money), Math.max(0, Math.round(S.money / 100))],
+    ['✨', 'Fleet in good shape', cond + '%', cond * 5],
+  ];
+  return { rows, total: Math.max(0, rows.reduce((a, r) => a + r[3], 0)) };
+}
+function seasonEnd() {
+  const n = S.season, Sd = SEASONS[n], sc = seasonScore(), p = prog();
+  const best = p['best' + n] || 0, isBest = sc.total > best;
+  p['done' + n] = 1; if (isBest) p['best' + n] = sc.total; saveProg(p);
+  S.flags.seasonOver = 1; saveGame();
+  if (window.KGScores && !DEV && !S.flags.tested) KGScores.submit(GAME, 'season' + n, sc.total, { country: CTRY.id, jobs: S.stats.jobs, fails: S.stats.fails, fleet: VEHS.length, staff: STAFF.size, coop: (window.COOP && COOP.mates()) || 0 });
+  const next = SEASONS[n + 1];
+  showModal(`<div class="card narrow"><header><h2>${Sd.icon} ${Sd.name} complete!</h2></header><div class="body">
+    <p class="muted">${Sd.days} days on the job. Here’s how your station did:</p>
+    <div class="vlist" style="max-height:none">${sc.rows.map(r => `<div class="vopt"><span style="font-size:20px">${r[0]}</span><div class="grow"><div class="nm">${r[1]}</div><div class="muted">${r[2]}</div></div><b style="font:800 20px 'Barlow Condensed';color:${r[3] < 0 ? '#ff8a95' : '#7dffb5'}">${r[3] < 0 ? '−' : '+'}${Math.abs(r[3]).toLocaleString()}</b></div>`).join('')}</div>
+    <div style="text-align:center;margin:12px 0 4px"><div class="muted">SEASON SCORE</div><div style="font:800 48px 'Barlow Condensed';color:#ffd400">${sc.total.toLocaleString()}</div>${isBest ? '<div style="color:#7dffb5">🏆 Your best yet!</div>' : `<div class="muted">Your best: ${best.toLocaleString()}</div>`}</div>
+    <div class="row" style="flex-direction:column;gap:8px;margin-top:8px">
+      ${next ? `<button class="btn hv" data-s="next">${next.icon} Start ${next.name}: ${next.title}</button>` : `<button class="btn hv" data-s="s3">🙋 I want Season 3!</button>`}
+      <button class="btn" data-s="board">🏆 ${Sd.name} high scores</button>
+      <button class="btn" data-s="free">♾️ Keep this depot going (free play)</button>
+      ${next ? '<button class="btn" data-s="s3">🙋 Ask Kev for Season 3</button>' : ''}
+    </div></div></div>`, 'pause');
+  AU.sfx.fanfare();
+  const m = $('modal');
+  m.onclick = null;
+  m.querySelectorAll('[data-s]').forEach(b => b.onclick = () => {
+    const k = b.dataset.s;
+    if (k === 'next') { closeModal(); newDepot(CTRY.id, n + 1); }
+    if (k === 'board') showScores('season' + n);
+    if (k === 'free') { S.season = 0; S.flags.seasonOver = 0; closeModal(); toast('♾️ Free play: no more day limit. Keep growing!', 'g'); saveGame(); }
+    if (k === 's3') season3();
+  });
+}
+// ---- "I want Season 3": one vote on the Kevarcade requests board, plus an optional note to Kev ----
+const S3_TEXT = 'Siren Yard: Season 3 please! 🚨';
+async function season3() {
+  let uid = ''; try { uid = localStorage.getItem('kg-uid') || ''; } catch (e) {}
+  const done = () => showModal(`<div class="card narrow"><header><h2>🙋 Season 3</h2><button class="ib" data-close>✕</button></header><div class="body">
+    <p>Thanks! Your vote for <b>Season 3</b> is in. Kev counts these to decide what to make next.</p>
+    <p class="muted">Got ideas for it? New calls, vehicles, places? Tell him:</p>
+    <div class="row"><button class="btn hv" data-fb>💬 Send Kev an idea</button><button class="btn" data-close>Close</button></div></div></div>`, true);
+  try {
+    if (!uid || !/^[A-Za-z0-9_-]{8,64}$/.test(uid)) { uid = 'u' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('kg-uid', uid); }
+    const r = await fetch('/api/requests?uid=' + encodeURIComponent(uid)).then(r => r.json());
+    const row = (r.rows || []).find(q => /siren yard/i.test(q.text) && /season 3/i.test(q.text));
+    if (row && !row.voted) await fetch(`/api/requests/${row.id}/vote`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid }) });
+    if (!row) await fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid, name: (window.KGScores && KGScores.getName && KGScores.getName()) || 'A Siren Yard player', text: S3_TEXT }) });
+    const p = prog(); p.s3vote = 1; saveProg(p);
+  } catch (e) { toast('Couldn’t reach Kevarcade. Try again later, or use the feedback button.', 'r'); }
+  done();
+  const fb = $('modal').querySelector('[data-fb]'); if (fb) fb.onclick = () => { closeModal(); openFeedback(); };
+}
+function openFeedback() {
+  const go = () => window.KGReport && KGReport.open({ game: GAME, kind: 'feedback' });
+  if (window.KGReport) return go();
+  const sc = document.createElement('script'); sc.src = '/shared/report.js?v=5'; sc.onload = go; sc.onerror = () => toast('Feedback only works on kevarcade.uk', 'r'); document.head.appendChild(sc);
+}
+// ---- picking what to play ----
+function modePicker(hasSave) {
+  const p = prog();
+  const tile = (n) => { const Sd = SEASONS[n], open = seasonOpen(n); return `<button class="sc" data-mode="${n}" style="text-align:left;cursor:${open ? 'pointer' : 'not-allowed'};opacity:${open ? 1 : 0.55}"><div class="hd"><div class="av" style="font-size:30px">${open ? Sd.icon : '🔒'}</div><div><div class="nm">${Sd.name}: ${Sd.title}</div><div class="sub">${Sd.days} days${p['best' + n] ? ` · your best ${p['best' + n].toLocaleString()}` : ''}</div></div></div><div class="sub">${open ? Sd.blurb : 'Finish Season ' + (n - 1) + ' to unlock.'}</div></button>`; };
+  showModal(`<div class="card"><header><h2>🆕 What do you want to play?</h2><button class="ib" data-close>✕</button></header><div class="body">
+    ${hasSave ? '<p class="muted"><b>Starting something new replaces the depot you have.</b></p>' : ''}
+    <div class="grid">${tile(1)}${tile(2)}
+      <button class="sc" data-mode="0" style="text-align:left;cursor:pointer"><div class="hd"><div class="av" style="font-size:30px">♾️</div><div><div class="nm">Free play</div><div class="sub">No day limit</div></div></div><div class="sub">Build at your own pace. Everything unlocks as your reputation grows. Scores go on the station rating board.</div></button>
+      <button class="sc" data-mode="3" style="text-align:left;cursor:pointer;border-style:dashed"><div class="hd"><div class="av" style="font-size:30px">🙋</div><div><div class="nm">Season 3?</div><div class="sub">Not made yet</div></div></div><div class="sub">${p.s3vote ? 'You’ve asked for it. Thanks! Tap to send Kev ideas.' : 'Want more? Tap to tell Kev you want a Season 3.'}</div></button>
+    </div></div></div>`, true);
+  $('modal').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => {
+    const n = +b.dataset.mode;
+    if (n === 3) { if (prog().s3vote) { closeModal(); openFeedback(); } else season3(); return; }
+    if (n && !seasonOpen(n)) { AU.sfx.error(); return; }
+    unlockAudio(); countryPicker(hasSave, n);
+  });
+}
+// ==== OUTPOSTS: small standby stations on the other sites, for ambulances and fire engines ====
+const POST_COST = 18000, POST_LVL = 4, POST_BAYS = 3;
+const POST_NAMES = ['', 'West', 'East', 'North'];
+const postGroups = new Map(), postRT = new Map();
+const postOf = v => (v.rec.post ? (S.posts || []).find(p => p.k === v.rec.post) : null);
+const isPostSite = k => (S.posts || []).some(p => p.k === k);
+function postGeo(k) { const st = SITES[k]; return { st, sx: st.x, gz: st.z + 36, hut: { x: st.x - 13, z: st.gz - 20 }, door: { x: st.x - 13, z: st.gz - 15.5 }, pump: { x: st.x + 4, z: st.gz - 6 } }; }
+function postBay(k, i) { const st = SITES[k]; return { x: st.x + 7.5, z: st.z + 36 - 13 - i * 7, h: Math.PI }; }
+function postFreeBay(k, t) { for (let i = 0; i < POST_BAYS; i++) if (!VEHS.some(v => v.rec.post === k && v.rec.pbay === i)) return i; return -1; }
+function buildPost(p) {
+  if (postGroups.has(p.k)) return;
+  const G0 = postGeo(p.k), g = new THREE.Group(); // G0.gz is the fence line on the road side
+  const cv = mkCanvas(256, 400), c = cv.getContext('2d'); c.fillStyle = '#a7a59e'; c.fillRect(0, 0, 256, 400); for (let i = 0; i < 1500; i++) { c.fillStyle = ['#9f9d96', '#b0aea7', '#99978f'][i % 3]; c.fillRect(Math.random() * 256, Math.random() * 400, 2, 2); }
+  // local canvas: x from sx-16 .. sx+16 (8 px per m), z from gz-50 .. gz
+  c.strokeStyle = '#f4f4ee'; c.lineWidth = 2;
+  for (let i = 0; i <= POST_BAYS; i++) { const z = (50 - 13 - i * 7 + 3.5) * 8; c.beginPath(); c.moveTo((16 + 3.5) * 8, z); c.lineTo((16 + 12) * 8, z); c.stroke(); }
+  c.fillStyle = '#f2cf1d'; c.font = '800 22px Barlow Condensed'; c.textAlign = 'center'; for (let i = 0; i < POST_BAYS; i++) c.fillText(String(i + 1), (16 + 10.5) * 8, (50 - 13 - i * 7) * 8 + 8);
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(32, 50), new THREE.MeshLambertMaterial({ map: canvasTex(cv) })); pad.rotation.x = -Math.PI / 2; pad.position.set(G0.sx, 0.03, G0.gz - 25); pad.receiveShadow = true; g.add(pad);
+  const hut = makeDepotBuilding('rest', 0xe8ecf0); hut.position.set(G0.hut.x, 0, G0.hut.z); g.add(hut);
+  const sg = signMesh('OUTPOST ' + POST_NAMES[p.k].toUpperCase(), 5, 0.8, '#18a35e', '#fff'); sg.position.set(G0.hut.x, 4.3, G0.hut.z + 3.05); g.add(sg);
+  const pump = makeDepotBuilding('pump', 0xe8ecf0); pump.position.set(G0.pump.x, 0, G0.pump.z); pump.rotation.y = Math.PI / 2; g.add(pump);
+  for (const sd of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 0.4), lam(0x18a35e)); post.position.set(G0.sx + sd * 4, 0.7, G0.gz - 0.5); g.add(post); }
+  const lamp = lightSprite(0xfff0d0, 4); lamp.position.set(G0.sx + 9, 4.5, G0.gz - 20); g.add(lamp);
+  const pole = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.6, 0.12), lam(0x2a3442)); pole.position.set(G0.sx + 9, 2.3, G0.gz - 20); g.add(pole);
+  scene.add(g); postGroups.set(p.k, g);
+  postRT.set(p.k, { box: colAdd({ x0: G0.hut.x - 2.7, x1: G0.hut.x + 2.7, z0: G0.hut.z - 2.7, z1: G0.hut.z + 2.7 }), lamp });
+  SITES[p.k].used = 'post';
+}
+function clearPosts() { for (const g of postGroups.values()) scene.remove(g); postGroups.clear(); for (const r of postRT.values()) colRemove(r.box); postRT.clear(); for (const st of SITES) if (st.used === 'post') st.used = null; }
+function postEnterPath(v) {
+  const k = v.rec.post, G0 = postGeo(k), B = postBay(k, v.rec.pbay || 0), fh = { x: Math.cos(v.h), z: Math.sin(v.h) };
+  const g0 = { x: G0.sx, z: G0.gz + 0.5 }, T = { x: G0.sx - 0.5, z: B.z - 5.5 };
+  return [{ pts: hermite({ x: v.x, z: v.z }, { x: fh.x * 9, z: fh.z * 9 }, g0, { x: 0, z: -9 }, 14), rev: false },
+    { pts: catmull(dedupe([g0, { x: G0.sx, z: G0.gz - 6 }, { x: G0.sx, z: B.z + 2 }, T]), 5), rev: false },
+    { pts: hermite(T, { x: 0, z: 6 }, { x: B.x, z: B.z }, { x: 6, z: 0 }, 16), rev: true }];
+}
+function postLeavePath(v) {
+  const k = v.rec.post, G0 = postGeo(k), B = postBay(k, v.rec.pbay || 0);
+  return [{ pts: catmull(dedupe([{ x: B.x, z: B.z }, { x: G0.sx + 2, z: B.z }, { x: G0.sx, z: B.z + 4 }, { x: G0.sx, z: G0.gz - 3 }, { x: G0.sx, z: G0.gz + 3.5 }]), 5), rev: false }];
+}
+function postPark(v) { const B = postBay(v.rec.post, v.rec.pbay || 0); v.setPose(B.x, B.z, B.h); }
+function postArrived(v) { // parked at the outpost: fill up from its pump
+  if (v.rec.fuel < 92) { const G0 = postGeo(v.rec.post); startService(v, 'fuel', null, false, () => {}); v.svc.hose = hoseLine(G0.pump.x, G0.pump.z, v); }
+}
+// staff go with the vehicle (the best free ones of its crew role), and come back with it
+function stationStaff(v, k) {
+  const role = v.T.role, need = v.T.crew[1];
+  const have = [...STAFF.values()].filter(p => p.rec.role === role && (p.rec.post || 0) === k).length;
+  const pool = [...STAFF.values()].filter(p => p.rec.role === role && !(p.rec.post) && available(p)).sort((a, b) => b.rec.lvl - a.rec.lvl);
+  const moved = [];
+  for (const p of pool) { if (have + moved.length >= need) break; p.rec.post = k; moved.push(p); sendStaffTo(p, k); }
+  return moved;
+}
+function sendStaffTo(p, k) {
+  const d = k ? postGeo(k).door : homeDoor(p.rec.role);
+  p.a.stop(); p.a.place(d.x + (Math.random() - 0.5) * 3, d.z + 1 + Math.random() * 2); p.a.show(true); p.st = 'idle'; p.wanderT = 3;
+}
+function staffHome(p) { return p.rec.post ? postGeo(p.rec.post).door : homeDoor(p.rec.role); }
+function moveVehicle(v, k) { // k = 0: main depot, else an outpost site
+  if (v.state !== 'home') { toast('Wait until it is back at base.', 'r'); return; }
+  if (k) {
+    const i = postFreeBay(k); if (i < 0) { toast('That outpost is full (3 bays).', 'r'); return; }
+    const oldPost = v.rec.post;
+    v.rec.post = k; v.rec.pbay = i; v.rec.bay = null; const moved = stationStaff(v, k);
+    if (oldPost) unstationIdle(oldPost);
+    postPark(v); v.state = 'home'; v.mode = 'park';
+    toast(`${v.T.emoji} <b>${unitName(v)}</b> now works from <b>Outpost ${POST_NAMES[k]}</b>${moved.length ? ` with ${moved.map(p => esc(p.rec.name.split(' ')[0])).join(' and ')}` : ''}.`, 'g');
+    const crewNow = [...STAFF.values()].filter(p => p.rec.role === v.T.role && p.rec.post === k).length;
+    if (crewNow < v.T.crew[0]) after(1.5, () => toast(`⚠️ Outpost ${POST_NAMES[k]} needs ${v.T.crew[0]} ${ROLES[v.T.role].name.toLowerCase()}s for this vehicle. Hire more, and they’ll go over when one is free.`, 'r'));
+  } else {
+    const old = v.rec.post; const b = freeBay(v.rec.t); if (!b) { toast('No free bay at the main depot for it.', 'r'); return; }
+    v.rec.post = 0; v.rec.pbay = undefined; v.rec.bay = b.id; const bi = bayInfo(b); v.setPose(bi.park.x, bi.park.z, bi.park.h);
+    unstationIdle(old);
+    toast(`${v.T.emoji} <b>${unitName(v)}</b> is back at the main depot.`, 'g');
+  }
+  AU.sfx.click(); saveGame();
+}
+function unstationIdle(k) { // staff at an outpost with no vehicle of their role go home
+  for (const p of STAFF.values()) if (p.rec.post === k && !VEHS.some(v => v.rec.post === k && v.T.role === p.rec.role) && available(p)) { p.rec.post = 0; sendStaffTo(p, 0); }
+}
+function topUpPosts() { // a new hire fills any outpost that is short of crew
+  for (const v of VEHS) if (v.rec.post) { const have = [...STAFF.values()].filter(p => p.rec.role === v.T.role && p.rec.post === v.rec.post).length; if (have < v.T.crew[0]) stationStaff(v, v.rec.post); }
+}
+function buyPost(k) {
+  if (S.money < POST_COST) return noMoney();
+  if (SITES[k].used) { toast('Someone is already using that site.', 'r'); return; }
+  S.money -= POST_COST; S.posts = S.posts || []; const p = { k }; S.posts.push(p); buildPost(p); buildSiteDecor();
+  AU.sfx.fanfare(); banner('OUTPOST ' + POST_NAMES[k].toUpperCase(), 'Move ambulances and fire engines there in FLEET');
+  flyTo(SITES[k].x, SITES[k].gz - 20, 80); saveGame(); closeModal(); if (window.COOP) COOP.depotChanged();
+}
+function postsPanel() {
+  if (COOP.on && !COOP.host) { toast('🤝 Outposts belong to the host\u2019s town. Build them in your own game.', 'b'); return; }
+  const free = SITES.filter(st => st.k && !st.used && !isPostSite(st.k));
+  const lock = S.lvl < POST_LVL;
+  const rows = (S.posts || []).map(p => { const vs = VEHS.filter(v => v.rec.post === p.k); return `<div class="vopt"><span style="font-size:20px">🏥</span><div class="grow"><div class="nm">Outpost ${POST_NAMES[p.k]}</div><div class="muted">${vs.length ? vs.map(v => v.T.emoji + ' ' + unitName(v)).join(', ') : 'No vehicles yet: move some there in FLEET'} · ${Math.round(dist(SITES[p.k].x, SITES[p.k].z, SITE.x, SITE.z))} m from the depot</div></div><button class="btn" data-show="${p.k}">📍 Show</button></div>`; }).join('');
+  const buy = free.map(st => `<div class="vopt"><span style="font-size:20px">📍</span><div class="grow"><div class="nm">Site ${POST_NAMES[st.k]}</div><div class="muted">${Math.round(dist(st.x, st.z, SITE.x, SITE.z))} m from the depot</div></div><button class="btn" data-show="${st.k}">📍</button><button class="btn hv" data-post="${st.k}" ${lock ? 'disabled' : ''}>Open ${money(POST_COST)}</button></div>`).join('');
+  showModal(`<div class="card narrow"><header><h2>🏥 Outposts</h2><button class="ib" data-close>✕</button></header><div class="body">
+    <p class="muted">An outpost is a small standby station on another site in town: 3 bays for ambulances and fire engines, a crew hut and its own fuel pump. Vehicles you move there answer calls on that side of town much quicker, and take their crew with them.${lock ? ` <b>Unlocks at level ${POST_LVL}.</b>` : ''}</p>
+    <div class="vlist" style="max-height:none">${rows}${buy || (rows ? '' : '<div class="muted">No free sites left.</div>')}</div></div></div>`, true);
+  const m = $('modal');
+  m.querySelectorAll('[data-post]').forEach(b => b.onclick = () => buyPost(+b.dataset.post));
+  m.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { const st = SITES[+b.dataset.show]; closeModal(); if (MAPV) toggleMap(false); flyTo(st.x, st.gz - 20, 80); });
+}
+// ==== TV MODE: the camera picks the most interesting thing going on, so you can just watch ====
+const TV = { on: false, t: 0, hold: 0, shot: null };
+function tvToggle(on) {
+  TV.on = on === undefined ? !TV.on : on; TV.t = 0; TV.shot = null; TV.hold = 0;
+  $('bTV').classList.toggle('on', TV.on); $('tvcap').classList.toggle('hide', !TV.on);
+  if (!TV.on) { CAM.follow = null; return; }
+  if (MAPV) toggleMap(false); select(null);
+  if (!S.flags.tvTip) { S.flags.tvTip = 1; toast('📺 <b>TV mode</b>: the camera follows the action by itself. Move the map to look around; it carries on after a few seconds. Tap 📺 to stop.', 'b'); }
+  AU.sfx.click();
+}
+function tvShots() {
+  const out = [], add = (w, s) => { if (w > 0) out.push(Object.assign({ w }, s)); };
+  for (const I of INCIDENTS) {
+    if (I.status !== 'active') continue;
+    const n = I.units.filter(u => u.state === 'onscene').length; if (!n) continue;
+    add(4 + (I.fire ? 2 : 0) + n, { kind: 'inc', ref: I, x: I.x, z: I.z, d: I.fire && !I.fire.small ? 60 : 38, p: 0.62, cap: `${I.T.icon} ${I.T.name}: ${I.units.map(u => unitName(u)).join(', ')} on scene` });
+  }
+  if (STOLEN && INCIDENTS.some(I => I.T.tpl === 'pursuit' && I.status !== 'done' && I.status !== 'failed')) add(9, { kind: 'veh', ref: STOLEN, d: 42, p: 0.5, cap: '🚗 Car chase!' });
+  for (const v of VEHS) {
+    if (v.state === 'enroute' && v.mode === 'ai' && v.inc) add(3, { kind: 'veh', ref: v, d: 34, p: 0.48, cap: `🚨 ${unitName(v)} on the way: ${v.inc.T.icon} ${v.inc.T.name}` });
+    if (v.state === 'hospital' && v.mode === 'ai') add(1.5, { kind: 'veh', ref: v, d: 34, p: 0.5, cap: `🏥 ${unitName(v)} rushing a patient to hospital` });
+    if (v.svc || v.hand || v.stall) add(2, { kind: 'veh', ref: v, d: 26, p: 0.7, cap: `${unitName(v)}: ${upkeepWhy(v)}` });
+    if (v.state === 'leaving' || v.state === 'entering') add(1.2, { kind: 'veh', ref: v, d: 30, p: 0.75, cap: `${v.T.emoji} ${unitName(v)} ${v.state === 'leaving' ? 'heading out' : 'coming home'}` });
+  }
+  if (BUILDING_ANIMS.length) { const b = BUILDING_ANIMS[0].b; add(5, { kind: 'pt', x: b.mesh.position.x, z: b.mesh.position.z, d: 40, p: 0.75, cap: `🏗️ Building the ${BLD[b.t].name.toLowerCase()}` }); }
+  add(1, { kind: 'pt', x: SITE.x, z: SITE.z + 6, d: 95, p: 0.9, cap: `🏠 The depot: ${VEHS.filter(v => v.state === 'home').length} of ${VEHS.length} vehicles in` });
+  for (const p of S.posts || []) add(0.4, { kind: 'pt', x: SITES[p.k].x + 3, z: SITES[p.k].gz - 20, d: 60, p: 0.85, cap: `🏥 Outpost ${POST_NAMES[p.k]}` });
+  if (window.COOP && COOP.on) for (const m of COOP.mateDepots()) add(0.8, { kind: 'pt', x: m.x, z: m.z, d: 95, p: 0.9, cap: `🤝 ${esc(m.name)}’s depot` });
+  return out;
+}
+function tvValid(s) {
+  if (!s) return false;
+  if (s.kind === 'inc') return s.ref.status === 'active';
+  if (s.kind === 'veh') return s.ref === STOLEN ? !!STOLEN : VEHS.includes(s.ref) && (s.ref.mode !== 'park' || s.ref.svc || s.ref.hand || s.ref.stall || s.ref.state === 'onscene');
+  return true;
+}
+function tvUpdate(dt) {
+  if (!TV.on || !STARTED) return;
+  if (PLAYER || MAPV || MODAL) return;
+  TV.hold -= dt; if (TV.hold > 0) { CAM.follow = null; return; }
+  TV.t -= dt;
+  if (TV.t <= 0 || !tvValid(TV.shot)) {
+    const all = tvShots().filter(s => !TV.shot || s.ref !== TV.shot.ref || s.cap !== TV.shot.cap);
+    let tot = all.reduce((a, s) => a + s.w, 0), r = Math.random() * tot, pick = all[0];
+    for (const s of all) { r -= s.w; if (r <= 0) { pick = s; break; } }
+    TV.shot = pick || null; TV.t = 9 + Math.random() * 6;
+    if (pick) { CAM.gd = pick.d; CAM.gp = pick.p; CAM.gy = CAM.yaw + (Math.random() - 0.5) * 1.2; $('tvcap').innerHTML = '📺 ' + pick.cap; }
+  }
+  const s = TV.shot; if (!s) return;
+  if (s.kind === 'veh') { CAM.follow = s.ref; CAM.gy += angWrap((-s.ref.h - Math.PI / 2) - CAM.gy) * Math.min(1, dt * 0.25); }
+  else { CAM.follow = null; CAM.gx = s.x; CAM.gz = s.z; CAM.gy += dt * 0.06; }
+}
+function tvTouch() { if (TV.on) { TV.hold = 8; } }
+// ==== ONLINE CO-OP: friends get their own depot on another site in your town, and the calls are shared ====
+// Host-run: the host's game spawns the calls and keeps the clock; whoever sends a unit first takes the call.
+// Messages go through the Kevarcade arena rooms (/api/scores/arena/*). Each player sends their moving vehicles
+// (keyed 'v'), their depot layout (keyed 'd'); the host also sends the clock (keyed 'clk').
+const COOP = window.COOP = {
+  on: false, host: false, started: false, me: '', room: '', code: '', since: 0, hostUid: '', hostKey: '',
+  out: [], M: new Map(), approved: new Set(), asks: new Map(), sendT: 0, depotT: 0, clkT: 0, lastSig: '',
+  mates() { return this.M.size; },
+  mateFleet() { let n = 0; for (const m of this.M.values()) n += m.fleet || 0; return n; },
+  mateSvc() { const s = new Set(); for (const m of this.M.values()) for (const k of m.svc || []) s.add(k); return s; },
+  mateDepots() { return [...this.M.values()].filter(m => m.site !== undefined).map(m => ({ name: m.name, x: SITES[m.site].x, z: SITES[m.site].z })); },
+  depotChanged() { this.depotT = 0; },
+  leave() { coopLeave(); },
+};
+(() => { let id = ''; try { id = sessionStorage.getItem('sy-coop-id') || ''; } catch (e) {} if (!/^[A-Za-z0-9_-]{8,64}$/.test(id)) { id = 'sy' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); try { sessionStorage.setItem('sy-coop-id', id); } catch (e) {} } COOP.me = id; })();
+function kgUid() { let u = ''; try { u = localStorage.getItem('kg-uid') || ''; } catch (e) {} if (!/^[A-Za-z0-9_-]{8,64}$/.test(u)) { u = 'u' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); try { localStorage.setItem('kg-uid', u); } catch (e) {} } return u; }
+function myName() { return (window.KGScores && KGScores.getName && KGScores.getName()) || (function () { try { return localStorage.getItem('sirenyard-name') || ''; } catch (e) { return ''; } })() || 'Player'; }
+async function arena(cmd, body) {
+  const r = await fetch('/api/scores/arena/' + cmd, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+function csend(d, to = 'all', k) { if (!COOP.on) return; const m = { to, d }; if (k) m.k = k; COOP.out.push(m); }
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function coopLoop() {
+  let fails = 0;
+  while (COOP.on) {
+    const msgs = COOP.out.splice(0, 50);
+    let j; COOP.stage = 'sync';
+    try { j = await arena('sync', { uid: COOP.me, room: COOP.room, since: COOP.since, wait: 300, msgs }); fails = 0; COOP.nSync = (COOP.nSync || 0) + 1; }
+    catch (e) { if (DEV || window.COOP_DBG) console.log('COOPDBG syncfail', e.status, e.message); if (e.status === 404) { coopLost('The online game has closed.'); return; } if (++fails > 12) { coopLost('Lost the connection to the online game.'); return; } COOP.out.unshift(...msgs); await wait(800); continue; }
+    COOP.stage = 'got'; if (!COOP.on) { COOP.stage = 'off'; return; }
+    COOP.since = Math.max(COOP.since, j.seq || 0);
+    const here = new Set((j.members || []).map(m => m.uid));
+    if (COOP.host) { for (const uid of [...COOP.M.keys()]) if (!here.has(uid)) dropMate(uid, true); }
+    else if (COOP.hostUid && (j.host !== COOP.hostUid || !here.has(COOP.hostUid))) { coopLost('The host has left the game.'); return; }
+    for (const m of j.msgs || []) { try { onMsg(m.f, m.d); } catch (e) { console.warn('coop msg', e); } }
+    COOP.stage = 'wait'; await wait(90);
+  }
+  COOP.stage = 'ended';
+}
+// ---- hosting ----
+async function coopHost() {
+  if (COOP.on) { showInvite(); return; }
+  try {
+    const j = await arena('join', { uid: COOP.me, name: myName(), game: GAME, mode: 'create' });
+    Object.assign(COOP, { on: true, host: true, started: true, room: j.room, code: j.code, since: j.seq || 0, hostUid: COOP.me, hostKey: kgUid() });
+    coopLoop(); showInvite(); coopBadge();
+  } catch (e) { toast('Couldn’t start an online game: ' + esc(e.message) + '. Online play works on kevarcade.uk.', 'r'); }
+}
+function showInvite() {
+  showModal(`<div class="card narrow"><header><h2>🤝 Play with friends</h2><button class="ib" data-close>✕</button></header><div class="body">
+    <p>Your game is open. Friends join with this code:</p>
+    <div style="font:800 56px 'Barlow Condensed';letter-spacing:8px;text-align:center;color:#ffd400">${COOP.code}</div>
+    <p class="muted">They open <b>Siren Yard</b> on kevarcade.uk, press <b>🤝 Join a friend</b> and type the code. You’ll be asked before anyone comes in. Each friend gets their own depot on another site in your town; calls are shared (whoever sends a unit first takes the call), and more calls come in the more vehicles you all have. Up to 3 friends.</p>
+    <div class="vlist" style="max-height:none">${[...COOP.M.values()].map(m => `<div class="vopt"><span style="font-size:20px">🏠</span><div class="grow"><div class="nm">${esc(m.name)}</div><div class="muted">${m.fleet || 0} vehicles · site ${POST_NAMES[m.site] || ''}</div></div></div>`).join('') || '<div class="muted">No one has joined yet.</div>'}</div>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn red" data-stop>Close the online game</button><button class="btn hv" data-close>Back to my depot</button></div></div></div>`);
+  const b = $('modal').querySelector('[data-stop]'); if (b) b.onclick = () => { closeModal(); coopLeave(); toast('Online game closed.', 'b'); };
+}
+function freeSite() { return SITES.find(st => st !== SITE && !st.used && !isPostSite(st.k) && ![...COOP.M.values()].some(m => m.site === st.k)); }
+function askHost(from, d) {
+  if (COOP.approved.has(d.key)) { letIn(from, d); return; }
+  if (COOP.asks.has(from)) return;
+  if (COOP.M.size >= 3 || !freeSite()) { csend({ t: 'no', why: 'There’s no free site left in the town.' }, from); return; }
+  const el = document.createElement('div'); el.className = 'toast g'; el.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);z-index:9999;pointer-events:auto;max-width:94vw;box-shadow:0 10px 40px #000a';
+  el.innerHTML = `🤝 <b>${esc(d.name)}</b> wants to join your town with their own depot. <span class="row" style="display:inline-flex;gap:6px;margin-left:6px"><button class="btn hv" data-y>Let them in</button><button class="btn" data-n>No thanks</button></span>`;
+  document.body.appendChild(el); COOP.asks.set(from, el); AU.sfx.radio();
+  const done = ok => { el.remove(); COOP.asks.delete(from); if (ok) { COOP.approved.add(d.key); letIn(from, d); } else csend({ t: 'no', why: 'The host said no this time.' }, from); };
+  el.querySelector('[data-y]').onclick = () => done(true); el.querySelector('[data-n]').onclick = () => done(false);
+  setTimeout(() => { if (COOP.asks.has(from)) done(false); }, 60000);
+}
+function letIn(from, d) {
+  const old = COOP.M.get(from), st = old && old.site !== undefined ? SITES[old.site] : freeSite(); if (old) { for (const g of old.ghosts.values()) { g.v.destroy(); if (g.tag) g.tag.remove(); } if (old.group) scene.remove(old.group); }
+  if (!st) { csend({ t: 'no', why: 'There’s no free site left in the town.' }, from); return; }
+  COOP.M.set(from, { name: d.name, key: d.key, site: st.k, fleet: 0, svc: [], ghosts: new Map() }); st.used = 'mate'; buildSiteDecor();
+  csend({ t: 'ok', site: st.k, country: CTRY.id, season: S.season, days: S.days, day: S.day, time: S.time, hostName: myName(), hostKey: COOP.hostKey }, from);
+  for (const I of INCIDENTS) if (I.status === 'wait' || I.status === 'assigned' || I.status === 'active') csend(incSpec(I), from);
+  COOP.depotT = 0; toast(`🤝 <b>${esc(d.name)}</b> is setting up a depot across town.`, 'g'); if ($('modal').querySelector('[data-stop]')) showInvite(); coopBadge(); banner('🤝 ' + esc(d.name).toUpperCase() + ' JOINED', 'Calls are shared now');
+}
+// ---- joining ----
+function joinPanel() {
+  showModal(`<div class="card narrow"><header><h2>🤝 Join a friend</h2><button class="ib" data-close>✕</button></header><div class="body">
+    <p class="muted">Ask your friend for the 4-letter code from their game (☰ Menu › 🤝 Play with friends). You get your own depot in their town and help with their calls. Your own game here is kept safe.</p>
+    <label class="muted">Your name</label><input id="cjName" maxlength="20" value="${esc(myName() === 'Player' ? '' : myName())}" placeholder="Name" style="width:100%;margin:4px 0 10px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--navy2);color:#fff;font:600 18px 'Barlow Condensed'">
+    <label class="muted">Code</label><input id="cjCode" maxlength="4" placeholder="ABCD" style="width:100%;margin:4px 0 10px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--navy2);color:#ffd400;font:800 32px 'Barlow Condensed';letter-spacing:8px;text-transform:uppercase;text-align:center">
+    <div class="row" style="justify-content:flex-end"><button class="btn hv" data-go>Join</button></div><p class="muted" id="cjMsg"></p></div></div>`, true);
+  const m = $('modal'); m.querySelector('#cjCode').focus();
+  m.querySelector('[data-go]').onclick = () => { const nm = m.querySelector('#cjName').value.trim().slice(0, 20), code = m.querySelector('#cjCode').value.trim().toUpperCase(); if (nm) { try { localStorage.setItem('sirenyard-name', nm); } catch (e) {} } if (!/^[A-Z]{4}$/.test(code)) { m.querySelector('#cjMsg').textContent = 'The code is 4 letters.'; return; } unlockAudio(); coopJoin(code); };
+}
+async function coopJoin(code) {
+  if (COOP.on) coopLeave(true);
+  try {
+    const j = await arena('join', { uid: COOP.me, name: myName(), game: GAME, mode: 'code', code });
+    Object.assign(COOP, { on: true, host: false, started: false, room: j.room, code, since: j.seq || 0, hostUid: j.host });
+    coopLoop();
+    after(0.1, () => {}); csend({ t: 'ask', name: myName(), key: kgUid(), country: CTRY.id }, 'host');
+    showModal(`<div class="card narrow"><header><h2>🤝 Knock knock…</h2></header><div class="body"><p>Asking <b>${esc((j.members || []).find(q => q.uid === j.host)?.name || 'your friend')}</b> to let you in. They need to tap <b>Let them in</b>.</p><div class="row" style="justify-content:flex-end"><button class="btn" data-cancel>Cancel</button></div></div></div>`, true);
+    $('modal').onclick = null; $('modal').querySelector('[data-cancel]').onclick = () => { closeModal(); coopLeave(true); };
+    COOP.askT = setInterval(() => { if (COOP.on && !COOP.started) csend({ t: 'ask', name: myName(), key: kgUid(), country: CTRY.id }, 'host'); else clearInterval(COOP.askT); }, 8000);
+  } catch (e) { const el = document.getElementById('cjMsg'); const msg = e.status === 404 ? 'No game with that code. Check it and try again.' : e.status === 409 ? 'That game is full.' : 'Couldn’t connect (' + esc(e.message) + '). Online play works on kevarcade.uk.'; if (el) el.textContent = msg; else toast(msg, 'r'); }
+}
+function guestStart(d) {
+  if (d.country !== CTRY.id) { // the town is built for one country when the page loads: reload into the host's
+    try { localStorage.setItem('sirenyard-coopjoin', JSON.stringify({ code: COOP.code, country: d.country })); } catch (e) {}
+    COOP.on = false; clearInterval(COOP.askT); // keep our place in the room: the same id rejoins after the reload
+    $('title').innerHTML = `<h1 style="font-size:40px">${COUNTRIES[d.country].flag} Heading to ${esc(d.hostName)}’s town…</h1>`; $('title').classList.remove('hide');
+    setTimeout(() => location.reload(), 300); return;
+  }
+  clearInterval(COOP.askT);
+  COOP.started = true; COOP.hostKey = d.hostKey; COOP.hostName = d.hostName;
+  if (STARTED) saveGame();
+  SAVE_KEY = 'sirenyard-coop-' + d.hostKey;
+  let s = loadGame(); const isNew = !s || s.season !== d.season || s.site !== d.site;
+  if (isNew) { s = newState(d.season); s.site = d.site; }
+  s.coop = 1; s.flags = s.flags || {}; s.flags.tut = 2; s.days = d.days; s.day = d.day; s.time = d.time;
+  closeModal(); startGame(s, isNew);
+  INCIDENTS.slice().forEach(I => { I.status = 'gone'; cleanupIncident(I, 0); });
+  setSite(d.site);
+  SITES.forEach(st => { if (st.used === 'mate') st.used = null; });
+  banner('🤝 ' + esc(d.hostName).toUpperCase() + '’S TOWN', 'Your own depot. Shared calls.');
+  toast(`🤝 Welcome to <b>${esc(d.hostName)}</b>’s town! Your depot is on its own site; calls are shared: send a unit first and the call is yours. ${esc(d.hostName)} sets the clock and speed.`, 'b');
+  coopBadge(); COOP.depotT = 0;
+}
+// ---- leaving ----
+function coopLeave(quiet, keepTitle) {
+  if (DEV || window.COOP_DBG) console.log('COOPDBG leave', quiet, keepTitle, new Error().stack.slice(0, 300));
+  if (!COOP.on) return;
+  csend({ t: 'bye' }); const room = COOP.room, me = COOP.me, wasGuest = !COOP.host && COOP.started;
+  const msgs = COOP.out.splice(0);
+  arena('sync', { uid: me, room, since: COOP.since, wait: 0, msgs }).catch(() => {}).finally(() => arena('leave', { uid: me, room }).catch(() => {}));
+  COOP.on = false; COOP.started = false; clearInterval(COOP.askT);
+  for (const uid of [...COOP.M.keys()]) dropMate(uid, false);
+  for (const el of COOP.asks.values()) el.remove(); COOP.asks.clear();
+  for (const I of INCIDENTS) I.claim = null;
+  coopBadge();
+  if (wasGuest && !keepTitle) { saveGame(); SAVE_KEY = 'sirenyard-v1'; STARTED = false; setTimeout(() => location.reload(), quiet ? 50 : 2500); }
+}
+function coopLost(why) {
+  if (DEV || window.COOP_DBG) console.log('COOPDBG lost', why);
+  const wasGuest = !COOP.host && COOP.started;
+  coopLeave(true, true);
+  if (wasGuest) { saveGame(); SAVE_KEY = 'sirenyard-v1'; showModal(`<div class="card narrow"><header><h2>🤝 Online game over</h2></header><div class="body"><p>${esc(why)} Your depot in that town is saved for next time.</p><div class="row" style="justify-content:flex-end"><button class="btn hv" data-ok>Back to the title</button></div></div></div>`, 'pause'); $('modal').querySelector('[data-ok]').onclick = () => location.reload(); }
+  else if (COOP.started === false && !COOP.host) { closeModal(); toast('🤝 ' + esc(why), 'r'); }
+  else toast('🤝 ' + esc(why), 'r');
+}
+function dropMate(uid, tell) {
+  const m = COOP.M.get(uid); if (!m) return;
+  for (const g of m.ghosts.values()) { g.v.destroy(); if (g.tag) g.tag.remove(); }
+  if (m.group) scene.remove(m.group);
+  if (m.site !== undefined && SITES[m.site].used === 'mate') SITES[m.site].used = null;
+  for (const k of m.posts || []) { const g = postGroups.get(k); if (g && !isPostSite(k)) { scene.remove(g); postGroups.delete(k); SITES[k].used = null; } }
+  COOP.M.delete(uid); buildSiteDecor();
+  for (const I of INCIDENTS) if (I.claim === uid) { I.claim = null; if (COOP.host) csend({ t: 'unclaim', id: I.id }); }
+  if (tell) toast(`🤝 <b>${esc(m.name)}</b> has left. Their calls are up for grabs.`, 'b');
+  coopBadge();
+}
+function coopBadge() { const b = $('bCoop'); if (!b) return; b.classList.toggle('on', COOP.on); b.textContent = '🤝'; b.title = COOP.on ? (COOP.host ? `Online game ${COOP.code}: ${COOP.M.size} friend${COOP.M.size === 1 ? '' : 's'}` : 'Online game') : 'Play with friends online'; }
+// ---- calls ----
+function incSpec(I) { return { t: 'inc', id: I.id, k: I.t, edge: I.edge, et: I.et, x: I.x, z: I.z, b: I.bld ? I.bld.id : -1, tree: I.tree ? CITY.trees.indexOf(I.tree) : -1, claim: I.claim || null, timer: I.timer }; }
+function coopNewIncident(I) { if (COOP.on && COOP.host && COOP.M.size) csend(incSpec(I)); }
+const coopOthers = I => COOP.on && !!I.claim && I.claim !== COOP.me;
+const coopSim = I => !COOP.on || I.claim === COOP.me || (COOP.host && !I.claim);
+function coopClaim(I) { // returns false if someone else has it
+  if (!COOP.on) return true;
+  if (I.claim && I.claim !== COOP.me) return false;
+  if (!I.claim) { I.claim = COOP.me; if (COOP.host) csend({ t: 'claimed', id: I.id, by: COOP.me, name: myName() }); else csend({ t: 'claim', id: I.id }, 'host'); }
+  return true;
+}
+function coopEnd(I, ok) { if (COOP.on && (I.claim === COOP.me || (COOP.host && !I.claim))) csend({ t: 'end', id: I.id, ok }); }
+function claimName(uid) { if (uid === COOP.me) return 'You'; if (!COOP.host && uid === COOP.hostUid) return COOP.hostName || 'Host'; const m = COOP.M.get(uid); return m ? m.name : 'A friend'; }
+// ---- messages ----
+function onMsg(from, d) {
+  if (!d || typeof d !== 'object') return;
+  if ((DEV || window.COOP_DBG) && d.t !== 'v' && d.t !== 'clk' && d.t !== 'd') console.log('COOPDBG msg', d.t, JSON.stringify(d).slice(0, 120));
+  switch (d.t) {
+    case 'ask': if (COOP.host) askHost(from, d); break;
+    case 'ok': if (!COOP.host && !COOP.started) guestStart(d); break;
+    case 'no': if (!COOP.host) { closeModal(); coopLeave(true, true); toast('🤝 ' + esc(d.why || 'They said no.'), 'r'); } break;
+    case 'inc': if (!COOP.host && COOP.started && !INCIDENTS.some(I => I.id === d.id)) { const I = spawnIncident(d.k, d); if (I) { I.claim = d.claim || null; I.timer = d.timer || 0; } } break;
+    case 'claim': if (COOP.host) { const I = INCIDENTS.find(q => q.id === d.id); if (!I) break; if (!I.claim) I.claim = from; csend({ t: 'claimed', id: I.id, by: I.claim }); if (I.claim !== COOP.me) recallFrom(I); ui.calls(); } break;
+    case 'claimed': { const I = INCIDENTS.find(q => q.id === d.id); if (!I) break; I.claim = d.by; if (d.by !== COOP.me) { recallFrom(I); if (I.status === 'assigned' && !I.units.length) I.status = 'wait'; } ui.calls(); break; }
+    case 'unclaim': { const I = INCIDENTS.find(q => q.id === d.id); if (I && I.claim !== COOP.me) I.claim = null; ui.calls(); break; }
+    case 'end': { const I = INCIDENTS.find(q => q.id === d.id); if (I && I.claim !== COOP.me && I.status !== 'done' && I.status !== 'failed' && I.status !== 'gone') { I.status = d.ok ? 'done' : 'failed'; recallFrom(I); cleanupIncident(I, 4); ui.calls(); if (d.ok && from !== COOP.me) ui.radio(`🤝 ${esc(claimName(from))} sorted the ${I.T.name.toLowerCase()}.`); } break; }
+    case 'v': mateVehicles(from, d.vs || []); break;
+    case 'd': mateDepot(from, d); break;
+    case 'clk': if (!COOP.host && COOP.started) clockFromHost(d); break;
+    case 'bye': if (COOP.host) dropMate(from, true); else if (from === COOP.hostUid) coopLost('The host closed the online game.'); else dropMate(from, true); break;
+  }
+}
+function recallFrom(I) { for (const v of I.units.slice()) { I.units = I.units.filter(u => u !== v); if (v.inc === I) { v.inc = null; if (v.state === 'boarding' || v.state === 'leaving') continue; if (v.state === 'onscene') clearUnit(v); else goHome(v); } } }
+function clockFromHost(d) {
+  if (d.day > S.day) { S.time = 1439.99; } else if (Math.abs(d.time - S.time) > 4 || d.day < S.day) { S.time = d.time; }
+  if (d.day < S.day) S.day = d.day;
+  if (d.spd !== SPEED) { SPEED = d.spd; document.querySelectorAll('#spd button').forEach(b => b.classList.toggle('on', +b.dataset.s === SPEED)); }
+}
+// ---- other players' vehicles and depots ----
+const MATE_TAG = new Map();
+function mateVehicles(from, vs) {
+  let m = COOP.M.get(from);
+  if (!m) { if (COOP.host) return; m = { name: 'Friend', ghosts: new Map() }; COOP.M.set(from, m); }
+  const seen = new Set();
+  for (const [id, t, x, z, h, l] of vs) {
+    if (!VEH[t]) continue; seen.add(id);
+    let g = m.ghosts.get(id);
+    if (!g) { const v = new Veh({ id: -id, t, lvl: 0, dmg: 0 }); v.setPose(x, z, h); v.mode = 'ghost'; g = { v, tx: x, tz: z, th: h }; m.ghosts.set(id, g); }
+    g.tx = x; g.tz = z; g.th = h; g.v.lights = !!l; g.seen = TIME;
+  }
+  for (const [id, g] of m.ghosts) if (!seen.has(id)) { g.v.destroy(); if (g.tag) g.tag.remove(); m.ghosts.delete(id); }
+}
+function mateDepot(from, d) {
+  let m = COOP.M.get(from);
+  if (!m) { if (COOP.host) return; m = { name: d.name, ghosts: new Map() }; COOP.M.set(from, m); }
+  Object.assign(m, { name: d.name, site: d.site, fleet: d.fleet, svc: d.svc, lvl: d.lvl, posts: d.posts || [] });
+  if (!COOP.host && from === COOP.hostUid) COOP.hostName = d.name;
+  const sig = JSON.stringify([d.site, d.stage, d.blds, d.posts]);
+  if (m.sig === sig) return; m.sig = sig;
+  if (m.group) scene.remove(m.group);
+  const st = SITES[d.site]; if (!st || st === SITE) return;
+  if (st.used !== 'post' || !isPostSite(st.k)) st.used = 'mate';
+  const g = new THREE.Group(), ox = st.x - 36, oz = st.z - 36, stg = LOT_STAGES[d.stage || 0];
+  const x0 = ox + stg.c[0] * 3, x1 = ox + (stg.c[1] + 1) * 3, z0 = oz + stg.r[0] * 3, z1 = oz + (stg.r[1] + 1) * 3;
+  const pad = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), lam(0xa7a59e)); pad.rotation.x = -Math.PI / 2; pad.position.set((x0 + x1) / 2, 0.03, (z0 + z1) / 2); pad.receiveShadow = true; g.add(pad);
+  for (const [t, c, r, rot, col] of d.blds || []) {
+    if (!BLD[t]) continue;
+    const T = BLD[t], wx = rot % 2 ? T.d : T.w, wz = rot % 2 ? T.w : T.d, x = ox + (c + wx / 2) * 3, z = oz + (r + wz / 2) * 3;
+    if (t === 'bay') { const ln = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(wx * 3 - 0.3, wz * 3 - 0.3)), new THREE.LineBasicMaterial({ color: 0xf4f4ee })); ln.rotation.x = -Math.PI / 2; ln.position.set(x, 0.05, z); g.add(ln); continue; }
+    const mesh = makeDepotBuilding(t, col || 0xe8ecf0); mesh.position.set(x, 0, z); mesh.rotation.y = rot * Math.PI / 2; g.add(mesh);
+  }
+  const sg = signMesh((d.name || 'FRIEND').toUpperCase() + '’S DEPOT', 6, 1.1, '#18a35e', '#fff'); sg.position.set(st.x + 9, 2.6, st.gz - 1.5); const sb = sg.clone(); sb.rotation.y = Math.PI; sb.position.z -= 0.02; g.add(sg, sb);
+  scene.add(g); m.group = g;
+  for (const k of d.posts || []) if (!postGroups.has(k)) buildPost({ k });
+  buildSiteDecor(); if (MAP2D.base) MAP2D.base = null;
+}
+function coopFrame(dt) {
+  if (!COOP.on) return;
+  for (const m of COOP.M.values()) for (const g of m.ghosts.values()) {
+    const v = g.v, k = Math.min(1, dt * 6), ox = v.x, oz = v.z;
+    v.x = lerp(v.x, g.tx, k); v.z = lerp(v.z, g.tz, k); v.h += angWrap(g.th - v.h) * k;
+    if (dist(v.x, v.z, g.tx, g.tz) > 30) { v.x = g.tx; v.z = g.tz; }
+    v.vx = dt > 0 ? dist(ox, oz, v.x, v.z) / dt : 0; v.updateMesh(dt, TIME);
+    if (!g.tag) { g.tag = document.createElement('div'); g.tag.className = 'tagv'; g.tag.style.color = '#9dffc8'; $('marks').appendChild(g.tag); }
+    const p = toScreen(v.x, v.T.len > 7 ? 4.6 : 3.4, v.z), show = p.ok && !PLAYER && CAM.dist < 260 && !MAPV;
+    g.tag.style.display = show ? '' : 'none'; if (show) { g.tag.style.left = p.x + 'px'; g.tag.style.top = p.y + 'px'; const t = `🤝 ${m.name}: ${v.T.emoji}`; if (g.tag.textContent !== t) g.tag.textContent = t; }
+  }
+  if (!COOP.started) return;
+  COOP.sendT -= dt; COOP.depotT -= dt; COOP.clkT -= dt;
+  if (COOP.sendT <= 0) {
+    COOP.sendT = 0.25;
+    const vs = VEHS.filter(v => v.mode !== 'park' || v.state !== 'home').map(v => [v.id, v.rec.t, +v.x.toFixed(1), +v.z.toFixed(1), +v.h.toFixed(2), v.lights ? 1 : 0]);
+    const sig = JSON.stringify(vs); COOP.vN = (COOP.vN || 0) + 1; if (sig !== COOP.lastSig || COOP.vN % 8 === 0) { COOP.lastSig = sig; csend({ t: 'v', vs }, 'all', 'v'); }
+  }
+  if (COOP.depotT <= 0) {
+    COOP.depotT = 5;
+    csend({ t: 'd', name: myName(), site: SITE.k, stage: S.lot, blds: S.blds.map(b => [b.t, b.c, b.r, b.rot, b.col || 0]), posts: (S.posts || []).map(p => p.k), svc: [...new Set(VEHS.map(v => v.T.svc))], fleet: VEHS.length, lvl: S.lvl }, 'all', 'd');
+  }
+  if (COOP.host && COOP.clkT <= 0) { COOP.clkT = 1; csend({ t: 'clk', time: S.time, day: S.day, spd: MODAL === 'pause' ? 0 : SPEED }, 'all', 'clk'); }
+}
+// boot: finish a join that needed the host's country
+(() => { let cj = null; try { cj = JSON.parse(localStorage.getItem('sirenyard-coopjoin') || 'null'); localStorage.removeItem('sirenyard-coopjoin'); } catch (e) {} if (cj && cj.code) setTimeout(() => coopJoin(cj.code), 700); })();
 // ==== STATE / SAVE ====
 let S = null;
 let NIGHT = 0, SPEED = 1, PAUSED = false, TIME = 0, MODAL = false, STARTED = false;
-function newState() {
+function newState(mode = 1) {
+  const Sd = SEASONS[mode];
   return {
-    v: 1, country: CTRY.id, money: 25000, rep: 0, lvl: 1, day: 1, time: 8 * 60, lot: 0, nextId: 10,
+    v: 1, country: CTRY.id, season: mode, days: Sd ? Sd.days : 0, repStart: 0, money: 25000, rep: 0, lvl: 1, day: 1, time: 8 * 60, lot: 0, nextId: 10,
     blds: [{ id: 1, t: 'office', c: 13, r: 13, rot: 0, col: 0xe8ecf0 }, { id: 2, t: 'bay', c: 8, r: 14, rot: 0 }, { id: 3, t: 'bay', c: 9, r: 14, rot: 0 }, { id: 4, t: 'planter', c: 16, r: 17, rot: 0 }],
     vehs: [{ id: 5, t: 'patrol', bay: 2, lvl: 0, dmg: 0, duty: 'base', call: 'Bravo 1' }],
     staff: [], cands: [], auto: { police: false, medic: false, fire: false },
+    ...(mode === 2 ? { money: 60000, rep: LEVELS[3], lvl: 4, lot: 1 } : {}),
     stats: { jobs: 0, arrests: 0, saves: 0, fires: 0, earned: 0, fails: 0, dayEarned: 0, dayJobs: 0 }, flags: { tut: 1 }, sent: 0, best: 0,
   };
 }
@@ -3690,6 +4268,7 @@ function saveGame() {
 let lotDirtySave = false;
 function loadGame() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1) return s; } catch (e) {} return null; }
 function clearWorld() {
+  clearPosts();
   for (const v of VEHS) v.destroy(); VEHS.length = 0;
   for (const p of STAFF.values()) p.a.remove(); STAFF.clear();
   depotGroup.clear(); for (const b of LOT.blds.values()) { if (b.box) colRemove(b.box); if (b.boxes) b.boxes.forEach(colRemove); } LOT.blds.clear(); LOT.occ.fill(0);
@@ -3699,7 +4278,7 @@ function clearWorld() {
 }
 function startGame(s, isNew) {
   clearWorld(); S = s; S.flags = S.flags || {}; S.auto = S.auto || { police: false, medic: false, fire: false };
-  setSite(S.site || 0); MAP2D.base = null; buildSiteDecor();
+  setSite(S.site || 0); MAP2D.base = null; clearPosts(); for (const p of S.posts || []) buildPost(p); buildSiteDecor();
   drawLotBase(); buildFence();
   for (const r of S.blds) spawnBuilding(r, false);
   composeLot();
@@ -3707,17 +4286,19 @@ function startGame(s, isNew) {
   buildStation(); pol();
   if (isNew) { for (let i = 0; i < 2; i++) { const c = makeCandidate(); c.role = 'officer'; c.lvl = 1; c.wage = ROLES.officer.wage; c.trait = i ? 'sprint' : 'steady'; c.id = nid(); S.staff.push(c); } S.cands = [0, 1, 2, 3].map(makeCandidate); }
   for (const r of S.staff) spawnStaff(r);
+  if (isNew) seasonSetup();
   STARTED = true; spawnT = isNew ? 7 : 15;
   ui.show();
   CAM.tx = CAM.gx = SITE.x; CAM.tz = CAM.gz = SITE.z + 18; CAM.dist = CAM.gd = 85; CAM.pitch = CAM.gp = 0.9; CAM.yaw = CAM.gy = 0.5;
-  if (isNew) { after(1.2, () => banner('DAY 1', 'Your first shift starts now')); after(2.5, () => toast('👋 Welcome to <b>Siren Yard</b>! This is your depot: one patrol car, two officers and an office. A call will come in shortly…', 'b')); after(8, () => { if (S.flags.tut === 1) spawnIncident('theft'); }); }
-  else toast('Welcome back. Day ' + S.day + '.', 'b');
+  if (isNew && S.season === 2) { after(1.2, () => banner('SEASON 2', 'All hands: ' + SEASONS[2].days + ' days')); after(2.5, () => toast('🚒 Season 2: you start with a patrol car, an ambulance and a fire engine. The big calls need all three. Open <b>outposts</b> across town (BUILD) to get there quicker.', 'b')); }
+  else if (isNew) { after(1.2, () => banner(S.season ? 'SEASON 1 · DAY 1' : 'DAY 1', S.season ? 'You have ' + S.days + ' days. Make them count!' : 'Your first shift starts now')); after(2.5, () => toast('👋 Welcome to <b>Siren Yard</b>! This is your depot: one patrol car, two officers and an office. A call will come in shortly…', 'b')); after(8, () => { if (S.flags.tut === 1) spawnIncident('theft'); }); }
+  else { toast('Welcome back. Day ' + S.day + '.', 'b'); if (S.season && S.flags.seasonOver) after(1.2, seasonEnd); }
   saveGame();
 }
 function addVehicle(r) {
   const v = new Veh(r); VEHS.push(v);
   const b = LOT.blds.get(r.bay);
-  if (b) { const bi = bayInfo(b); v.setPose(bi.park.x, bi.park.z, bi.park.h); } else v.setPose(SITE.x, SITE.z + 30, -Math.PI / 2);
+  if (r.post) postPark(v); else if (b) { const bi = bayInfo(b); v.setPose(bi.park.x, bi.park.z, bi.park.h); } else v.setPose(SITE.x, SITE.z + 30, -Math.PI / 2);
   v.updateMesh(0, 0); return v;
 }
 // ---- reputation ----
@@ -3732,6 +4313,7 @@ function addRep(n) {
     for (const st of LOT_STAGES) if (st.lvl === S.lvl) un.push('📐 More land to buy');
     banner('LEVEL ' + S.lvl, un.length ? 'Unlocked: ' + un.join(' · ') : 'Reputation rising'); AU.sfx.fanfare();
     if (S.lvl === 2) after(4, () => toast('🚑 You can now run <b>ambulances</b>. Buy one in FLEET and hire paramedics in STAFF.', 'g'));
+    if (S.lvl === DESK_LVL) after(9, () => toast('🗂️ Your <b>desk sergeant</b> can now send units for you. Switch it on in <b>CONTROL</b>, then just watch (try 📺 TV mode).', 'g'));
     if (S.lvl === 3) after(4, () => toast('📡 Build a <b>Control room</b> and hire a dispatcher to send units for you, and set cars on patrol.', 'g'));
     if (S.lvl === 4) after(4, () => toast('🚒 Fire engines unlocked. They need a <b>garage</b> and firefighters.', 'g'));
   }
@@ -3768,9 +4350,12 @@ function endDay() {
   S.money -= wages + upkeep; const earned = S.stats.earned - (S.stats.dayStart || 0), jobs = S.stats.jobs - (S.stats.dayJobsStart || 0);
   S.stats.dayStart = S.stats.earned; S.stats.dayJobsStart = S.stats.jobs;
   const day = S.day; S.day++;
+  const over = S.season && S.day > S.days;
   S.cands = [0, 1, 2, 3].map(makeCandidate);
   for (const v of VEHS) if (v.state === 'home' && countB('workshop')) v.rec.dmg = Math.max(0, (v.rec.dmg || 0) - 50);
   saveGame(); submitScore();
+  if (over) { seasonEnd(); return; }
+  if (S.season && S.day === S.days) after(1, () => toast(`⏳ Last day of ${SEASONS[S.season].name}! Your score is counted at midnight.`, 'b'));
   showModal(`<div class="card narrow"><header><h2>📋 Day ${day} report</h2></header><div class="body">
     <div class="grid" style="grid-template-columns:1fr 1fr">
       <div class="sc"><div class="sub">Jobs done</div><div class="nm">${jobs}</div></div>
@@ -3780,11 +4365,12 @@ function endDay() {
     </div>
     <p class="muted" style="margin-top:10px">Station reputation: <b>${S.rep}</b> (level ${S.lvl}). New people are looking for jobs in STAFF.</p>
     ${S.money < 0 ? '<p style="color:#ffc2c7">⚠️ You are in the red. Take more calls, or sell something you don’t use.</p>' : ''}
+    ${S.season ? `<p class="muted">${SEASONS[S.season].name}: day ${S.day} of ${S.days} next. Score so far: <b>${seasonScore().total.toLocaleString()}</b></p>` : ''}
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="btn hv" data-close>Start day ${S.day}</button></div></div></div>`, true);
   AU.sfx.fanfare();
 }
 function submitScore() {
-  if (!window.KGScores || DEV || S.flags.tested) return;
+  if (!window.KGScores || DEV || S.flags.tested || S.season) return;
   const sc = S.best || S.rep; if (sc <= (S.sent || 0) || sc < 50) return;
   const meta = { day: S.day, lvl: S.lvl, jobs: S.stats.jobs, fleet: VEHS.length, staff: STAFF.size };
   if (KGScores.getName()) { KGScores.submit(GAME, 'rating', sc, meta); S.sent = sc; }
@@ -3837,7 +4423,7 @@ const ui = {
     $('mny').textContent = money(S.money); $('mny').style.color = S.money < 0 ? '#ff8a95' : '#7dffb5';
     $('lvl').textContent = S.lvl; $('repbar').firstElementChild.style.width = (lvlFrac() * 100).toFixed(1) + '%';
     const hh = Math.floor(S.time / 60), mm = Math.floor(S.time % 60);
-    $('clk').textContent = `${innerWidth < 500 ? 'D' : 'Day '}${S.day} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}${innerWidth < 500 ? '' : NIGHT > 0.5 ? ' 🌙' : ' ☀️'}`;
+    $('clk').textContent = `${innerWidth < 500 ? 'D' : 'Day '}${S.season ? Math.min(S.day, S.days) + '/' + S.days : S.day} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}${innerWidth < 500 ? '' : NIGHT > 0.5 ? ' 🌙' : ' ☀️'}`;
   },
   onIncident(I) {
     const el = document.createElement('div'); el.className = 'mk';
@@ -3851,9 +4437,9 @@ const ui = {
     if (!S) return;
     const list = INCIDENTS.filter(I => I.status !== 'gone');
     $('callN').textContent = list.filter(I => I.status !== 'done' && I.status !== 'failed').length;
-    $('autoTag').classList.toggle('hide', !(dispatcher() && Object.values(S.auto).some(Boolean)));
+    $('autoTag').classList.toggle('hide', !(autoReady() && Object.values(S.auto).some(Boolean)));
     if (!list.length) { if (this.callsSig !== 'none') $('callList').innerHTML = '<div class="empty">All quiet. 📻<br>Calls will appear here.</div>'; this.callsSig = 'none'; return; }
-    const sig = list.map(I => [I.id, I.status, I.units.map(u => u.id + u.state).join(), SEL && SEL.ref === I ? 1 : 0].join(':')).join('|');
+    const sig = list.map(I => [I.id, I.status, I.claim || '', I.units.map(u => u.id + u.state).join(), SEL && SEL.ref === I ? 1 : 0].join(':')).join('|');
     if (sig === this.callsSig) {
       for (const el of $('callList').children) { const I = list.find(q => q.id == el.dataset.i); if (!I) continue; const left = I.T.tpl === 'pursuit' ? I.escape / I.T.limit : 1 - I.timer / I.T.limit; const tm = el.querySelector('.tm'); if (tm) tm.style.width = clamp(left, 0, 1) * 100 + '%'; el.classList.toggle('urgent', left < 0.3 && !I.units.length); }
       return;
@@ -3862,7 +4448,7 @@ const ui = {
     $('callList').innerHTML = list.map(I => {
       const need = Object.entries(I.T.need).map(([s, n]) => { const have = I.units.filter(u => u.T.svc === s).length; return `<i class="${have >= n ? 'ok' : ''}">${SVC[s].emoji} ${have}/${n}</i>`; }).join('');
       const left = I.T.tpl === 'pursuit' ? I.escape / I.T.limit : 1 - I.timer / I.T.limit;
-      const st = I.status === 'done' ? '✅ Done' : I.status === 'failed' ? '❌ Failed' : I.units.some(u => u.state === 'onscene') ? 'On scene' : I.units.length ? 'Units en route' : 'Waiting';
+      const st = coopOthers(I) && I.status !== 'done' && I.status !== 'failed' ? '🤝 ' + esc(claimName(I.claim)) : I.status === 'done' ? '✅ Done' : I.status === 'failed' ? '❌ Failed' : I.units.some(u => u.state === 'onscene') ? 'On scene' : I.units.length ? 'Units en route' : 'Waiting';
       return `<div class="call ${SEL && SEL.ref === I ? 'sel' : ''} ${left < 0.3 && !I.units.length ? 'urgent' : ''}" data-i="${I.id}"><div class="t"><span>${I.T.icon}</span><span>${I.T.name}</span><span>${st}</span></div><div class="s">${whereText(I)} · ${Math.round(dist(I.x, I.z, SITE.x, SITE.z))} m from base</div><div class="need">${need}</div>${I.status === 'wait' || I.status === 'assigned' || I.status === 'active' ? `<div class="tm" style="width:${clamp(left, 0, 1) * 100}%"></div>` : ''}</div>`;
     }).join('');
     for (const el of $('callList').children) el.onclick = () => { const I = INCIDENTS.find(q => q.id == el.dataset.i); if (I) selectIncident(I); };
@@ -3881,7 +4467,7 @@ const ui = {
       el.classList.toggle('urgent', left < 0.3 && !onsc && I.status !== 'done');
       el.classList.toggle('att', onsc || I.status === 'done');
       const arc = el.querySelector('.arc'); arc.style.strokeDashoffset = (157 * (1 - clamp(I.reached !== undefined && I.t !== 'pursuit' ? 1 : left, 0, 1))).toFixed(1);
-      let lbl = I.status === 'done' ? '✅ Sorted' : I.status === 'failed' ? '❌ Failed' : '';
+      let lbl = I.status === 'done' ? '✅ Sorted' : I.status === 'failed' ? '❌ Failed' : coopOthers(I) ? '🤝 ' + claimName(I.claim) : '';
       if (!lbl) {
         if (I.fire && I.reached !== undefined) lbl = `🔥 ${Math.round(I.fire.int * 100)}%`;
         else if (I.pat && I.pat.st === 'down' && I.pat.prog > 0) lbl = `❤️ ${Math.round(I.pat.prog * 100)}%`;
@@ -3945,6 +4531,7 @@ function renderCtx(force) {
       return `<div class="vopt"><span style="font-size:20px">${v.T.emoji}</span><div class="grow"><div class="nm">${unitName(v)}</div><div class="row">${st}${crewTag}${v.rec.dmg > 50 ? '<span class="tag r">Damaged</span>' : ''}</div></div>${assigned ? (v.mode === 'ai' && v.state === 'enroute' ? `<button class="btn" data-drive="${v.id}">🎮 Drive</button>` : '') : `<button class="btn hv" data-send="${v.id}" ${can ? '' : 'disabled'}>Send</button>`}</div>`;
     }).join('') || `<div class="muted">You have no ${Object.keys(I.T.need).map(s => SVC[s].name.toLowerCase()).join(' or ')} vehicles yet. Buy one in FLEET.</div>`;
     const left = I.T.tpl === 'pursuit' ? 'Catch it before it gets away' : I.reached !== undefined ? 'Crew on scene' : `Get there within ${Math.round(I.T.limit / 10) * 10} s`;
+    if (coopOthers(I)) { html = `<h4>${I.T.icon} ${I.T.name}<button class="btn" data-zoom style="padding:3px 9px;font-size:14px;margin-left:auto">📍 Show me</button><button class="x" data-x style="margin-left:0">✕</button></h4><div class="muted">🤝 <b>${esc(claimName(I.claim))}</b>\u2019s depot has taken this call. Their vehicles are on it.</div>`; } else
     html = `<h4>${I.T.icon} ${I.T.name}<span class="tag">${needText(I.T.need)}</span><button class="btn" data-zoom style="padding:3px 9px;font-size:14px;margin-left:auto">📍 Show me</button><button class="x" data-x style="margin-left:0">✕</button></h4><div class="muted">${I.T.blurb} · ${left} · Pays about ${money(I.T.pay * (I.T.brawl ? I.sus.length : 1))}</div><div class="vlist">${rows}</div>`;
   } else if (SEL.kind === 'veh') {
     const v = SEL.ref, crew = v.state === 'home' ? [] : crewOf(v);
@@ -4031,10 +4618,12 @@ function renderBuildBar() {
   const nx = LOT_STAGES[S.lot + 1];
   let h = '';
   if (nx) h += `<button class="bcard ${S.lvl < nx.lvl ? 'lock' : ''}" data-land><b>📐</b><span class="nm">Buy more land</span><span class="c">${money(nx.cost)}</span>${S.lvl < nx.lvl ? `<span class="lk">🔒 Level ${nx.lvl}</span>` : ''}</button>`;
+  if (S.season !== 1) h += `<button class="bcard ${S.lvl < POST_LVL ? 'lock' : ''}" data-posts><b>🏥</b><span class="nm">Outposts</span><span class="c">${money(POST_COST)}</span>${S.lvl < POST_LVL ? `<span class="lk">🔒 Level ${POST_LVL}</span>` : `<span class="lk">${(S.posts || []).length} open</span>`}</button>`;
   for (const k of BUILD_ORDER) { const T = BLD[k], lock = T.lvl > S.lvl; h += `<button class="bcard ${BUILD === k ? 'on' : ''} ${lock ? 'lock' : ''}" data-b="${k}" title="${esc(T.desc || '')}"><b>${T.emoji}</b><span class="nm">${T.name}</span><span class="c">${money(T.cost)}</span>${lock ? `<span class="lk">🔒 Level ${T.lvl}</span>` : `<span class="lk">${T.w}×${T.d}</span>`}</button>`; }
   $('buildbar').innerHTML = h;
   $('buildbar').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { const k = b.dataset.b; if (BLD[k].lvl > S.lvl) { toast(`🔒 ${BLD[k].name} unlocks at level ${BLD[k].lvl}.`); return; } BUILD = BUILD === k ? null : k; ghost.set(BUILD); renderBuildBar(); hint(BUILD ? (TOUCH ? 'Tap the yard to place · ' : 'Click to place · R to turn · right-click to stop · ') + BLD[BUILD].desc : ''); });
   const L = $('buildbar').querySelector('[data-land]'); if (L) L.onclick = buyLand;
+  const PB = $('buildbar').querySelector('[data-posts]'); if (PB) PB.onclick = postsPanel;
 }
 function hint(t) { const h = $('hint'); h.textContent = t; h.classList.toggle('hide', !t); }
 function buyLand() {
@@ -4105,7 +4694,7 @@ function staffPanel(tab) {
   m.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => staffPanel(b.dataset.tab));
   m.querySelectorAll('[data-hire]').forEach(b => b.onclick = () => {
     const c = S.cands[+b.dataset.hire]; if (S.money < c.fee) return noMoney();
-    S.money -= c.fee; c.id = nid(); S.staff.push(c); S.cands.splice(+b.dataset.hire, 1); spawnStaff(c); AU.sfx.buy(); toast(`${ROLES[c.role].emoji} <b>${esc(c.name)}</b> joined the team.`, 'g'); saveGame(); staffPanel('hire');
+    S.money -= c.fee; c.id = nid(); S.staff.push(c); S.cands.splice(+b.dataset.hire, 1); spawnStaff(c); topUpPosts(); AU.sfx.buy(); toast(`${ROLES[c.role].emoji} <b>${esc(c.name)}</b> joined the team.`, 'g'); saveGame(); staffPanel('hire');
   });
   m.querySelectorAll('[data-kit]').forEach(b => b.onclick = () => {
     const [id, k] = b.dataset.kit.split(':'), p = STAFF.get(+id), it = KIT[p.rec.role].find(q => q.id === k);
@@ -4123,7 +4712,7 @@ function freeBay(t) {
 function fleetPanel(tab) {
   let body = `<div class="tabs"><button data-tab="own" class="${tab === 'own' ? 'on' : ''}">🚓 Your vehicles (${VEHS.length})</button><button data-tab="buy" class="${tab === 'buy' ? 'on' : ''}">🛒 Buy</button></div>`;
   if (tab === 'own') {
-    body += '<div class="grid">' + VEHS.map(v => `<div class="sc"><div class="hd"><div class="av">${v.T.emoji}</div><div style="flex:1"><div class="nm">${unitName(v)}</div><div class="sub">${v.T.name} · Level ${(v.rec.lvl || 0) + 1}</div></div><span class="tag">${stateName(v)}</span></div>${bars(v)}<div class="sub" style="min-height:16px">${upkeepWhy(v) || ''}</div><div class="row"><button class="btn" data-sel="${v.id}">📍 Show</button><button class="btn" data-drive="${v.id}" ${v.state === 'home' || v.mode === 'ai' ? '' : 'disabled'}>🎮 Drive</button><button class="btn red" data-sellv="${v.id}" ${v.state === 'home' ? '' : 'disabled'}>Sell ${money(v.T.cost * 0.4)}</button></div></div>`).join('') + '</div>';
+    body += '<div class="grid">' + VEHS.map(v => `<div class="sc"><div class="hd"><div class="av">${v.T.emoji}</div><div style="flex:1"><div class="nm">${unitName(v)}</div><div class="sub">${v.T.name} · Level ${(v.rec.lvl || 0) + 1}</div></div><span class="tag">${stateName(v)}</span></div>${bars(v)}<div class="sub" style="min-height:16px">${upkeepWhy(v) || ''}</div>${(S.posts || []).length && (v.T.svc === 'medic' || v.T.svc === 'fire') ? `<div class="row" style="margin:2px 0 6px"><span class="sub">Base:</span><div class="seg">${[0, ...S.posts.map(p => p.k)].map(k => `<button data-base="${v.id}:${k}" class="${(v.rec.post || 0) === k ? 'on' : ''}" ${v.state === 'home' ? '' : 'disabled'}>${k ? '🏥 ' + POST_NAMES[k] : '🏠 Depot'}</button>`).join('')}</div></div>` : ''}<div class="row"><button class="btn" data-sel="${v.id}">📍 Show</button><button class="btn" data-drive="${v.id}" ${v.state === 'home' || v.mode === 'ai' ? '' : 'disabled'}>🎮 Drive</button><button class="btn red" data-sellv="${v.id}" ${v.state === 'home' ? '' : 'disabled'}>Sell ${money(v.T.cost * 0.4)}</button></div></div>`).join('') + '</div>';
   } else {
     body += '<div class="grid">' + Object.entries(VEH).filter(([k, T]) => !T.hidden).map(([k, T]) => {
       const lock = T.lvl > S.lvl, bay = freeBay(k);
@@ -4138,6 +4727,7 @@ function fleetPanel(tab) {
   m.querySelectorAll('[data-drive]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.drive); closeModal(); startDrive(v); });
   m.querySelectorAll('[data-sellv]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.sellv); S.money += v.T.cost * 0.4; v.destroy(); VEHS.splice(VEHS.indexOf(v), 1); S.vehs = S.vehs.filter(r => r.id !== v.id); AU.sfx.cash(); saveGame(); fleetPanel('own'); });
   m.querySelectorAll('[data-buy]').forEach(b => b.onclick = () => buyVehicle(b.dataset.buy));
+  m.querySelectorAll('[data-base]').forEach(b => b.onclick = () => { const [id, k] = b.dataset.base.split(':'), v = VEHS.find(q => q.id == id); moveVehicle(v, +k); fleetPanel('own'); });
 }
 function buyVehicle(t) {
   const T = VEH[t], bay = freeBay(t); if (!bay) return; if (S.money < T.cost) return noMoney();
@@ -4150,13 +4740,12 @@ function buyVehicle(t) {
   if (have < T.crew[0]) after(3, () => toast(`It needs ${T.crew[0]} ${ROLES[need].name.toLowerCase()}${T.crew[0] > 1 ? 's' : ''} to go out. Hire them in STAFF.`, 'r'));
 }
 function controlPanel() {
-  const hasCR = countB('control') > 0, d = dispatcher();
+  const hasCR = countB('control') > 0, d = dispatcher(), can = autoReady();
   const svcs = Object.keys(SVC).filter(s => VEHS.some(v => v.T.svc === s) || s === 'police');
   let body = '';
-  if (!hasCR) body += `<p>📡 Build a <b>Control room</b> (unlocks at level 3) to automate dispatch and send police cars on patrol.</p>`;
-  else if (!d) body += `<p>Hire a <b>dispatcher</b> in STAFF to man the control room. Then you can turn on auto-dispatch here.</p>`;
+  if (!hasCR || !d) body += S.lvl >= DESK_LVL ? `<p>🗂️ Your <b>desk sergeant</b> can send units for you, after about ${DESK_DELAY} seconds and only to calls they can reach. ${!hasCR ? 'Build a <b>Control room</b> (level 3) and hire a dispatcher' : 'Hire a <b>dispatcher</b> for the control room'} to send them much quicker, and to put police cars on patrol.</p>` : `<p>🗂️ At level ${DESK_LVL} your desk sergeant can start sending units for you. Later a <b>Control room</b> with a dispatcher does it quicker.</p>`;
   else body += `<p class="muted">🎧 <b>${esc(d.rec.name)}</b> (level ${d.rec.lvl}) is on the desk and sends units after about ${Math.max(1, 9 - d.rec.lvl * 0.9 - (d.rec.kit.headset ? 2 : 0)).toFixed(0)} seconds. You can still send units yourself at any time.</p>`;
-  body += '<h5>AUTO-DISPATCH</h5><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">' + svcs.map(s => `<div class="tog" data-auto="${s}" style="cursor:${hasCR && d ? 'pointer' : 'not-allowed'};opacity:${hasCR && d ? 1 : 0.5}"><div class="sw2 ${S.auto[s] ? 'on' : ''}"></div><div><b>${SVC[s].emoji} ${SVC[s].name}</b><div class="muted">${S.auto[s] ? 'Dispatcher sends units' : 'You send units'}</div></div></div>`).join('') + '</div>';
+  body += '<h5>AUTO-DISPATCH</h5><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">' + svcs.map(s => `<div class="tog" data-auto="${s}" style="cursor:${can ? 'pointer' : 'not-allowed'};opacity:${can ? 1 : 0.5}"><div class="sw2 ${S.auto[s] ? 'on' : ''}"></div><div><b>${SVC[s].emoji} ${SVC[s].name}</b><div class="muted">${S.auto[s] ? (d && hasCR ? 'Dispatcher sends units' : 'Desk sergeant sends units') : 'You send units'}</div></div></div>`).join('') + '</div>';
   body += '<h5>DUTIES</h5><p class="muted">Police cars on <b>patrol</b> drive around town and are often closer when a call comes in. <b>Reserve</b> units are never sent automatically.</p><div class="vlist" style="max-height:none">' + VEHS.filter(v => v.T.svc === 'police').map(v => `<div class="vopt"><span style="font-size:20px">${v.T.emoji}</span><div class="grow"><div class="nm">${unitName(v)}</div><span class="tag">${stateName(v)}</span></div><div class="seg">${['base', 'patrol', 'reserve'].map(d => `<button data-duty="${v.id}:${d}" class="${(v.rec.duty || 'base') === d ? 'on' : ''}" ${!hasCR && d === 'patrol' ? 'disabled' : ''}>${{ base: '🏠 Base', patrol: '🔁 Patrol', reserve: '⛔ Reserve' }[d]}</button>`).join('')}</div></div>`).join('') + '</div>';
   const P = pol(), segp = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-pol="${k}:${v}" class="${P[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   body += `<h5>UPKEEP</h5><p class="muted">Vehicles look after themselves on the way back from jobs. They use the depot’s ⛽ pump, 🫧 wash bay and 🔧 workshop, or your 🧽 cleaners and 🔧 mechanics. If the depot can’t help, they drive to the town service station, which costs more. Choose when they go:</p>
@@ -4169,7 +4758,7 @@ function controlPanel() {
   body += `<h5>STATION RECORD</h5><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${[['Jobs done', S.stats.jobs], ['Arrests', S.stats.arrests], ['Hospital runs', S.stats.saves], ['Fires out', S.stats.fires], ['Missed calls', S.stats.fails], ['Earned', money(S.stats.earned)]].map(([a, b]) => `<div class="sc"><div class="sub">${a}</div><div class="nm">${b}</div></div>`).join('')}</div>`;
   showModal(`<div class="card"><header><h2>📡 Control room</h2><button class="ib" data-close>✕</button></header><div class="body">${body}</div></div>`);
   const m = $('modal');
-  m.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { if (!hasCR || !d) { AU.sfx.error(); return; } const s = b.dataset.auto; S.auto[s] = !S.auto[s]; AU.sfx.click(); controlPanel(); ui.calls(); saveGame(); });
+  m.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { if (!can) { AU.sfx.error(); return; } const s = b.dataset.auto; S.auto[s] = !S.auto[s]; AU.sfx.click(); controlPanel(); ui.calls(); saveGame(); });
   m.querySelectorAll('[data-pol]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.pol.split(':'); pol()[k] = +v; AU.sfx.click(); saveGame(); controlPanel(); });
   m.querySelectorAll('[data-duty]').forEach(b => b.onclick = () => { const [id, du] = b.dataset.duty.split(':'), v = VEHS.find(q => q.id == id); v.rec.duty = du; if (du === 'patrol' && v.state === 'home') startPatrol(v); if (du !== 'patrol' && v.state === 'patrol') goHome(v); controlPanel(); saveGame(); });
 }
@@ -4178,6 +4767,7 @@ function menuPanel() {
     <button class="btn" data-m="help">❓ How to play</button>
     <button class="btn" data-m="scores">🏆 High scores</button>
     <button class="btn" data-m="gfx">🖥️ Graphics: ${['Low', 'Medium', 'High'][SET.gfx]}</button>
+    <button class="btn" data-m="coop">🤝 ${COOP.on ? (COOP.host ? 'Online game: code ' + COOP.code : 'Leave the online game') : 'Play with friends (online)'}</button>
     <button class="btn" data-m="save">💾 Save now</button>
     <button class="btn red" data-m="new">🆕 Start a new depot</button>
   </div></div></div>`, true);
@@ -4185,11 +4775,15 @@ function menuPanel() {
   m.querySelector('[data-m=help]').onclick = helpPanel;
   m.querySelector('[data-m=scores]').onclick = () => { closeModal(); showScores(); };
   m.querySelector('[data-m=gfx]').onclick = () => { SET.gfx = (SET.gfx + 1) % 3; saveSet(); saveGame(); location.reload(); };
+  m.querySelector('[data-m=coop]').onclick = () => { closeModal(); if (COOP.on && !COOP.host) coopLeave(); else coopHost(); };
   m.querySelector('[data-m=save]').onclick = () => { saveGame(); toast('💾 Saved.', 'g'); closeModal(); };
-  m.querySelector('[data-m=new]').onclick = () => countryPicker(true);
+  m.querySelector('[data-m=new]').onclick = () => modePicker(true);
 }
 function helpPanel() {
   showModal(`<div class="card"><header><h2>❓ How to play</h2><button class="ib" data-close>✕</button></header><div class="body">
+  <h5>SEASONS</h5><p><b>Season 1</b> lasts ${SEASONS[1].days} game days, <b>Season 2</b> ${SEASONS[2].days}. At midnight on the last day you get a score: reputation, jobs, missed calls, money and how well kept your fleet is. Finish Season 1 to unlock Season 2 and its big calls that need police, ambulances and fire engines together. Free play has no limit.</p>
+  <h5>SIT BACK</h5><p>From level ${DESK_LVL} your desk sergeant can send units for you (CONTROL). Vehicles refuel, wash and get repaired by themselves on the way back: build a ⛽ pump, 🫧 wash bay and 🔧 workshop, or hire 🧽 cleaners and 🔧 mechanics. Press <b>📺</b> (or <span class="lb">T</span>) for TV mode: the camera follows the action on its own.</p>
+  <h5>PLAY WITH FRIENDS</h5><p>Press <b>🤝</b> to open your game online and get a code. Friends press <b>🤝 Join a friend</b> on the title screen and type it; you let them in. Each gets their own depot on another site in your town. Calls are shared: whoever sends a unit first takes it. More friends, more calls.</p>
   <h5>THE JOB</h5><p>Calls come in on the right. Tap one, then <b>Send</b> a vehicle. Tap it again (or 📍 Show me) to fly over and watch. Your crew run to it, roll out with blue lights, and deal with it when they get there: chasing and cuffing suspects, treating patients, putting out fires.</p>
   <h5>THE MAP</h5><p>Press <b>🗺️ MAP</b> (or <span class="lb">M</span>) to see the whole town: every call, every vehicle and where it\u2019s heading. Tap a call to send units, tap it again to fly there.</p>
   <h5>GROW</h5><p>Jobs pay money and reputation. Reputation unlocks new vehicles, buildings and call types. Use <b>BUILD</b> to add parking bays, garages, offices (room for 4 staff each), a custody suite, a rest room, a kit store, a workshop and a control room. Buy more land when you run out of room.</p>
@@ -4199,7 +4793,12 @@ function helpPanel() {
   <h5>CONTROLS</h5><p>${TOUCH ? 'Drag to move the map, pinch to zoom, twist with two fingers to turn it.' : 'Drag to move the map, right-drag to turn it, scroll to zoom. <span class="lb">WASD</span> move, <span class="lb">Q</span><span class="lb">E</span> turn, <span class="lb">P</span> pause, <span class="lb">1</span><span class="lb">2</span><span class="lb">3</span> speed, <span class="lb">B</span> build, <span class="lb">R</span> turn a building.'}</p>
   </div></div>`, true);
 }
-function showScores() { if (window.KGScores) KGScores.show(GAME, 'rating', { title: '🚨 Siren Yard', sub: 'Best station reputation', label: 'Rating', fmt: s => '⭐ ' + s, extra: r => r.meta ? `Day ${r.meta.day} · ${r.meta.jobs} jobs` : '' }); else toast('High scores are only on kevarcade.uk'); }
+function showScores(board) {
+  if (!window.KGScores) { toast('High scores are only on kevarcade.uk'); return; }
+  if (!board) { showModal(`<div class="card narrow"><header><h2>🏆 High scores</h2><button class="ib" data-close>✕</button></header><div class="body"><div style="display:flex;flex-direction:column;gap:8px">${Object.entries(SEASONS).map(([n, Sd]) => `<button class="btn" data-b="season${n}">${Sd.icon} ${Sd.name}: ${Sd.title}</button>`).join('')}<button class="btn" data-b="rating">♾️ Free play: station rating</button></div></div></div>`, true); $('modal').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { closeModal(); showScores(b.dataset.b); }); return; }
+  if (board === 'rating') KGScores.show(GAME, 'rating', { title: '🚨 Siren Yard', sub: 'Free play: best station reputation', label: 'Rating', fmt: s => '⭐ ' + s, extra: r => r.meta ? `Day ${r.meta.day} · ${r.meta.jobs} jobs` : '' });
+  else { const n = +board.slice(6), Sd = SEASONS[n]; KGScores.show(GAME, board, { title: `🚨 Siren Yard · ${Sd.name}`, sub: `${Sd.title}: best score after ${Sd.days} days`, label: 'Score', fmt: s => s.toLocaleString(), extra: r => r.meta ? `${r.meta.jobs} jobs · ${r.meta.fleet} vehicles${r.meta.coop ? ' · 🤝 co-op' : ''}` : '' }); }
+}
 
 // ==== MAP MODE ====
 const MAP2D = { cv: $('mapcv'), zoom: 1, cx: 0, cz: 0, base: null, ptr: new Map(), drag: null };
@@ -4268,6 +4867,7 @@ function drawMap() {
     if (SEL && SEL.ref === v) { g.strokeStyle = '#ffd400'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 13, 0, TAU); g.stroke(); }
     g.font = '700 11px Barlow Condensed, sans-serif'; g.fillStyle = '#dfe8ff'; g.textAlign = 'center'; g.fillText(unitName(v) + (v.state === 'onscene' ? ' ✓' : ''), x, y - 14);
   }
+  for (const p of S.posts || []) { const st = SITES[p.k], x = X.tx(st.x), y = X.tz(st.gz - 20); g.font = '800 12px Barlow Condensed, sans-serif'; g.fillStyle = '#2bd88a'; g.textAlign = 'center'; g.fillText('🏥 OUTPOST ' + POST_NAMES[p.k].toUpperCase(), x, y); }
   const hx = X.tx(SITE.x), hy = X.tz(SITE.z); g.font = '800 13px Barlow Condensed, sans-serif'; g.fillStyle = '#ffd400'; g.textAlign = 'center';
   const home = VEHS.filter(v => v.state === 'home').length; g.fillText(`🏠 DEPOT${home ? ' · ' + home + ' ready' : ''}`, hx, hy);
 }
@@ -4365,6 +4965,7 @@ const PTR = new Map(); let drag = null;
 canvasEl.addEventListener('contextmenu', e => e.preventDefault());
 canvasEl.addEventListener('pointerdown', e => {
   canvasEl.setPointerCapture(e.pointerId); PTR.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, b: e.button });
+  tvTouch();
   if (PTR.size === 1) drag = { mode: null, x: e.clientX, y: e.clientY, b: e.button, moved: 0, gp: null };
   else drag = { mode: 'multi', moved: 99 };
 });
@@ -4393,7 +4994,7 @@ canvasEl.addEventListener('pointerup', e => {
   click(e.clientX, e.clientY); drag = null;
 });
 canvasEl.addEventListener('pointercancel', e => { PTR.delete(e.pointerId); drag = null; });
-canvasEl.addEventListener('wheel', e => { e.preventDefault(); if (PLAYER) return; CAM.gd *= Math.exp(e.deltaY * 0.0012); }, { passive: false });
+canvasEl.addEventListener('wheel', e => { e.preventDefault(); if (PLAYER) return; tvTouch(); CAM.gd *= Math.exp(e.deltaY * 0.0012); }, { passive: false });
 function click(sx, sy) {
   const g = groundAt(sx, sy);
   if (TOOL === 'build' && BUILD && g) {
@@ -4435,6 +5036,8 @@ addEventListener('keydown', e => {
   if (e.code === 'Digit1') setSpeed(1); if (e.code === 'Digit2') setSpeed(2); if (e.code === 'Digit3') setSpeed(3);
   if (e.code === 'KeyB') setTool('build');
   if (e.code === 'KeyM') toggleMap(!MAPV);
+  if (e.code === 'KeyT') tvToggle();
+  if (/^Key[WASDQE]$|^Arrow/.test(e.code)) tvTouch();
   if (e.code === 'KeyQ') CAM.gy += 0.3; if (e.code === 'KeyE') CAM.gy -= 0.3;
 });
 addEventListener('keyup', e => KEYS.delete(e.code));
@@ -4444,7 +5047,7 @@ function keyPan(dt) {
   if (KEYS.has('KeyW') || KEYS.has('ArrowUp')) y += 1; if (KEYS.has('KeyS') || KEYS.has('ArrowDown')) y -= 1; if (KEYS.has('KeyA') || KEYS.has('ArrowLeft')) x += 1; if (KEYS.has('KeyD') || KEYS.has('ArrowRight')) x -= 1;
   if (x || y) { CAM.follow = null; panBy(x * dt * 600, y * dt * 600); }
 }
-function setSpeed(s) { SPEED = s; document.querySelectorAll('#spd button').forEach(b => b.classList.toggle('on', +b.dataset.s === s)); }
+function setSpeed(s) { if (COOP.on && !COOP.host && COOP.started) { toast(`🤝 ${esc(COOP.hostName || 'The host')} sets the speed in an online game.`, 'b'); return; } SPEED = s; document.querySelectorAll('#spd button').forEach(b => b.classList.toggle('on', +b.dataset.s === s)); }
 // touch driving controls
 (() => {
   const st = $('tSteer'), knob = st.querySelector('i');
@@ -4461,7 +5064,9 @@ document.querySelectorAll('#spd button').forEach(b => b.onclick = () => setSpeed
 $('bSnd').onclick = () => { SET.snd = !SET.snd; saveSet(); AU.setOn(SET.snd); $('bSnd').textContent = SET.snd ? '🔊' : '🔇'; };
 $('bSnd').textContent = SET.snd ? '🔊' : '🔇';
 $('bMenu').onclick = menuPanel;
-$('bHome').onclick = () => { if (!PLAYER) { CAM.follow = null; flyTo(SITE.x, SITE.z + 10, 90); } };
+$('bTV').onclick = () => tvToggle();
+$('bCoop').onclick = () => { if (!COOP.on) coopHost(); else if (COOP.host) showInvite(); else showModal(`<div class="card narrow"><header><h2>🤝 ${esc(COOP.hostName || 'Friend')}\u2019s town</h2><button class="ib" data-close>✕</button></header><div class="body"><p>You\u2019re playing online in ${esc(COOP.hostName || 'your friend')}\u2019s town. Your depot here is saved as you go.</p><div class="row" style="justify-content:flex-end"><button class="btn red" data-lv>Leave</button></div></div></div>`), $('modal').querySelector('[data-lv]') && ($('modal').querySelector('[data-lv]').onclick = () => { closeModal(); coopLeave(); }); };
+$('bHome').onclick = () => { tvToggle(false); if (!PLAYER) { CAM.follow = null; flyTo(SITE.x, SITE.z + 10, 90); } };
 $('callsH').onclick = () => $('calls').classList.toggle('mini');
 
 // ==== TUTORIAL ====
@@ -4506,7 +5111,7 @@ function frame(now) {
   updateBuildingAnims(dt, TIME); updateHoses();
   if (lotDirty) { composeLot(); lotDirty = false; }
   flushTiles(dt);
-  updateCamera(dt); updateSky(); routeRibbon.tick(dt);
+  tvUpdate(dt); coopFrame(dt); updateCamera(dt); updateSky(); routeRibbon.tick(dt);
   // sirens: closest few responding vehicles
   const sir = VEHS.filter(v => v.lights && (v.mode === 'ai' || v.mode === 'player')).map(v => ({ v, d: dist(v.x, v.z, camera.position.x, camera.position.z) })).sort((a, b) => a.d - b.d);
   const camR = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -4526,37 +5131,39 @@ function frame(now) {
   fpsAcc += dt; fpsN++; if (fpsAcc > 4) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24 && SET.gfx > 0) { lowT++; if (lowT >= 2) { renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.8)); resize(); lowT = 0; } } else lowT = 0; }
 }
 // ==== TITLE ====
-function newDepot(id) {
+function newDepot(id, mode = 1) {
   closeModal();
-  if (id === CTRY.id) { startGame(newState(), true); return; }
-  try { localStorage.setItem('sirenyard-new', id); localStorage.removeItem(SAVE_KEY); } catch (e) {}
+  if (window.COOP && COOP.on) COOP.leave();
+  if (id === CTRY.id) { startGame(newState(mode), true); return; }
+  try { localStorage.setItem('sirenyard-new', id); localStorage.setItem('sirenyard-mode', String(mode)); localStorage.removeItem(SAVE_KEY); } catch (e) {}
   $('title').innerHTML = `<h1 style="font-size:44px">${COUNTRIES[id].flag} Building the town…</h1>`; $('title').classList.remove('hide');
   setTimeout(() => location.reload(), 60);
 }
-function countryPicker(hasSave) {
+function countryPicker(hasSave, mode = 1) {
   showModal(`<div class="card"><header><h2>🌍 Where is your depot?</h2><button class="ib" data-close>✕</button></header><div class="body">
     <p class="muted">Each country has its own town, its own side of the road, its own cars, lights and sirens.${hasSave ? ' <b>Starting a new depot replaces the one you have.</b>' : ''}</p>
     <div class="grid">${Object.values(COUNTRIES).map(c => `<button class="sc" data-c="${c.id}" style="text-align:left;cursor:pointer;${c.id === CTRY.id ? 'border-color:#ffd400' : ''}"><div class="hd"><div class="av" style="font-size:30px">${c.flag}</div><div><div class="nm">${c.name}</div><div class="sub">${c.cur} · ${c.mph ? 'mph' : 'km/h'} · call ${c.call}</div></div></div><div class="sub">${c.blurb}</div></button>`).join('')}</div>
   </div></div>`, true);
-  $('modal').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { unlockAudio(); newDepot(b.dataset.c); });
+  $('modal').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { unlockAudio(); newDepot(b.dataset.c, mode); });
 }
 function titleMenu() {
   const s = loadGame();
-  $('tmenu').innerHTML = `${s ? `<button class="btn hv" id="tCont">▶ Continue · ${CTRY.flag} Day ${s.day}</button>` : ''}<button class="btn ${s ? '' : 'hv'}" id="tNew">🆕 New depot</button><button class="btn" id="tHelp">❓ How to play</button><button class="btn" id="tScore">🏆 High scores</button>`;
+  $('tmenu').innerHTML = `${s ? `<button class="btn hv" id="tCont">▶ Continue · ${CTRY.flag} ${s.season ? SEASONS[s.season].name + ' · Day ' + Math.min(s.day, s.days) + '/' + s.days : 'Free play · Day ' + s.day}</button>` : ''}<button class="btn ${s ? '' : 'hv'}" id="tNew">🆕 New game</button><button class="btn" id="tJoin">🤝 Join a friend</button><button class="btn" id="tHelp">❓ How to play</button><button class="btn" id="tScore">🏆 High scores</button>`;
   if (s) $('tCont').onclick = () => { unlockAudio(); startGame(s, false); };
-  $('tNew').onclick = () => { unlockAudio(); countryPicker(!!s); };
-  $('tHelp').onclick = helpPanel; $('tScore').onclick = showScores;
+  $('tNew').onclick = () => { unlockAudio(); modePicker(!!s); };
+  $('tJoin').onclick = () => { unlockAudio(); joinPanel(); };
+  $('tHelp').onclick = helpPanel; $('tScore').onclick = () => showScores();
 }
 resize(); populate(); titleMenu();
 { const pre = loadGame() || newState(); S = pre; S.flags = S.flags || {}; drawLotBase(); buildFence(); for (const r of S.blds) spawnBuilding(Object.assign({}, r), false); composeLot(); for (const r of S.vehs) addVehicle(Object.assign({}, r)); S.time = 14 * 60; }
-{ let pend = null; try { pend = localStorage.getItem('sirenyard-new'); localStorage.removeItem('sirenyard-new'); } catch (e) {} if (pend) setTimeout(() => { unlockAudio(); startGame(newState(), true); }, 300); }
+{ let pend = null; try { pend = localStorage.getItem('sirenyard-new'); localStorage.removeItem('sirenyard-new'); } catch (e) {} let md = 1; try { md = +(localStorage.getItem('sirenyard-mode') || 1); localStorage.removeItem('sirenyard-mode'); } catch (e) {} if (pend) setTimeout(() => { unlockAudio(); startGame(newState(md), true); }, 300); }
 updateSky();
 CAM.gd = CAM.dist = 220; CAM.gp = CAM.pitch = 0.6;
 requestAnimationFrame(frame);
 addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 addEventListener('pagehide', saveGame);
 // test hook
-Object.defineProperty(window, 'SY', { get() { if (S) S.flags.tested = 1; return { get S() { return S; }, VEHS, INCIDENTS, STAFF, TRAFFIC, spawn: spawnIncident, send: sendUnit, step: n => { for (let i = 0; i < n; i++) simStep(1 / 30); }, start: site => { const s = newState(); if (site) s.site = site; startGame(s, true); }, startDrive, endDrive, CAM, LOT, buy: buyVehicle, placeAny: t => { for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) for (let rot = 0; rot < 4; rot++) if (!canPlace(t, c, r, rot) && freeCell(c, r)) { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot; ghost.update(); placeBuilding(); ghost.set(null); return [c, r, rot]; } return null; }, place: (t, c, r, rot) => { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot || 0; ghost.update(); placeBuilding(); ghost.set(null); }, addRep, setSpeed, select, hire: (role, n = 1) => { for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.id = nid(); S.staff.push(c); spawnStaff(c); } }, startPatrol, spawnStaff, colNear, pointBlocked, nearestEdge, CITY, PARKED, get STOLEN() { return STOLEN; }, renderer, camera }; } });
+Object.defineProperty(window, 'SY', { get() { if (S) S.flags.tested = 1; return { get S() { return S; }, VEHS, INCIDENTS, STAFF, TRAFFIC, spawn: spawnIncident, send: sendUnit, step: n => { for (let i = 0; i < n; i++) simStep(1 / 30); }, start: (site, mode = 1) => { const s = newState(mode); if (site) s.site = site; startGame(s, true); }, seasonEnd, seasonScore, endDay, CTRY, COOP, coopHost, coopJoin, coopLeave, TV, tvShots, get MODAL() { return MODAL; }, buyPost, moveVehicle, SITES, modePicker, startDrive, endDrive, CAM, LOT, buy: buyVehicle, placeAny: t => { for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) for (let rot = 0; rot < 4; rot++) if (!canPlace(t, c, r, rot) && freeCell(c, r)) { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot; ghost.update(); placeBuilding(); ghost.set(null); return [c, r, rot]; } return null; }, place: (t, c, r, rot) => { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot || 0; ghost.update(); placeBuilding(); ghost.set(null); }, addRep, setSpeed, select, hire: (role, n = 1) => { for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.id = nid(); S.staff.push(c); spawnStaff(c); } }, startPatrol, spawnStaff, colNear, pointBlocked, nearestEdge, CITY, PARKED, get STOLEN() { return STOLEN; }, renderer, camera }; } });
 </script>
 </body>
 </html>

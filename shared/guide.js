@@ -18,7 +18,7 @@
     spellwrack:      { mood: ['conquer', 'puzzle'], len: 'medium', depth: 2 },
     ashvale:         { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     archerclub:      { mood: ['build', 'puzzle'], len: 'medium', depth: 2 },
-    sirenyard:       { mood: ['build', 'action'], len: 'long', depth: 2 },
+    sirenyard:       { mood: ['build', 'action'], len: 'medium', depth: 2, friends: 'online' },
     rampartriot:     { mood: ['build', 'action'], len: 'long', depth: 2 },
     hollowgate:      { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     gravewake:       { mood: ['conquer', 'puzzle'], len: 'medium', depth: 3 },

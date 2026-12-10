@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 16:25', kind: 'update', title: 'Seasons with a score, TV mode and online co-op',
+    notes: ['🏆 Seasons: Season 1 is 4 days, then you get a score and a place on the high-score table. Finish it to unlock Season 2 (5 days)',
+      'Season 2 brings big calls that need everyone: pile-ups where firefighters cut the driver out, gas leaks, lorry fires, smash-and-grabs, mass brawls and collapsed houses',
+      '🏥 Outposts: open small standby stations across town for ambulances and fire engines',
+      '📺 TV mode (or press T): the camera follows the action by itself, so you can just sit back and watch',
+      '🗂️ From level 2 the desk sergeant can send units for you',
+      '🤝 Play with friends online: open your game, share the code, let them in. Each friend runs their own depot in your town and the calls are shared',
+      '🙋 Want a Season 3? There\u2019s a button to ask Kev for it'] },
   { game: 'sirenyard', when: '2026-12-10 15:45', kind: 'update', title: 'Fuel, dirt and damage, all handled for you',
     notes: ['Vehicles now use fuel, get dirty and pick up dents. Little icons show who needs what',
       'They sort themselves out on the way back from jobs: ⛽ Fuel pump, 🫧 Wash bay (brushes and all) and 🔧 Workshop at the depot',
