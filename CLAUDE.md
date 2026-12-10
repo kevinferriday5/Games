@@ -47,6 +47,12 @@ Push straight to `main`; there is no review step.
   nest bottom-left when tired or nobody's about (sooner at night), waking when you come back. Click him for his menu
   (Pet, Snack, Fire, Nap/Wake, Hide); 3 quick clicks tickle him into a fiery sneeze. Tummy/energy/happiness are kept in
   `kg-dragon-pet`; `kg-dragon` = `off` hides him (the footer has a Hide/Bring back button). `window.KGDragon` is a test hook.
+- Grown-up games: `ADULT` in `index.html` (next to `MULTI`) puts a 🔞 18+ badge on the card picture (bottom left, `.agb`) with the
+  reason. The game page itself loads `shared/agegate.js` as the FIRST script in its `<head>`; that hides the page behind a
+  "Grown-ups only" check: two random questions from a pool of 16 UK adult-life questions (tax code, P45, payslip, insurance
+  excess, MOT…), 4 shuffled answers each; both right = in, remembered on that device for 30 days (`kg-grownup`), a wrong
+  answer = 20 s wait and new questions. A new adult game needs a line in `ADULT`, a line in `GAMES` at the top of
+  `agegate.js`, and the script tag. Only `dopewars` for now. It's a speed bump, not proof of age.
 - `shared/sfx.js` — `KGSfx`: arcade sounds made with Web Audio (no files, original tunes). The homepage plays a random
   start-up jingle on the first tap/click/key (browsers block sound before that), blips on card hover, revs and clicks
   for the joystick, and a fanfare for a new best. The 🔊/🔇 button top right mutes it (`kg-sound` = `off`).
