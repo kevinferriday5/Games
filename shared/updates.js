@@ -8,6 +8,15 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 18:40', kind: 'update', title: 'Weather, sat nav, motorbikes and a livelier yard',
+    notes: ['🌧️ Weather: sun, cloud, rain, storms, fog and snow. Wet and icy roads mean more crashes and dirtier vehicles; vehicles parked outside frost over and need scraping',
+      '🏠 Garages keep vehicles warm and dry, mend small dents and keep crews happy',
+      '🧭 Sat nav when you drive: a compass, then a route line and next-turn arrow, and on the best vehicles a mini map too',
+      '🏍️ New police motorbike: one rider and very quick, but no room for prisoners',
+      '🅿️ Car bays, standard bays and large bays for fire engines. Staff paint the lines on new bays, and ↔️ Move lets you shift any building',
+      '👥 Staff now have moods, get hungry (build a canteen!), and have a bio and a career record. On a big screen you can pin Fleet and Staff down the side',
+      '📞 Call cards show who is going, how long until they arrive, and what happened',
+      '🚓 Smarter drivers steer round lamp posts and parked cars. Press H to fly back to the depot'] },
   { game: 'sirenyard', when: '2026-12-10 16:25', kind: 'update', title: 'Seasons with a score, TV mode and online co-op',
     notes: ['🏆 Seasons: Season 1 is 4 days, then you get a score and a place on the high-score table. Finish it to unlock Season 2 (5 days)',
       'Season 2 brings big calls that need everyone: pile-ups where firefighters cut the driver out, gas leaks, lorry fires, smash-and-grabs, mass brawls and collapsed houses',
