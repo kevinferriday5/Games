@@ -50,9 +50,17 @@ TOOL_DEFS = [
              "condition": {"type": "string"}, "half_on_success": {"type": "boolean"}}}},
          "required": ["who", "check", "name", "dc", "reason"]}},
     {"name": "offer_choices", "description": "Show 2 to 4 short choices the players can tap (they can still type "
-     "anything). Usually the last thing in your turn.",
+     "anything). Usually the last thing in your turn. Tag a choice with the skill(s) it would test if the outcome "
+     "is uncertain (e.g. sneaking past = stealth; reading the stranger = insight); the players see their bonus "
+     "on the button. Leave skills empty for choices that need no roll.",
      "input_schema": {"type": "object", "properties": {
-         "choices": {"type": "array", "items": {"type": "string"}}, "prompt": {"type": "string"}},
+         "choices": {"type": "array", "items": {"type": "object", "properties": {
+             "text": {"type": "string"},
+             "skills": {"type": "array", "items": {"type": "string"},
+                        "description": "0 to 2 skill ids (e.g. stealth, sleight-of-hand) or abilities (str, dex, "
+                                       "con, int, wis, cha)."}},
+             "required": ["text"]}},
+         "prompt": {"type": "string"}},
          "required": ["choices"]}},
     {"name": "start_combat", "description": "Start a fight on the battle map. Prefer one of the campaign's "
      "encounter ids; otherwise list SRD monster ids and counts. The engine runs the battle; you'll get a summary.",
@@ -319,12 +327,37 @@ def h_roll(t, a, ctx):
         ", ".join(c["name"] for c in heroes), True
 
 
+ABIL_WORDS = {"strength": "str", "dexterity": "dex", "constitution": "con", "intelligence": "int", "wisdom": "wis",
+              "charisma": "cha"}
+
+
+def skill_key(x):
+    """A skill or ability id from whatever the DM wrote ('Sleight of Hand', 'DEX', 'wisdom'), or None."""
+    k = str(x or "").strip().lower().replace("_", "-").replace(" ", "-")
+    k = ABIL_WORDS.get(k, k)
+    return k if k in R.SKILLS or k in R.ABIL else None
+
+
 def h_choices(t, a, ctx):
-    ch = [clean(x, 90) for x in (a.get("choices") or []) if clean(x, 90)][:5]
+    ch, tags = [], []
+    for x in (a.get("choices") or []):
+        text, sk = (x.get("text"), x.get("skills") or []) if isinstance(x, dict) else (x, [])
+        text = clean(text, 90)
+        if not text:
+            continue
+        keys = []
+        for k in (sk if isinstance(sk, list) else [sk]):
+            k = skill_key(k)
+            if k and k not in keys:
+                keys.append(k)
+        ch.append(text)
+        tags.append(keys[:2])
+    ch, tags = ch[:5], tags[:5]
     if len(ch) < 2:
         return False, "Give at least 2 choices.", False
-    t["pending"]["choices"] = {"list": ch, "prompt": clean(a.get("prompt"), 140)}
-    ctx["ev"].append({"t": "choices", "list": ch, "prompt": clean(a.get("prompt"), 140)})
+    prompt = clean(a.get("prompt"), 140)
+    t["pending"]["choices"] = {"list": ch, "skills": tags, "prompt": prompt}
+    ctx["ev"].append({"t": "choices", "list": ch, "skills": tags, "prompt": prompt})
     return True, "Choices shown. End your turn now.", True
 
 

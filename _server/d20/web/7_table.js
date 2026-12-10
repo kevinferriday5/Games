@@ -154,6 +154,55 @@ async function castOutside(c, sid) {
   const r = await tryApi('table/cast', { table: TB.id, cid: c.id, spell: sid, targets });
   if (r) sfx('spell');
 }
+// ---- skills: icons, a hero's bonus, the roll card and the skill chips on choices
+const SK_ICON = { athletics: '🧗', acrobatics: '🤸', 'sleight-of-hand': '🪙', stealth: '👣', arcana: '✨', history: '📜', investigation: '🔍',
+  nature: '🌿', religion: '🕯️', 'animal-handling': '🐾', insight: '💭', medicine: '🩹', perception: '👁️', survival: '🧭', deception: '🎭',
+  intimidation: '😠', performance: '🎵', persuasion: '🤝', str: '💪', dex: '🏃', con: '❤️', int: '🧠', wis: '🦉', cha: '🗣️' };
+// bonus of hero c for a skill or ability id: { name, abil, v, rank }
+function skillOf(c, k) {
+  const D = S.srd;
+  if (D.skills[k]) return { name: D.skill_name[k], abil: D.skills[k], v: c.d.skills[k], rank: c.skills[k] || 0 };
+  return { name: D.abil_name[k], abil: k, v: c.d.mod[k], rank: 0 };
+}
+function advPill(adv, why) {
+  if (!adv) return '';
+  const w = (why || []).filter(x => x !== 'advantage' && x !== 'disadvantage');
+  return `<span class="advp ${adv > 0 ? 'up' : 'down'}">${adv > 0 ? '▲ Advantage' : '▼ Disadvantage'}${w.length ? ' · ' + esc(w.join(', ')) : ''}</span>`;
+}
+function rollCard(r) {
+  const p = r.pv;
+  if (!p) return `<div class="parch pend"><div><b>${esc(r.who)}</b>: roll <b>${esc(r.label)}</b>${r.adv > 0 ? ' with advantage' : r.adv < 0 ? ' with disadvantage' : ''}<div class="tiny">${esc(r.reason)}</div></div><button class="btn gold" data-roll="${r.id}">🎲 Roll!</button></div>`;
+  const kind = p.kind === 'skill' ? p.abil_name + ' check' : p.kind === 'save' ? 'Saving throw' : 'Ability check';
+  const parts = p.parts.map((x, i) => `<span class="pc ${/Expertise/.test(x.n) ? 'exp' : /Proficient|Thaumaturge/.test(x.n) ? 'pro' : x.v < 0 ? 'neg' : ''}">${i ? '<i>+</i>' : ''}${esc(x.n)} ${sgn(x.v)}</span>`).join('');
+  return `<div class="parch pend2 a-${p.abil}">
+    <div class="skb"><span class="ic">${SK_ICON[p.key] || SK_ICON[p.abil] || '🎲'}</span><span class="ab">${p.abil.toUpperCase()}</span></div>
+    <div class="pd"><div class="pt"><b>${esc(p.label)}</b><span class="tot">${sgn(p.mod)}</span></div>
+      <div class="pk">${esc(r.who)} · ${esc(kind)}${p.rank === 2 ? ' · <span class="rk e">★ expert</span>' : p.rank ? ' · <span class="rk">● proficient</span>' : ''}</div>
+      <div class="why">${esc(r.reason)}</div>
+      <div class="brk">${parts}${p.extra.map(x => `<span class="pc dice">${esc(x)}</span>`).join('')}${advPill(p.adv, p.why)}</div></div>
+    <button class="btn gold" data-roll="${r.id}">🎲 Roll!</button></div>`;
+}
+// text for the dice tray while it waits for the tap
+function rollTray(r) {
+  const p = r.pv;
+  if (!p) return `${esc(r.who)}: ${esc(r.label)}${r.adv > 0 ? ' (advantage)' : r.adv < 0 ? ' (disadvantage)' : ''}`;
+  return `<span class="tl">${SK_ICON[p.key] || SK_ICON[p.abil] || ''} ${esc(r.who)}: ${esc(p.label)} <span class="tb">${sgn(p.mod)}</span></span>
+    <span class="tsub">${p.parts.map(x => esc(x.n) + ' ' + sgn(x.v)).join(' · ')}${p.extra.length ? ' · ' + p.extra.map(esc).join(' · ') : ''}${p.adv ? ` · <span class="${p.adv > 0 ? 'ok' : 'no'}">${p.adv > 0 ? '▲ advantage' : '▼ disadvantage'}</span>` : ''}</span>`;
+}
+// skill chips on the choice buttons, for the hero who would act
+function choiceChips(st) {
+  const sel = $('#saywho'), mine = st.party.filter(c => st.mine.includes(c.id) && !c.dead);
+  const c = (sel && mine.find(x => x.id === sel.value)) || mine[0];
+  $$('[data-ck]').forEach(el => {
+    const k = el.dataset.ck, D = S.srd;
+    const abil = D.skills[k] || k, name = D.skills[k] ? D.skill_name[k] : D.abil_name[k];
+    if (!c) { el.innerHTML = `${SK_ICON[k] || ''} ${esc(name)}`; return; }
+    const s = skillOf(c, k);
+    el.className = `ck a-${abil} r${s.rank}${s.v < 0 ? ' neg' : ''}`;
+    el.title = `${c.name}: ${name} (${D.abil_name[abil]}) ${sgn(s.v)}${s.rank === 2 ? ', expert' : s.rank ? ', proficient' : ''}`;
+    el.innerHTML = `${SK_ICON[k] || ''} ${esc(name)} <b>${sgn(s.v)}</b>${s.rank === 2 ? '<em>★</em>' : s.rank ? '<em>●</em>' : ''}`;
+  });
+}
 function renderBottom(st) {
   const b = $('#bottom');
   const status = st.paused ? '' : st.busy ? `<div class="status thinking">${st.dm_kind === 'combat' ? 'The DM is deciding what happens' : 'The DM is thinking'}</div>` : '';
@@ -187,16 +236,18 @@ function renderBottom(st) {
   if (st.combat) { b.innerHTML = status; return; }
   const myRolls = st.pending.rolls.filter(r => r.mine), theirs = st.pending.rolls.filter(r => !r.mine);
   let html = status;
-  if (myRolls.length) html += myRolls.map(r => `<div class="parch pend"><div><b>${esc(r.who)}</b>: roll <b>${esc(r.label)}</b>${r.adv > 0 ? ' with advantage' : r.adv < 0 ? ' with disadvantage' : ''}<div class="tiny">${esc(r.reason)}</div></div><button class="btn gold" data-roll="${r.id}">🎲 Roll!</button></div>`).join('');
+  if (myRolls.length) html += myRolls.map(rollCard).join('');
   if (theirs.length) html += `<div class="status">Waiting for ${theirs.map(r => esc(r.who) + ' (' + esc(r.label) + ')').join(', ')} to roll…</div>`;
   const ch = st.pending.choices;
-  if (ch && !st.busy && !st.pending.rolls.length) html += `${ch.prompt ? `<div class="status">${esc(ch.prompt)}</div>` : ''}<div class="choices">${ch.list.map((c, i) => `<button class="btn ghost" data-ch="${i}" ${st.spot_me ? '' : 'disabled'}>${esc(c)}</button>`).join('')}</div>`;
+  if (ch && !st.busy && !st.pending.rolls.length) html += `${ch.prompt ? `<div class="status">${esc(ch.prompt)}</div>` : ''}<div class="choices">${ch.list.map((c, i) => { const sk = (ch.skills || [])[i] || []; return `<button class="btn ghost${sk.length ? ' chb' : ''}" data-ch="${i}" ${st.spot_me ? '' : 'disabled'}><span class="ct">${esc(c)}</span>${sk.length ? `<span class="cks">${sk.map(k => `<span class="ck" data-ck="${esc(k)}"></span>`).join('')}</span>` : ''}</button>`; }).join('')}</div>`;
   const mine = st.party.filter(c => st.mine.includes(c.id) && !c.dead);
   const spotName = (st.seats.find(s => s.spot) || {}).name;
   html += `<div class="say">${mine.length > 1 ? `<select id="saywho">${mine.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<textarea id="saytxt" maxlength="400" placeholder="${st.spot_me ? 'What do you do?' : 'Chip in… (' + esc(spotName || 'someone') + ' has the spotlight)'}"></textarea><button class="btn" id="saygo">${st.spot_me ? 'Do it' : 'Chip in'}</button>${st.mode === 'party' && st.spot_me ? '<button class="btn ghost small" id="pass" title="Pass the spotlight">Pass</button>' : ''}</div>`;
   b.innerHTML = html;
   $$('[data-roll]', b).forEach(x => x.onclick = () => tapRoll(st.pending.rolls.find(r => r.id === x.dataset.roll)));
-  $$('[data-ch]', b).forEach(x => x.onclick = () => { $$('[data-ch]', b).forEach(y => y.disabled = true); tryApi('table/choose', { table: TB.id, i: +x.dataset.ch }); sfx('page'); });
+  $$('[data-ch]', b).forEach(x => x.onclick = () => { $$('[data-ch]', b).forEach(y => y.disabled = true); tryApi('table/choose', { table: TB.id, i: +x.dataset.ch, cid: $('#saywho') ? $('#saywho').value : null }); sfx('page'); });
+  choiceChips(st);
+  if ($('#saywho')) $('#saywho').onchange = () => choiceChips(st);
   const send = async () => { const t = $('#saytxt').value.trim(); if (!t) return; const who = $('#saywho') ? $('#saywho').value : null; $('#saytxt').value = ''; const r = await tryApi('table/act', { table: TB.id, text: t, cid: who }); if (!r) $('#saytxt').value = t; };
   $('#saygo').onclick = send;
   $('#saytxt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
@@ -208,7 +259,7 @@ async function tapRoll(r, auto) {
   if (auto) {
     if (TB.prompted === r.id) return;
     TB.prompted = r.id;
-    await Dice.prompt(`${r.who}: ${r.label}${r.adv > 0 ? ' (advantage)' : r.adv < 0 ? ' (disadvantage)' : ''}`, r.adv ? [20, 20] : [20]);
+    await Dice.prompt(rollTray(r), r.adv ? [20, 20] : [20]);
   }
   if (!TB || TB.pendingTap === r.id) return;
   TB.pendingTap = r.id;
@@ -229,7 +280,7 @@ function logEvent(e, anim) {
     case 'travel': el.className = 'ev sys'; el.innerHTML = `🧭 The party travels to <b>${esc(e.name)}</b>.${e.text ? ' ' + esc(e.text) : ''}`; break;
     case 'npc': { el.className = 'ev npc'; const cv = canvas(56); face(cv.getContext('2d'), 56, Object.assign({ mood: e.mood }, e.portrait)); el.appendChild(cv); const d = document.createElement('div'); d.className = 'bub'; d.innerHTML = `<div class="who">${esc(e.name)}</div>${esc(e.line)}`; el.appendChild(d); break; }
     case 'player': case 'choice': el.className = 'ev player' + (e.chip ? ' chip' : ''); el.innerHTML = `${esc(e.text)}<small>${esc(e.who)} (${esc(e.player)})${e.t === 'choice' ? ' chose' : ''}${e.chip ? ' chips in' : ''}</small>`; break;
-    case 'roll': el.className = 'ev roll'; el.innerHTML = `<span class="d ${e.d20.v === 20 ? 'crit' : e.d20.v === 1 ? 'fumble' : ''}">${e.d20.v}</span><span><b>${esc(e.who)}</b> ${esc(e.label)}: ${e.total}${e.dc ? ' vs DC ' + e.dc : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? '✓ success' : '✗ fail'}</span>${e.auto ? ' <i class="tiny">(rolled for them)</i>' : ''}</span>`; break;
+    case 'roll': el.className = 'ev roll'; el.innerHTML = `<span class="d ${e.d20.v === 20 ? 'crit' : e.d20.v === 1 ? 'fumble' : ''}">${e.d20.v}</span><span><b>${esc(e.who)}</b> ${esc(e.label)}: ${e.total} <span class="tiny muted">(${e.d20.v} ${sgn(e.mod)}${(e.extra || []).map(x => ' ' + sgn(x.roll.total)).join('')})</span>${e.dc ? ' vs DC ' + e.dc : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? '✓ success' : '✗ fail'}</span>${e.auto ? ' <i class="tiny">(rolled for them)</i>' : ''}</span>`; break;
     case 'roll_req': el.className = 'ev sys'; el.textContent = `🎲 ${e.who}: roll ${e.label} (${e.reason})`; break;
     case 'item': el.className = 'ev loot'; el.textContent = `✦ ${e.who} gets ${e.qty > 1 ? e.qty + ' × ' : ''}${e.name}`; break;
     case 'item_lost': el.className = 'ev loot'; el.textContent = `✧ ${e.who} hands over ${e.name}${e.reason ? ' (' + e.reason + ')' : ''}`; break;

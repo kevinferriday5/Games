@@ -302,7 +302,7 @@ def advance_spot(t):
         t["spot"] = t.get("spot", 0) + 1
 
 
-def act(t, uid, text, cid=None, choice=False):
+def act(t, uid, text, cid=None, choice=False, hint=""):
     """A player says what their hero does (free text or a tapped choice)."""
     text = DM.T.clean(text, 400)
     if not text:
@@ -325,7 +325,8 @@ def act(t, uid, text, cid=None, choice=False):
             raise ValueError("Roll the dice first!")
         ev = {"t": "choice" if choice else "player", "uid": uid, "player": s["name"], "who": c["name"], "cid": cid,
               "text": text, "chip": not main}
-        t["inbox"].append("%s (player %s)%s: \"%s\"" % (c["name"], s["name"], " also" if not main else "", text))
+        t["inbox"].append("%s (player %s)%s: \"%s\"%s" % (c["name"], s["name"], " also" if not main else "", text,
+                                                          hint))
         if main:
             t["pending"]["choices"] = None
         push(t, [ev])
@@ -430,13 +431,17 @@ def maybe_kick(t):
         kick(t, kind="combat" if t.get("combat") else "story")
 
 
-def choose(t, uid, idx):
+def choose(t, uid, idx, cid=None):
     with locked(t):
         ch = t["pending"].get("choices")
         if not ch or not 0 <= int(idx) < len(ch["list"]):
             raise ValueError("Those choices have gone.")
         text = ch["list"][int(idx)]
-    act(t, uid, text, choice=True)
+        tags = (ch.get("skills") or [])[int(idx)] if int(idx) < len(ch.get("skills") or []) else []
+    hint = ""
+    if tags:
+        hint = " [choice tagged: %s]" % ", ".join(R.SKILL_NAME.get(k) or R.ABIL_NAME.get(k, k) for k in tags)
+    act(t, uid, text, cid=cid, choice=True, hint=hint)
 
 
 def cast_outside(t, uid, cid, sid, target_ids, opt=None):
@@ -795,7 +800,9 @@ def public_state(t, uid):
         "pending": {"rolls": [{"id": r["id"], "cid": r["cid"], "who": t["chars"][r["cid"]]["name"],
                                "label": R.SKILL_NAME.get(r["key"]) if r["kind"] == "skill" else
                                R.ABIL_NAME.get(r["key"], "") + (" save" if r["kind"] == "save" else ""),
-                               "reason": r["reason"], "adv": r["adv"], "mine": r["cid"] in mine}
+                               "reason": r["reason"], "adv": r["adv"], "mine": r["cid"] in mine,
+                               "pv": E.check_parts(t["chars"][r["cid"]], r["kind"], r["key"], r["adv"],
+                                                   (r.get("on_fail") or {}).get("condition"))}
                               for r in t["pending"]["rolls"]],
                     "choices": t["pending"].get("choices")},
         "spot_me": t["mode"] == "solo" or spot in (None, uid), "busy": bool(t.get("busy")),

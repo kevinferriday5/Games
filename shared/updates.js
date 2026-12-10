@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'd20', when: '2026-12-10 23:00', kind: 'update', title: 'See your skill before you roll', notes: [
+    'When the DM asks for a roll, a card shows the skill, your total bonus and what it is made of (ability, proficiency, expertise, magic), plus any advantage and bonus dice.',
+    'The dice tray shows the same while it waits for your tap, and the result shows the die and the bonus that made the total.',
+    'Choices that would need a roll now show which skill they use and your bonus in it (★ expert, ● proficient), so you can play to your strengths.',
+  ] },
   { game: 'sirenyard', when: '2026-12-10 22:30', kind: 'update', title: 'A livelier, better-looking depot', notes: [
     'The yard looks the part: concrete slabs, cracks, drains, oil drips in the bays, a walkway line, SLOW and in/out arrows at the gate. Tyre marks build up where your vehicles drive most.',
     'Floodlight masts round the yard light it up at night. Buildings have proper flat roofs with air-con units, skylights and downpipes, and lamps over the doors.',

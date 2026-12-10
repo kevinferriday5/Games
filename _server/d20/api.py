@@ -490,7 +490,7 @@ def _tact(name):
         elif name == "act":
             _wrap(lambda: tables.act(t, uid, d.get("text", ""), d.get("cid")))
         elif name == "choose":
-            _wrap(lambda: tables.choose(t, uid, int(d.get("i", -1))))
+            _wrap(lambda: tables.choose(t, uid, int(d.get("i", -1)), d.get("cid")))
         elif name == "roll":
             _wrap(lambda: tables.roll(t, uid, str(d.get("id", ""))))
         elif name == "pass":

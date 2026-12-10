@@ -141,6 +141,44 @@ def test_adv(c, kind, key, vs=None, extra_adv=0):
     return net, why
 
 
+def check_parts(c, kind, key, adv=0, vs=None):
+    """What a check or save is made of, for showing before the roll: the ability it uses, each piece of the
+    modifier (they add up to exactly the modifier d20_test uses), bonus dice, and advantage with its reasons."""
+    d = R.derive(c)
+    abil = R.SKILLS[key] if kind == "skill" else key
+    parts = [{"n": abil.upper(), "v": d["mod"][abil]}]
+    if kind == "skill":
+        total, rank = d["skills"][key], c["skills"].get(key, 0)
+        if rank:
+            parts.append({"n": "Expertise" if rank == 2 else "Proficient", "v": d["pb"] * rank})
+        if c.get("order") == "thaumaturge" and key in ("arcana", "religion"):
+            parts.append({"n": "Thaumaturge", "v": max(1, d["mod"]["wis"])})
+    elif kind == "save":
+        total = d["saves"][key]
+        rank = 1 if key in R.CLASSES[c["cls"]]["saves"] else 0
+        if rank:
+            parts.append({"n": "Proficient", "v": d["pb"]})
+    else:
+        total, rank = d["mod"][key], 0
+    rest = total - sum(p["v"] for p in parts)
+    if rest:
+        parts.append({"n": "Magic items", "v": rest})
+    if c.get("exhaustion"):
+        parts.append({"n": "Exhaustion", "v": -2 * c["exhaustion"]})
+    extra = []
+    g = effect(c, "guidance")
+    if kind == "skill" and g and g.get("skill") == key:
+        extra.append("+1d4 Guidance")
+    if kind == "save" and effect(c, "bless"):
+        extra.append("+1d4 Bless")
+    if kind == "save" and effect(c, "bane"):
+        extra.append("−1d4 Bane")
+    net, why = test_adv(c, kind, key, vs, adv)
+    label = R.SKILL_NAME[key] if kind == "skill" else R.ABIL_NAME[key] + (" save" if kind == "save" else " check")
+    return {"kind": kind, "key": key, "label": label, "abil": abil, "abil_name": R.ABIL_NAME[abil],
+            "rank": rank, "parts": parts, "mod": sum(p["v"] for p in parts), "extra": extra, "adv": net, "why": why}
+
+
 def d20_test(c, kind, key, dc=None, adv=0, vs=None, rng=None, bonus=0):
     """Roll an ability check ('skill' or 'ability'), or a saving throw ('save'). Returns a result dict the
     browser animates: d20 faces, modifier, extra dice (Bless, Guidance...), total and success."""

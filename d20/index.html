@@ -218,6 +218,33 @@ body.incombat #tray .felt{height:170px}
 @keyframes dots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 .pend{padding:10px 14px;margin-bottom:8px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .pend b{font-family:var(--cin)}
+.a-str{--ac:#b8402e}.a-dex{--ac:#3f8a4b}.a-con{--ac:#c27a2c}.a-int{--ac:#3a67b0}.a-wis{--ac:#2b8a86}.a-cha{--ac:#8a4aa6}
+.pend2{padding:10px 14px 10px 12px;margin-bottom:8px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;border-left:6px solid var(--ac);animation:pendIn .35s ease-out}
+@keyframes pendIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.pend2 .skb{flex:none;width:58px;height:66px;display:grid;place-content:center;justify-items:center;background:linear-gradient(160deg,color-mix(in srgb,var(--ac) 80%,#fff),var(--ac) 60%,color-mix(in srgb,var(--ac) 70%,#000));color:#fff;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.pend2 .skb .ic{font-size:24px;line-height:1.1}.pend2 .skb .ab{font-family:var(--cin);font-weight:800;font-size:11px;letter-spacing:.08em}
+.pend2 .pd{flex:1 1 230px;min-width:0}
+.pend2 .pt{display:flex;align-items:baseline;gap:10px}.pend2 .pt b{font-family:var(--cin);font-size:20px}
+.pend2 .pt .tot{font-family:var(--cin);font-weight:800;font-size:22px;color:var(--ac)}
+.pend2 .pk{font-size:13px;color:var(--ink2)}.pend2 .rk{color:var(--good);font-weight:700}.pend2 .rk.e{color:#9a6a12}
+.pend2 .why{font-style:italic;font-size:14.5px;margin:2px 0 6px}
+.pend2 .brk{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pc{font-size:12.5px;padding:2px 9px;border-radius:99px;background:rgba(60,40,20,.08);border:1px solid rgba(60,40,20,.22);white-space:nowrap;font-weight:600}
+.pc i{font-style:normal;opacity:.45;margin-right:5px}
+.pc.pro{background:rgba(47,122,53,.14);border-color:rgba(47,122,53,.45)}.pc.exp{background:rgba(214,169,67,.32);border-color:#b8891f}
+.pc.neg{background:rgba(155,35,24,.1);border-color:rgba(155,35,24,.4);color:#8b1a1a}.pc.dice{background:rgba(214,169,67,.18);border-style:dashed}
+.advp{font-size:12.5px;padding:2px 9px;border-radius:99px;font-weight:700;color:#fff}.advp.up{background:var(--good)}.advp.down{background:var(--bad)}
+.pend2>.btn{animation:rollPulse 1.6s ease-in-out infinite}
+@keyframes rollPulse{0%,100%{transform:none}50%{transform:scale(1.05)}}
+.choices .chb{flex-direction:column;align-items:flex-start;gap:6px;text-align:left;padding:9px 14px}
+.choices .cks{display:flex;gap:5px;flex-wrap:wrap}
+.ck{display:inline-flex;align-items:center;gap:4px;font-size:12.5px;font-weight:600;padding:2px 9px;border-radius:99px;color:#f8ecd2;background:color-mix(in srgb,var(--ac,#888) 32%,transparent);border:1px solid color-mix(in srgb,var(--ac,#888) 75%,#fff 10%)}
+.ck b{font-family:var(--cin);font-weight:800}.ck em{font-style:normal;color:var(--glow);font-size:11px}
+.ck.r2{box-shadow:0 0 0 1px var(--gold),0 0 8px rgba(255,215,122,.35)}.ck.neg b{color:#ffb3a8}
+.chb:hover .ck{filter:brightness(1.15)}
+#tray .lab .tl{display:block}#tray .lab .tb{color:var(--glow)}
+#tray .lab .tsub{display:block;font-family:var(--serif);font-weight:600;font-size:12.5px;letter-spacing:0;opacity:.92;margin-top:2px}
+#tray .lab .tsub .ok{color:#9be3a0}#tray .lab .tsub .no{color:#ffab9e}
 .paused{padding:12px 16px;margin-bottom:8px;text-align:center}
 /* map */
 .mapbox{padding:10px}
@@ -1684,6 +1711,55 @@ async function castOutside(c, sid) {
   const r = await tryApi('table/cast', { table: TB.id, cid: c.id, spell: sid, targets });
   if (r) sfx('spell');
 }
+// ---- skills: icons, a hero's bonus, the roll card and the skill chips on choices
+const SK_ICON = { athletics: '🧗', acrobatics: '🤸', 'sleight-of-hand': '🪙', stealth: '👣', arcana: '✨', history: '📜', investigation: '🔍',
+  nature: '🌿', religion: '🕯️', 'animal-handling': '🐾', insight: '💭', medicine: '🩹', perception: '👁️', survival: '🧭', deception: '🎭',
+  intimidation: '😠', performance: '🎵', persuasion: '🤝', str: '💪', dex: '🏃', con: '❤️', int: '🧠', wis: '🦉', cha: '🗣️' };
+// bonus of hero c for a skill or ability id: { name, abil, v, rank }
+function skillOf(c, k) {
+  const D = S.srd;
+  if (D.skills[k]) return { name: D.skill_name[k], abil: D.skills[k], v: c.d.skills[k], rank: c.skills[k] || 0 };
+  return { name: D.abil_name[k], abil: k, v: c.d.mod[k], rank: 0 };
+}
+function advPill(adv, why) {
+  if (!adv) return '';
+  const w = (why || []).filter(x => x !== 'advantage' && x !== 'disadvantage');
+  return `<span class="advp ${adv > 0 ? 'up' : 'down'}">${adv > 0 ? '▲ Advantage' : '▼ Disadvantage'}${w.length ? ' · ' + esc(w.join(', ')) : ''}</span>`;
+}
+function rollCard(r) {
+  const p = r.pv;
+  if (!p) return `<div class="parch pend"><div><b>${esc(r.who)}</b>: roll <b>${esc(r.label)}</b>${r.adv > 0 ? ' with advantage' : r.adv < 0 ? ' with disadvantage' : ''}<div class="tiny">${esc(r.reason)}</div></div><button class="btn gold" data-roll="${r.id}">🎲 Roll!</button></div>`;
+  const kind = p.kind === 'skill' ? p.abil_name + ' check' : p.kind === 'save' ? 'Saving throw' : 'Ability check';
+  const parts = p.parts.map((x, i) => `<span class="pc ${/Expertise/.test(x.n) ? 'exp' : /Proficient|Thaumaturge/.test(x.n) ? 'pro' : x.v < 0 ? 'neg' : ''}">${i ? '<i>+</i>' : ''}${esc(x.n)} ${sgn(x.v)}</span>`).join('');
+  return `<div class="parch pend2 a-${p.abil}">
+    <div class="skb"><span class="ic">${SK_ICON[p.key] || SK_ICON[p.abil] || '🎲'}</span><span class="ab">${p.abil.toUpperCase()}</span></div>
+    <div class="pd"><div class="pt"><b>${esc(p.label)}</b><span class="tot">${sgn(p.mod)}</span></div>
+      <div class="pk">${esc(r.who)} · ${esc(kind)}${p.rank === 2 ? ' · <span class="rk e">★ expert</span>' : p.rank ? ' · <span class="rk">● proficient</span>' : ''}</div>
+      <div class="why">${esc(r.reason)}</div>
+      <div class="brk">${parts}${p.extra.map(x => `<span class="pc dice">${esc(x)}</span>`).join('')}${advPill(p.adv, p.why)}</div></div>
+    <button class="btn gold" data-roll="${r.id}">🎲 Roll!</button></div>`;
+}
+// text for the dice tray while it waits for the tap
+function rollTray(r) {
+  const p = r.pv;
+  if (!p) return `${esc(r.who)}: ${esc(r.label)}${r.adv > 0 ? ' (advantage)' : r.adv < 0 ? ' (disadvantage)' : ''}`;
+  return `<span class="tl">${SK_ICON[p.key] || SK_ICON[p.abil] || ''} ${esc(r.who)}: ${esc(p.label)} <span class="tb">${sgn(p.mod)}</span></span>
+    <span class="tsub">${p.parts.map(x => esc(x.n) + ' ' + sgn(x.v)).join(' · ')}${p.extra.length ? ' · ' + p.extra.map(esc).join(' · ') : ''}${p.adv ? ` · <span class="${p.adv > 0 ? 'ok' : 'no'}">${p.adv > 0 ? '▲ advantage' : '▼ disadvantage'}</span>` : ''}</span>`;
+}
+// skill chips on the choice buttons, for the hero who would act
+function choiceChips(st) {
+  const sel = $('#saywho'), mine = st.party.filter(c => st.mine.includes(c.id) && !c.dead);
+  const c = (sel && mine.find(x => x.id === sel.value)) || mine[0];
+  $$('[data-ck]').forEach(el => {
+    const k = el.dataset.ck, D = S.srd;
+    const abil = D.skills[k] || k, name = D.skills[k] ? D.skill_name[k] : D.abil_name[k];
+    if (!c) { el.innerHTML = `${SK_ICON[k] || ''} ${esc(name)}`; return; }
+    const s = skillOf(c, k);
+    el.className = `ck a-${abil} r${s.rank}${s.v < 0 ? ' neg' : ''}`;
+    el.title = `${c.name}: ${name} (${D.abil_name[abil]}) ${sgn(s.v)}${s.rank === 2 ? ', expert' : s.rank ? ', proficient' : ''}`;
+    el.innerHTML = `${SK_ICON[k] || ''} ${esc(name)} <b>${sgn(s.v)}</b>${s.rank === 2 ? '<em>★</em>' : s.rank ? '<em>●</em>' : ''}`;
+  });
+}
 function renderBottom(st) {
   const b = $('#bottom');
   const status = st.paused ? '' : st.busy ? `<div class="status thinking">${st.dm_kind === 'combat' ? 'The DM is deciding what happens' : 'The DM is thinking'}</div>` : '';
@@ -1717,16 +1793,18 @@ function renderBottom(st) {
   if (st.combat) { b.innerHTML = status; return; }
   const myRolls = st.pending.rolls.filter(r => r.mine), theirs = st.pending.rolls.filter(r => !r.mine);
   let html = status;
-  if (myRolls.length) html += myRolls.map(r => `<div class="parch pend"><div><b>${esc(r.who)}</b>: roll <b>${esc(r.label)}</b>${r.adv > 0 ? ' with advantage' : r.adv < 0 ? ' with disadvantage' : ''}<div class="tiny">${esc(r.reason)}</div></div><button class="btn gold" data-roll="${r.id}">🎲 Roll!</button></div>`).join('');
+  if (myRolls.length) html += myRolls.map(rollCard).join('');
   if (theirs.length) html += `<div class="status">Waiting for ${theirs.map(r => esc(r.who) + ' (' + esc(r.label) + ')').join(', ')} to roll…</div>`;
   const ch = st.pending.choices;
-  if (ch && !st.busy && !st.pending.rolls.length) html += `${ch.prompt ? `<div class="status">${esc(ch.prompt)}</div>` : ''}<div class="choices">${ch.list.map((c, i) => `<button class="btn ghost" data-ch="${i}" ${st.spot_me ? '' : 'disabled'}>${esc(c)}</button>`).join('')}</div>`;
+  if (ch && !st.busy && !st.pending.rolls.length) html += `${ch.prompt ? `<div class="status">${esc(ch.prompt)}</div>` : ''}<div class="choices">${ch.list.map((c, i) => { const sk = (ch.skills || [])[i] || []; return `<button class="btn ghost${sk.length ? ' chb' : ''}" data-ch="${i}" ${st.spot_me ? '' : 'disabled'}><span class="ct">${esc(c)}</span>${sk.length ? `<span class="cks">${sk.map(k => `<span class="ck" data-ck="${esc(k)}"></span>`).join('')}</span>` : ''}</button>`; }).join('')}</div>`;
   const mine = st.party.filter(c => st.mine.includes(c.id) && !c.dead);
   const spotName = (st.seats.find(s => s.spot) || {}).name;
   html += `<div class="say">${mine.length > 1 ? `<select id="saywho">${mine.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<textarea id="saytxt" maxlength="400" placeholder="${st.spot_me ? 'What do you do?' : 'Chip in… (' + esc(spotName || 'someone') + ' has the spotlight)'}"></textarea><button class="btn" id="saygo">${st.spot_me ? 'Do it' : 'Chip in'}</button>${st.mode === 'party' && st.spot_me ? '<button class="btn ghost small" id="pass" title="Pass the spotlight">Pass</button>' : ''}</div>`;
   b.innerHTML = html;
   $$('[data-roll]', b).forEach(x => x.onclick = () => tapRoll(st.pending.rolls.find(r => r.id === x.dataset.roll)));
-  $$('[data-ch]', b).forEach(x => x.onclick = () => { $$('[data-ch]', b).forEach(y => y.disabled = true); tryApi('table/choose', { table: TB.id, i: +x.dataset.ch }); sfx('page'); });
+  $$('[data-ch]', b).forEach(x => x.onclick = () => { $$('[data-ch]', b).forEach(y => y.disabled = true); tryApi('table/choose', { table: TB.id, i: +x.dataset.ch, cid: $('#saywho') ? $('#saywho').value : null }); sfx('page'); });
+  choiceChips(st);
+  if ($('#saywho')) $('#saywho').onchange = () => choiceChips(st);
   const send = async () => { const t = $('#saytxt').value.trim(); if (!t) return; const who = $('#saywho') ? $('#saywho').value : null; $('#saytxt').value = ''; const r = await tryApi('table/act', { table: TB.id, text: t, cid: who }); if (!r) $('#saytxt').value = t; };
   $('#saygo').onclick = send;
   $('#saytxt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
@@ -1738,7 +1816,7 @@ async function tapRoll(r, auto) {
   if (auto) {
     if (TB.prompted === r.id) return;
     TB.prompted = r.id;
-    await Dice.prompt(`${r.who}: ${r.label}${r.adv > 0 ? ' (advantage)' : r.adv < 0 ? ' (disadvantage)' : ''}`, r.adv ? [20, 20] : [20]);
+    await Dice.prompt(rollTray(r), r.adv ? [20, 20] : [20]);
   }
   if (!TB || TB.pendingTap === r.id) return;
   TB.pendingTap = r.id;
@@ -1759,7 +1837,7 @@ function logEvent(e, anim) {
     case 'travel': el.className = 'ev sys'; el.innerHTML = `🧭 The party travels to <b>${esc(e.name)}</b>.${e.text ? ' ' + esc(e.text) : ''}`; break;
     case 'npc': { el.className = 'ev npc'; const cv = canvas(56); face(cv.getContext('2d'), 56, Object.assign({ mood: e.mood }, e.portrait)); el.appendChild(cv); const d = document.createElement('div'); d.className = 'bub'; d.innerHTML = `<div class="who">${esc(e.name)}</div>${esc(e.line)}`; el.appendChild(d); break; }
     case 'player': case 'choice': el.className = 'ev player' + (e.chip ? ' chip' : ''); el.innerHTML = `${esc(e.text)}<small>${esc(e.who)} (${esc(e.player)})${e.t === 'choice' ? ' chose' : ''}${e.chip ? ' chips in' : ''}</small>`; break;
-    case 'roll': el.className = 'ev roll'; el.innerHTML = `<span class="d ${e.d20.v === 20 ? 'crit' : e.d20.v === 1 ? 'fumble' : ''}">${e.d20.v}</span><span><b>${esc(e.who)}</b> ${esc(e.label)}: ${e.total}${e.dc ? ' vs DC ' + e.dc : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? '✓ success' : '✗ fail'}</span>${e.auto ? ' <i class="tiny">(rolled for them)</i>' : ''}</span>`; break;
+    case 'roll': el.className = 'ev roll'; el.innerHTML = `<span class="d ${e.d20.v === 20 ? 'crit' : e.d20.v === 1 ? 'fumble' : ''}">${e.d20.v}</span><span><b>${esc(e.who)}</b> ${esc(e.label)}: ${e.total} <span class="tiny muted">(${e.d20.v} ${sgn(e.mod)}${(e.extra || []).map(x => ' ' + sgn(x.roll.total)).join('')})</span>${e.dc ? ' vs DC ' + e.dc : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? '✓ success' : '✗ fail'}</span>${e.auto ? ' <i class="tiny">(rolled for them)</i>' : ''}</span>`; break;
     case 'roll_req': el.className = 'ev sys'; el.textContent = `🎲 ${e.who}: roll ${e.label} (${e.reason})`; break;
     case 'item': el.className = 'ev loot'; el.textContent = `✦ ${e.who} gets ${e.qty > 1 ? e.qty + ' × ' : ''}${e.name}`; break;
     case 'item_lost': el.className = 'ev loot'; el.textContent = `✧ ${e.who} hands over ${e.name}${e.reason ? ' (' + e.reason + ')' : ''}`; break;
@@ -2217,7 +2295,7 @@ const Combat = (() => {
 let rsT = 0;
 addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (S.screen === 'table' && TB && TB.st && !Combat.active()) { TB.lastArt = ''; Scene.set($('#artcv'), TB.st.art); } }, 250); });
 addEventListener('pointerdown', () => ac(), { once: true });
-window.D20 = { S, get TB() { return TB; }, Dice, Combat, api };   // a test hook for checking the page in a headless browser
+window.D20 = { S, get TB() { return TB; }, Dice, Combat, api, renderBottom, openTable };   // a test hook for checking the page in a headless browser
 boot();
 </script>
 </body>

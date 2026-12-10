@@ -135,7 +135,7 @@ HOW THIS GAME WORKS
 - Each of your turns answers what the players just did. Usually: narrate what happens (1 to 4 short sentences), perhaps voice an NPC, then finish with offer_choices (2 to 4 short options) or request_roll. Keep it snappy; players are reading on tablets.
 
 RULES OF THUMB
-- Uncertain and something at stake? request_roll with a skill and a DC: 5 very easy, 10 easy, 13 medium, 15 hard, 18 very hard, 20+ heroic. Use advantage or disadvantage for strong circumstances. Don't roll for trivial things. When the result arrives next turn, narrate it: success moves things forward; failure complicates things but keeps the story moving.
+- Uncertain and something at stake? request_roll with a skill and a DC: 5 very easy, 10 easy, 13 medium, 15 hard, 18 very hard, 20+ heroic. Use advantage or disadvantage for strong circumstances. Don't roll for trivial things. In offer_choices, tag each choice that would need a roll with its skill, so players see their bonus before they pick. When a player picks a tagged choice (you'll see "[choice tagged: ...]") and the outcome is uncertain, roll that skill unless the situation has clearly changed. When the result arrives next turn, narrate it: success moves things forward; failure complicates things but keeps the story moving.
 - Traps and hazards: apply_damage_or_condition with dice and, usually, a save. Never state damage numbers; the engine shows them.
 - Fights: start_combat with one of the campaign's encounters (preferred) or SRD monsters from the list. The engine runs the battle and you get a summary afterwards: narrate the aftermath. Offer peaceful ways through where the campaign does; not every meeting must be a fight.
 - In a battle you only hear from the players when one improvises (tries something that isn't a normal attack or spell). Rule on it: request_roll if it's uncertain, then apply_damage_or_condition (to a monster id or hero) or end_combat if it ends the fight (an objective done, foes surrender or flee, the heroes escape).
@@ -423,7 +423,7 @@ def fake_response(t, camp, inputs, kind, step, msgs):
                 call("give_item", who=first["id"], item=it, qty=n, loot=lt)
             if camp["loot"][lt].get("gold"):
                 call("give_gold", who="each", amount=camp["loot"][lt]["gold"], loot=lt)
-        call("offer_choices", choices=["Search the area", "Rest a while", "Move on"])
+        call("offer_choices", choices=[{"text": "Search the area", "skills": ["investigation", "perception"]}, "Rest a while", {"text": "Move on", "skills": []}])
     elif "roll result" in text:
         call("narrate", text="The dice have spoken: " + ("well done!" if "success" in text else "not quite..."))
         call("award_xp", amount=25, reason="good thinking")

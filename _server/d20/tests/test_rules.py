@@ -331,5 +331,42 @@ class Spells(unittest.TestCase):
         self.assertEqual(R.derive(wiz)["ac"], 14)
 
 
+
+class Breakdown(unittest.TestCase):
+    def test_parts_add_up_to_the_real_modifier(self):
+        for i in range(len(R.PREMADE)):
+            for lvl in (1, 3):
+                c = R.premade(i, "Tester")
+                if lvl == 3:
+                    c["xp"] = 900
+                    while c["level"] < 3:
+                        R.auto_level_up(c)
+                    c["exhaustion"] = 1
+                for kind, keys in (("skill", R.SKILLS), ("ability", R.ABIL), ("save", R.ABIL)):
+                    for k in keys:
+                        p = E.check_parts(c, kind, k)
+                        self.assertEqual(p["mod"], E.d20_test(c, kind, k, dc=10)["mod"], (c["cls"], kind, k))
+                        self.assertEqual(p["mod"], sum(x["v"] for x in p["parts"]))
+
+    def test_expertise_and_advantage_are_named(self):
+        rogue = next(R.premade(i, "Tester") for i in range(len(R.PREMADE)) if R.PREMADE[i]["cls"] == "rogue")
+        k = rogue["expertise"][0]
+        p = E.check_parts(rogue, "skill", k, adv=1)
+        self.assertEqual(p["rank"], 2)
+        self.assertIn("Expertise", [x["n"] for x in p["parts"]])
+        self.assertEqual(p["adv"], 1)
+
+    def test_choice_tags(self):
+        from d20 import dmtools as T
+        t = {"pending": {"rolls": [], "choices": None}}
+        ev = []
+        ok, _, _ = T.h_choices(t, {"choices": [{"text": "Sneak past", "skills": ["Stealth", "DEX", "nonsense"]},
+                                               "Wave hello", {"text": "Pick the lock", "skills": ["sleight of hand"]}]},
+                               {"ev": ev})
+        self.assertTrue(ok)
+        self.assertEqual(t["pending"]["choices"]["list"], ["Sneak past", "Wave hello", "Pick the lock"])
+        self.assertEqual(t["pending"]["choices"]["skills"], [["stealth", "dex"], [], ["sleight-of-hand"]])
+
+
 if __name__ == "__main__":
     unittest.main()
