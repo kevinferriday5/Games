@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 19:20', kind: 'update', title: 'Deploy your crew when you drive to a call', notes: [
+    'Driving yourself to a call: pull up and press 🚨 Deploy (E or Enter). The crew get out, the camera stays and you watch the job.',
+    'Computer drivers take the depot gate gently and little bumps no longer dent the vehicles. Fast crashes still do damage.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 19:05', kind: 'update', title: 'Smoother yard driving, a mini map and handy controls', notes: [
     'Vehicles turn smoothly in the yard now: the back wheels follow round the bend like a real car, they slow for tight turns and settle square into their bays.',
     'Driving yourself: no more easy spins when pulling away slowly. Handbrake turns and big skids at speed still work.',

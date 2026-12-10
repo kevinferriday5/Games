@@ -200,6 +200,12 @@ body.mmon #calls{max-height:calc(100dvh - 62px - env(safe-area-inset-top) - var(
 #keys .k{display:inline-block;min-width:17px;text-align:center;background:#ffffff18;border:1px solid #ffffff38;border-bottom-width:2px;border-radius:5px;padding:0 4px;margin:0 2px;font:700 11.5px Inter,sans-serif;color:#fff}
 #keys .s{opacity:.35;margin:0 6px}#keys .t{color:#ffd400;font:800 13px "Barlow Condensed";letter-spacing:.04em;margin-right:6px}
 #drive{position:fixed;inset:0;pointer-events:none;z-index:14}
+#deploy{position:absolute;left:50%;bottom:calc(158px + env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:5px;z-index:2}
+#deploy button{font:800 26px "Barlow Condensed";letter-spacing:.03em;padding:10px 26px;background:#ffd400;color:#0b1730;border:0;border-radius:16px;box-shadow:0 6px 0 #0007;cursor:pointer;animation:dpl 1s ease-in-out infinite alternate}
+#deploy button .k{font:700 13px Inter,sans-serif;background:#0b173022;border:1px solid #0b173055;border-radius:6px;padding:1px 6px;margin-left:8px;vertical-align:middle}
+#deploy small{background:#000b;border-radius:8px;padding:3px 10px;font-size:13px;color:#dfe8ff;text-align:center;max-width:80vw}
+@keyframes dpl{to{transform:scale(1.06);box-shadow:0 6px 0 #0007,0 0 26px #ffd400aa}}
+
 #speedo{position:absolute;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;background:#0b1730d8;border:3px solid var(--line);display:grid;place-items:center;text-align:center}
 #speedo b{font:800 44px/1 "Barlow Condensed"}
 #speedo small{display:block;font:700 12px Barlow;color:var(--mute)}
@@ -287,6 +293,7 @@ body.touch .touchonly{display:grid}
 <div id="drive" class="hide">
   <div id="dbtns"><button class="btn" id="dSiren">🚨 Lights</button><button class="btn" id="dCam">🎥 Camera</button><button class="btn hv" id="dExit">✋ Hand back</button></div>
   <div id="dgoal"></div>
+  <div id="deploy" class="hide"><button id="dDeploy"></button><small id="dDeployWhy"></small></div>
   <div id="satnav" class="hide"><div class="snrow"><div id="snArrow">⬆</div><div><b id="snDist"></b><span id="snWhat"></span></div></div><div id="snEta"></div><div id="snWarn"></div><canvas id="snMap" width="160" height="160"></canvas><div id="snTier"></div></div>
   <div id="speedo"><div><b id="spdv">0</b><small id="spdu">MPH</small><small id="gearv">D</small></div></div>
   <div class="tc touchonly" id="tSteer"><i></i></div>
@@ -2120,7 +2127,8 @@ class Veh {
     return -vn;
   }
   damage(sp, x, z) {
-    if (sp < 2.5 || this.dmgCD > 0) return; this.dmgCD = 0.3;
+    // computer drivers shrug off little bumps; proper crashes (fast ones) still count
+    if (sp < 2.5 || this.dmgCD > 0 || (this.mode === 'ai' && !this.isStolen && this !== STOLEN && sp < 6)) return; this.dmgCD = 0.3;
     if (this.rec && this.rec.dmg !== undefined) this.rec.dmg = Math.min(100, (this.rec.dmg || 0) + sp * 0.8);
     const near = dist(x, z, CAM.tx, CAM.tz) < 120;
     if (near) AU.sfx.crash(clamp(sp / 14, 0.2, 1));
@@ -2182,6 +2190,8 @@ class Veh {
     const mu = this.T.grip * wxGrip();
     let vmax = O.vmax || (this.lights ? this.T.top * 0.82 : 13.5);
     vmax *= this.driverBonus || 1;
+    // take it easy round the depot gate: no more bumping the posts on the way in and out
+    if (this.rec && !this.civ && !this.lights && (this.state === 'return' || this.state === 'free' || this.state === 'patrol')) { const hs = this.rec.post ? SITES[this.rec.post] : SITE; if (hs) { const gz = hs.gz !== undefined ? hs.gz : hs.z + 37, dg = dist(this.x, this.z, hs.x, gz); if (dg < 40) vmax = Math.min(vmax, 5.5 + dg * 0.2); } }
     let allowed = vmax;
     acc = dist(this.x, this.z, pts[Math.min(this.ri + 1, pts.length - 1)].x, pts[Math.min(this.ri + 1, pts.length - 1)].z);
     for (let i = this.ri + 1; i < pts.length - 1 && acc < 90; i++) {
@@ -3124,6 +3134,7 @@ function updateUnits(dt) {
       const arrived = v.mode === 'ai' ? (v.dEnd !== undefined && v.dEnd < 2.6 && v.spd < 1.6) : (v.route && dist(v.x, v.z, v.route.end.x, v.route.end.z) < (v.state === 'return' ? 9 : 14) && v.spd < 3);
       if (v.state === 'enroute' && I) {
         if (I.T.tpl === 'pursuit' && STOLEN && !I.stopped) chaseLogic(v, I, dt);
+        else if (v === PLAYER) { /* you choose when to get out: the Deploy callout */ }
         else if (arrived) { if (I.T.tpl === 'pursuit' || dist(v.x, v.z, I.x, I.z) < 45) arriveScene(v, I); else if (v.mode === 'ai') goRoute(v, I); }
       } else if (v.state === 'return' && arrived) { if (v === PLAYER) endDrive(true); parkHome(v); }
       else if (v.state === 'hospital' && arrived) { if (v === PLAYER) endDrive(true); atHospital(v); }
@@ -4782,6 +4793,7 @@ function keysFor() {
     if (TOOL === 'build') return line('🏗️ BUILD', BUILD ? ['Tap the yard to place', 'drag to look around'] : ['Pick a card', 'tap a building to move or sell it', '🏠 back to the depot']);
     return line('🎥 VIEW', ['Drag to move', 'Pinch to zoom & turn', 'Tap a call to send help', '🏠 back to the depot']);
   }
+  if (PLAYER && deployReady(PLAYER)) return line('🚨 AT THE CALL', [k('E') + ' or ' + k('Enter') + ' deploy the crew', k('S') + ' stop first', k('Esc') + ' hand back']);
   if (PLAYER) return line('🎮 DRIVING', [k('W', '↑') + ' gas', k('S', '↓') + ' brake / reverse', k('A', 'D') + ' steer', k('Space') + ' handbrake', k('L') + ' lights', k('C') + ' camera', k('H') + ' horn', k('Esc') + ' hand back']);
   if (TV.on) return line('📺 TV', [k('T') + ' stop watching', 'click or ' + k('W', 'A', 'S', 'D') + ' to take over']);
   if (MAPV) return line('🗺️ MAP', ['Drag to move', 'Wheel to zoom', 'Click a call or vehicle', '📌 keeps a mini map', k('M') + ' back to 3D', k('H') + ' depot']);
@@ -5600,8 +5612,35 @@ function playerInput(v, dt) {
   v.steerS = lerp(v.steerS || 0, st, Math.min(1, dt * (Math.abs(st) > Math.abs(v.steerS || 0) ? 6 : 9)));
   v.in.steer = v.steerS; v.in.thr = clamp(thr, -1, 1); v.in.hb = (k.has('Space') || TIN.hb) ? 1 : 0;
 }
+
+// ---- driving yourself: pull up at the call, then press Deploy to get the crew out ----
+const CREW_WORD = { police: ['officer', 'officers'], medic: ['paramedic', 'paramedics'], fire: ['firefighter', 'firefighters'] };
+function deployReady(v) {
+  const I = v.inc; if (!I || v.state !== 'enroute' || I.status === 'done' || I.status === 'failed') return null;
+  if (I.T.tpl === 'pursuit' && STOLEN && !I.stopped) return null;
+  const d = I.T.tpl === 'pursuit' && STOLEN ? dist(v.x, v.z, STOLEN.x, STOLEN.z) : Math.min(dist(v.x, v.z, I.x, I.z), v.route && v.route.end ? dist(v.x, v.z, v.route.end.x, v.route.end.z) + 10 : 999);
+  return d < 42 ? I : null;
+}
+function updateDeploy(v) {
+  const I = deployReady(v), el = $('deploy');
+  if (!I) { el.classList.add('hide'); return; }
+  const n = crewOf(v).length, w = CREW_WORD[v.T.svc] || ['crew', 'crew'], slow = v.spd < 4;
+  const label = `🚨 Deploy ${n === 1 ? 'your ' + w[0] : n + ' ' + w[1]}<span class="k">${TOUCH ? 'tap' : 'E'}</span>`;
+  if (el.dataset.l !== label + slow) { el.dataset.l = label + slow; $('dDeploy').innerHTML = label; $('dDeployWhy').textContent = slow ? `${I.T.icon} ${I.T.name}: they get out and start the job, and you watch.` : `${I.T.icon} You’re here. Slow down and pull up.`; }
+  $('dDeploy').disabled = !slow; $('dDeploy').style.opacity = slow ? 1 : 0.55;
+  el.classList.remove('hide');
+}
+function deployNow() {
+  const v = PLAYER; if (!v) return; const I = deployReady(v); if (!I || v.spd >= 4) return;
+  AU.sfx.click(); $('deploy').classList.add('hide');
+  arriveScene(v, I); // hands the vehicle back and gets everyone out
+  select({ kind: 'inc', ref: I }); CAM.follow = null; flyTo(I.x, I.z, 34); CAM.gp = Math.max(CAM.gp, 0.7);
+  toast(`${I.T.icon} Crew deployed. Watch them work: the call panel tells the story.`, 'b');
+}
+$('dDeploy').onclick = deployNow;
 function driveHud(dt) {
   const v = PLAYER; if (!v) return;
+  updateDeploy(v);
   const mph = Math.round(Math.abs(v.vx) * (CTRY.mph ? 2.237 : 3.6)); $('spdv').textContent = mph; $('gearv').textContent = v.vx < -0.5 ? 'R' : 'D' + Math.min(5, 1 + Math.floor(Math.abs(v.vx) / v.T.top * 5));
   const rpm = (Math.abs(v.vx) / v.T.top * 5) % 1; AU.engine(true, 0.3 + rpm * 0.7 + (v.in.thr > 0 && v.spd < 2 ? 0.3 : 0), Math.max(0, v.in.thr)); AU.skid(v.skidAmt);
   let goal = '';
@@ -5687,6 +5726,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyL') { PLAYER.lights = !PLAYER.lights; }
     if (e.code === 'KeyC') CAM.dcam = (CAM.dcam + 1) % 3;
     if (e.code === 'KeyH') AU.sfx.horn();
+    if (e.code === 'KeyE' || e.code === 'Enter') deployNow();
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     return;
   }
