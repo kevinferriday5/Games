@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 19:05', kind: 'update', title: 'Smoother yard driving, a mini map and handy controls', notes: [
+    'Vehicles turn smoothly in the yard now: the back wheels follow round the bend like a real car, they slow for tight turns and settle square into their bays.',
+    'Driving yourself: no more easy spins when pulling away slowly. Handbrake turns and big skids at speed still work.',
+    'Pin a mini map in the corner (📌 on the map screen). Click a call or vehicle on it to jump there; zoom with + and −.',
+    'A strip along the bottom shows the keys or gestures for what you are doing right now: driving, building, the map or just looking around.',
+    'New 🏠 HOME button in the tool strip on the left.',
+    'The call panel (where you pick a vehicle to send) no longer hides under the build cards, the calls list or pinned panels.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 18:40', kind: 'update', title: 'Weather, sat nav, motorbikes and a livelier yard',
     notes: ['🌧️ Weather: sun, cloud, rain, storms, fog and snow. Wet and icy roads mean more crashes and dirtier vehicles; vehicles parked outside frost over and need scraping',
       '🏠 Garages keep vehicles warm and dry, mend small dents and keep crews happy',
