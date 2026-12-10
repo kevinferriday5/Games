@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 15:45', kind: 'update', title: 'Fuel, dirt and damage, all handled for you',
+    notes: ['Vehicles now use fuel, get dirty and pick up dents. Little icons show who needs what',
+      'They sort themselves out on the way back from jobs: ⛽ Fuel pump, 🫧 Wash bay (brushes and all) and 🔧 Workshop at the depot',
+      'New staff: 🧽 cleaners wash vehicles by hand in their bays, 🔧 mechanics fix them',
+      'No pump or wash bay yet? They drive to the town service station instead (it costs more). Run one dry and the crew gets the jerry can out',
+      'Choose when they refuel, wash and get repaired in CONTROL › Upkeep. Filthy vehicles earn less reputation',
+      'New things to build: canteen, fountain, picnic tables, vending machine, bike rack, bins and hedges'] },
   { game: 'sirenyard', when: '2026-12-10 15:10', kind: 'update', title: 'Pick your country, a new map view and 23 kinds of call',
     notes: ['New depots start with a choice: UK, USA, Germany or Australia, each with its own town, side of the road, cars, lights, sirens and money',
       'The UK town now has proper winding roads; the US is a straight grid',
