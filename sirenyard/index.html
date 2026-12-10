@@ -197,6 +197,15 @@ body.docked #buildbar{left:414px}body.docked .mapleg{left:414px}
 #minimap button{width:24px;height:24px;border-radius:7px;background:#0b1730cc;border:1px solid #ffffff30;color:#fff;font:700 13px Inter,sans-serif;padding:0;cursor:pointer}
 body.mmon #buildbar{right:calc(16px + var(--mm,230px))}
 body.mmon #calls{max-height:calc(100dvh - 62px - env(safe-area-inset-top) - var(--mm,230px) - var(--kb,0px) - 30px)}
+#livecams{position:fixed;left:76px;top:calc(62px + env(safe-area-inset-top));z-index:15;display:flex;flex-direction:column;gap:8px;width:272px;pointer-events:auto}
+#livecams .lc{position:relative;border:2px solid #ffd40099;border-radius:6px;box-shadow:0 5px 0 #0007;cursor:pointer;overflow:hidden}
+#livecams .lcv{height:153px}
+#livecams .lch{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;padding:4px 8px;background:linear-gradient(#000c,#0000);font:700 14px "Barlow Condensed";color:#fff}
+#livecams .lch b{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#livecams .lcl{color:#ff4d5a;font:800 11px Inter,sans-serif;letter-spacing:.06em;margin-right:22px;animation:lcb 1.2s steps(2) infinite}
+@keyframes lcb{50%{opacity:.25}}
+#livecams .lct{position:absolute;left:0;right:0;bottom:0;padding:3px 8px;background:#000b;font-size:11.5px;color:#dfe8ff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#livecams button[data-lcx]{position:absolute;right:4px;top:3px;width:20px;height:20px;border-radius:6px;border:1px solid #ffffff40;background:#0008;color:#fff;font-size:11px;padding:0;cursor:pointer}
 #keys{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(4px + env(safe-area-inset-bottom));z-index:17;background:#050b18d9;border:1px solid #ffffff1f;border-radius:10px;padding:3px 10px;font:600 12.5px Inter,sans-serif;color:#b9c8e6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100vw - 340px);pointer-events:none}
 #keys .k{display:inline-block;min-width:17px;text-align:center;background:#ffffff18;border:1px solid #ffffff38;border-bottom-width:2px;border-radius:5px;padding:0 4px;margin:0 2px;font:700 11.5px Inter,sans-serif;color:#fff}
 #keys .s{opacity:.35;margin:0 6px}#keys .t{color:#ffd400;font:800 13px "Barlow Condensed";letter-spacing:.04em;margin-right:6px}
@@ -4945,6 +4954,7 @@ function layoutPanels(dt) {
   // if the calls list reaches down to where the panel would be, stay left of it (unless that leaves too little room)
   const want = Math.min(640, R - L);
   const ph = el.offsetHeight || 200;
+  const lcw = vis($('livecams')); if (lcw && !narrow && lcw.bottom > floor - ph) L = Math.max(L, lcw.right + 8);
   for (const o of [calls, vis($('minimap'))]) if (o && !narrow) { const room = o.left - 8 - L; if (o.bottom > floor - ph && o.top < floor && room >= 360) R = Math.min(R, o.left - 8); }
   const w = Math.min(want, R - L), left = L + (R - L - w) / 2;
   const s = el.style;
@@ -5468,6 +5478,77 @@ function paintShop(v) {
   m.querySelector('[data-rand]').onclick = () => { const hx = () => '#' + Math.floor(R() * 0xffffff).toString(16).padStart(6, '0'); PS_CUSTOM = { b: hx(), a: hx(), a2: hx(), p: pick(Object.keys(PATTERNS)) }; paintShop(v); };
   const fp = m.querySelector('[data-fleetpaint]'); if (fp) fp.onclick = e => { e.preventDefault(); paintShop(null); };
 }
+// ==== 📹 LIVE CAMS: little picture-in-picture screens showing calls being sorted out right now ====
+const LC = { on: true, slots: [], t: 0, wrap: null };
+try { LC.on = localStorage.getItem('sirenyard-livecam') !== 'off'; } catch (e) {}
+function lcToggle(on) { LC.on = on === undefined ? !LC.on : on; try { localStorage.setItem('sirenyard-livecam', LC.on ? 'on' : 'off'); } catch (e) {} if (!LC.on && LC.wrap) LC.wrap.classList.add('hide'); toast(LC.on ? '📹 Live cams on: calls being sorted out show up top left.' : '📹 Live cams off. Turn them back on in CONTROL.', 'b'); }
+function lcMax() { return innerWidth >= 1280 && innerHeight >= 700 ? 2 : innerWidth >= 900 && innerHeight >= 560 ? 1 : 0; }
+function lcVisible() { return LC.on && STARTED && !PLAYER && !MAPV && !TV.on && !MODAL && lcMax() > 0; }
+function lcWrap() {
+  if (LC.wrap) return LC.wrap;
+  const w = document.createElement('div'); w.id = 'livecams'; w.className = 'hide'; document.body.appendChild(w); LC.wrap = w;
+  w.addEventListener('click', e => {
+    if (e.target.closest('[data-lcx]')) { e.stopPropagation(); lcToggle(false); return; }
+    const el = e.target.closest('.lc'); if (!el) return; const sl = LC.slots[+el.dataset.i]; if (sl && sl.I) { AU.sfx.click(); selectIncident(sl.I, true); }
+  });
+  return w;
+}
+// where the action is at a call: the patient, a suspect still on the loose, the fire, or the call itself
+function lcFocus(I) {
+  if (I.pat && I.pat.a && I.pat.st !== 'loaded') return [I.pat.a.x, I.pat.a.z];
+  const s = I.sus.find(q => q.a && !['loaded', 'cautioned', 'gone'].includes(q.st)); if (s) return [s.a.x, s.a.z];
+  if (I.fire && I.fire.int > 0 && I.fire.pts[0]) return [I.fire.pts[0].x, I.fire.pts[0].z];
+  return [I.x, I.z];
+}
+const lcLive = I => I && (I.status === 'active' || I.status === 'assigned') && I.units.some(u => u.state === 'onscene') && !coopOthers(I);
+function lcPick() {
+  const n = lcMax(), now = performance.now() / 1000;
+  // keep a call on screen for a while once picked, unless it has finished
+  LC.slots = LC.slots.filter(sl => lcLive(sl.I) && LC.slots.indexOf(sl) < n);
+  const shown = new Set(LC.slots.map(sl => sl.I));
+  const looking = I => CAM.gd < 140 && dist(I.x, I.z, CAM.tx, CAM.tz) < 45; // already on the big screen
+  const cands = INCIDENTS.filter(I => lcLive(I) && !shown.has(I) && !looking(I))
+    .map(I => ({ I, sc: I.units.filter(u => u.state === 'onscene').length * 2 + (I.logN || 0) * 0.2 + (I.T.need && Object.keys(I.T.need).length) + Math.random() }))
+    .sort((a, b) => b.sc - a.sc);
+  // swap out a call that has been up for a long time if another is waiting
+  if (LC.slots.length >= n && cands.length) { const old = LC.slots.find(sl => now - sl.since > 40); if (old) LC.slots.splice(LC.slots.indexOf(old), 1); }
+  while (LC.slots.length < n && cands.length) { const { I } = cands.shift(); const [fx, fz] = lcFocus(I); LC.slots.push({ I, since: now, a: R() * TAU, fx, fz, cam: new THREE.PerspectiveCamera(48, 16 / 9, 0.5, 170) }); }
+}
+let lcSig = '';
+function updateLiveCams(dt) {
+  const w = lcWrap();
+  if (!lcVisible()) { w.classList.add('hide'); return; }
+  LC.t -= dt; if (LC.t <= 0) { LC.t = 1; lcPick(); }
+  if (!LC.slots.length) { w.classList.add('hide'); return; }
+  w.classList.remove('hide');
+  const dk = $('dock'), left = dk && !dk.classList.contains('hide') ? dk.getBoundingClientRect().right + 8 : 76;
+  w.style.left = left + 'px';
+  const sig = LC.slots.map(sl => sl.I.id + ':' + (sl.I.logN || 0)).join(',');
+  if (sig !== lcSig) {
+    lcSig = sig;
+    w.innerHTML = LC.slots.map((sl, i) => { const I = sl.I, last = (I.log || []).slice(-1)[0]; return `<div class="lc" data-i="${i}" title="Click to go there"><div class="lcv"></div><div class="lch"><b>${I.T.icon} ${esc(I.T.name)}</b><span class="lcl">● LIVE</span></div>${last ? `<div class="lct">${last.t}</div>` : ''}${i === 0 ? '<button data-lcx title="Turn live cams off">✕</button>' : ''}</div>`; }).join('');
+  }
+  for (const sl of LC.slots) { const [fx, fz] = lcFocus(sl.I); sl.fx += (fx - sl.fx) * Math.min(1, dt * 2); sl.fz += (fz - sl.fz) * Math.min(1, dt * 2); sl.a += dt * 0.18; }
+}
+function renderLiveCams() {
+  if (!LC.wrap || LC.wrap.classList.contains('hide') || !LC.slots.length) return;
+  const els = LC.wrap.querySelectorAll('.lcv'); if (!els.length) return;
+  const pr = renderer.getPixelRatio(), saved = {};
+  renderer.setScissorTest(true);
+  LC.slots.forEach((sl, i) => {
+    const el = els[i]; if (!el) return; const r = el.getBoundingClientRect(); if (r.width < 20 || r.height < 20) return;
+    const c = sl.cam; c.aspect = r.width / r.height; c.updateProjectionMatrix();
+    // at a building, stay out on the street side so walls don't block the view; elsewhere, circle slowly
+    const B = sl.I.bld; let ang = sl.a, d = 15, h = 8.5;
+    if (B && B.door) { const ox = B.door.x - B.cx, oz = B.door.z - B.cz; ang = Math.atan2(oz, ox) + Math.sin(sl.a * 1.4) * 0.55; d = 17; h = 10; }
+    c.position.set(sl.fx + Math.cos(ang) * d, h, sl.fz + Math.sin(ang) * d); c.lookAt(sl.fx, 1.1, sl.fz);
+    const sc = r.height * pr / (2 * Math.tan(c.fov * Math.PI / 360)); for (const k in PX) { saved[k] = saved[k] ?? PX[k].mat.uniforms.scale.value; PX[k].mat.uniforms.scale.value = sc; }
+    const y = innerHeight - r.bottom; renderer.setViewport(r.left, y, r.width, r.height); renderer.setScissor(r.left, y, r.width, r.height);
+    renderer.render(scene, c);
+  });
+  renderer.setScissorTest(false); renderer.setViewport(0, 0, innerWidth, innerHeight);
+  for (const k in saved) PX[k].mat.uniforms.scale.value = saved[k];
+}
 // ==== STATE / SAVE ====
 let S = null;
 let NIGHT = 0, SPEED = 1, PAUSED = false, TIME = 0, MODAL = false, STARTED = false;
@@ -5988,6 +6069,7 @@ function controlPanel() {
   let body = '';
   if (!hasCR || !d) body += S.lvl >= DESK_LVL ? `<p>🗂️ Your <b>desk sergeant</b> can send units for you, after about ${DESK_DELAY} seconds and only to calls they can reach. ${!hasCR ? 'Build a <b>Control room</b> (level 3) and hire a dispatcher' : 'Hire a <b>dispatcher</b> for the control room'} to send them much quicker, and to put police cars on patrol.</p>` : `<p>🗂️ At level ${DESK_LVL} your desk sergeant can start sending units for you. Later a <b>Control room</b> with a dispatcher does it quicker.</p>`;
   else body += `<p class="muted">🎧 <b>${esc(d.rec.name)}</b> (level ${d.rec.lvl}) is on the desk and sends units after about ${Math.max(1, 9 - d.rec.lvl * 0.9 - (d.rec.kit.headset ? 2 : 0)).toFixed(0)} seconds. You can still send units yourself at any time.</p>`;
+  body += `<h5>LIVE CAMS</h5><div class="tog" data-lctog style="cursor:pointer;max-width:420px"><div class="sw2 ${LC.on ? 'on' : ''}"></div><div><b>📹 Live cams</b><div class="muted">Little screens top left showing calls being sorted out right now (up to 2 on big screens).</div></div></div>`;
   body += '<h5>AUTO-DISPATCH</h5><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">' + svcs.map(s => `<div class="tog" data-auto="${s}" style="cursor:${can ? 'pointer' : 'not-allowed'};opacity:${can ? 1 : 0.5}"><div class="sw2 ${S.auto[s] ? 'on' : ''}"></div><div><b>${SVC[s].emoji} ${SVC[s].name}</b><div class="muted">${S.auto[s] ? (d && hasCR ? 'Dispatcher sends units' : 'Desk sergeant sends units') : 'You send units'}</div></div></div>`).join('') + '</div>';
   body += '<h5>DUTIES</h5><p class="muted">Police cars on <b>patrol</b> drive around town and are often closer when a call comes in. <b>Reserve</b> units are never sent automatically.</p><div class="vlist" style="max-height:none">' + VEHS.filter(v => v.T.svc === 'police').map(v => `<div class="vopt"><span style="font-size:20px">${v.T.emoji}</span><div class="grow"><div class="nm">${unitName(v)}</div><span class="tag">${stateName(v)}</span></div><div class="seg">${['base', 'patrol', 'reserve'].map(d => `<button data-duty="${v.id}:${d}" class="${(v.rec.duty || 'base') === d ? 'on' : ''}" ${!hasCR && d === 'patrol' ? 'disabled' : ''}>${{ base: '🏠 Base', patrol: '🔁 Patrol', reserve: '⛔ Reserve' }[d]}</button>`).join('')}</div></div>`).join('') + '</div>';
   const P = pol(), segp = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-pol="${k}:${v}" class="${P[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
@@ -6001,7 +6083,8 @@ function controlPanel() {
   body += `<h5>STATION RECORD</h5><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">${[['Jobs done', S.stats.jobs], ['Arrests', S.stats.arrests], ['Hospital runs', S.stats.saves], ['Fires out', S.stats.fires], ['Missed calls', S.stats.fails], ['Earned', money(S.stats.earned)]].map(([a, b]) => `<div class="sc"><div class="sub">${a}</div><div class="nm">${b}</div></div>`).join('')}</div>`;
   showModal(`<div class="card"><header><h2>📡 Control room</h2><button class="ib" data-close>✕</button></header><div class="body">${body}</div></div>`);
   const m = $('modal');
-  m.querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { if (!can) { AU.sfx.error(); return; } const s = b.dataset.auto; S.auto[s] = !S.auto[s]; AU.sfx.click(); controlPanel(); ui.calls(); saveGame(); });
+  m.querySelectorAll('[data-lctog]').forEach(b => b.onclick = () => { lcToggle(); controlPanel(); });
+  $('modal').querySelectorAll('[data-auto]').forEach(b => b.onclick = () => { if (!can) { AU.sfx.error(); return; } const s = b.dataset.auto; S.auto[s] = !S.auto[s]; AU.sfx.click(); controlPanel(); ui.calls(); saveGame(); });
   m.querySelectorAll('[data-pol]').forEach(b => b.onclick = () => { const [k, v] = b.dataset.pol.split(':'); pol()[k] = +v; AU.sfx.click(); saveGame(); controlPanel(); });
   m.querySelectorAll('[data-duty]').forEach(b => b.onclick = () => { const [id, du] = b.dataset.duty.split(':'), v = VEHS.find(q => q.id == id); v.rec.duty = du; if (du === 'patrol' && v.state === 'home') startPatrol(v); if (du !== 'patrol' && v.state === 'patrol') goHome(v); controlPanel(); saveGame(); });
 }
@@ -6387,7 +6470,7 @@ function frame(now) {
   updateBuildingAnims(dt, TIME); updateHoses();
   if (lotDirty) { composeLot(); lotDirty = false; }
   flushTiles(dt);
-  tvUpdate(dt); coopFrame(dt); updateDock(dt); updateAfford(dt); updateKeys(dt); updateMinimap(dt); layoutPanels(dt); updateCamera(dt); updateSky(); updateWeather(dt * (MODAL === 'pause' ? 0 : SPEED), dt); routeRibbon.tick(dt);
+  tvUpdate(dt); coopFrame(dt); updateDock(dt); updateAfford(dt); updateKeys(dt); updateMinimap(dt); updateLiveCams(dt); layoutPanels(dt); updateCamera(dt); updateSky(); updateWeather(dt * (MODAL === 'pause' ? 0 : SPEED), dt); routeRibbon.tick(dt);
   // sirens: closest few responding vehicles
   const sir = VEHS.filter(v => v.lights && (v.mode === 'ai' || v.mode === 'player')).map(v => ({ v, d: dist(v.x, v.z, camera.position.x, camera.position.z) })).sort((a, b) => a.d - b.d);
   const camR = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -6402,7 +6485,7 @@ function frame(now) {
     ui.frame(dt);
     saveT += dt; if (saveT > 30) { saveT = 0; saveGame(); }
   }
-  if (MAPV) drawMap(); else renderer.render(scene, camera);
+  if (MAPV) drawMap(); else { renderer.render(scene, camera); renderLiveCams(); }
   // auto quality drop
   fpsAcc += dt; fpsN++; if (fpsAcc > 4) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; if (fps < 24 && SET.gfx > 0) { lowT++; if (lowT >= 2) { renderer.setPixelRatio(Math.max(0.75, renderer.getPixelRatio() * 0.8)); resize(); lowT = 0; } } else lowT = 0; }
 }

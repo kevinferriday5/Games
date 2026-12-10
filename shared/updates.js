@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-10 21:40', kind: 'update', title: '📹 Live cams', notes: [
+    'Little live screens top left show calls being sorted out right now: arrests, fires, patients. Up to two at once (one on smaller screens), swapping to the busiest calls.',
+    'Click a live cam to fly there. Turn them off with ✕, or on and off in CONTROL.'
+  ] },
   { game: 'sirenyard', when: '2026-12-10 21:45', kind: 'update', title: 'Season 3, and each season adds a service', notes: [
     'Season 1 is police only. Season 2 brings the fire service (you start with a fire engine and three firefighters). New Season 3 adds ambulances, with the big calls that need all three services. 12 days, with its own high score table.',
     'Seasons already in progress keep any vehicles they already have.',
