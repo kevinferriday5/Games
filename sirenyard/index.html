@@ -439,7 +439,7 @@ const BLD = {
   pump: { name: 'Fuel pump', emoji: '⛽', w: 2, d: 1, cost: 3500, lvl: 1, svc: 'fuel', desc: 'Vehicles low on fuel fill up on the way in, for half the price of town fuel.' },
   wash: { name: 'Wash bay', emoji: '🫧', w: 2, d: 3, cost: 5000, lvl: 2, svc: 'wash', desc: 'Automatic brushes. Dirty vehicles get washed on the way in.' },
   canteen: { name: 'Canteen', emoji: '🍲', w: 3, d: 2, cost: 5500, lvl: 2, desc: 'Hot food between jobs: staff get their energy back 50% faster.' },
-  control: { name: 'Control room', emoji: '📡', w: 3, d: 2, cost: 12000, lvl: 3, desc: 'Hire dispatchers who send units for you. Unlocks patrols.' },
+  control: { name: 'Control room', emoji: '📡', w: 3, d: 2, cost: 12000, lvl: 3, desc: 'Hire dispatchers who send units for you, faster than the desk sergeant.' },
   gym: { name: 'Training yard', emoji: '🏋️', w: 3, d: 3, cost: 8000, lvl: 3, desc: 'Staff waiting at the depot slowly gain XP.' },
   tree: { name: 'Tree', emoji: '🌳', w: 1, d: 1, cost: 120, decor: true, lvl: 1 },
   bench: { name: 'Bench', emoji: '🪑', w: 1, d: 1, cost: 80, decor: true, lvl: 1 },
@@ -2964,9 +2964,11 @@ function unlockedIncs() {
   return Object.keys(INC).filter(k => INC[k].lvl <= S.lvl && (!INC[k].season || !S.season || S.season >= INC[k].season) && Object.keys(INC[k].need).every(sv => have[sv] && svcOK(sv)) && !(INC[k].tpl === 'pursuit' && (STOLEN || COOP.on)));
 }
 function busyBld(b) { return INCIDENTS.some(I => I.bld === b && I.status !== 'done' && I.status !== 'failed'); }
+let NEAR = null, SPOTTER = null; // set while a patrol is making a call of its own
 function roadSpot(minDepot = 70) {
   let e, t, p, tries = 0;
-  do { e = pick(LIVE); t = e.len * (0.35 + R() * 0.3); p = edgeAt(e, t); tries++; }
+  const pool = NEAR ? LIVE.filter(q => { const m = edgeAt(q, q.len / 2); return dist(m.x, m.z, NEAR.x, NEAR.z) < NEAR.r; }) : null;
+  do { e = pool && pool.length ? pick(pool) : pick(LIVE); t = e.len * (0.35 + R() * 0.3); p = edgeAt(e, t); tries++; }
   while (tries < 60 && (e.len < 55 || nearGate(p.x, p.z, minDepot) || dist(p.x, p.z, 180, -45) < 50 || INCIDENTS.some(o => dist(o.x, o.z, p.x, p.z) < 60)));
   return { e, t, p };
 }
@@ -3003,7 +3005,8 @@ function spawnIncident(force, spec) {
     const kinds = T.where === 'shop' ? ['shop'] : T.where === 'flat' ? ['flat'] : T.where === 'any' ? ['house', 'flat', 'shop'] : ['house', 'flat'];
     const cands = CITY.blds.filter(b => kinds.includes(b.kind) && !b.burnt && !busyBld(b) && dist(b.cx, b.cz, 0, 0) > 55);
     if (!cands.length) return null;
-    let b = pick(cands); if (spec && CITY.blds[spec.b]) b = CITY.blds[spec.b]; else if (S.lvl <= 1) { const near = cands.filter(c => dist(c.cx, c.cz, 0, 0) < 220); if (near.length) b = pick(near); }
+    let b = pick(cands); if (NEAR) { const nb = cands.filter(c => dist(c.cx, c.cz, NEAR.x, NEAR.z) < NEAR.r).sort((a, c) => dist(a.cx, a.cz, NEAR.x, NEAR.z) - dist(c.cx, c.cz, NEAR.x, NEAR.z)); if (nb.length) b = pick(nb.slice(0, 4)); else return null; }
+    if (spec && CITY.blds[spec.b]) b = CITY.blds[spec.b]; else if (S.lvl <= 1) { const near = cands.filter(c => dist(c.cx, c.cz, 0, 0) < 220); if (near.length) b = pick(near); }
     const e = G.edges[b.edge], pr = edgeProject(e, b.door.x, b.door.z), et = clamp(pr.t, 4, e.len - 4), d = edgeAt(e, et);
     Object.assign(I, { bld: b, edge: e.id, et, x: b.door.x, z: b.door.z, dx: d.dx, dz: d.dz });
     if (T.tpl === 'arrest') { setupSuspects(I); if (T.casualty) setupPatient(I, b.door.x + (R() - 0.5) * 5, b.door.z + (R() - 0.5) * 2); }
@@ -3015,7 +3018,8 @@ function spawnIncident(force, spec) {
   if (spec && spec.x !== undefined && T.where !== 'park' && T.where !== 'tree' && !I.fire) { I.x = spec.x; I.z = spec.z; }
   INCIDENTS.push(I); AU.sfx.alert(); coopNewIncident(I);
   ilog(I, '📞 ' + (T.blurb || callBlurb(I) || 'Help needed.') + (WXS.wet > 0.4 && T.tpl === 'crash' ? ' Roads are wet.' : WXS.snow > 0.2 && T.tpl === 'crash' ? ' It’s icy out there.' : ''));
-  toast(`📞 ${CTRY.call}: ${T.icon} <b>${T.name}</b>. ${needText(T.need)}`, 'r', () => selectIncident(I, true));
+  if (SPOTTER) { I.spotted = 1; toast(`👀 <b>${esc(unitName(SPOTTER))}</b> spotted ${T.icon} <b>${T.name}</b> on patrol and is dealing with it.`, 'b', () => selectIncident(I, true)); }
+  else toast(`📞 ${CTRY.call}: ${T.icon} <b>${T.name}</b>. ${needText(T.need)}`, 'r', () => selectIncident(I, true));
   ui.onIncident(I);
   tutorialHook('incident', I);
   return I;
@@ -3209,7 +3213,7 @@ function departUnit(v, I) {
   v.inc = null;
   if (v.state === 'boarding' || v.state === 'leaving') return;
   if (v.patient || needsHospital(v)) { goHospital(v); return; }
-  if (!v.prisoners.length && v.rec.duty === 'patrol' && crewOf(v).length && crewOf(v).every(p => p.rec.en > 30 && !p.rec.inj) && countB('control')) { patrolNext(v); return; }
+  if (!v.prisoners.length && v.rec.duty === 'patrol' && crewOf(v).length && crewOf(v).every(p => p.rec.en > 30 && !p.rec.inj)) { patrolNext(v); return; }
   goHome(v);
 }
 function returnRoute(v) {
@@ -3669,7 +3673,7 @@ function finishIncident(I) {
   if (I.mischief) pay *= 0.85;
   earn(pay, I.x, I.z, I.mischief ? '😈' : sp >= 1.2 ? '⚡ Fast!' : '');
   const grubby = I.units.some(v => v.rec.dirt >= 70);
-  const rep = Math.round(T.rep * (0.7 + sp * 0.4) * (grubby ? 0.85 : 1)); addRep(rep);
+  const rep = Math.round(T.rep * (0.7 + sp * 0.4) * (grubby ? 0.85 : 1) * (I.spotted ? 1.25 : 1)); addRep(rep);
   if (grubby && !S.flags.grubTip) { S.flags.grubTip = 1; after(2, () => toast('🟤 People noticed your <b>filthy vehicles</b>: −15% reputation on that job. A <b>Wash bay</b> or a <b>cleaner</b> sorts it.', 'b')); }
   const muck = { fire: 28, animal: 25, crash: 12, pursuit: 10, cat: 8 }[T.tpl] || 4;
   for (const v of I.units) v.rec.dirt = Math.min(100, (v.rec.dirt || 0) + muck * (0.7 + R() * 0.6));
@@ -3773,9 +3777,36 @@ function updateAuto(dt) {
       }
     }
   }
-  // send patrol-duty vehicles out
-  if (d.desk) return;
-  for (const v of VEHS) if (v.rec.duty === 'patrol' && v.state === 'home' && v.T.svc === 'police' && crewFor(v) && crewFor(v).every(p => p.rec.en > 70)) startPatrol(v);
+}
+
+// ==== PATROLS: out on the streets until given a call; they pick up calls they pass and spot trouble nobody called in ====
+let patT = 0;
+const SPOT_KINDS = ['vandal', 'pickpocket', 'drunk', 'theft', 'deal', 'brawl', 'pubfight', 'noise', 'rave', 'garden'];
+function updatePatrols(dt) {
+  patT -= dt; if (patT > 0) return; const step = 1 - patT; patT = 1;
+  // police on patrol duty head out when they're rested
+  for (const v of VEHS) if (v.rec.duty === 'patrol' && v.state === 'home' && v.T.svc === 'police' && !v.inc && vehAvailable(v) && v !== PLAYER) { const c = crewFor(v); if (c && c.every(p => p.rec.en > 70)) startPatrol(v); }
+  const guest = COOP.on && !COOP.host;
+  for (const v of VEHS) {
+    if (v.state !== 'patrol' || v.inc || v.mode !== 'ai') continue;
+    // a waiting call just round the corner: take it
+    const I = INCIDENTS.find(I => (I.status === 'wait' || I.status === 'assigned') && !I.units.some(u => u.T.svc === v.T.svc) && canServe(v, I) && !coopOthers(I) && dist(I.x, I.z, v.x, v.z) < 70);
+    if (I) { if (sendUnit(v, I, true)) { ilog(I, `👀 ${unitName(v)} was just round the corner and took it.`); ui.radio(`${v.T.emoji} ${unitName(v)}: “I’m right by that ${I.T.name.toLowerCase()}, I’ll take it.”`); } continue; }
+    // trouble nobody has called in yet
+    if (guest) continue;
+    v.spotT = (v.spotT ?? 30 + R() * 50) - step;
+    if (v.spotT > 0) continue;
+    v.spotT = 60 + R() * 80;
+    const live = INCIDENTS.filter(I => I.status !== 'done' && I.status !== 'failed' && I.status !== 'gone').length;
+    if (live >= 3 + VEHS.length || R() > 0.55) continue;
+    const night = NIGHT > 0.5, kinds = SPOT_KINDS.filter(k => INC[k] && INC[k].lvl <= S.lvl && Object.keys(INC[k].need).every(s => s === 'police' && svcOK(s)) && (!v.T.bike || INC[k].tpl === 'talk') && (!INC[k].need.police || INC[k].need.police <= 1 || v.T.crew[1] >= 2));
+    if (!kinds.length) continue;
+    let tot = 0; const wt = k => INC[k].w * (night && (INC[k].drunk || INC[k].tpl === 'talk') ? 2 : 1); for (const k of kinds) tot += wt(k);
+    let r = R() * tot, k = kinds[0]; for (const q of kinds) { r -= wt(q); if (r <= 0) { k = q; break; } }
+    NEAR = { x: v.x + Math.cos(v.h) * 70, z: v.z + Math.sin(v.h) * 70, r: 130 }; SPOTTER = v;
+    let J = null; try { J = spawnIncident(k); } finally { NEAR = null; SPOTTER = null; }
+    if (J) { ilog(J, `👀 Spotted by ${unitName(v)} on patrol. Nobody had called it in.`); sendUnit(v, J, true); }
+  }
 }
 // ==== UPKEEP: fuel, dirt, damage; pump, wash bay, workshop; cleaners + mechanics; town service station ====
 const POL_DEF = { fuel: 40, wash: 60, fix: 40, town: 1 };
@@ -5626,7 +5657,7 @@ function addRep(n) {
     banner('LEVEL ' + S.lvl, un.length ? 'Unlocked: ' + un.join(' · ') : 'Reputation rising'); AU.sfx.fanfare();
     if (S.lvl === 2 && svcOK('medic')) after(4, () => toast('🚑 You can now run <b>ambulances</b>. Buy one in FLEET and hire paramedics in STAFF.', 'g'));
     if (S.lvl === DESK_LVL) after(9, () => toast('🗂️ Your <b>desk sergeant</b> can now send units for you. Switch it on in <b>CONTROL</b>, then just watch (try 📺 TV mode).', 'g'));
-    if (S.lvl === 3) after(4, () => toast('📡 Build a <b>Control room</b> and hire a dispatcher to send units for you, and set cars on patrol.', 'g'));
+    if (S.lvl === 3) after(4, () => toast('📡 Build a <b>Control room</b> and hire a dispatcher to send units for you much quicker than the desk sergeant.', 'g'));
     if (S.lvl === 4 && svcOK('fire')) after(4, () => toast('🚒 Fire engines unlocked. They need a <b>garage</b> and firefighters.', 'g'));
   }
 }
@@ -5857,7 +5888,7 @@ function renderCtx(force) {
         ${v.mode === 'ai' || v.state === 'home' ? `<button class="btn hv" data-drive="${v.id}">🎮 Drive it</button>` : ''}
         <button class="btn" data-follow="${v.id}">${CAM.follow === v ? '📍 Following' : '🎥 Follow'}</button>
         ${v.state !== 'home' && v.state !== 'entering' && v.state !== 'boarding' && v.state !== 'leaving' && !v.prisoners.length && !v.patient && v.state !== 'onscene' ? `<button class="btn" data-recall="${v.id}">↩️ Back to base</button>` : ''}
-        ${countB('control') && v.T.svc === 'police' ? `<button class="btn" data-duty="${v.id}">${v.rec.duty === 'patrol' ? '🔁 Patrolling' : v.rec.duty === 'reserve' ? '⛔ Reserve' : '🏠 At base'}</button>` : ''}
+        ${v.T.svc === 'police' ? `<button class="btn" data-duty="${v.id}">${v.rec.duty === 'patrol' ? '🔁 Patrolling' : v.rec.duty === 'reserve' ? '⛔ Reserve' : '🏠 At base'}</button>` : ''}
         <button class="btn" data-paint="${v.id}">🎨 Paint</button>
         ${hasWS && up ? `<button class="btn grn" data-up="${v.id}" data-cost="${up}">🔧 Tune up ${money(up)}</button>` : ''}
         ${hasWS && v.rec.dmg > 5 && v.state === 'home' ? `<button class="btn" data-fix="${v.id}" data-cost="${v.rec.dmg * 30}">🛠️ Repair ${money(v.rec.dmg * 30)}</button>` : ''}
@@ -6067,11 +6098,11 @@ function controlPanel() {
   const hasCR = countB('control') > 0, d = dispatcher(), can = autoReady();
   const svcs = Object.keys(SVC).filter(s => VEHS.some(v => v.T.svc === s) || s === 'police');
   let body = '';
-  if (!hasCR || !d) body += S.lvl >= DESK_LVL ? `<p>🗂️ Your <b>desk sergeant</b> can send units for you, after about ${DESK_DELAY} seconds and only to calls they can reach. ${!hasCR ? 'Build a <b>Control room</b> (level 3) and hire a dispatcher' : 'Hire a <b>dispatcher</b> for the control room'} to send them much quicker, and to put police cars on patrol.</p>` : `<p>🗂️ At level ${DESK_LVL} your desk sergeant can start sending units for you. Later a <b>Control room</b> with a dispatcher does it quicker.</p>`;
+  if (!hasCR || !d) body += S.lvl >= DESK_LVL ? `<p>🗂️ Your <b>desk sergeant</b> can send units for you, after about ${DESK_DELAY} seconds and only to calls they can reach. ${!hasCR ? 'Build a <b>Control room</b> (level 3) and hire a dispatcher' : 'Hire a <b>dispatcher</b> for the control room'} to send them much quicker.</p>` : `<p>🗂️ At level ${DESK_LVL} your desk sergeant can start sending units for you. Later a <b>Control room</b> with a dispatcher does it quicker.</p>`;
   else body += `<p class="muted">🎧 <b>${esc(d.rec.name)}</b> (level ${d.rec.lvl}) is on the desk and sends units after about ${Math.max(1, 9 - d.rec.lvl * 0.9 - (d.rec.kit.headset ? 2 : 0)).toFixed(0)} seconds. You can still send units yourself at any time.</p>`;
   body += `<h5>LIVE CAMS</h5><div class="tog" data-lctog style="cursor:pointer;max-width:420px"><div class="sw2 ${LC.on ? 'on' : ''}"></div><div><b>📹 Live cams</b><div class="muted">Little screens top left showing calls being sorted out right now (up to 2 on big screens).</div></div></div>`;
   body += '<h5>AUTO-DISPATCH</h5><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))">' + svcs.map(s => `<div class="tog" data-auto="${s}" style="cursor:${can ? 'pointer' : 'not-allowed'};opacity:${can ? 1 : 0.5}"><div class="sw2 ${S.auto[s] ? 'on' : ''}"></div><div><b>${SVC[s].emoji} ${SVC[s].name}</b><div class="muted">${S.auto[s] ? (d && hasCR ? 'Dispatcher sends units' : 'Desk sergeant sends units') : 'You send units'}</div></div></div>`).join('') + '</div>';
-  body += '<h5>DUTIES</h5><p class="muted">Police cars on <b>patrol</b> drive around town and are often closer when a call comes in. <b>Reserve</b> units are never sent automatically.</p><div class="vlist" style="max-height:none">' + VEHS.filter(v => v.T.svc === 'police').map(v => `<div class="vopt"><span style="font-size:20px">${v.T.emoji}</span><div class="grow"><div class="nm">${unitName(v)}</div><span class="tag">${stateName(v)}</span></div><div class="seg">${['base', 'patrol', 'reserve'].map(d => `<button data-duty="${v.id}:${d}" class="${(v.rec.duty || 'base') === d ? 'on' : ''}" ${!hasCR && d === 'patrol' ? 'disabled' : ''}>${{ base: '🏠 Base', patrol: '🔁 Patrol', reserve: '⛔ Reserve' }[d]}</button>`).join('')}</div></div>`).join('') + '</div>';
+  body += '<h5>DUTIES</h5><p class="muted">Police on <b>patrol</b> drive round town until they\u2019re given a call, then go straight back to patrolling afterwards (they come home to rest when tired). They take any waiting call they pass, and they spot trouble nobody has called in yet: those jobs earn a bit more reputation. <b>Reserve</b> units are never sent automatically.</p><div class="vlist" style="max-height:none">' + VEHS.filter(v => v.T.svc === 'police').map(v => `<div class="vopt"><span style="font-size:20px">${v.T.emoji}</span><div class="grow"><div class="nm">${unitName(v)}</div><span class="tag">${stateName(v)}</span></div><div class="seg">${['base', 'patrol', 'reserve'].map(d => `<button data-duty="${v.id}:${d}" class="${(v.rec.duty || 'base') === d ? 'on' : ''}">${{ base: '🏠 Base', patrol: '🔁 Patrol', reserve: '⛔ Reserve' }[d]}</button>`).join('')}</div></div>`).join('') + '</div>';
   const P = pol(), segp = (k, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-pol="${k}:${v}" class="${P[k] === v ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   body += `<h5>UPKEEP</h5><p class="muted">Vehicles look after themselves on the way back from jobs. They use the depot’s ⛽ pump, 🫧 wash bay and 🔧 workshop, or your 🧽 cleaners and 🔧 mechanics. If the depot can’t help, they drive to the town service station, which costs more. Choose when they go:</p>
     <div class="vlist" style="max-height:none">
@@ -6115,7 +6146,7 @@ function helpPanel() {
   <h5>GROW</h5><p>Jobs pay money and reputation. Reputation unlocks new vehicles, buildings and call types. Use <b>BUILD</b> to add parking bays, garages, offices (room for 4 staff each), a custody suite, a rest room, a kit store, a workshop and a control room. Buy more land when you run out of room.</p>
   <h5>PEOPLE</h5><p>Staff level up as they work. Tired staff can’t go out: a rest room gets them back sooner. A kit store lets you buy them stab vests, tasers, trauma bags, power nozzles and more.</p>
   <h5>DRIVE IT YOURSELF</h5><p>Press <b>🎮 Drive</b> on any vehicle. ${TOUCH ? 'Use the wheel pad on the left, and GAS / BRAKE on the right.' : '<span class="lb">W</span><span class="lb">A</span><span class="lb">S</span><span class="lb">D</span> or arrows to drive, <span class="lb">Space</span> handbrake, <span class="lb">L</span> lights, <span class="lb">C</span> camera, <span class="lb">Esc</span> hand back.'} Follow the yellow arrows. You’re usually quicker than the computer drivers.</p>
-  <h5>AUTOMATE</h5><p>Build a control room and hire a dispatcher to send units for you, and put police cars on patrol so they’re already out in town when calls come in.</p>
+  <h5>AUTOMATE</h5><p>Build a control room and hire a dispatcher to send units for you. Put police on <b>patrol</b> (the vehicle’s duty button, or CONTROL › Duties): they drive round town until given a call, take calls they pass, and spot trouble nobody called in.</p>
   <h5>CONTROLS</h5><p>${TOUCH ? 'Drag to move the map, pinch to zoom, twist with two fingers to turn it.' : 'Drag to move the map, right-drag to turn it, scroll to zoom. <span class="lb">WASD</span> move, <span class="lb">Q</span><span class="lb">E</span> turn, <span class="lb">P</span> pause, <span class="lb">1</span><span class="lb">2</span><span class="lb">3</span> speed, <span class="lb">B</span> build, <span class="lb">R</span> turn a building.'}</p>
   </div></div>`, true);
 }
@@ -6450,7 +6481,7 @@ function simStep(dt) {
   if (STARTED) tickClock(dt);
   for (const t of TRAFFIC) t.update(dt);
   stepVehicles(dt);
-  if (STARTED) { updateUnits(dt); updateIncidents(dt); updateStaff(dt); updateAuto(dt); updateUpkeep(dt); updateChores(dt); updateGarages(dt); updateLife(dt); updateInjuries(dt); updateTraining(dt); for (const I of INCIDENTS) if (I.status === 'active' || I.status === 'assigned') riskTick(I, dt); }
+  if (STARTED) { updateUnits(dt); updateIncidents(dt); updateStaff(dt); updateAuto(dt); updateUpkeep(dt); updateChores(dt); updateGarages(dt); updateLife(dt); updatePatrols(dt); updateInjuries(dt); updateTraining(dt); for (const I of INCIDENTS) if (I.status === 'active' || I.status === 'assigned') riskTick(I, dt); }
   for (const a of ACTORS) a.update(dt);
   for (const p of PEDS) p.update(dt);
 }
