@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'starbrawl', when: '2026-12-10 15:30', kind: 'update', title: 'New: a 1-player campaign with your own upgradeable flagship',
+    notes: ['Campaign on the title screen: the Dominion armada is marching on Haven Station, and you have a half-finished flagship and a few weeks',
+      'Fly a star map of 14 systems: mine planets for ore, refit the Wayfarer with guns, systems and a special device, and buy escorts',
+      'Win over six free peoples, each with their own request, and take the fight to the Iron Throne',
+      'Dominion fleets march on Haven while you work; stop them or your allies fall',
+      'Saves as you go, and a lost battle can be tried again'] },
   { game: 'starbrawl', when: '2026-12-10 12:45', kind: 'update', title: 'Mouse controls, keys on screen and ship tips',
     notes: ['Left mouse button fires and right mouse button uses the special; Shift now works as special too',
       'Your keys are shown at the bottom of the screen all through the fight, with a tip for the ship you are flying',

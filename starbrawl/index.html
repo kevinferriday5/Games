@@ -1445,7 +1445,7 @@ function buildShipModel(def, opts = {}) {
     engines: [],
     eng(g, list, size) { g.userData.eng = list; g.userData.engSize = size; for (const [x, y] of list) { const m = sph(size * 0.9, this.glow, 8, 6); m.position.set(x, y, 0); m.scale.set(0.6, 1, 1); g.add(m); } },
   };
-  const g = MODELS[def.id](def.col, G);
+  const g = MODELS[def.id](def.col, G, def);
   const hullMats = [G.hull, G.trim, G.dark];
   const outer = new THREE.Group(), bank = new THREE.Group();
   bank.add(g); outer.add(bank);
@@ -2250,7 +2250,7 @@ const CAPTAINS = ['Vexa', 'Orrin', 'Tamsa', 'Kelbrin', 'Juno Pike', 'Marrow', 'S
 const DIFF_MUL = { easy: 0.5, normal: 1, hard: 1.6 };
 let SET = { sound: true, music: true, stick: 'point', diff: 'normal', game: 'duel', arena: -1, budget: 150, pick: 'choose', cpu: 'smart', brief: true, streak: 0, best: 0, fleets: [[], []], last: [null, null] };
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); if (s) SET = { ...SET, ...s }; } catch (e) { }
-function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SET)); } catch (e) { } }
+function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...SET, game: G && G.prevGame ? G.prevGame : SET.game })); } catch (e) { } }
 let HOOK = false;
 const G = { dev: ['kb', 'kb'], scr: 'title', players: 1, W: null, demo: true, paused: false, sides: [], tally: [0, 0], slow: 0, msg: [], deadT: [0, 0], picking: false, over: false };
 const $ = s => document.querySelector(s);
@@ -2399,6 +2399,8 @@ function mkScreen(id, html, cls = '') { let el = $('#' + id); if (!el) { el = do
 function bind(root, sel, fn) { for (const e of root.querySelectorAll(sel)) e.onclick = ev => { AU.init(); AU.play('uiOk'); fn(e, ev); }; }
 
 function titleScreen() {
+  if (G.camp || G.prevGame) campLeaveBattle();
+  G.inCamp = false;
   G.demo = true; G.over = false; G.picking = false;
   setupTouch(0);
   if (!G.W || !G.demoOn) startDemo();
@@ -2406,7 +2408,8 @@ function titleScreen() {
   const el = mkScreen('sTitle', `
     <div class="logo">STARBRAWL</div><div class="tag">Ship-to-ship melee in the void</div>
     <div class="menu">
-      <button class="btn big hot" data-nav data-def data-p="1">1 Player vs Computer</button>
+      <button class="btn big hot" data-nav data-def id="bCamp">Campaign</button>
+      <button class="btn big" data-nav data-p="1">1 Player vs Computer</button>
       <button class="btn big" data-nav data-p="2">2 Players</button>
       <button class="btn" data-nav data-p="0">Watch the computer fight</button>
       <div class="row"><button class="btn sm" data-nav id="bShips">Ship guide</button><button class="btn sm" data-nav id="bHelp">Controls</button>${hs ? '<button class="btn sm" data-nav id="bHs">Fleet scores</button><button class="btn sm" data-nav id="bHs3">Roster scores</button><button class="btn sm" data-nav id="bHs2">Win streaks</button>' : ''}</div>
@@ -2415,6 +2418,7 @@ function titleScreen() {
     <div class="foot">25 ships, each with its own weapon and special. Duel one ship at a time, or build a fleet and fight it out ship by ship.<br>Two players share the keyboard (WASD + F/G and arrows + . /) or use gamepads.</div>`, 'dim');
   bind(el, '[data-p]', b => { G.players = +b.dataset.p; setupScreen(); });
   bind(el, '#bShips', () => browse({ mode: 'gallery', title: 'Ship guide', back: titleScreen }));
+  bind(el, '#bCamp', () => campMenu());
   bind(el, '#bHelp', () => helpScreen(titleScreen));
   if (hs) { bind(el, '#bHs', () => showScores('victory')); bind(el, '#bHs2', () => showScores('streak')); bind(el, '#bHs3', () => showScores('roster')); }
   bind(el, '#bSnd', b => { SET.sound = !SET.sound; AU.setOn(SET.sound); save(); b.textContent = 'Sound: ' + (SET.sound ? 'on' : 'off'); });
@@ -2482,12 +2486,19 @@ function initPreview() {
 }
 function pvShow(id, t) {
   initPreview();
-  if (PV.id !== id) { if (PV.model) PV.scene.remove(PV.model); const def = SHIP_BY[id]; PV.model = buildShipModel(def); PV.model.userData.model.scale.setScalar(1.12); PV.scene.add(PV.model); PV.id = id; }
+  const def = SHIP_BY[id], key = def.id + (def.key || '');
+  if (PV.id !== key) { if (PV.model) PV.scene.remove(PV.model); PV.model = buildShipModel(def); PV.model.userData.model.scale.setScalar(1.12); PV.scene.add(PV.model); PV.id = key; }
   const m = PV.model; m.rotation.set(-1.05, 0, t * 0.6 - 0.6); m.userData.bank.rotation.x = Math.sin(t * 1.3) * 0.25;
   if (m.userData.model.userData.forms) { const y = Math.floor(t / 3) % 2 === 1; m.userData.model.userData.forms[0].visible = !y; m.userData.model.userData.forms[1].visible = y; }
   m.userData.model.traverse(c => { if (c.userData.spin) c.rotation.z = t * c.userData.spin; });
-  PV.cam.position.set(0, -0.6, 3.3); PV.cam.lookAt(0, 0, 0);
+  const far = def.id === 'wayfarer' ? 4.1 : 3.3; PV.cam.position.set(0, -0.6 * far / 3.3, far); PV.cam.lookAt(0, 0, 0);
   PV.r.render(PV.scene, PV.cam);
+}
+function thumbOf(id) { // picture for any ship id, including campaign escorts ('aegis#2') and the flagship
+  const def = SHIP_BY[id]; if (!def) return '';
+  const key = def.id + (def.key || '');
+  if (!PV.thumbs[key]) { pvShow(id, 1.1); PV.thumbs[key] = PV.cv.toDataURL('image/jpeg', 0.85); }
+  return PV.thumbs[key];
 }
 function makeThumbs() {
   initPreview();
@@ -2502,13 +2513,13 @@ function browse(o) {
   const list = o.list || SHIPS.map(s => s.id);
   const sideCol = o.side === 1 ? 'var(--or)' : 'var(--cy)';
   const who = o.who ? `<span class="who" style="background:${sideCol};color:#021">${esc(o.who)}</span>` : '';
-  const fleetBar = o.mode === 'fleet' ? `<div class="fleet" id="fBar"></div>` : o.mode === 'next' && o.fleetShow ? `<div class="fleet">${o.fleetShow.map(f => `<div class="fs ${f.dead ? 'dead' : ''}" title="${esc(SHIP_BY[f.id].name)}"><img src="${PV.thumbs[f.id]}"></div>`).join('')}</div>` : '';
+  const fleetBar = o.mode === 'fleet' ? `<div class="fleet" id="fBar"></div>` : o.mode === 'next' && o.fleetShow ? `<div class="fleet">${o.fleetShow.map(f => `<div class="fs ${f.dead ? 'dead' : ''}" title="${esc(SHIP_BY[f.id].name)}"><img src="${thumbOf(f.id)}"></div>`).join('')}</div>` : '';
   const btns = o.mode === 'gallery' ? `<button class="btn" data-nav id="bBk">Back</button>`
     : o.mode === 'fleet' ? `<button class="btn sm" data-nav id="bRf">Random fleet</button><button class="btn sm" data-nav id="bCl">Clear</button><button class="btn" data-nav id="bBk">Back</button><button class="btn hot" data-nav id="bDone">Done</button>`
     : `${o.back ? '<button class="btn" data-nav id="bBk">Back</button>' : ''}<button class="btn" data-nav id="bRnd">Random</button>`;
   const el = mkScreen('sPick', `<div class="pkh"><h2>${esc(o.title)} ${who}</h2>${o.mode === 'fleet' ? `<span>Points <span class="pts" id="fPts"></span></span>` : ''}<div class="row">${btns}</div></div>
     ${fleetBar}
-    <div class="pk"><div class="grid" id="grid">${list.map(id => { const d = SHIP_BY[id]; return `<div class="tile" data-nav data-id="${id}" ${id === BR.sel ? 'data-def' : ''}><img src="${PV.thumbs[id]}" alt=""><span class="ct">${d.cost}</span><span class="cnt" style="display:none"></span><div class="nm">${esc(d.name)}</div></div>`; }).join('')}</div>
+    <div class="pk"><div class="grid" id="grid">${list.map(id => { const d = SHIP_BY[id]; return `<div class="tile" data-nav data-id="${id}" ${id === BR.sel ? 'data-def' : ''}><img src="${thumbOf(id)}" alt=""><span class="ct">${o.badge ? o.badge(id) : d.cost}</span><span class="cnt" style="display:none"></span><div class="nm">${esc(d.name)}</div></div>`; }).join('')}</div>
     <div class="det panel" id="det"></div></div>`, o.overlay ? 'dim' : 'dim');
   $('#det').prepend(PV.cv);
   const detail = document.createElement('div'); $('#det').appendChild(detail);
@@ -2524,7 +2535,7 @@ function browse(o) {
     const ba = detail.querySelector('#bAdd'); if (ba) ba.onclick = () => add(id);
     updFleet();
   };
-  const finish = id => { SET.last[o.side || 0] = id; save(); o.done(id); };
+  const finish = id => { if (SHIPS.includes(SHIP_BY[id]) && !id.includes('#')) { SET.last[o.side || 0] = id; save(); } o.done(id); };
   const add = id => { if (BR.fleet.length >= 14 || fleetCost(BR.fleet) + SHIP_BY[id].cost > o.budget) { AU.play('uiBack'); return; } BR.fleet.push(id); AU.play('uiOk'); updFleet(); };
   const updFleet = () => {
     if (o.mode !== 'fleet') return;
@@ -2557,20 +2568,22 @@ function browse(o) {
 const MATCH = (() => { const n = SHIPS.length, M = {}; for (let a = 0; a < n; a++) { M[SHIPS[a].id] = {}; for (let b = 0; b < n; b++) M[SHIPS[a].id][SHIPS[b].id] = a === b ? 0.5 : parseInt(MATCH_S[a * n + b], 36) / 35; } return M; })();
 const RATING = Object.fromEntries(SHIPS.map(d => [d.id, SHIPS.reduce((t, e) => t + MATCH[d.id][e.id], 0) / SHIPS.length]));
 const PICK_NOISE = { easy: 0.5, normal: 0.12, hard: 0.04 };
+const baseId = id => (SHIP_BY[id] ? SHIP_BY[id].id : id);
+function matchP(c, e) { e = baseId(e); if (MATCH[c] && MATCH[c][e] != null) return MATCH[c][e]; return e === 'wayfarer' ? clamp(RATING[c] - flagPower() + 0.15, 0.05, 0.95) : 0.5; }
 function cpuPick(i, left, foe, blind) {
   const uniq = [...new Set(left)], noise = PICK_NOISE[SET.diff] ?? 0.12;
   const enemy = foe ? null : [...new Set(!blind && remaining(1 - i).length ? remaining(1 - i) : SHIPS.map(d => d.id))];
   if (!foe) { // blind pick: a weighted draw, so strong ships come up often but not every time
     const k = { easy: 0, normal: 7, hard: 14 }[SET.diff] ?? 7;
-    const w = uniq.map(c => Math.exp(k * (enemy.reduce((t, e) => t + MATCH[c][e], 0) / enemy.length - (uniq.length > 3 ? SHIP_BY[c].cost * 0.002 : 0))));
+    const w = uniq.map(c => Math.exp(k * (enemy.reduce((t, e) => t + matchP(c, e), 0) / enemy.length - (uniq.length > 3 ? SHIP_BY[c].cost * 0.002 : 0))));
     let r = Math.random() * w.reduce((a, x) => a + x, 0); for (let j = 0; j < uniq.length; j++) { r -= w[j]; if (r <= 0) return uniq[j]; } return uniq[0];
   }
   let best = uniq[0], bs = -1e9;
   for (const c of uniq) {
     let p;
-    if (foe) { p = MATCH[c][foe.def.id]; const frac = clamp(foe.crew / foe.maxCrew, 0.05, 1); p = 1 - (1 - p) * Math.pow(frac, 0.8); // a damaged enemy is easier
+    if (foe) { p = matchP(c, foe.def.id); const frac = clamp(foe.crew / foe.maxCrew, 0.05, 1); p = 1 - (1 - p) * Math.pow(frac, 0.8); // a damaged enemy is easier
       if (p > 0.75 && uniq.length > 1) p -= SHIP_BY[c].cost * 0.005; } // finish it off with something cheap, keep the big guns
-    else p = enemy.reduce((t, e) => t + MATCH[c][e], 0) / enemy.length - (uniq.length > 3 ? SHIP_BY[c].cost * 0.002 : 0);
+    else p = enemy.reduce((t, e) => t + matchP(c, e), 0) / enemy.length - (uniq.length > 3 ? SHIP_BY[c].cost * 0.002 : 0);
     const sc = p + Math.random() * noise;
     if (sc > bs) { bs = sc; best = c; }
   }
@@ -2633,7 +2646,7 @@ function startMatch() {
   G.demo = false; G.demoOn = false; G.over = false; G.paused = false; G.picking = false; G.msg = [];
   const seed = (Math.random() * 1e9) | 0;
   G.W = newWorld(seed);
-  const theme = SET.arena >= 0 ? SET.arena : Math.floor(Math.random() * THEMES.length);
+  const theme = G.forceTheme ?? (SET.arena >= 0 ? SET.arena : Math.floor(Math.random() * THEMES.length));
   setScene(theme, seed);
   G.matchT = 0; G.dmg = [0, 0];
   for (const sd of G.sides) { sd.dead = []; sd.used = []; sd.cur = null; }
@@ -2652,14 +2665,14 @@ function remaining(i) { const sd = G.sides[i]; const f = sd.fleet.slice(); for (
 function pickQueue(q) {
   if (!q.length) { G.picking = false; hideAll(); setupTouch(G.players === 2 ? 2 : G.players === 1 ? 1 : 0); flashMsg('Fight!'); return; }
   const i = q[0], sd = G.sides[i], left = remaining(i);
-  const take = id => { launch(i, id); pickQueue(q.slice(1)); };
+  const take = id => { launch(i, id, G.camp && i === 0 ? campKeep(id) : undefined); pickQueue(q.slice(1)); };
   if (!sd.human) {
     const foe = sd.used.length ? G.W.ships[1 - i] : null, id = SET.cpu === 'random' ? left[Math.floor(Math.random() * left.length)] : cpuPick(i, left, foe && foe.alive ? foe : null);
     take(id); if (sd.used.length > 1 || (sd.used.length === 1 && q.length === 1 && foe)) flashMsg(`${sd.name} sends in ${SHIP_BY[id].name}`, '', i ? '#ff9a3a' : '#3ad0ff'); return; }
   if (SET.pick === 'random') { take(left[Math.floor(Math.random() * left.length)]); return; }
   G.picking = true; setupTouch(0);
   const uniq = [...new Set(left)];
-  browse({ mode: 'next', side: i, who: sd.name, title: sd.dead.length ? 'Send in your next ship' : 'Choose your first ship', list: uniq, sel: uniq[0], overlay: true,
+  browse({ mode: 'next', badge: G.camp ? campBadge : undefined, side: i, who: sd.name, title: sd.dead.length ? 'Send in your next ship' : 'Choose your first ship', list: uniq, sel: uniq[0], overlay: true,
     fleetShow: sd.fleet.map((id, k) => ({ id, dead: k < 0 })).map(f => f).concat([]).map((f, k) => ({ id: f.id, dead: deadIndex(sd, k) })), done: take });
 }
 function deadIndex(sd, k) { // which fleet slots are used up (by order of id occurrence)
@@ -2698,6 +2711,7 @@ function battleFlow(dt) {
   // resolve
   for (const i of deadNow) if (!G.sides[i].dead.includes(G.sides[i].cur) || G.sides[i].used.length > G.sides[i].dead.length) G.sides[i].dead.push(G.sides[i].cur);
   if (SET.game === 'duel') { endMatch(deadNow.length === 2 ? -1 : 1 - deadNow[0]); return; }
+  if (G.camp && G.sides[0].dead.includes('wayfarer')) { endMatch(1); return; }
   const out = [0, 1].filter(i => remaining(i).length === 0 && !(W.ships[i] && W.ships[i].alive));
   if (out.length) { endMatch(out.length === 2 ? -1 : 1 - out[0]); return; }
   for (const i of deadNow) G.deadT[i] = -999; // waiting on pick
@@ -2705,6 +2719,7 @@ function battleFlow(dt) {
 }
 
 function endMatch(winner) {
+  if (G.camp) { G.over = true; G.winner = winner; setupTouch(0); campBattleEnd(winner); return; }
   G.over = true; G.winner = winner;
   if (winner >= 0) G.tally[winner]++;
   const W = G.W, sd = G.sides;
@@ -2930,9 +2945,11 @@ function loop(t) {
   }
   fxEvents(W);
   updateCamera(W, dt);
-  drawWorld(W, running ? dt : 0);
-  drawHud(dt);
+  MAPCV.style.display = G.inCamp ? 'block' : 'none';
+  if (G.inCamp) { hx.clearRect(0, 0, R.w, R.h); drawMap(t / 1000); }
+  else { drawWorld(W, running ? dt : 0); drawHud(dt); }
   if (G.scr === 'sPick' && PV.id) pvShow(BR.sel, t / 1000);
+  if (G.scr === 'sYard' && SHIP_BY.wayfarer) pvShow('wayfarer', t / 1000);
   // slow device? drop the resolution once
   PERF.t += dt; PERF.n++;
   if (PERF.t > 3) { const ms = PERF.t / PERF.n * 1000; if (ms > 34 && !PERF.low && document.visibilityState === 'visible') { PERF.low = true; R.gl.setPixelRatio(1); resizeRender(); } PERF.t = 0; PERF.n = 0; }
@@ -2951,8 +2968,705 @@ function boot() {
 }
 window.Starbrawl = { get G() { HOOK = true; return G; }, get W() { HOOK = true; return G.W; }, R, SHIPS,
   kill(i) { HOOK = true; killShip(G.W, G.W.ships[i]); },
+  get camp() { HOOK = true; return C; }, mapHit() { return MAPHIT; }, campAdvance(d) { HOOK = true; const e = advance(d); saveCamp(); return e.map(x => x.t + (x.msg ? ': ' + x.msg : '')); }, campWin() { HOOK = true; campVictory(); },
   duel(a, b, theme) { HOOK = true; G.players = 0; SET.game = 'duel'; SET.pick = 'choose'; if (theme != null) SET.arena = theme;
     G.sides = [0, 1].map(i => ({ human: false, fleet: [[a, b][i]], dead: [], used: [], name: 'CPU ' + (i + 1) })); startMatch(); } };
+
+// ==== CAMPAIGN: a short 1-player campaign. Star map, a flagship you fit with modules, allies to win over,
+// and Dominion fleets that march on Haven while you work. All story and names are original.
+const CAMP_KEY = 'starbrawl-campaign-v1', CAMP_RETRY = 'starbrawl-campaign-retry';
+let C = null;
+
+// ---------------------------------------------------------------- modules for the flagship
+const CMOD = {
+  // weapons (fit to a mount)
+  pulse:     { kind: 'w', name: 'Pulse Cannon',   cost: 60,  desc: 'Quick little 2-damage bolts.', dmg: 2, spd: 1500, life: 0.5, en: 2, cd: 6, vis: 'pulse', col: 0x9fe8ff, r: 13, snd: 'pulse', p: 0.05 },
+  lance:     { kind: 'w', name: 'Plasma Lance',   cost: 170, desc: 'Hot 4-damage bolts with good reach.', dmg: 4, spd: 1700, life: 0.7, en: 3, cd: 9, vis: 'bolt', col: 0xff9ae0, r: 18, snd: 'laserH', p: 0.1 },
+  driver:    { kind: 'w', name: 'Siege Driver',   cost: 340, desc: 'Huge 8-damage slugs. Slow to reload.', dmg: 8, spd: 1600, life: 0.9, en: 6, cd: 16, vis: 'slug', col: 0xffb060, r: 26, snd: 'cannon', p: 0.16 },
+  seeker:    { kind: 'w', name: 'Seeker Pod',     cost: 220, desc: 'Homing missiles, 3 damage.', dmg: 3, spd: 950, life: 2.2, en: 4, cd: 18, vis: 'missile', col: 0xff8a3a, r: 16, snd: 'missile', home: 2.6, p: 0.1 },
+  flak:      { kind: 'w', name: 'Flak Lattice',   cost: 150, desc: 'Point defence. Fires by itself at shots, fighters and ships that come close.', pd: true, en: 2, cd: 10, range: 520, col: 0xffffff, p: 0.07 },
+  // systems (fit to a slot)
+  quarters:  { kind: 's', name: 'Crew Quarters',  cost: 80,  desc: '+8 room for crew.', p: 0.05 },
+  reactor:   { kind: 's', name: 'Reactor',        cost: 140, desc: 'Energy refills faster.', p: 0.06 },
+  capacitor: { kind: 's', name: 'Capacitor',      cost: 100, desc: '+8 energy storage.', p: 0.04 },
+  thruster:  { kind: 's', name: 'Thruster',       cost: 90,  desc: 'Faster top speed and pickup.', p: 0.04 },
+  gyro:      { kind: 's', name: 'Gyro',           cost: 90,  desc: 'Turns faster.', p: 0.04 },
+  tank:      { kind: 's', name: 'Fuel Tank',      cost: 60,  desc: '+25 fuel space for long trips.', p: 0 },
+  targeting: { kind: 's', name: 'Targeting Core', cost: 260, desc: 'Your bolts curve gently towards the enemy.', p: 0.08 },
+  // devices (the Special button)
+  burner:    { kind: 'd', name: 'Afterburner',    cost: 120, desc: 'Hold Special for a burst of speed.', p: 0.03 },
+  shield:    { kind: 'd', name: 'Flash Shield',   cost: 0,   desc: 'A short shield that blocks everything. A Clanhawk gift.', p: 0.06 },
+  blink:     { kind: 'd', name: 'Blink Drive',    cost: 0,   desc: 'Vanish and reappear somewhere random. A Glimmer gift.', p: 0.05 },
+  bay:       { kind: 'd', name: 'Fighter Bay',    cost: 300, desc: 'Launches two fighters (1 crew each) that hunt the enemy.', p: 0.08 },
+};
+const MOUNTS = [['nose', 'Nose', 0, 0.95, 0], ['port', 'Port wing', 0.38, 0.3, 0.45], ['star', 'Starboard wing', -0.38, 0.3, -0.45], ['tail', 'Tail (fires backwards)', Math.PI, -0.9, 0]];
+const SHOPS = {
+  haven:  ['pulse', 'lance', 'flak', 'quarters', 'reactor', 'capacitor', 'thruster', 'gyro', 'tank', 'burner'],
+  trader: ['driver', 'seeker', 'targeting', 'bay', 'lance', 'reactor'],
+};
+
+// ---------------------------------------------------------------- the map
+const CSYS = {
+  haven:   { name: 'Haven Station', x: 120, y: 520, kind: 'home', race: 'Terran Union', ship: 'frigate', planets: [['rock', 60, 0.05]],
+    desc: 'The last free dock in the Reach. Shipyard, crew and fuel. If the Dominion take it, it is all over.' },
+  amber:   { name: 'Amber Drift', x: 270, y: 420, kind: 'trader', race: 'Tallyfolk', ship: 'charger', planets: [['gas', 90, 0.08], ['ice', 70, 0.05]],
+    desc: 'A Tallyfolk trade barge hangs in the amber dust, selling rare kit to anyone with ore.' },
+  bright:  { name: 'Brightwater', x: 170, y: 290, kind: 'ally', race: 'Clanhawk', ship: 'aegis', planets: [['ocean', 50, 0], ['rock', 90, 0.1]],
+    desc: 'Nest-world of the Clanhawk, proud warbirds who only fly with those who have proven themselves.' },
+  green:   { name: 'Greenhollow', x: 330, y: 590, kind: 'ally', race: 'Verdani', ship: 'leaf', planets: [['ocean', 70, 0.03], ['dust', 110, 0.15]],
+    desc: 'A quiet garden system. The Verdani fly nimble leaf-gliders and are short of fuel.' },
+  lithos:  { name: 'Lithos', x: 430, y: 290, kind: 'ally', race: 'Lithari', ship: 'prism', planets: [['rock', 120, 0.12], ['ice', 80, 0.06], ['lava', 150, 0.25]],
+    desc: 'Crystal spires grow from every rock here. The Lithari are tough, slow and very patient.' },
+  gloom:   { name: 'Gloomreach', x: 300, y: 150, kind: 'hostile', race: 'Gloomkin', ship: 'hexflame', fleet: ['hexflame', 'hexflame', 'giggle'], reward: 220,
+    planets: [['lava', 130, 0.2]], desc: 'A Gloomkin raider outpost hidden in a dark nebula. They burn Clanhawk nests for sport.' },
+  slag:    { name: 'Slag Belt', x: 540, y: 520, kind: 'hostile', race: 'Cindermark', ship: 'grinder', fleet: ['grinder', 'grinder', 'backstep'], reward: 300, salvage: 'seeker',
+    planets: [['dust', 160, 0.2], ['rock', 110, 0.1]], desc: 'Cindermark pirates strip-mine this belt and shoot anyone who comes near. Rich pickings if you clear them.' },
+  chorus:  { name: 'Chorus', x: 570, y: 150, kind: 'ally', race: 'Melodine', ship: 'siren', planets: [['gas', 100, 0.08]],
+    desc: 'The singing gas giant of the Melodine. It has gone very quiet lately.' },
+  wailing: { name: 'Wailing Rift', x: 710, y: 260, kind: 'hostile', race: 'Grimvex', ship: 'leech', fleet: ['leech', 'leech', 'hexflame', 'spore'], reward: 260,
+    planets: [['ice', 120, 0.15]], desc: 'A Grimvex prison yard in a torn-open nebula. Something in there is singing for help.' },
+  rookery: { name: 'The Rookery', x: 650, y: 420, kind: 'ally', race: 'Chirru', ship: 'phoenix', planets: [['rock', 80, 0.06], ['ocean', 60, 0.02]],
+    desc: 'Home of the Chirru: loud, rude and the fastest pilots in the Reach.' },
+  mire:    { name: 'Mirelight', x: 820, y: 560, kind: 'ally', race: 'The Glimmer', ship: 'wisp', planets: [['ice', 90, 0.04]],
+    desc: 'Strange lights drift between the moons. The Glimmer are here, if they want to be found.' },
+  spore:   { name: 'Sporewell', x: 790, y: 110, kind: 'hostile', race: 'Fungari', ship: 'spore', fleet: ['spore', 'spore', 'giggle', 'leech'], reward: 300, salvage: 'reactor',
+    planets: [['ocean', 140, 0.2], ['gas', 100, 0.1]], desc: 'A Fungari spore-farm feeding the Dominion war machine.' },
+  cinder:  { name: 'Cinder Gate', x: 870, y: 340, kind: 'dominion', race: 'The Dominion', ship: 'overlord', fleet: ['overlord', 'leech', 'hexflame'], reward: 400,
+    planets: [['lava', 170, 0.25]], desc: 'The Dominion picket guarding the road to the Iron Throne.' },
+  throne:  { name: 'Iron Throne', x: 950, y: 170, kind: 'dominion', race: 'The Dominion', ship: 'scythe', fleet: ['scythe', 'overlord', 'overlord', 'leech', 'spore', 'hexflame'], final: true,
+    planets: [], desc: 'The Warlord’s fortress. Every Dominion fleet in the Reach comes from here. Break it and the armada breaks with it.' },
+};
+const CLANES = [['haven', 'amber'], ['haven', 'green'], ['haven', 'bright'], ['amber', 'bright'], ['amber', 'lithos'], ['amber', 'green'], ['green', 'slag'], ['bright', 'gloom'], ['lithos', 'gloom'],
+  ['lithos', 'slag'], ['lithos', 'chorus'], ['lithos', 'rookery'], ['slag', 'rookery'], ['gloom', 'chorus'], ['chorus', 'wailing'], ['rookery', 'wailing'], ['rookery', 'mire'], ['slag', 'mire'],
+  ['wailing', 'spore'], ['wailing', 'cinder'], ['mire', 'cinder'], ['spore', 'throne'], ['cinder', 'throne']];
+const PLANET_NAME = { rock: 'Rocky world', ice: 'Ice moon', gas: 'Gas giant', lava: 'Lava world', ocean: 'Ocean world', dust: 'Asteroid field' };
+const MINE_TXT = {
+  rock: ['Your lander chews through a seam of heavy metals.', 'A quake buries one of the drills, but the haul is good.'],
+  ice: ['Frozen ore cracks loose from the glacier walls.', 'The lander skids across the ice and the crew dig fast.'],
+  gas: ['Scoops skim the cloud tops for heavy gases.', 'Lightning dances round the scoop lines.'],
+  lava: ['The crew grab molten ore between eruptions.', 'Heat warps the hull plates, but the ore is rich.'],
+  ocean: ['Dredgers pull nodules off the sea floor.', 'Something big swims under the dredger. Nobody waits to see what.'],
+  dust: ['The rocks tumble past and the grapples bite.', 'You chase a fat, slow asteroid and crack it open.'],
+};
+const nbrs = id => CLANES.filter(l => l.includes(id)).map(l => (l[0] === id ? l[1] : l[0]));
+const sdist = (a, b) => Math.hypot(CSYS[a].x - CSYS[b].x, CSYS[a].y - CSYS[b].y);
+const fuelFor = (a, b) => Math.ceil(sdist(a, b) / 14);
+const daysFor = (a, b) => Math.max(1, Math.round(sdist(a, b) / 120));
+function pathTo(a, b) {
+  const dist = { [a]: 0 }, prev = {}, todo = new Set(Object.keys(CSYS));
+  while (todo.size) {
+    let u = null; for (const k of todo) if (dist[k] != null && (u == null || dist[k] < dist[u])) u = k;
+    if (u == null) break; todo.delete(u); if (u === b) break;
+    for (const v of nbrs(u)) { const d = dist[u] + sdist(u, v); if (dist[v] == null || d < dist[v]) { dist[v] = d; prev[v] = u; } }
+  }
+  const p = [b]; while (p[0] !== a && prev[p[0]]) p.unshift(prev[p[0]]); return p[0] === a ? p : [a];
+}
+const FLEET_SLOW = { easy: 2.6, normal: 2.0, hard: 1.5 };
+const SPAWN_GAP = { easy: 13, normal: 10, hard: 8 };
+
+// ---------------------------------------------------------------- state
+function newCamp(diff) {
+  C = { v: 1, diff, day: 1, ore: 250, fuel: 75, crew: 18, sys: 'haven', sel: 'haven',
+    mounts: { nose: 'pulse', port: null, star: null, tail: null }, slots: ['tank', null, null, null, null, null], device: 'burner', stock: {},
+    escorts: [{ t: 'frigate', n: 1, crew: 18 }], eN: 1, allies: {}, fallen: {}, cleared: {}, mined: {}, visited: { haven: true }, fleets: [],
+    nextFleet: SPAWN_GAP[diff] + 3, fleetN: 0, log: [], battles: 0, won: false, lost: false, glimmerT: 0 };
+  clog('You take command of the Wayfarer at Haven Station.');
+  saveCamp();
+}
+function saveCamp() { if (!C) return; try { localStorage.setItem(CAMP_KEY, JSON.stringify(C)); } catch (e) { } }
+function loadCamp(key = CAMP_KEY) { try { const s = JSON.parse(localStorage.getItem(key) || 'null'); if (s && s.v === 1) { C = s; return true; } } catch (e) { } return false; }
+function clog(t) { if (!C) return; C.log.unshift(`Day ${C.day}: ${t}`); C.log.length = Math.min(C.log.length, 60); }
+const cnt = id => C.slots.filter(x => x === id).length;
+function flagStats() {
+  return { crew: 18 + 8 * cnt('quarters'), energy: 16 + 8 * cnt('capacitor'), regen: [1, Math.max(1, 10 - 3 * cnt('reactor'))],
+    thrust: [22 + 6 * cnt('thruster'), 4 + 2 * cnt('thruster'), Math.max(0, 2 - cnt('thruster'))], turn: Math.max(0, 5 - 2 * cnt('gyro')),
+    fuel: 50 + 25 * cnt('tank'), mass: 6 + 0.3 * (C.slots.filter(Boolean).length + Object.values(C.mounts).filter(Boolean).length) };
+}
+function flagPower() {
+  if (!C) return 0.3;
+  let p = 0; for (const k in C.mounts) if (C.mounts[k]) p += CMOD[C.mounts[k]].p; for (const s of C.slots) if (s) p += CMOD[s].p; if (C.device) p += CMOD[C.device].p;
+  return clamp(p, 0.05, 0.65);
+}
+const alliesCount = () => Object.keys(C.allies).length;
+
+// ---------------------------------------------------------------- the flagship as a ship for the battle engine
+function flagFire(s, W, dt, inp) {
+  const d = s.def; s.st.cd = s.st.cd || {};
+  for (const [k, , da, lx, ly] of MOUNTS) {
+    const m = CMOD[d.mods.mounts[k]]; if (!m || m.pd) continue;
+    s.st.cd[k] = (s.st.cd[k] || 0) - dt;
+    if (!inp.fire || s.st.cd[k] > 0 || s.energy < m.en) continue;
+    s.energy -= m.en; s.st.cd[k] = F(m.cd + 1);
+    const o = shot(W, s, { ang: s.a + da, off: lx * s.r, lat: ly * s.r, spd: m.spd, life: m.life, dmg: m.dmg, hp: m.dmg, r: m.r, vis: m.vis, col: m.col });
+    const turn = m.home || (d.track ? 1.2 : 0);
+    if (turn) o.tick = (o, W, dt) => { const f = liveFoe(W, o.side); if (f && !f.cloak) homeTo(o, f, turn, m.spd, dt); };
+    if (m.vis === 'slug') { s.vx -= Math.cos(s.a + da) * 90; s.vy -= Math.sin(s.a + da) * 90; }
+    snd(W, s, m.snd);
+  }
+}
+function flagTick(s, W, dt) {
+  const d = s.def; s.st.cd = s.st.cd || {};
+  for (const [k] of MOUNTS) {
+    const m = CMOD[d.mods.mounts[k]]; if (!m || !m.pd) continue;
+    s.st.cd[k] = (s.st.cd[k] || 0) - dt; if (s.st.cd[k] > 0 || s.energy < m.en) continue;
+    const tg = []; for (const o of W.objs) if (o.alive && o.side !== s.side && o.k === 'shot' && !o.board && !o.ghost && dist(s, o) < m.range) tg.push(o);
+    const f = liveFoe(W, s.side); if (f && dist(s, f) < m.range + f.r) tg.push(f);
+    if (!tg.length) continue;
+    tg.sort((a, b) => dist(s, a) - dist(s, b));
+    for (const t of tg.slice(0, 3)) { if (t.k === 'ship') damageShip(W, t, 1, s, t.x, t.y); else { t.hp -= 1; if (t.hp <= 0) killObj(W, t); }
+      ev(W, 'beam', { x1: s.x, y1: s.y, x2: t.x, y2: t.y, col: 0xffffff, w: 3, hit: true, side: s.side, life: 0.1 }); }
+    s.energy -= m.en; s.st.cd[k] = F(m.cd + 1); snd(W, s, 'pd');
+  }
+  if (s.st.tp) { s.vx = s.vy = 0; s.st.tp -= dt; if (s.st.tp <= 0) { s.st.tp = 0; let p;
+    for (let i = 0; i < 20; i++) { p = { x: W.rng() * ARENA_W, y: W.rng() * ARENA_H }; if (dist(p, W.planet) > PLANET_R + 250) break; }
+    s.x = p.x; s.y = p.y; ev(W, 'teleport', { x: s.x, y: s.y, side: s.side }); } }
+}
+const DEVICE_SPEC = {
+  burner: { cost: 1, wait: 1, use(s, W) { const sp = 62 * FR, k = 0.3; s.vx += (Math.cos(s.a) * sp - s.vx) * k; s.vy += (Math.sin(s.a) * sp - s.vy) * k; s.thrusting = true; s.st.burn = 0.15; if (W.rng() < 0.3) snd(W, s, 'burner'); } },
+  shield: { cost: 3, wait: 2, use(s, W) { if (s.shield <= 0) snd(W, s, 'shieldUp'); s.shield = F(10); } },
+  blink:  { cost: 4, wait: 10, mode: 'press', use(s, W) { s.st.tp = F(7); ev(W, 'teleport', { x: s.x, y: s.y, side: s.side, out: true }); snd(W, s, 'blink'); } },
+  bay:    { cost: 8, wait: 12, can: s => s.crew > 4, use(s, W) { for (const l of [-1, 1]) launchFighter(s, W, l); s.crew -= 2; snd(W, s, 'launch'); } },
+};
+function makeFlagDef() {
+  const st = flagStats(), mods = { mounts: { ...C.mounts }, slots: C.slots.slice(), device: C.device };
+  const guns = MOUNTS.map(m => C.mounts[m[0]]).filter(Boolean), gn = [...new Set(guns.map(g => CMOD[g].name))];
+  const dev = C.device ? CMOD[C.device] : null;
+  return {
+    id: 'wayfarer', key: JSON.stringify(mods), name: 'Wayfarer', race: 'Haven Station', cost: 40, mods, track: cnt('targeting') > 0,
+    crew: st.crew, energy: st.energy, regen: st.regen, thrust: st.thrust, turn: st.turn, mass: st.mass, r: 78, col: [0x8a96aa, 0x3a7ad6, 0x9fe8ff],
+    wName: gn.join(' + ') || 'No guns fitted', wDesc: guns.length ? `${guns.length} gun${guns.length > 1 ? 's' : ''} fire together.` + (cnt('targeting') ? ' Bolts curve towards the enemy.' : '') : 'Fit a weapon at the shipyard.',
+    sName: dev ? dev.name : 'No device', sDesc: dev ? dev.desc : 'Fit a device at the shipyard.',
+    about: 'Your flagship. If it is destroyed the campaign is over.', str: 'Built your way: every module you fit shows up here', weak: 'Losing it ends everything, so send escorts in first',
+    tip: C.device === 'burner' ? 'Hold Special for the afterburner' : C.device === 'shield' ? 'Tap Special just before a hit lands' : C.device === 'blink' ? 'Special blinks you somewhere random' : C.device === 'bay' ? 'Special launches two fighters' : 'Fire shoots every gun you have fitted',
+    fire: { mode: 'custom', run: flagFire }, spec: C.device ? DEVICE_SPEC[C.device] : { mode: 'custom', run() {} },
+    tick: flagTick, onDamage(s, W, dmg) { return s.shield > 0 ? 0 : dmg; },
+    ai: { range: 600, speed: 1500, fr: 900, arc: 0.1 },
+  };
+}
+function refreshFlag() { if (!C) return; SHIP_BY.wayfarer = makeFlagDef(); const st = flagStats(); C.crew = Math.min(C.crew, st.crew); C.fuel = Math.min(C.fuel, st.fuel); }
+function regEscorts() { for (const e of C.escorts) SHIP_BY[e.t + '#' + e.n] = SHIP_BY[e.t]; }
+function campKeep(id) {
+  if (id === 'wayfarer') return { crew: C.crew, energy: SHIP_BY.wayfarer.energy };
+  const e = C.escorts.find(e => e.t + '#' + e.n === id); return e ? { crew: e.crew, energy: SHIP_BY[e.t].energy } : undefined;
+}
+function campBadge(id) { if (id === 'wayfarer') return `${C.crew}♥`; const e = C.escorts.find(e => e.t + '#' + e.n === id); return e ? `${e.crew}♥` : SHIP_BY[id].cost; }
+
+MODELS.wayfarer = (c, G, def) => {
+  const g = new THREE.Group(), mods = def && def.mods ? def.mods : { mounts: { nose: 'pulse' }, slots: [], device: null };
+  g.add(ext(mirror([[1.0, 0], [0.62, 0.15], [0.15, 0.24], [-0.45, 0.3], [-0.86, 0.24], [-0.92, 0]]), 0.2, G.hull));
+  g.add(ext(mirror([[0.7, 0], [0.2, 0.1], [-0.6, 0.13], [-0.7, 0]]), 0.12, G.trim, 0.15));
+  for (const sd of [1, -1]) g.add(ext([[0.45, sd * 0.2], [0.18, sd * 0.66], [-0.1, sd * 0.7], [-0.25, sd * 0.24]], 0.07, G.hull, -0.02));
+  g.add(at(oct(0.12, G.glass), 0.42, 0, 0.2, 0, 0, 0, 1.8, 0.8, 0.6));
+  for (const [k, , da, lx, ly] of MOUNTS) {
+    const id = mods.mounts[k]; if (!id) continue; const m = CMOD[id], gm = glowMat(m.col || 0xffffff, 2);
+    const grp = new THREE.Group(); grp.position.set(lx, ly, 0.08); grp.rotation.z = da;
+    if (id === 'flak') { grp.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.08, 8), G.dark), 0, 0, 0.04, Math.PI / 2)); grp.add(at(sph(0.05, gm, 8, 6), 0, 0, 0.11)); }
+    else if (id === 'seeker') { grp.add(at(box(0.26, 0.16, 0.1, G.dark), 0.05, 0, 0)); for (const q of [-0.04, 0.04]) grp.add(at(sph(0.03, gm, 6, 4), 0.18, q, 0.03)); }
+    else { const L = id === 'driver' ? 0.5 : id === 'lance' ? 0.4 : 0.3, Rr = id === 'driver' ? 0.07 : 0.045; grp.add(at(cylX(Rr * 1.3, Rr, L, G.dark, 8), L / 2, 0, 0)); grp.add(at(sph(Rr * 0.8, gm, 8, 6), L, 0, 0)); }
+    g.add(grp);
+  }
+  const PCOL = { quarters: 0x6ab4ff, reactor: 0xff8a3a, capacitor: 0xffe06a, thruster: 0xc8c8c8, gyro: 0x9aff8a, tank: 0xb0a080, targeting: 0xff5ad8 };
+  mods.slots.forEach((id, i) => { if (!id) return; const x = 0.22 - Math.floor(i / 2) * 0.26, y = (i % 2 ? -1 : 1) * 0.15, m = mkMat(PCOL[id] || 0x999999, { m: 0.5, r: 0.4 });
+    if (id === 'tank') g.add(at(cylX(0.07, 0.07, 0.22, m, 8), x, y, 0.17));
+    else if (id === 'gyro') g.add(at(tor(0.08, 0.025, m, 16, 5), x, y, 0.19));
+    else { g.add(at(box(0.19, 0.11, 0.1, m), x, y, 0.17)); if (id === 'reactor' || id === 'capacitor' || id === 'targeting') g.add(at(box(0.08, 0.12, 0.04, glowMat(PCOL[id], 1.8)), x, y, 0.23)); } });
+  if (mods.device) { const DC = { burner: 0xff8a3a, shield: 0xffc04a, blink: 0x9fffe0, bay: 0xc8ff5a }; g.add(at(sph(0.1, glowMat(DC[mods.device], 1.6), 12, 8), -0.58, 0, 0.17, 0, 0, 0, 1, 1, 0.6)); }
+  const nT = mods.slots.filter(x => x === 'thruster').length, eng = [[-0.92, 0.12], [-0.92, -0.12]];
+  if (nT >= 1) eng.push([-0.84, 0.27], [-0.84, -0.27]); if (nT >= 2) eng.push([-0.97, 0]);
+  for (const [x, y] of eng) g.add(at(cylX(0.06, 0.07, 0.12, G.dark, 8), x + 0.05, y, 0));
+  G.eng(g, eng, 0.08);
+  return g;
+};
+
+// ---------------------------------------------------------------- system state
+function sysState(id) {
+  const S = CSYS[id];
+  if (id === 'haven') return 'home';
+  if (C.fallen[id]) return 'fallen';
+  if (S.kind === 'ally') return C.allies[id] ? 'ally' : 'friendly';
+  if (S.kind === 'hostile' || S.kind === 'dominion') return C.cleared[id] ? 'cleared' : 'hostile';
+  return S.kind;
+}
+const STATE_COL = { home: '#3ad0ff', ally: '#5aff7a', friendly: '#ffd86a', hostile: '#ff4a4a', cleared: '#8fb0a0', fallen: '#6a6a7a', trader: '#ffb347', neutral: '#9fb0e0' };
+const STATE_TXT = { home: 'Your base', ally: 'Allied', friendly: 'Not yet allied', hostile: 'Hostile', cleared: 'Cleared', fallen: 'Fallen to the Dominion', trader: 'Traders', neutral: 'Quiet' };
+function fleetsAt(id) { return C.fleets.filter(f => f.path[f.at] === id && (f.prog === 0 || f.wait > 0)); }
+
+// ---------------------------------------------------------------- time passing: the armada moves
+function advance(days) {
+  const events = [];
+  for (let d = 0; d < days && !C.lost; d++) {
+    C.day++;
+    if (!C.cleared.throne && C.day >= C.nextFleet && C.fleets.length < 3) {
+      C.fleetN++; C.nextFleet = C.day + SPAWN_GAP[C.diff];
+      const big = C.day > 34 ? ['scythe', 'overlord', 'leech'] : C.day > 20 ? ['overlord', 'leech', 'spore'] : ['overlord', 'hexflame'];
+      const ships = C.diff === 'easy' ? big.slice(0, Math.max(1, big.length - 1)) : C.diff === 'hard' ? [...big, 'hexflame'] : big;
+      C.fleets.push({ id: C.fleetN, path: pathTo('throne', 'haven'), at: 0, prog: 0, wait: 0, ships });
+      clog(`A Dominion fleet leaves the Iron Throne, heading for Haven.`); events.push({ t: 'toast', msg: 'A Dominion fleet has set out for Haven!' });
+    }
+    for (const f of C.fleets) {
+      const here = f.path[f.at];
+      if (f.wait > 0) { f.wait--;
+        if (f.wait === 0) {
+          if (here === 'haven') { C.lost = 'haven'; events.push({ t: 'lost' }); break; }
+          if (CSYS[here].kind === 'ally' && !C.fallen[here]) { C.fallen[here] = true; delete C.allies[here]; clog(`${CSYS[here].name} has fallen. The ${CSYS[here].race} are lost.`); events.push({ t: 'toast', msg: `${CSYS[here].name} has fallen to the Dominion!` }); }
+        }
+        continue; }
+      if (f.at >= f.path.length - 1) continue;
+      f.prog++;
+      const a = f.path[f.at], b = f.path[f.at + 1];
+      if (f.prog >= Math.ceil(daysFor(a, b) * FLEET_SLOW[C.diff])) {
+        f.at++; f.prog = 0; const sys = f.path[f.at];
+        if (sys === 'haven' || (CSYS[sys].kind === 'ally' && !C.fallen[sys])) { f.wait = sys === 'haven' ? 4 : 3; clog(`A Dominion fleet is besieging ${CSYS[sys].name}.`); events.push({ t: 'toast', msg: `${CSYS[sys].name} is under siege! Break it within ${f.wait} days.` }); }
+        if (sys === C.sys) events.push({ t: 'fleet', f });
+      }
+    }
+  }
+  return events;
+}
+
+// ---------------------------------------------------------------- screens
+(() => { const st = document.createElement('style'); st.textContent = `
+.scr.camp{padding:0;pointer-events:none}.scr.camp.on{display:block}.scr.camp .cside{pointer-events:auto}
+#mapcv{position:fixed;inset:0;width:100%;height:100%;display:none;cursor:pointer;touch-action:none}
+.cbar{position:absolute;left:10px;right:10px;top:max(8px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center;flex-wrap:wrap;pointer-events:none}
+.cbar>*{pointer-events:auto}.cstat{background:rgba(8,12,30,.72);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;font-weight:700;color:#c8d4ff}
+.cstat b{color:#fff;font-size:15px}.cstat.warn b{color:#ff8a7a}
+.cside{position:absolute;right:10px;top:60px;bottom:10px;width:350px;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.cside h2{margin:0;font-size:20px}.cside .sub{font-size:12px;letter-spacing:.1em;text-transform:uppercase;font-weight:800}
+.cside p{margin:0;color:#c8d4ff;font-size:13px}.cside .btn{width:100%}
+.plan{display:flex;justify-content:space-between;align-items:center;gap:8px;background:rgba(255,255,255,.04);border-radius:10px;padding:6px 8px;font-size:12px}
+.plan .btn{width:auto;padding:6px 10px;font-size:11px}
+.ctoast{position:absolute;left:50%;top:64px;transform:translateX(-50%);background:rgba(60,10,20,.88);border:1px solid #ff6a6a;border-radius:12px;padding:10px 16px;font-weight:800;pointer-events:none;transition:opacity .4s;z-index:3;text-align:center;max-width:80vw}
+@media (max-width:900px){.cside{left:10px;right:10px;width:auto;top:auto;height:44%}}
+.talk{margin:auto;width:min(640px,94vw);display:flex;flex-direction:column;gap:10px}
+.talk .who{display:flex;gap:12px;align-items:center}.talk .who img{width:120px;border-radius:10px;background:#05070f}
+.talk p{margin:0;color:#dfe6ff;line-height:1.5}.talk .say{font-style:italic;color:#ffe6b0}
+.talk .row .btn{flex:1;min-width:160px}
+.yard{margin:auto;width:min(1180px,98vw);display:grid;grid-template-columns:360px 1fr;gap:12px;max-height:94vh}
+.yard .left{display:flex;flex-direction:column;gap:8px;overflow:auto}.yard .right{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:auto}
+.yard #pv{aspect-ratio:4/3}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.slot{border:1px solid rgba(120,160,255,.25);border-radius:10px;padding:8px;cursor:pointer;background:rgba(20,28,60,.6);font-size:12px;min-height:58px}
+.slot b{display:block;font-size:13px;color:#fff}.slot i{font-style:normal;color:#8f9bc4;font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.slot.foc,.slot:hover,.slot.on{border-color:var(--cy);box-shadow:0 0 0 2px rgba(58,208,255,.3)}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opt2{display:flex;justify-content:space-between;align-items:center;gap:10px;background:rgba(255,255,255,.04);border-radius:10px;padding:8px 10px;font-size:13px}
+.opt2 .btn{padding:7px 12px;font-size:11px;white-space:nowrap}
+.tabs{display:flex;gap:6px}.tabs .btn{flex:1}
+@media (max-width:860px){.yard{grid-template-columns:1fr}.yard #pv{max-height:26vh;aspect-ratio:auto;height:26vh}}
+`; document.head.appendChild(st); })();
+
+function campToast(msg) {
+  const el = document.createElement('div'); el.className = 'ctoast'; el.textContent = msg; (document.getElementById('sMap') || document.body).appendChild(el);
+  setTimeout(() => { el.style.opacity = 0; }, 3600); setTimeout(() => el.remove(), 4200);
+}
+
+function campMenu() {
+  const has = loadCamp() && !C.won && !C.lost;
+  const el = mkScreen('sCampMenu', `<div class="panel" style="margin:auto;width:min(620px,96vw)">
+    <h2>Campaign</h2>
+    <p style="color:#c8d4ff;margin:0 0 12px">The Dominion armada is marching on Haven Station. Fit out your flagship, win over the free peoples of the Reach, and break the Warlord at the Iron Throne. About an hour to play, and it saves as you go.</p>
+    ${has ? `<button class="btn big hot" data-nav data-def id="bCont" style="width:100%">Continue: day ${C.day}, ${alliesCount()} allies</button>` : ''}
+    <div class="opt" style="margin-top:12px"><label>New campaign</label><div class="row">
+      <button class="btn" data-nav data-d="easy">Easy</button><button class="btn ${has ? '' : 'hot'}" data-nav ${has ? '' : 'data-def'} data-d="normal">Normal</button><button class="btn" data-nav data-d="hard">Hard</button></div></div>
+    <p style="color:var(--dim);font-size:12px;margin:6px 0 0">${has ? 'Starting a new campaign replaces your saved one.' : 'Easy gives you more time and weaker enemies. Hard is fast and brutal.'}</p>
+    <div class="row" style="margin-top:14px"><button class="btn" data-nav id="bBk">Back</button>${window.KGScores ? '<button class="btn" data-nav id="bHs">Campaign scores</button>' : ''}</div></div>`, 'dim');
+  if (has) bind(el, '#bCont', () => { refreshFlag(); campMap(); });
+  bind(el, '[data-d]', b => { newCamp(b.dataset.d); refreshFlag(); campIntro(); });
+  bind(el, '#bBk', titleScreen);
+  if ($('#bHs')) bind(el, '#bHs', () => KGScores.show('starbrawl', 'campaign', { title: 'Starbrawl: campaign victories', sub: 'Campaigns won: 5,000 + 400 per ally + 150 per battle won + 60 per day under 70, × difficulty (Easy ×0.5, Normal ×1, Hard ×1.6).', label: 'Score', fmt: s => Number(s).toLocaleString('en-GB'), extra: r => r.meta ? `day ${r.meta.day} · ${r.meta.allies} allies · ${r.meta.diff}` : '' }));
+  show('sCampMenu', titleScreen);
+}
+
+function talk(o) {
+  const el = mkScreen('sTalk', `<div class="panel talk">
+    <div class="who">${o.ship ? `<img src="${thumbOf(o.ship)}" alt="">` : ''}<div><div class="sub" style="color:${o.col || 'var(--cy)'};font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px">${esc(o.sub || '')}</div><h2 style="margin:2px 0 0">${esc(o.title)}</h2></div></div>
+    ${(Array.isArray(o.text) ? o.text : [o.text]).map(t => t.startsWith('"') ? `<p class="say">${esc(t)}</p>` : `<p>${esc(t)}</p>`).join('')}
+    <div class="row">${o.choices.map((c, i) => `<button class="btn ${i === 0 ? 'hot' : ''}" data-nav ${i === 0 ? 'data-def' : ''} data-i="${i}" ${c.dis ? 'disabled' : ''}>${esc(c.t)}</button>`).join('')}</div></div>`, 'dim');
+  bind(el, '[data-i]', b => { const c = o.choices[+b.dataset.i]; c.fn(); });
+  show('sTalk', o.back || null);
+}
+
+function campIntro() {
+  talk({ title: 'Haven Station, day 1', sub: 'Campaign', ship: 'wayfarer', text: [
+    'The beacon chain has gone dark, one star at a time. The Dominion armada is coming out of the Iron Throne, and every free world in the Reach knows what that means: kneel or burn.',
+    'Haven has one card left to play: the Wayfarer, an old hull the dockworkers have been patching for years. It isn’t finished. It has one gun, a single frigate for an escort and a crew who volunteered an hour ago.',
+    'Mine the worlds for ore and upgrade the Wayfarer. Win over the free peoples so their ships fly with you. Keep the Dominion fleets away from Haven, and when you’re strong enough, take the fight to the Iron Throne.'],
+    choices: [{ t: 'Take command', fn: () => campMap() }, { t: 'How to play', fn: () => campHelp(campIntro) }] });
+}
+function campHelp(back) {
+  talk({ title: 'How the campaign works', sub: 'Captain’s briefing', text: [
+    'Click a star to see what is there. Jump along the lanes to neighbouring stars: each jump costs fuel and takes days.',
+    'Mine planets for ore (each takes a day, and some are dangerous for your crew). Spend ore at Haven’s shipyard on guns, systems, escorts, crew and fuel. The Tallyfolk traders at Amber Drift sell rarer kit.',
+    'Hail the free peoples. Each wants something before they join you; once they do, you can buy their ships as escorts.',
+    'Red diamonds are Dominion fleets marching on Haven. If one sits on an ally for 3 days the ally falls. If one sits on Haven for 4 days you lose. Jump in and fight them.',
+    'In battle you choose which ship to send in, one at a time, as in a fleet battle. If the Wayfarer is destroyed, the campaign is over, so let your escorts soften the enemy first.'],
+    choices: [{ t: 'Got it', fn: back }] });
+}
+
+// ---------------------------------------------------------------- the star map (its own canvas layer, so it stays behind every campaign dialog)
+let MAPBG = null, MAPHIT = [];
+const MAPCV = document.createElement('canvas'); MAPCV.id = 'mapcv'; document.body.insertBefore(MAPCV, document.getElementById('ui'));
+MAPCV.addEventListener('pointerdown', e => {
+  if (G.scr !== 'sMap') return;
+  const r = MAPCV.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  let best = null, bd = 30; for (const h of MAPHIT) { const d = Math.hypot(h.x - x, h.y - y); if (d < bd) { bd = d; best = h.id; } }
+  if (best) { AU.init(); AU.play('ui'); campSelect(best); } });
+function campMap() {
+  G.inCamp = true; G.demo = true; G.over = false; G.picking = false; setupTouch(0);
+  if (!MAPBG) { try { MAPBG = paintFar(THEMES[5], 4242).image; } catch (e) { } }
+  MUS.start('calm');
+  const st = flagStats();
+  const el = mkScreen('sMap', `<div class="cbar">
+      <span class="cstat">Day <b>${C.day}</b></span><span class="cstat">Ore <b>${C.ore}</b></span><span class="cstat ${C.fuel < 15 ? 'warn' : ''}">Fuel <b>${C.fuel}</b>/${st.fuel}</span>
+      <span class="cstat ${C.crew < 6 ? 'warn' : ''}">Crew <b>${C.crew}</b>/${st.crew}</span><span class="cstat">Escorts <b>${C.escorts.length}</b></span><span class="cstat">Allies <b>${alliesCount()}</b>/6</span>
+      <span style="flex:1"></span>
+      <button class="btn sm" data-nav id="cShip">Flagship</button><button class="btn sm" data-nav id="cLog">Log</button><button class="btn sm" data-nav id="cHelp">How to play</button><button class="btn sm" data-nav id="cMenu">Menu</button>
+    </div><div class="cside panel" id="cSide"></div>`, 'camp');
+  bind(el, '#cShip', () => campYard('fit'));
+  bind(el, '#cLog', () => talk({ title: 'Captain’s log', sub: `Day ${C.day}`, text: C.log.slice(0, 14), choices: [{ t: 'Close', fn: campMap }], back: campMap }));
+  bind(el, '#cHelp', () => campHelp(campMap));
+  bind(el, '#cMenu', () => { saveCamp(); titleScreen(); });
+  show('sMap', () => { saveCamp(); titleScreen(); });
+  campSelect(C.sel || C.sys);
+  if (C.lost) campDefeat(C.lost === 'haven' ? 'Haven Station has fallen to the Dominion.' : 'Your flagship was destroyed.');
+}
+
+function campSelect(id) {
+  C.sel = id;
+  const S = CSYS[id], st = sysState(id), here = id === C.sys, side = $('#cSide'); if (!side) return;
+  const adj = nbrs(C.sys).includes(id), fl = fleetsAt(id);
+  const fuelNeed = adj ? fuelFor(C.sys, id) : 0, days = adj ? daysFor(C.sys, id) : 0;
+  let h = `<div class="sub" style="color:${STATE_COL[st]}">${STATE_TXT[st]} · ${esc(S.race)}</div><h2>${esc(S.name)}</h2>
+    <div style="display:flex;gap:10px;align-items:center"><img src="${thumbOf(S.ship)}" style="width:96px;border-radius:8px;background:#05070f"><p>${esc(S.desc)}</p></div>`;
+  if (fl.length) h += `<p style="color:#ff8a7a;font-weight:800">⚠ Dominion fleet here (${fl[0].ships.length} ships)${fl[0].wait ? `, besieging: ${fl[0].wait} day${fl[0].wait > 1 ? 's' : ''} left` : ''}</p>`;
+  if (here) h += `<p style="color:#3ad0ff;font-weight:800">▶ You are here</p>`;
+  else if (adj) h += `<button class="btn hot" data-nav data-def id="cJump" ${C.fuel < fuelNeed ? 'disabled' : ''}>Jump here · ${fuelNeed} fuel · ${days} day${days > 1 ? 's' : ''}</button>${C.fuel < fuelNeed ? '<p style="color:#ff8a7a">Not enough fuel.</p>' : ''}`;
+  else { const p = pathTo(C.sys, id); h += `<p style="color:var(--dim)">Not next to you. Route: ${p.map(k => esc(CSYS[k].name)).join(' → ')}</p>`; }
+  // actions where you are
+  if (here) {
+    if (id === 'haven') h += `<button class="btn hot" data-nav data-def id="cDock">Shipyard: refit, escorts, crew, fuel</button>`;
+    if (id === 'amber') h += `<button class="btn hot" data-nav data-def id="cTrade">Trade with the Tallyfolk</button><button class="btn" data-nav id="cNews">Ask for news</button>`;
+    if (S.kind === 'ally' && !C.fallen[id]) h += C.allies[id] ? `<button class="btn" data-nav id="cVisit">Visit the ${esc(S.race)}: ships and fuel</button>` : `<button class="btn hot" data-nav data-def id="cHail">Hail the ${esc(S.race)}</button>`;
+    if ((S.kind === 'hostile' || S.kind === 'dominion') && !C.cleared[id]) h += `<button class="btn hot" data-nav data-def id="cAtk">${S.final ? 'Assault the Iron Throne' : 'Attack'} (${S.fleet.length} ships)</button>`;
+    if (fl.length) h += `<button class="btn hot" data-nav id="cFleet">Engage the Dominion fleet</button>`;
+    const stuck = C.sys !== 'haven' && nbrs(C.sys).every(n => fuelFor(C.sys, n) > C.fuel);
+    if (stuck) h += `<button class="btn" data-nav id="cSOS">Distress call (out of fuel)</button>`;
+  }
+  // planets
+  const pl = S.planets || [];
+  if (pl.length) {
+    h += `<div class="sub" style="color:#9fb0e0;margin-top:4px">Planets</div>`;
+    const hostileHere = (S.kind === 'hostile' || S.kind === 'dominion') && !C.cleared[id];
+    pl.forEach(([type, ore, hz], i) => { const done = (C.mined[id] || []).includes(i);
+      h += `<div class="plan"><span><b>${esc(S.name.split(' ')[0])} ${['I', 'II', 'III'][i]}</b> · ${PLANET_NAME[type]}<br><span style="color:var(--dim)">${done ? 'Mined out' : `About ${ore} ore${hz >= 0.15 ? ' · dangerous' : hz >= 0.08 ? ' · some risk' : ''}`}</span></span>
+        ${here && !done ? `<button class="btn" data-nav data-mine="${i}" ${hostileHere ? 'disabled title="Clear the system first"' : ''}>Mine · 1 day</button>` : ''}</div>`; });
+  }
+  side.innerHTML = h;
+  const b = (sel, fn) => { const e = side.querySelector(sel); if (e) e.onclick = () => { AU.init(); AU.play('uiOk'); fn(); }; };
+  b('#cJump', () => campJump(id)); b('#cDock', () => campYard('haven')); b('#cTrade', () => campYard('trader')); b('#cNews', campNews);
+  b('#cVisit', () => campYard('ally:' + id)); b('#cHail', () => campHail(id)); b('#cAtk', () => campAttack(id)); b('#cFleet', () => campFleetFight(fleetsAt(id)[0]));
+  b('#cSOS', campSOS);
+  for (const m of side.querySelectorAll('[data-mine]')) m.onclick = () => { AU.init(); AU.play('uiOk'); campMine(id, +m.dataset.mine); };
+}
+
+function drawMap(t) {
+  const cv = MAPCV; if (!C) return;
+  const dpr = Math.min(devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const wide = W > 900, aw = wide ? W - 380 : W, ah = wide ? H : H * 0.56, top = 54;
+  const sc = Math.min((aw - 60) / 1000, (ah - top - 30) / 640), ox = (aw - 1000 * sc) / 2, oy = top + (ah - top - 640 * sc) / 2;
+  const P = id => [ox + CSYS[id].x * sc, oy + CSYS[id].y * sc];
+  x.fillStyle = '#03040c'; x.fillRect(0, 0, W, H);
+  if (MAPBG) { const s = Math.max(W / MAPBG.width, H / MAPBG.height) * 1.05; x.globalAlpha = 0.55; x.drawImage(MAPBG, (W - MAPBG.width * s) / 2 + Math.sin(t * 0.05) * 10, (H - MAPBG.height * s) / 2, MAPBG.width * s, MAPBG.height * s); x.globalAlpha = 1; }
+  // lanes
+  const adj = nbrs(C.sys);
+  for (const [a, b] of CLANES) {
+    const [ax, ay] = P(a), [bx, by] = P(b), hot = (a === C.sys && adj.includes(b)) || (b === C.sys && adj.includes(a));
+    x.strokeStyle = hot ? 'rgba(58,208,255,.7)' : 'rgba(150,170,230,.22)'; x.lineWidth = hot ? 2 : 1.2; x.setLineDash(hot ? [6, 6] : []); x.lineDashOffset = -t * 20;
+    x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke();
+  }
+  x.setLineDash([]);
+  // route to the selected star
+  if (C.sel && C.sel !== C.sys) { const p = pathTo(C.sys, C.sel); x.strokeStyle = 'rgba(255,216,106,.6)'; x.lineWidth = 3; x.beginPath(); p.forEach((k, i) => { const [px, py] = P(k); i ? x.lineTo(px, py) : x.moveTo(px, py); }); x.stroke(); }
+  // stars
+  MAPHIT = [];
+  for (const id in CSYS) {
+    const [sx, sy] = P(id), st = sysState(id), col = STATE_COL[st], r = id === 'throne' ? 11 : id === 'haven' ? 10 : 8;
+    const g = x.createRadialGradient(sx, sy, 0, sx, sy, r * 4); g.addColorStop(0, col + 'aa'); g.addColorStop(1, col + '00'); x.fillStyle = g; x.beginPath(); x.arc(sx, sy, r * 4, 0, TAU); x.fill();
+    x.fillStyle = col; x.beginPath(); x.arc(sx, sy, r, 0, TAU); x.fill(); x.fillStyle = 'rgba(255,255,255,.85)'; x.beginPath(); x.arc(sx - r * 0.3, sy - r * 0.3, r * 0.35, 0, TAU); x.fill();
+    if (id === 'haven') { x.strokeStyle = col; x.lineWidth = 2; x.beginPath(); x.arc(sx, sy, r + 6 + Math.sin(t * 2) * 1.5, 0, TAU); x.stroke(); }
+    if (st === 'hostile') { x.strokeStyle = 'rgba(255,74,74,.8)'; x.lineWidth = 2; x.beginPath(); x.moveTo(sx - r - 6, sy - r - 6); x.lineTo(sx + r + 6, sy + r + 6); x.moveTo(sx + r + 6, sy - r - 6); x.lineTo(sx - r - 6, sy + r + 6); x.stroke(); }
+    if (st === 'friendly') { x.fillStyle = '#ffd86a'; x.font = '900 13px system-ui'; x.textAlign = 'center'; x.fillText('!', sx + r + 6, sy - r - 2); }
+    if (id === C.sel) { x.strokeStyle = '#fff'; x.lineWidth = 1.5; x.setLineDash([4, 4]); x.beginPath(); x.arc(sx, sy, r + 12, t, t + TAU); x.stroke(); x.setLineDash([]); }
+    x.font = `700 ${sc > 0.7 ? 12 : 10}px system-ui`; x.textAlign = 'center'; x.fillStyle = 'rgba(0,0,0,.7)'; x.fillText(CSYS[id].name, sx + 1, sy + r + 17); x.fillStyle = '#e8eeff'; x.fillText(CSYS[id].name, sx, sy + r + 16);
+    const pl = CSYS[id].planets || []; pl.forEach((p, i) => { const done = (C.mined[id] || []).includes(i); x.fillStyle = done ? 'rgba(150,150,170,.35)' : '#ffd86a'; x.beginPath(); x.arc(sx - (pl.length - 1) * 4 + i * 8, sy + r + 26, 2.5, 0, TAU); x.fill(); });
+    MAPHIT.push({ id, x: sx, y: sy });
+  }
+  // Dominion fleets
+  for (const f of C.fleets) {
+    const a = f.path[f.at], b = f.path[Math.min(f.at + 1, f.path.length - 1)];
+    const k = f.wait > 0 || a === b ? 0 : f.prog / Math.ceil(daysFor(a, b) * FLEET_SLOW[C.diff]);
+    const [ax, ay] = P(a), [bx, by] = P(b), fx = lerp(ax, bx, k) + (f.wait ? 14 : 0), fy = lerp(ay, by, k) - (f.wait ? 14 : 0);
+    const pulse = 1 + Math.sin(t * 5 + f.id) * 0.15;
+    x.save(); x.translate(fx, fy); x.rotate(Math.PI / 4); x.fillStyle = '#ff2a4a'; x.shadowColor = '#ff2a4a'; x.shadowBlur = 14; x.fillRect(-6 * pulse, -6 * pulse, 12 * pulse, 12 * pulse); x.restore();
+    x.font = '800 10px system-ui'; x.fillStyle = '#ff8a8a'; x.textAlign = 'center'; x.fillText(f.wait ? `SIEGE ${f.wait}d` : `${f.ships.length} ships`, fx, fy - 12);
+  }
+  // you
+  const [px, py] = P(C.sys), a = t * 1.4;
+  x.save(); x.translate(px + Math.cos(a) * 20, py + Math.sin(a) * 20); x.rotate(a + Math.PI / 2); x.fillStyle = '#3ad0ff'; x.shadowColor = '#3ad0ff'; x.shadowBlur = 10;
+  x.beginPath(); x.moveTo(8, 0); x.lineTo(-6, -5); x.lineTo(-3, 0); x.lineTo(-6, 5); x.closePath(); x.fill(); x.restore();
+}
+
+// ---------------------------------------------------------------- actions
+function afterEvents(evs, then) {
+  for (const e of evs) if (e.t === 'toast') setTimeout(() => campToast(e.msg), 300);
+  if (C.lost) { saveCamp(); campDefeat('Haven Station has fallen to the Dominion. The Reach is theirs.'); return; }
+  const f = evs.find(e => e.t === 'fleet');
+  if (f) { saveCamp(); campFleetPrompt(f.f, true); return; }
+  saveCamp(); then ? then() : campMap();
+}
+function campJump(id) {
+  const fuel = fuelFor(C.sys, id), days = daysFor(C.sys, id);
+  if (C.fuel < fuel) return;
+  const from = C.sys;
+  C.fuel -= fuel; C.sys = id; C.sel = id; C.visited[id] = true;
+  const evs = advance(days);
+  clog(`Jumped to ${CSYS[id].name}.`);
+  // a Dominion fleet already here?
+  const fl = fleetsAt(id);
+  if (!C.lost && fl.length && !evs.some(e => e.t === 'fleet')) evs.push({ t: 'fleet', f: fl[0] });
+  // a chance of a random meeting out in the quiet systems
+  const st = sysState(id);
+  if (!evs.some(e => e.t === 'fleet') && (st === 'cleared' || st === 'trader' || st === 'friendly') && Math.random() < 0.2) {
+    const R = [[['jelly', 'jelly'], 'A Skyborne storm swarm', 'Crackling storm-jellies drift out of the dark, drawn to your reactor glow.', 'jelly'],
+      [['backstep', 'backstep'], 'Skittari scouts', 'Two Skittari scouts spot you, squeal, and then decide they are brave today.', 'backstep'],
+      [['grinder'], 'A Cindermark raider', 'A lone Cindermark raider swings its huge cannon your way.', 'grinder']][Math.floor(Math.random() * 3)];
+    afterEvents(evs, () => talk({ title: R[1], sub: 'Contact!', ship: R[3], col: '#ff8a7a', text: [R[2]],
+      choices: [{ t: 'Fight', fn: () => campBattle(R[0], { foe: R[1], theme: 0, onWin: () => { const g = 70 + Math.floor(Math.random() * 80); C.ore += g; clog(`Beat ${R[1].toLowerCase()} (+${g} ore).`); campResult('Victory', [`The ${R[1].toLowerCase()} is scattered. You salvage ${g} ore from the wrecks.`]); } }) },
+        { t: 'Slip away (2 fuel)', dis: C.fuel < 2, fn: () => { C.fuel -= 2; clog('Slipped away from a fight.'); campMap(); } }] }));
+    return;
+  }
+  afterEvents(evs, () => campArrive(id, from));
+}
+function campArrive(id, from) {
+  const S = CSYS[id];
+  if ((S.kind === 'hostile' || S.kind === 'dominion') && !C.cleared[id]) {
+    talk({ title: S.name, sub: S.final ? 'The Iron Throne' : 'Hostile system', ship: S.ship, col: '#ff8a7a',
+      text: S.final ? ['The Throne fills the sky: a fortress ringed with blades. The Warlord’s own guard turns to face you.', '"So the little captain of Haven comes to kneel at last." The channel fills with laughter.']
+        : [S.desc, `${S.fleet.length} ships rise to meet you.`],
+      choices: [{ t: S.final ? 'Attack the Warlord' : 'Attack', fn: () => campAttack(id) }, { t: 'Stay back for now', fn: campMap }], back: campMap });
+    return;
+  }
+  campMap();
+}
+function campMine(id, i) {
+  const [type, ore, hz] = CSYS[id].planets[i];
+  (C.mined[id] = C.mined[id] || []).push(i);
+  const got = Math.round(ore * (0.7 + Math.random() * 0.6));
+  C.ore += got;
+  const lines = [MINE_TXT[type][Math.floor(Math.random() * 2)], `+${got} ore.`];
+  if (Math.random() < hz) { const lost = Math.min(C.crew - 1, 1 + Math.floor(Math.random() * 3)); if (lost > 0) { C.crew -= lost; lines.push(`It goes wrong down there: ${lost} crew ${lost > 1 ? 'don’t' : 'doesn’t'} make it back.`); } }
+  clog(`Mined ${CSYS[id].name.split(' ')[0]} ${['I', 'II', 'III'][i]} (+${got} ore).`);
+  const evs = advance(1);
+  afterEvents(evs, () => talk({ title: `${CSYS[id].name.split(' ')[0]} ${['I', 'II', 'III'][i]}`, sub: PLANET_NAME[type], text: lines, choices: [{ t: 'Back to the map', fn: campMap }], back: campMap }));
+}
+function campSOS() {
+  talk({ title: 'Distress call', sub: 'Stranded', ship: 'charger', text: ['A Tallyfolk barge answers, eventually. "Towing is a service, Captain, and services cost." They tow you to Amber Drift for half your ore. It takes 3 days.'],
+    choices: [{ t: 'Accept the tow', fn: () => { C.ore = Math.floor(C.ore / 2); C.sys = 'amber'; C.sel = 'amber'; C.fuel = Math.max(C.fuel, 10); clog('Towed to Amber Drift by the Tallyfolk.'); afterEvents(advance(3)); } }, { t: 'Wait', fn: campMap }] });
+}
+function campNews() {
+  const tips = [];
+  if (!C.allies.bright) tips.push('"The Clanhawk at Brightwater want Gloomreach burned. Proud birds. Useful shields."');
+  if (!C.allies.lithos) tips.push('"The Lithari of Lithos will sell their friendship for 300 ore. A bargain, frankly."');
+  if (!C.allies.chorus) tips.push('"Chorus has gone silent. The Grimvex at the Wailing Rift are holding something that sings."');
+  if (!C.allies.rookery) tips.push('"The Chirru respect one thing: being beaten in a fair fight. Bring a thick hull and thicker skin."');
+  if (!C.allies.mire) tips.push('"The lights at Mirelight ask questions. Answer them well and they give gifts nobody else has."');
+  if (!C.cleared.slag) tips.push('"Cindermark pirates sit on the richest rocks in the Reach at Slag Belt. Clear them and the belt is yours to mine."');
+  tips.push('"The Dominion send a new fleet every week or two. Meet them early and they never reach your friends."');
+  talk({ title: 'Tallyfolk news', sub: 'Amber Drift', ship: 'charger', text: ['The trade-mistress clicks her abacus fingers. "News is free today. Today only."', ...tips.slice(0, 3)], choices: [{ t: 'Thanks', fn: campMap }], back: campMap });
+}
+
+// ---------------------------------------------------------------- allies
+function join(id, lines, extra) {
+  C.allies[id] = true; if (extra) extra();
+  clog(`The ${CSYS[id].race} have joined you.`);
+  saveCamp(); refreshFlag();
+  talk({ title: `The ${CSYS[id].race} join you!`, sub: CSYS[id].name, ship: CSYS[id].ship, col: '#5aff7a', text: [...lines, `You can now buy ${SHIP_BY[CSYS[id].ship].name} escorts at Haven and here.`], choices: [{ t: 'Excellent', fn: campMap }], back: campMap });
+}
+function campHail(id) {
+  const S = CSYS[id], back = campMap;
+  if (id === 'bright') {
+    if (C.cleared.gloom) return join(id, ['Marshal Kestrel Vane spreads her wings across the whole screen. "Gloomreach burns. You fight like one of us, Captain."', '"Take this Flash Shield. Raise it just before the blow lands, as a Clanhawk does."'], () => { C.stock.shield = (C.stock.shield || 0) + 1; });
+    return talk({ title: 'Marshal Kestrel Vane', sub: 'Clanhawk of Brightwater', ship: S.ship, text: ['"The Clanhawk do not fly with strangers who have not bled for the Reach."', '"The Gloomkin hold an outpost at Gloomreach and raid our nests by night. Burn it, and our talons are yours."'], choices: [{ t: 'We’ll burn it', fn: back }], back });
+  }
+  if (id === 'lithos') {
+    return talk({ title: 'Chorus-of-Facets', sub: 'Lithari of Lithos', ship: S.ship, text: ['A slow voice, like rocks grinding: "The Dominion broke our spires. We regrow them... slowly."', '"Bring us 300 ore for the deep roots, and the Lithari will stand beside you. We are very hard to knock down."'],
+      choices: [{ t: 'Give 300 ore', dis: C.ore < 300, fn: () => { C.ore -= 300; join(id, ['The spires hum. "We remember kindness for a thousand years. Take this Capacitor, grown in our deepest crystal."'], () => { C.stock.capacitor = (C.stock.capacitor || 0) + 1; }); } }, { t: C.ore < 300 ? 'Come back with more ore' : 'Not yet', fn: back }], back });
+  }
+  if (id === 'green') {
+    return talk({ title: 'Elder Rootwhisper', sub: 'Verdani of Greenhollow', ship: S.ship, text: ['"Our leaf-gliders are few, but they slip sideways through any fight."', '"We have no fuel for the seed ships. 100 ore and the Verdani will follow you."'],
+      choices: [{ t: 'Give 100 ore', dis: C.ore < 100, fn: () => { C.ore -= 100; join(id, ['"Grow well, Captain. Our gliders are yours."']); } }, { t: 'Not yet', fn: back }], back });
+  }
+  if (id === 'chorus') {
+    if (C.cleared.wailing) return join(id, ['The gas giant sings again, a chord so big it shakes the hull. Cantor Liss weeps openly.', '"You brought our singers home. Six of our people will serve on your ship, and a Siren Lure flies with you."'], () => { C.crew = Math.min(flagStats().crew, C.crew + 6); C.escorts.push({ t: 'siren', n: ++C.eN, crew: SHIP_BY.siren.crew }); });
+    return talk({ title: 'Cantor Liss', sub: 'Melodine of Chorus', ship: S.ship, text: ['"The Grimvex took our best singers to the Wailing Rift. Without them our world goes quiet, and a quiet Melodine is a dying one."', '"Free them, Captain, and we will sing you into every battle."'], choices: [{ t: 'I’ll bring them home', fn: back }], back });
+  }
+  if (id === 'rookery') {
+    return talk({ title: 'Squawkmaster Pip-Pip-Rah', sub: 'Chirru of the Rookery', ship: S.ship, text: ['"HAH! Look at that flying brick! Did your mother build it out of old cans?"', '"Chirru only follow winners. Beat our champion, ship to ship, just you and the brick. If you lose, we laugh, we patch you up, and we laugh again."'],
+      choices: [{ t: 'Accept the duel', fn: () => campBattle(['phoenix'], { foe: 'Chirru champion', flagOnly: true, safe: true, theme: 2,
+        onWin: () => join(id, ['"Ow. OW. Fine! The brick can fly!" The Chirru scream with delight.', '"Take one of ours. Try not to bore it to death."'], () => { C.escorts.push({ t: 'phoenix', n: ++C.eN, crew: SHIP_BY.phoenix.crew }); }),
+        onLose: () => { C.crew = Math.max(C.crew, 3); campResult('Beaten', ['The Chirru tow your smoking hull back to their nest, laughing the whole way. "Come back when your brick has more gun!"', 'They patch you up enough to fly.']); } }) },
+        { t: 'Maybe later', fn: back }], back });
+  }
+  if (id === 'mire') {
+    if (C.day < C.glimmerT) return talk({ title: 'The lights are dim', sub: 'Mirelight', ship: S.ship, text: ['The Glimmer will not speak to you yet. Come back in a few days.'], choices: [{ t: 'Leave', fn: back }], back });
+    const right = 'The night sky', opts = ['A swarm of bees', right, 'A burning city'].sort(() => Math.random() - 0.5);
+    return talk({ title: 'The Glimmer', sub: 'Mirelight', ship: S.ship, text: ['Three lights circle your ship. Words appear on every screen at once:', '"I have a thousand eyes and sleep all day. I wake at dusk to watch you play. What am I?"'],
+      choices: opts.map(o => ({ t: o, fn: () => o === right ? join(id, ['The lights flare with something like delight. "You see as we see."', 'A Blink Drive appears in your hold. Nobody saw it arrive.'], () => { C.stock.blink = (C.stock.blink || 0) + 1; })
+        : (C.glimmerT = C.day + 3, talk({ title: 'The lights fade', sub: 'Mirelight', ship: S.ship, text: ['The lights wink out one by one. Perhaps they will ask again another day.'], choices: [{ t: 'Leave', fn: back }], back })) })), back });
+  }
+}
+
+// ---------------------------------------------------------------- fights
+function campAttack(id) {
+  const S = CSYS[id];
+  const fleet = C.diff === 'easy' ? S.fleet.slice(0, Math.max(1, S.fleet.length - 1)) : C.diff === 'hard' ? [...S.fleet, S.fleet[S.fleet.length - 1]] : S.fleet.slice();
+  campBattle(fleet, { foe: S.race, theme: ['ember', 'violet', 'ion'].includes(id) ? 5 : Object.keys(CSYS).indexOf(id) % THEMES.length,
+    onWin: () => {
+      C.cleared[id] = true;
+      if (S.final) return campVictory();
+      C.ore += S.reward; if (S.salvage) C.stock[S.salvage] = (C.stock[S.salvage] || 0) + 1;
+      clog(`Cleared ${S.name} (+${S.reward} ore${S.salvage ? ', ' + CMOD[S.salvage].name : ''}).`);
+      const extra = id === 'gloom' ? 'The Clanhawk at Brightwater will want to hear about this.' : id === 'wailing' ? 'In the wreckage you find the Melodine singers, alive. Take the news to Chorus.' : id === 'cinder' ? 'The road to the Iron Throne lies open.' : '';
+      campResult('Victory', [`${S.name} is clear. You salvage ${S.reward} ore${S.salvage ? ` and a ${CMOD[S.salvage].name}` : ''}.`, ...(extra ? [extra] : [])]);
+    } });
+}
+function campFleetPrompt(f, arrived) {
+  talk({ title: 'Dominion fleet!', sub: CSYS[C.sys].name, ship: f.ships[0], col: '#ff8a7a',
+    text: [arrived ? 'A Dominion fleet is right here with you.' : 'A Dominion fleet bars the way.', `${f.ships.length} ships: ${f.ships.map(s => SHIP_BY[s].name).join(', ')}.`],
+    choices: [{ t: 'Fight', fn: () => campFleetFight(f) }, ...(C.sys !== 'haven' && f.wait === 0 ? [{ t: 'Fall back (5 fuel)', dis: C.fuel < 5, fn: () => { C.fuel -= 5; const back = nbrs(C.sys).sort((a, b) => sdist(a, 'haven') - sdist(b, 'haven'))[0]; C.sys = back; C.sel = back; clog('Fell back from a Dominion fleet.'); campMap(); } }] : [])] });
+}
+function campFleetFight(f) {
+  campBattle(f.ships, { foe: 'Dominion fleet', theme: 3, onWin: () => {
+    C.fleets = C.fleets.filter(x => x !== f); const g = 120 + 40 * f.ships.length; C.ore += g;
+    clog(`Destroyed a Dominion fleet (+${g} ore).`);
+    campResult('Fleet destroyed', [`The Dominion fleet is wreckage. You salvage ${g} ore.`, C.sys === 'haven' ? 'Haven cheers you home.' : 'The siege is broken.']);
+  } });
+}
+function campBattle(enemy, o) {
+  saveCamp(); try { localStorage.setItem(CAMP_RETRY, JSON.stringify(C)); } catch (e) { }
+  regEscorts(); refreshFlag(); makeThumbs();
+  G.inCamp = false; G.camp = o; G.prevGame = G.prevGame || SET.game; G.prevDiff = G.prevDiff || SET.diff; SET.game = 'fleet'; SET.diff = C.diff; G.players = 1;
+  const mine = o.flagOnly ? ['wayfarer'] : ['wayfarer', ...C.escorts.filter(e => e.crew > 0).map(e => e.t + '#' + e.n)];
+  G.sides = [{ human: true, fleet: mine, dead: [], used: [], name: 'You' }, { human: false, fleet: enemy.slice(), dead: [], used: [], name: o.foe || 'Enemy' }];
+  G.forceTheme = o.theme; startMatch(); G.forceTheme = undefined;
+}
+function campLeaveBattle() {
+  G.camp = null;
+  if (G.prevGame) { SET.game = G.prevGame; G.prevGame = null; }
+  if (G.prevDiff) { SET.diff = G.prevDiff; G.prevDiff = null; }
+  save();
+}
+function campBattleEnd(winner) {
+  const o = G.camp, W = G.W, sd = G.sides[0], cur = W.ships[0];
+  const flagDead = sd.dead.includes('wayfarer') || (sd.cur === 'wayfarer' && cur && !cur.alive);
+  if (!flagDead && sd.cur === 'wayfarer' && cur && cur.alive) C.crew = Math.max(1, Math.round(cur.crew));
+  for (const e of C.escorts) { const id = e.t + '#' + e.n; if (sd.dead.includes(id)) e.dead = true; else if (sd.cur === id && cur && cur.alive) e.crew = Math.max(1, Math.round(cur.crew)); }
+  const lost = C.escorts.filter(e => e.dead).length;
+  C.escorts = C.escorts.filter(e => !e.dead);
+  if (lost) clog(`Lost ${lost} escort${lost > 1 ? 's' : ''} in battle.`);
+  campLeaveBattle();
+  setTimeout(() => {
+    G.inCamp = true;
+    if (winner !== 0 || flagDead) {
+      if (o.safe && o.onLose) { o.onLose(); saveCamp(); return; }
+      C.lost = 'flag'; saveCamp(); campDefeat('The Wayfarer was destroyed.'); return;
+    }
+    C.battles++; o.onWin(); saveCamp();
+  }, 1800);
+}
+function campResult(title, lines) { saveCamp(); talk({ title, sub: CSYS[C.sys].name, ship: 'wayfarer', col: '#5aff7a', text: lines, choices: [{ t: 'Back to the map', fn: campMap }], back: campMap }); }
+function campDefeat(why) {
+  const canRetry = C.lost === 'flag' && localStorage.getItem(CAMP_RETRY);
+  MUS.start('calm');
+  talk({ title: 'Defeat', sub: `Day ${C.day}`, ship: 'overlord', col: '#ff8a7a', text: [why, C.lost === 'haven' ? 'The Dominion banners rise over Haven Station.' : 'Without its flagship, the free Reach scatters.'],
+    choices: [...(canRetry ? [{ t: 'Try again from before that battle', fn: () => { loadCamp(CAMP_RETRY); C.lost = false; saveCamp(); refreshFlag(); campMap(); } }] : []),
+      { t: 'New campaign', fn: () => { try { localStorage.removeItem(CAMP_KEY); } catch (e) { } campMenu(); } }, { t: 'Main menu', fn: titleScreen }] });
+}
+function campVictory() {
+  C.won = true; saveCamp();
+  const score = Math.round((5000 + 400 * alliesCount() + 150 * C.battles + 60 * Math.max(0, 70 - C.day)) * DIFF_MUL[C.diff]);
+  if (window.KGScores && !HOOK) setTimeout(() => KGScores.submit('starbrawl', 'campaign', score, { day: C.day, allies: alliesCount(), battles: C.battles, diff: C.diff }), 1200);
+  clog('The Warlord is broken. The Reach is free.');
+  talk({ title: 'Victory!', sub: 'The Iron Throne', ship: 'wayfarer', col: '#5aff7a', text: [
+    'The Throne’s blade-ring shudders, cracks and drifts apart. Across the Reach, Dominion fleets turn and run with no one left to give them orders.',
+    `It took you ${C.day} days, ${C.battles} battles and the help of ${alliesCount()} free peoples. At Haven Station they are already painting the Wayfarer’s name on the dock wall.`,
+    `Campaign score: ${score.toLocaleString('en-GB')}`],
+    choices: [{ t: 'Main menu', fn: titleScreen }, { t: 'New campaign', fn: campMenu }] });
+}
+
+// ---------------------------------------------------------------- shipyard, traders and fitting
+let YARD = { tab: 'fit', sel: null, shop: 'fit' };
+function campYard(shop) {
+  YARD.shop = shop; if (!YARD.sel) YARD.sel = { k: 'mount', id: 'nose' };
+  refreshFlag(); makeThumbs();
+  const selling = shop === 'haven' ? SHOPS.haven : shop === 'trader' ? SHOPS.trader : [];
+  const allyId = shop.startsWith('ally:') ? shop.slice(5) : null;
+  const canCrew = shop === 'haven' || !!allyId, fuelPrice = shop === 'trader' ? 2 : 1, canFuel = shop !== 'fit';
+  const shipShop = shop === 'haven' ? ['frigate', ...Object.keys(C.allies).map(a => CSYS[a].ship)] : allyId ? [CSYS[allyId].ship] : [];
+  const st = flagStats(), def = SHIP_BY.wayfarer;
+  const title = shop === 'haven' ? 'Haven shipyard' : shop === 'trader' ? 'Tallyfolk trade barge' : allyId ? `${CSYS[allyId].race} dock` : 'Flagship';
+  const slotCard = (k, id, label, sel) => { const m = id ? CMOD[id] : null; return `<div class="slot ${sel ? 'on' : ''}" data-nav data-slot="${k}"><i>${esc(label)}</i><b>${m ? esc(m.name) : '— empty —'}</b>${m ? `<span style="color:#9fb0e0">${esc(m.desc)}</span>` : ''}</div>`; };
+  const sel = YARD.sel, kindOf = sel.k === 'mount' ? 'w' : sel.k === 'slot' ? 's' : 'd';
+  const curId = sel.k === 'mount' ? C.mounts[sel.id] : sel.k === 'slot' ? C.slots[sel.id] : C.device;
+  let fit = `<div class="sub" style="color:#9fb0e0;font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px">Weapon mounts</div><div class="slots">${MOUNTS.map(([k, label]) => slotCard('m:' + k, C.mounts[k], label, sel.k === 'mount' && sel.id === k)).join('')}</div>
+    <div class="sub" style="color:#9fb0e0;font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px">Systems</div><div class="slots">${C.slots.map((id, i) => slotCard('s:' + i, id, `Slot ${i + 1}`, sel.k === 'slot' && sel.id === i)).join('')}</div>
+    <div class="sub" style="color:#9fb0e0;font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px">Device (the Special button)</div><div class="slots">${slotCard('d:0', C.device, 'Device', sel.k === 'dev')}</div>
+    <div class="sub" style="color:#ffd86a;font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px">For the selected ${sel.k === 'mount' ? 'mount' : sel.k === 'slot' ? 'slot' : 'device'}</div><div class="opts">`;
+  if (curId) fit += `<div class="opt2"><span>Take out the ${esc(CMOD[curId].name)} (keep it in the hold)</span><button class="btn" data-nav data-act="unfit">Take out</button></div>`;
+  for (const id in C.stock) if (C.stock[id] > 0 && CMOD[id].kind === kindOf) fit += `<div class="opt2"><span><b>${esc(CMOD[id].name)}</b> · in your hold ×${C.stock[id]}<br><span style="color:var(--dim)">${esc(CMOD[id].desc)}</span></span><span style="display:flex;gap:6px"><button class="btn hot" data-nav data-fit="${id}">Fit</button>${selling.length ? `<button class="btn" data-nav data-sell="${id}">Sell ${Math.floor(CMOD[id].cost / 2)}</button>` : ''}</span></div>`;
+  for (const id of selling) if (CMOD[id].kind === kindOf) fit += `<div class="opt2"><span><b>${esc(CMOD[id].name)}</b> · ${CMOD[id].cost} ore<br><span style="color:var(--dim)">${esc(CMOD[id].desc)}</span></span><button class="btn ${C.ore >= CMOD[id].cost ? 'hot' : ''}" data-nav data-buy="${id}" ${C.ore < CMOD[id].cost ? 'disabled' : ''}>Buy & fit</button></div>`;
+  if (!selling.length) fit += `<p style="color:var(--dim);font-size:12px;margin:4px 0 0">${shop === 'fit' ? 'You can move modules between slots anywhere. Buy new ones at Haven or from the Tallyfolk at Amber Drift.' : 'Nothing for sale here, but you can refit from your hold.'}</p>`;
+  fit += '</div>';
+  let esc2 = `<div class="opts">${C.escorts.length ? '' : '<p style="color:var(--dim)">No escorts yet.</p>'}`;
+  for (const e of C.escorts) { const d = SHIP_BY[e.t], miss = d.crew - e.crew, cost = miss * 3;
+    esc2 += `<div class="opt2"><span style="display:flex;gap:8px;align-items:center"><img src="${thumbOf(e.t)}" style="width:64px;border-radius:6px"><span><b>${esc(d.name)}</b><br><span style="color:var(--dim)">Crew ${e.crew}/${d.crew}</span></span></span>${canCrew && miss > 0 ? `<button class="btn" data-nav data-refill="${e.n}" ${C.ore < cost ? 'disabled' : ''}>Refill crew · ${cost}</button>` : ''}</div>`; }
+  if (shipShop.length) { esc2 += `<div class="sub" style="color:#ffd86a;font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px;margin-top:6px">Ships for sale (up to 6 escorts)</div>`;
+    for (const t of [...new Set(shipShop)]) { const d = SHIP_BY[t], price = d.cost * 12;
+      esc2 += `<div class="opt2"><span style="display:flex;gap:8px;align-items:center"><img src="${thumbOf(t)}" style="width:64px;border-radius:6px"><span><b>${esc(d.name)}</b> · ${price} ore<br><span style="color:var(--dim)">${esc(d.about)}</span></span></span><button class="btn ${C.ore >= price ? 'hot' : ''}" data-nav data-ship="${t}" ${C.ore < price || C.escorts.length >= 6 ? 'disabled' : ''}>Buy</button></div>`; } }
+  esc2 += '</div>';
+  const fuelMiss = st.fuel - C.fuel, crewMiss = st.crew - C.crew;
+  let sup = `<div class="opts"><div class="opt2"><span><b>Fuel</b> ${C.fuel}/${st.fuel}${canFuel ? ` · ${fuelPrice} ore a unit` : ''}</span>${canFuel && fuelMiss > 0 ? `<button class="btn hot" data-nav id="yFuel" ${C.ore < fuelPrice ? 'disabled' : ''}>Fill up · ${Math.min(fuelMiss, Math.floor(C.ore / fuelPrice)) * fuelPrice}</button>` : ''}</div>
+    <div class="opt2"><span><b>Flagship crew</b> ${C.crew}/${st.crew}${canCrew ? ' · 4 ore each' : ''}</span>${canCrew && crewMiss > 0 ? `<button class="btn hot" data-nav id="yCrew" ${C.ore < 4 ? 'disabled' : ''}>Hire · ${Math.min(crewMiss, Math.floor(C.ore / 4)) * 4}</button>` : ''}</div>
+    ${!canFuel && !canCrew ? '<p style="color:var(--dim);font-size:12px">Dock at Haven or an allied world to refuel and hire crew.</p>' : ''}</div>`;
+  const statRow = (l, v) => `<div class="opt2" style="padding:4px 10px"><span style="color:var(--dim)">${l}</span><b>${v}</b></div>`;
+  const el = mkScreen('sYard', `<div class="panel yard"><div class="left"><div class="pkh" style="margin:0"><h2 style="margin:0">${esc(title)}</h2><span class="pts">${C.ore} ore</span></div>
+      <div id="yPv"></div>
+      ${statRow('Crew', `${C.crew} / ${st.crew}`)}${statRow('Energy', `${st.energy}, refills every ${st.regen[1] + 1} ticks`)}${statRow('Top speed', st.thrust[0])}${statRow('Turning', `${5 - st.turn + 1} / 6`)}${statRow('Guns', def.wName)}${statRow('Special', def.sName)}
+      <button class="btn" data-nav id="yBack">Back to the map</button></div>
+    <div class="right"><div class="tabs"><button class="btn ${YARD.tab === 'fit' ? 'sel' : ''}" data-nav data-tab="fit">Fit modules</button><button class="btn ${YARD.tab === 'esc' ? 'sel' : ''}" data-nav data-tab="esc">Escorts</button><button class="btn ${YARD.tab === 'sup' ? 'sel' : ''}" data-nav data-tab="sup">Fuel & crew</button></div>
+      ${YARD.tab === 'fit' ? fit : YARD.tab === 'esc' ? esc2 : sup}</div></div>`, 'dim');
+  $('#yPv').appendChild(PV.cv);
+  const re = () => { saveCamp(); refreshFlag(); campYard(shop); };
+  bind(el, '#yBack', () => { saveCamp(); campMap(); });
+  bind(el, '[data-tab]', b => { YARD.tab = b.dataset.tab; campYard(shop); });
+  bind(el, '[data-slot]', b => { const [k, v] = b.dataset.slot.split(':'); YARD.sel = k === 'm' ? { k: 'mount', id: v } : k === 's' ? { k: 'slot', id: +v } : { k: 'dev' }; campYard(shop); });
+  const setCur = id => { if (sel.k === 'mount') C.mounts[sel.id] = id; else if (sel.k === 'slot') C.slots[sel.id] = id; else C.device = id; };
+  const stash = () => { if (curId) C.stock[curId] = (C.stock[curId] || 0) + 1; };
+  bind(el, '[data-act="unfit"]', () => { stash(); setCur(null); re(); });
+  bind(el, '[data-fit]', b => { const id = b.dataset.fit; stash(); C.stock[id]--; setCur(id); re(); });
+  bind(el, '[data-sell]', b => { const id = b.dataset.sell; C.stock[id]--; C.ore += Math.floor(CMOD[id].cost / 2); re(); });
+  bind(el, '[data-buy]', b => { const id = b.dataset.buy; if (C.ore < CMOD[id].cost) return; C.ore -= CMOD[id].cost; stash(); setCur(id); clog(`Bought a ${CMOD[id].name}.`); re(); });
+  bind(el, '[data-refill]', b => { const e = C.escorts.find(e => e.n === +b.dataset.refill), d = SHIP_BY[e.t], cost = (d.crew - e.crew) * 3; if (C.ore < cost) return; C.ore -= cost; e.crew = d.crew; re(); });
+  bind(el, '[data-ship]', b => { const t = b.dataset.ship, price = SHIP_BY[t].cost * 12; if (C.ore < price || C.escorts.length >= 6) return; C.ore -= price; C.escorts.push({ t, n: ++C.eN, crew: SHIP_BY[t].crew }); clog(`Bought a ${SHIP_BY[t].name}.`); re(); });
+  bind(el, '#yFuel', () => { const n = Math.min(fuelMiss, Math.floor(C.ore / fuelPrice)); C.fuel += n; C.ore -= n * fuelPrice; re(); });
+  bind(el, '#yCrew', () => { const n = Math.min(crewMiss, Math.floor(C.ore / 4)); C.crew += n; C.ore -= n * 4; re(); });
+  show('sYard', () => { saveCamp(); campMap(); });
+}
+
+// ==== MAIN ====
 boot();
 
 </script>
