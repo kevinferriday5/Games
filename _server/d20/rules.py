@@ -603,16 +603,33 @@ def build(spec, rolled=None):
     return c
 
 
+# A hero's look: palette indices only (the browser owns the colours), so nothing odd can be stored.
+# key: (choices, default). model: cloth2 = second colour, cloak 0 none/1 cape/2 cloak/3 hooded, hat 0 class/1 none/
+# 2 hood/3 wide brim/4 pointed/5 helmet/6 circlet, build 0 slender..4 burly, height 0 short..4 tall, horns (tieflings).
+LOOK_KEYS = {"skin": (8, 0), "hair": (10, 0), "eyes": (6, 0), "cloth": (12, 0), "style": (6, 0), "beard": (4, 0),
+             "mark": (4, 0), "cloth2": (12, 5), "cloak": (4, 0), "hat": (7, 0), "build": (5, 2), "height": (5, 2),
+             "horns": (4, 0)}
+# dice: mat (10 materials), a/b body colours and ink from a 16-colour palette, glow on/off, font (3)
+DICE_KEYS = {"mat": (10, 0), "a": (16, 0), "b": (16, 1), "ink": (16, 2), "glow": (2, 0), "font": (3, 0)}
+
+
+def _pick(d, k, n, dflt):
+    try:
+        v = int(d.get(k, dflt))
+    except (TypeError, ValueError):
+        v = dflt
+    return max(0, min(n - 1, v))
+
+
 def clean_look(look, species):
-    out = {}
-    pal = {"skin": 8, "hair": 10, "eyes": 6, "cloth": 12, "style": 6, "beard": 4, "mark": 4}
-    for k, n in pal.items():
-        try:
-            v = int(look.get(k, 0))
-        except (TypeError, ValueError):
-            v = 0
-        out[k] = max(0, min(n - 1, v))
-    out["seed"] = int(look.get("seed", 0) or 0) % 100000
+    look = look if isinstance(look, dict) else {}
+    out = {k: _pick(look, k, n, dflt) for k, (n, dflt) in LOOK_KEYS.items()}
+    try:
+        out["seed"] = int(look.get("seed", 0) or 0) % 100000
+    except (TypeError, ValueError):
+        out["seed"] = 0
+    if isinstance(look.get("dice"), dict):
+        out["dice"] = {k: _pick(look["dice"], k, n, dflt) for k, (n, dflt) in DICE_KEYS.items()}
     return out
 
 

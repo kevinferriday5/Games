@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'd20', when: '2026-12-10 23:14', kind: 'update', title: 'Design your own dice and see your hero in 3D', notes: [
+    'Open a hero sheet and tap 🎲 Dice: pick a ready-made set or design your own (resin, marble, gemstone, metal, bone, wood, starry, obsidian, pearl or glass, with your own colours, numbers and glow). Everyone at the table sees your hero roll their own dice.',
+    'Tap 🧍 Look to see your hero as a 3D figure on a turntable: change build, height, skin, hair, beard, horns, clothes, cloak and headgear, and try out poses. Armour, weapons and shields show what your hero really carries.',
+    '3D battles using these figures are on the way.',
+  ] },
   { game: 'd20', when: '2026-12-10 23:00', kind: 'update', title: 'See your skill before you roll', notes: [
     'When the DM asks for a roll, a card shows the skill, your total bonus and what it is made of (ability, proficiency, expertise, magic), plus any advantage and bonus dice.',
     'The dice tray shows the same while it waits for your tap, and the result shows the die and the bonus that made the total.',

@@ -131,7 +131,7 @@ function sheetHTML(c, o = {}) {
    <div class="grow"><div class="sh-name">${esc(c.name)}</div><div class="sh-sub">${esc(sp.name)} ${esc(cl.name)} ${c.level >= 3 ? '(' + esc(cl.sub) + ')' : ''} · ${esc(D.backgrounds[c.background].name)} · level ${pv(c.id, 'lv', c.level)}${c.hardcore ? ' · <b>💀 Hardcore</b>' : ''}</div>
    <div class="row tiny" style="gap:6px;margin-top:4px">XP ${pv(c.id, 'xp', c.xp)}${next ? ' / ' + next : ''} <span class="ticks">${Array.from({ length: 10 }, (_, i) => `<span class="${i < xpTicks ? 'tk' : ''}"></span>`).join('')}</span></div>
    ${conds.length ? `<div>${conds.map(x => `<span class="stamp">${esc(x)}</span>`).join('')}</div>` : ''}</div>
-   ${c.level_up ? `<button class="lvup" id="lvbtn">★ Level up!</button>` : ''}</div>
+   ${c.level_up ? `<button class="lvup" id="lvbtn">★ Level up!</button>` : ''}${o.mine !== false && (o.standalone || o.table) ? `<div class="wkbtns">${window.HeroModel ? '<button class="btn ghost small" data-wk="look">🧍 Look</button>' : ''}<button class="btn ghost small" data-wk="dice">🎲 Dice</button></div>` : ''}</div>
   <div class="sh-grid">
    <div>
     <div class="sh-ab">${D.abil.map(a => `<div class="abox" data-roll="ability:${a}"><div class="k">${a.toUpperCase()}</div><div class="v">${pv(c.id, 'm' + a, sgn(d.mod[a]))}</div><div class="m">${pv(c.id, 'a' + a, d.abil[a])}</div></div>`).join('')}</div>
@@ -169,9 +169,9 @@ function bindSheet(el, c, o, m) {
   if (o.standalone) {
     $$('[data-roll]', el).forEach(b => b.onclick = async () => {
       const [kind, key] = b.dataset.roll.split(':');
-      await Dice.prompt('Practice: ' + (kind === 'skill' ? S.srd.skill_name[key] : S.srd.abil_name[key] + (kind === 'save' ? ' save' : '')));
+      await Dice.prompt('Practice: ' + (kind === 'skill' ? S.srd.skill_name[key] : S.srd.abil_name[key] + (kind === 'save' ? ' save' : '')), [20], heroDiceOf(c) || 'd20');
       const r = await tryApi('char/practice', { id: c.id, kind, key });
-      if (r) Dice.d20(r.roll, r.roll.label, `${r.roll.d20.v} ${sgn(r.roll.mod)}${r.roll.extra && r.roll.extra.length ? ' + extras' : ''} = <b>${r.roll.total}</b>`, { small: true });
+      if (r) Dice.d20(r.roll, r.roll.label, `${r.roll.d20.v} ${sgn(r.roll.mod)}${r.roll.extra && r.roll.extra.length ? ' + extras' : ''} = <b>${r.roll.total}</b>`, { small: true, color: heroDiceOf(c) || 'd20' });
     });
     const ret = $('#retire', el);
     if (ret) ret.onclick = async () => { if (!confirm('Retire ' + c.name + '? They stay in the Hall of Heroes but leave your roster.')) return; if (await tryApi('char/retire', { id: c.id })) { m && m.close(); heroes(); } };
@@ -182,6 +182,7 @@ function bindSheet(el, c, o, m) {
       if (r) { Object.assign(c, r.char); m.el.innerHTML = sheetHTML(c, o); bindSheet(m.el, c, o, m); }
     });
   }
+  $$('[data-wk]', el).forEach(b => b.onclick = () => heroWorkshop(c, b.dataset.wk, () => { if (m && m.el) { m.el.innerHTML = sheetHTML(c, o); bindSheet(m.el, c, o, m); } o.onLook && o.onLook(c); }));
   const lv = $('#lvbtn', el);
   if (lv) lv.onclick = () => levelUp(c, o, m);
   const pb = $('#prepbtn', el);
@@ -265,4 +266,59 @@ async function gravePage() {
   ${G.length ? `<div class="hall-grid">${G.map(g => `<div class="grave"><div>✝</div><div class="nm">${esc(g.name)}</div><div class="tiny">${esc(g.species)} ${esc(g.cls)}, level ${g.level}</div><div class="tiny">Fell in ${esc(g.campaign || '')} · ${new Date(g.died).toLocaleDateString()}</div><div class="ep">${esc(g.epitaph || 'Rest well, brave one.')}</div><div class="tiny" style="margin-top:6px">${g.kills} foes · ${g.nat20} natural 20s · played by ${esc(g.player || '?')}</div></div>`).join('')}</div>` : '<div class="parch card">The graveyard is empty. So far.</div>'}</div>`;
   $('#gb').onclick = home; $('#gh').onclick = hallPage;
   $('#gs').onclick = () => { if (window.KGScores) KGScores.show('d20', 'hardcore', { title: 'd20 Tales: Hardcore', sub: 'Best hardcore hero: level × 1000 + XP', label: 'Score' }); };
+}
+
+// ---- the hero workshop: dice (and, from the model builder, the 3D look)
+function heroDiceOf(c) { return c && c.look && c.look.dice ? diceStyle(c.look.dice) : null; }
+async function heroWorkshop(c, tab = 'dice', onSaved) {
+  const look = JSON.parse(JSON.stringify(c.look || {}));
+  look.dice = look.dice || { mat: 0, a: 0, b: 7, ink: 1, glow: 0, font: 0 };
+  let cur = tab, prev = null;
+  const m = modal(`<div class="wks"><div class="wtabs">${window.HeroModel ? '<button data-wt="look">🧍 Look</button>' : ''}<button data-wt="dice">🎲 Dice</button></div>
+    <div class="wbody"><div class="wprev"><canvas id="wcv"></canvas><div class="wpbtns" id="wpb"></div></div><div class="wopts" id="wopts"></div></div>
+    <div class="row" style="justify-content:flex-end;margin-top:12px;gap:8px"><button class="btn ghost" id="wcancel">Cancel</button><button class="btn gold" id="wsave">Save ${esc(c.name)}'s ${'look'}</button></div></div>`, () => { prev && prev.stop(); });
+  const el = m.el, D = look.dice;
+  const sw = (k, n = 16) => `<div class="sw dsw" data-dk="${k}">${DICE_PAL.slice(0, n).map((col, i) => `<button class="${D[k] === i ? 'on' : ''}" data-v="${i}" style="background:${col}"></button>`).join('')}</div>`;
+  function diceOpts() {
+    $('#wopts', el).innerHTML = `
+      <div class="sect">Ready-made sets</div><div class="chips">${DICE_PRESETS.map(([n, d], i) => { const st = diceStyle(d); return `<button class="chip dpre" data-pre="${i}"><i style="background:linear-gradient(135deg,${st.a},${st.b});color:${st.ink}">20</i>${esc(n)}</button>`; }).join('')}</div>
+      <div class="sect">Material</div><div class="chips" data-dc="mat">${DICE_MATS.map(([, n], i) => `<button class="chip ${D.mat === i ? 'on' : ''}" data-v="${i}">${n}</button>`).join('')}</div>
+      <div class="sect">Main colour</div>${sw('a')}
+      <div class="sect">${['Swirl', 'Veins', 'Inner light', 'Sheen', 'Shading', 'Grain', 'Nebula', 'Glint', 'Shimmer', 'Tint'][D.mat] || 'Second colour'}</div>${sw('b')}
+      <div class="sect">Numbers</div>${sw('ink')}
+      <div class="row" style="gap:16px;margin-top:6px"><div><div class="sect">Glowing numbers</div><div class="chips" data-dc="glow"><button class="chip ${!D.glow ? 'on' : ''}" data-v="0">Off</button><button class="chip ${D.glow ? 'on' : ''}" data-v="1">✨ On</button></div></div>
+      <div><div class="sect">Lettering</div><div class="chips" data-dc="font">${DICE_FONTS.map((n, i) => `<button class="chip ${D.font === i ? 'on' : ''}" data-v="${i}">${n}</button>`).join('')}</div></div></div>`;
+    $$('[data-dk] button', el).forEach(b => b.onclick = () => { D[b.closest('[data-dk]').dataset.dk] = +b.dataset.v; redraw(); });
+    $$('[data-dc] .chip', el).forEach(b => b.onclick = () => { D[b.closest('[data-dc]').dataset.dc] = +b.dataset.v; redraw(); });
+    $$('[data-pre]', el).forEach(b => b.onclick = () => { Object.assign(D, DICE_PRESETS[+b.dataset.pre][1]); redraw(); prev && prev.roll(); });
+  }
+  function redraw() { if (cur === 'dice') { diceOpts(); prev && prev.set(diceStyle(D)); } else if (window.HeroModel) HeroModel.workshopOpts(el, c, look, () => prev && prev.set(look)); }
+  async function show(t) {
+    cur = t;
+    $$('[data-wt]', el).forEach(b => b.classList.toggle('on', b.dataset.wt === t));
+    $('#wsave', el).textContent = `Save ${c.name}'s ${t === 'dice' ? 'dice' : 'look'}`;
+    prev && prev.stop(); prev = null;
+    const old = $('#wcv', el), cv = old.cloneNode(); old.replaceWith(cv);   // a fresh canvas for a fresh renderer
+    if (t === 'dice') {
+      $('#wpb', el).innerHTML = '<button class="btn" id="wroll">🎲 Roll them</button>';
+      prev = await Dice.preview(cv); prev && prev.set(diceStyle(D));
+      $('#wroll', el).onclick = () => prev && prev.roll();
+      diceOpts();
+    } else if (window.HeroModel) {
+      $('#wpb', el).innerHTML = HeroModel.poseButtons();
+      prev = await HeroModel.preview(cv, c, look);
+      HeroModel.bindPoses(el, prev);
+      HeroModel.workshopOpts(el, c, look, () => prev && prev.set(look));
+    }
+  }
+  $$('[data-wt]', el).forEach(b => b.onclick = () => show(b.dataset.wt));
+  $('#wcancel', el).onclick = () => m.close();
+  $('#wsave', el).onclick = async () => {
+    const r = await tryApi('char/look', { id: c.id, look });
+    if (!r) return;
+    Object.assign(c, r.char);
+    const mine = (S.me && S.me.chars || []).find(x => x.id === c.id); if (mine) Object.assign(mine, r.char);
+    toast('Saved ✓'); m.close(); onSaved && onSaved(c);
+  };
+  show(tab);
 }

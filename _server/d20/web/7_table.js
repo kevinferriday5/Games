@@ -154,6 +154,8 @@ async function castOutside(c, sid) {
   const r = await tryApi('table/cast', { table: TB.id, cid: c.id, spell: sid, targets });
   if (r) sfx('spell');
 }
+// the dice a hero rolls with (their own design, or the table's red ones)
+function diceFor(cid) { const c = TB && TB.st && TB.st.party.find(x => x.id === cid); return heroDiceOf(c) || 'd20'; }
 // ---- skills: icons, a hero's bonus, the roll card and the skill chips on choices
 const SK_ICON = { athletics: '🧗', acrobatics: '🤸', 'sleight-of-hand': '🪙', stealth: '👣', arcana: '✨', history: '📜', investigation: '🔍',
   nature: '🌿', religion: '🕯️', 'animal-handling': '🐾', insight: '💭', medicine: '🩹', perception: '👁️', survival: '🧭', deception: '🎭',
@@ -259,7 +261,7 @@ async function tapRoll(r, auto) {
   if (auto) {
     if (TB.prompted === r.id) return;
     TB.prompted = r.id;
-    await Dice.prompt(rollTray(r), r.adv ? [20, 20] : [20]);
+    await Dice.prompt(rollTray(r), r.adv ? [20, 20] : [20], diceFor(r.cid));
   }
   if (!TB || TB.pendingTap === r.id) return;
   TB.pendingTap = r.id;
@@ -331,7 +333,7 @@ async function playEvent(e) {
       const mineTap = TB.pendingTap === e.id;
       TB.pendingTap = null;
       const txt = `${e.d20.v}${e.mod ? ' ' + sgn(e.mod) : ''}${(e.extra || []).map(x => ' ' + sgn(x.roll.total) + ' ' + x.name).join('')} = <b>${e.total}</b>${e.dc ? ` vs DC ${e.dc}` : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? 'SUCCESS' : 'FAIL'}</span>`;
-      await Dice.d20(e, `${e.who}: ${e.label}`, txt, { quiet: !mineTap && e.auto });
+      await Dice.d20(e, `${e.who}: ${e.label}`, txt, { quiet: !mineTap && e.auto, color: diceFor(e.cid) });
       sfx(e.success ? 'good' : 'bad');
       logEvent(e, true);
       return;
