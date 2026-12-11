@@ -84,6 +84,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .btn small{font:600 12px Barlow;opacity:.8}
 .muted{color:var(--mute);font-size:13px}
 .vlist{display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto;margin-top:6px}
+.upg{margin-top:8px;background:#0a1430;border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}.upg .st{color:#ffd400;letter-spacing:1px}.upg .tx{flex:1;min-width:200px}.upg .btn{margin-left:auto;padding:4px 10px}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:5px;margin-top:6px;max-height:min(52dvh,460px);overflow:auto}
 .vt{background:var(--navy2);border:1px solid var(--line);border-radius:10px;padding:4px 7px 5px;min-width:0}
 .vt.can{cursor:pointer;border-color:#3d5a99}.vt.can:hover,.vt.can:focus{background:#1b3264;border-color:#ffd400;outline:none}
@@ -2219,6 +2220,7 @@ function spawnBuilding(rec, animate) {
     g.position.set(bi.park.x, 0, bi.park.z); g.rotation.y = -bi.park.h; depotGroup.add(g); b.mesh = g; b.mesh.userData = { anim: {}, wallMat: null };
   } else {
     b.mesh = makeDepotBuilding(rec.t, rec.col || 0xe8ecf0); b.mesh.position.set(F.x, 0, F.z); b.mesh.rotation.y = rec.rot * Math.PI / 2; depotGroup.add(b.mesh);
+    if (rec.up) { b.mesh.updateMatrixWorld(true); upgDeco(b); }
     if (!T.decor || rec.t === 'tree') {
       const pad = rec.t === 'garage' || rec.t === 'workshop' || rec.t === 'gym' || rec.t === 'wash' ? null : 0.3;
       if (pad !== null) b.box = colAdd({ x0: F.x - F.wx * 1.5 + pad, x1: F.x + F.wx * 1.5 - pad, z0: F.z - F.wz * 1.5 + pad, z1: F.z + F.wz * 1.5 - pad, depot: b });
@@ -2284,7 +2286,7 @@ function updateBuildingAnims(dt, time) {
 }
 // depot counts
 const countB = t => [...LOT.blds.values()].filter(b => b.t === t).length;
-const staffCap = () => countB('office') * 4;
+const staffCap = () => [...LOT.blds.values()].reduce((a, b) => a + (b.t === 'office' ? 4 + 2 * (b.rec.up || 0) : 0), 0);
 
 // ---- the other depot sites around town: empty plots (a sign), or a friend's depot / an outpost (drawn by their owners' code) ----
 const siteDecor = new THREE.Group(); scene.add(siteDecor);
@@ -3166,8 +3168,8 @@ function updateStaff(dt) {
   for (const p of STAFF.values()) {
     const r = p.rec;
     if (p.st === 'idle' || p.st === 'resting' || p.st === 'walkhome') {
-      r.en = Math.min(100, r.en + dt * (p.st === 'resting' ? 1.6 : 0.55) * (hasCanteen ? 1.5 : 1));
-      if (hasGym && p.st === 'idle' && Math.random() < dt * 0.25) giveXP(p, 1);
+      r.en = Math.min(100, r.en + dt * (p.st === 'resting' ? 1.6 * (1 + 0.35 * upLvl('rest')) : 0.55) * (hasCanteen ? 1.5 + 0.25 * upLvl('canteen') : 1));
+      if (hasGym && p.st === 'idle' && Math.random() < dt * 0.25 * (1 + 0.5 * upLvl('gym'))) giveXP(p, 1);
     } else if (p.st === 'inveh' || p.st === 'scene') r.en = Math.max(0, r.en - dt * 0.02);
     if (r.role === 'dispatch') { if (p.a.vis && p.st === 'idle') { const b = firstB('control'); if (b) { const d = doorOf(b); if (!p.a.moving && dist(p.a.x, p.a.z, d.x, d.z) > 1) yardWalk(p.a, d.x, d.z, false, () => { p.a.show(false); p.st = 'desk'; }); } } continue; }
     if ((r.role === 'clean' || r.role === 'mech') && (p.st === 'work' || p.st === 'towork')) continue;
@@ -3492,7 +3494,7 @@ function unloadAtDepot(v) {
     pris.forEach((pr, i) => {
       const rp = rearPoint(v), a = new Actor(LOOKS.suspect()); a.place(rp.x + i * 0.6, rp.z); a.pose = 'cuffed';
       after(0.4 + i * 0.5, () => yardWalk(a, door.x, door.z, false, () => {
-        a.remove(); const pay = pr.pay * (cb ? 1 : 0.35); earn(pay, door.x, door.z, cb ? '🔒 Charged' : 'Booked at the desk');
+        a.remove(); const pay = pr.pay * (cb ? 1 + 0.15 * upLvl('custody') : 0.35); earn(pay, door.x, door.z, cb ? '🔒 Charged' : 'Booked at the desk');
         if (!cb && !S.flags.custodyTip) { S.flags.custodyTip = 1; toast('🔒 Build a <b>Custody suite</b> to get full pay for every prisoner you bring back.', 'b'); }
         S.stats.arrests++; crew.forEach(p => giveXP(p, 12));
       }));
@@ -4168,14 +4170,14 @@ function sparks(x, z) { for (let i = 0; i < 8; i++) PX.glow.add({ x, y: 0.6 + Ma
 function hoseLine(x, z, v) { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, 1, z), new THREE.Vector3(v.x, 1, v.z)]); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x111111 })); scene.add(l); return l; }
 function svcRate(v) {
   const s = v.svc, k = s.k;
-  if (k === 'fuel') return s.town ? 15 : 13;
-  if (k === 'wash') return s.town ? 11 : 10;
+  if (k === 'fuel') return s.town ? 15 : 13 * (1 + 0.4 * upLvl('pump'));
+  if (k === 'wash') return s.town ? 11 : 10 * (1 + 0.4 * upLvl('wash'));
   const m = staffRole('mech').filter(p => p.job && p.job.v === v && p.st === 'work');
-  return (s.town ? 3.2 : 2) + m.reduce((a, p) => a + 3 * workMul(p) * (p.rec.kit.tools ? 1.5 : 1), 0);
+  return (s.town ? 3.2 : 2 * (1 + 0.5 * upLvl('workshop'))) + m.reduce((a, p) => a + 3 * workMul(p) * (p.rec.kit.tools ? 1.5 : 1), 0);
 }
 function updateService(v, dt) {
   const s = v.svc, r = v.rec, rate = svcRate(v) * dt; s.t += dt;
-  const pr = PRICE[s.k][s.town ? 1 : 0];
+  const pr = PRICE[s.k][s.town ? 1 : 0] * (s.town ? 1 : upDisc({ fuel: 'pump', wash: 'wash', fix: 'workshop' }[s.k]));
   if (s.k === 'fuel') { const a = Math.min(rate, 100 - r.fuel); r.fuel += a; s.cost += a * pr; }
   if (s.k === 'wash') { r.dirt = Math.max(0, r.dirt - rate); if (Math.random() < dt * 12) PX.glow.add({ x: v.x + (Math.random() - 0.5) * v.T.len, y: 0.5 + Math.random() * 2, z: v.z + (Math.random() - 0.5) * 2.4, vx: (Math.random() - 0.5) * 2, vy: 0.6, vz: (Math.random() - 0.5) * 2, g: 1, life: 1.2, s0: 0.35, s1: 0.15, c: [0.9, 0.95, 1] }); }
   if (s.k === 'fix') { const a = Math.min(rate, r.dmg); r.dmg -= a; s.cost += a * pr; if (Math.random() < dt * 3) sparks(v.x + (Math.random() - 0.5) * 2, v.z + (Math.random() - 0.5) * 2); r.dmg = Math.max(0, r.dmg); }
@@ -5487,7 +5489,7 @@ function updateInjuries(dt) {
     }
     if (J.at === 'hosp' && p.st !== 'hospital' && !p.veh) { p.st = 'hospital'; p.a.show(false); }
     if (J.at === 'medbay' && p.st !== 'medbay' && p.st !== 'tomedbay') { if (hasMed) { p.st = 'medbay'; p.a.show(false); } else J.at = 'hosp'; }
-    const rate = J.at === 'medbay' ? 2 : J.at === 'hosp' ? 1.2 : 0.4;
+    const rate = J.at === 'medbay' ? 2 * (1 + 0.35 * upLvl('medbay')) : J.at === 'hosp' ? 1.2 : 0.4;
     J.h -= step * 2 / 60 * rate;
     r.en = Math.min(100, r.en + step * 0.4); r.hunger = Math.max(10, (r.hunger || 0) - step * 0.05);
     if (J.h <= 0 && (J.at === 'hosp' || J.at === 'medbay')) {
@@ -5621,7 +5623,7 @@ function updateTraining(dt) {
     if (p.st !== 'training' || !p.train) continue;
     const r = p.rec, T = p.train, gym = T.k === 'jog' || T.k === 'lift';
     T.t -= dt;
-    r.tr = Math.min(100, (r.tr || 0) + dt * (gym ? 0.13 : 0.17) * (hasTrait(p, 'learn') ? 1.25 : 1));
+    r.tr = Math.min(100, (r.tr || 0) + dt * (gym ? 0.13 : 0.17) * (hasTrait(p, 'learn') ? 1.25 : 1) * (1 + 0.35 * upLvl('train')));
     tire(p, dt * (gym ? 0.32 : 0.1)); r.mood = Math.min(100, (r.mood ?? 70) + dt * 0.03);
     T.xpA = (T.xpA || 0) + dt; if (T.xpA > 2) { T.xpA = 0; giveXP(p, 1); }
     if (R() < dt * 0.12) ui.fx(p.a, pick(TRAIN_FX[T.k]));
@@ -6038,6 +6040,74 @@ function updateDepotLife(dt) {
   }
   if (LIFE.kick) stepKick(LIFE.kick, dt);
 }
+// ==== BUILDING UPGRADES ====
+// Most depot buildings can be upgraded twice (rec.up 0..2). Each level does a bit more of what the building does.
+// Balance: the first upgrade costs 60% of the building and the second 100%, and each level adds £20 a day upkeep,
+// so building a second office is still the cheaper way to add staff when you have the land; upgrades win when
+// the yard is full, and for one-of-a-kind rooms (rest room, canteen, workshop...) they are the only way up.
+// Per type the best level counts (upLvl), except offices, where every office's room adds up (staffCap).
+const UPG = {
+  office: { what: ['+2 staff (6 per office)', '+2 more staff (8 per office)'], names: ['Office', 'Big office', 'Headquarters'] },
+  custody: { what: ['Prisoners pay 15% more', 'Prisoners pay 30% more'], names: ['Custody suite', 'Custody block', 'Custody centre'] },
+  rest: { what: ['Staff rest 35% faster', 'Staff rest 70% faster'], names: ['Rest room', 'Lounge', 'Quiet lounge'] },
+  canteen: { what: ['Food gives a bigger energy boost', 'Food gives an even bigger boost'], names: ['Canteen', 'Café', 'Restaurant'] },
+  medbay: { what: ['Minor injuries heal 35% faster', 'Minor injuries heal 70% faster'], names: ['First aid room', 'Treatment room', 'Clinic'] },
+  train: { what: ['Training 35% faster', 'Training 70% faster'], names: ['Training room', 'Training centre', 'Academy'] },
+  gym: { what: ['XP 60% faster for staff waiting', 'XP twice as fast'], names: ['Training yard', 'Fitness yard', 'Assault course'] },
+  pump: { what: ['Fills 40% faster, fuel 15% cheaper', 'Fills 80% faster, fuel 30% cheaper'], names: ['Fuel pump', 'Twin pumps', 'Fuel station'] },
+  wash: { what: ['Washes 40% faster and 15% cheaper', 'Washes 80% faster and 30% cheaper'], names: ['Wash bay', 'Jet wash', 'Valet centre'] },
+  workshop: { what: ['Repairs 60% faster and 15% cheaper', 'Repairs twice as fast and 30% cheaper'], names: ['Workshop', 'Garage workshop', 'Fleet centre'] },
+};
+const upLvl = t => { let m = 0; for (const b of LOT.blds.values()) if (b.t === t) m = Math.max(m, b.rec.up || 0); return m; };
+const upDisc = t => 1 - 0.15 * upLvl(t);
+function upgCost(b) { const u = b.rec.up || 0; return u >= 2 ? 0 : Math.round(BLD[b.t].cost * (u ? 1 : 0.6) / 50) * 50; }
+function upgNeedLvl(b) { const T = BLD[b.t], u = b.rec.up || 0; return u ? Math.max(4, (T.lvl || 1) + 2) : Math.max(2, T.lvl || 1); }
+function upgName(b) { const U = UPG[b.t]; return U ? U.names[b.rec.up || 0] : BLD[b.t].name; }
+function upgHtml(b) {
+  const U = UPG[b.t]; if (!U) return '';
+  const u = b.rec.up || 0, stars = '★'.repeat(u + 1) + '☆'.repeat(2 - u);
+  if (u >= 2) return `<div class="upg"><span class="st">${stars}</span><span class="tx"><b>${U.names[2]}</b>: fully upgraded. ${U.what[1]}.</span></div>`;
+  const c = upgCost(b), need = upgNeedLvl(b), locked = S.lvl < need;
+  return `<div class="upg"><span class="st">${stars}</span><span class="tx">Upgrade to <b>${U.names[u + 1]}</b>: ${U.what[u]}. <span class="muted">+${money(20)}/day upkeep.</span></span>
+    <button class="btn hv" data-upg="${b.id}" ${locked ? 'disabled' : `data-cost="${c}"`}>${locked ? '🔒 Level ' + need : '⬆️ ' + money(c)}</button></div>`;
+}
+function doUpgrade(b) {
+  const c = upgCost(b); if (!c || S.lvl < upgNeedLvl(b)) return;
+  if (S.money < c) return noMoney();
+  S.money -= c; b.rec.up = (b.rec.up || 0) + 1; b.up = b.rec.up;
+  upgDeco(b, true); AU.sfx.buy(); camShake(0.15);
+  banner(`${BLD[b.t].emoji} ${upgName(b).toUpperCase()}`, UPG[b.t].what[b.rec.up - 1]);
+  saveGame(); renderCtx(true);
+}
+// what you can see from above: solar panels on the roof, then a plant room and an aerial with a red light
+function upgDeco(b, fresh) {
+  const m = b.mesh; if (!m || !UPG[b.t]) return;
+  const old = m.getObjectByName('upg'); if (old) m.remove(old);
+  const u = b.rec.up || 0; if (!u) return;
+  const box = new THREE.Box3().setFromObject(m), top = box.max.y - m.position.y, F = foot(b.t, b.c, b.r, b.rot);
+  const w = BLD[b.t].w * 3, d = BLD[b.t].d * 3, g = new THREE.Group(); g.name = 'upg'; m.add(g);
+  const panel = lam(0x1d2c4a), frame = lam(0xb9c0c8);
+  const n = Math.max(1, Math.floor((w - 1.6) / 1.3));
+  for (let i = 0; i < n; i++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.9), panel); p.position.set(-w / 2 + 1.1 + i * 1.3, top + 0.42, d / 2 - 1.2); p.rotation.x = -0.35; p.castShadow = true; g.add(p);
+    const f = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.3, 0.06), frame); f.position.set(p.position.x, top + 0.2, d / 2 - 1.45); g.add(f);
+  }
+  if (u >= 2) {
+    const pr = new THREE.Mesh(new THREE.BoxGeometry(Math.min(2.4, w * 0.45), 1.2, Math.min(1.8, d * 0.4)), lam(0xd5d9de)); pr.position.set(w / 2 - 1.6, top + 0.6, -d / 2 + 1.3); pr.castShadow = true; g.add(pr);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.06, 3, 6), frame); mast.position.set(w / 2 - 1.1, top + 2.6, -d / 2 + 0.9); g.add(mast);
+    const dish = new THREE.Mesh(new THREE.SphereGeometry(0.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.5), frame); dish.rotation.x = -1.1; dish.position.set(w / 2 - 2.2, top + 1.5, -d / 2 + 1.3); g.add(dish);
+    const red = lightSprite(0xff3030, 0.9); red.position.set(w / 2 - 1.1, top + 4.15, -d / 2 + 0.9); g.add(red); (m.userData.anim = m.userData.anim || {}).aerial = red;
+  }
+  if (fresh) { // a quick bit of scaffolding while the builders are in
+    const sc = new THREE.Group(), pm = lam(0xc9a227), hh = top + 1.5, W = F.wx * 3, D = F.wz * 3;
+    for (const [x, z] of [[-W / 2, -D / 2], [W / 2, -D / 2], [-W / 2, D / 2], [W / 2, D / 2]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.08, hh, 0.08), pm); p.position.set(F.x + x, hh / 2, F.z + z); sc.add(p); }
+    for (let y = 1.5; y < hh; y += 2) for (const z of [-D / 2, D / 2]) { const p = new THREE.Mesh(new THREE.BoxGeometry(W, 0.06, 0.06), pm); p.position.set(F.x, y, F.z + z); sc.add(p); }
+    scene.add(sc); after(2.2, () => scene.remove(sc));
+    for (let i = 0; i < 16; i++) PX.smoke.add({ x: F.x + (Math.random() - 0.5) * W, y: top, z: F.z + (Math.random() - 0.5) * D, vx: (Math.random() - 0.5), vy: 0.8, vz: (Math.random() - 0.5), life: 1.6, s0: 1.5, s1: 4, c: [0.85, 0.82, 0.75], a0: 0.4, drag: 1 });
+  }
+}
+const sellValue = b => Math.round(BLD[b.t].cost / 2 * (1 + (b.rec.up >= 1 ? 0.6 : 0) + (b.rec.up >= 2 ? 1 : 0)));
+const upgUpkeep = () => [...LOT.blds.values()].reduce((a, b) => a + (UPG[b.t] ? (b.rec.up || 0) * 20 : 0), 0);
 // ==== STATE / SAVE ====
 let S = null;
 let NIGHT = 0, SPEED = 1, PAUSED = false, TIME = 0, MODAL = false, STARTED = false;
@@ -6148,7 +6218,7 @@ function tickClock(dt) {
 }
 function endDay() {
   const staff = [...STAFF.values()]; const wages = staff.reduce((a, p) => a + p.rec.wage, 0);
-  const upkeep = [...LOT.blds.values()].filter(b => !BLD[b.t].decor).length * 40 + VEHS.length * 60;
+  const upkeep = [...LOT.blds.values()].filter(b => !BLD[b.t].decor).length * 40 + VEHS.length * 60 + upgUpkeep();
   S.money -= wages + upkeep; const loanPay = payLoans(); const earned = S.stats.earned - (S.stats.dayStart || 0), jobs = S.stats.jobs - (S.stats.dayJobsStart || 0);
   S.stats.dayStart = S.stats.earned; S.stats.dayJobsStart = S.stats.jobs;
   const day = S.day; S.day++;
@@ -6361,10 +6431,10 @@ function renderCtx(force) {
     const b = SEL.ref, T = BLD[b.t];
     const occ = T.bay ? VEHS.find(v => v.rec.bay === b.id) : null;
     const cols = ['#e8ecf0', '#f4e3c3', '#c9d8e8', '#cfe8d0', '#f2c9c9', '#ffd400', '#2f7bff', '#8a95a5', '#d8b48a', '#b05f3c', '#5a6b7c', '#333a44'];
-    html = `<h4>${T.emoji} ${T.name}${T.bay ? ' ' + b.num : ''}<button class="x" data-x>✕</button></h4><div class="muted">${T.desc || 'Makes the yard look nice.'}${occ ? ' Home of ' + unitName(occ) + '.' : T.bay ? ' Empty. Buy a vehicle in FLEET.' : ''}</div>
+    html = `<h4>${T.emoji} ${UPG[b.t] ? upgName(b) : T.name}${T.bay ? ' ' + b.num : ''}<button class="x" data-x>✕</button></h4><div class="muted">${b.t === 'office' ? `Room for ${4 + 2 * (b.rec.up || 0)} staff.` : T.desc || 'Makes the yard look nice.'}${occ ? ' Home of ' + unitName(occ) + '.' : T.bay ? ' Empty. Buy a vehicle in FLEET.' : ''}</div>
       ${b.mesh && !['tree', 'cone', 'planter', 'bench', 'lamp', 'flag', 'hedge', 'picnic', 'bikes', 'bins'].includes(b.t) && !isBay(b.t) ? `<div class="row" style="margin-top:6px"><span class="muted">Paint:</span>${cols.map(c => `<button class="sw" style="background:${c}" data-col="${c}"></button>`).join('')}</div>` : ''}
-      <div class="row" style="margin-top:8px">${b.t === 'kit' || b.t === 'office' ? '<button class="btn" data-open="staff">👮 Staff & kit</button>' : ''}${b.t === 'control' ? '<button class="btn" data-open="control">📡 Control room</button>' : ''}${T.bay ? '<button class="btn" data-open="fleet">🚓 Fleet</button>' : ''}
-      <button class="btn" data-move="${b.id}">↔️ Move</button><button class="btn red" data-sell="${b.id}" ${occ || (b.t === 'office' && countB('office') <= 1) ? 'disabled' : ''}>Sell for ${money(T.cost / 2)}</button></div>`;
+      ${upgHtml(b)}<div class="row" style="margin-top:8px">${b.t === 'kit' || b.t === 'office' ? '<button class="btn" data-open="staff">👮 Staff & kit</button>' : ''}${b.t === 'control' ? '<button class="btn" data-open="control">📡 Control room</button>' : ''}${T.bay ? '<button class="btn" data-open="fleet">🚓 Fleet</button>' : ''}
+      <button class="btn" data-move="${b.id}">↔️ Move</button><button class="btn red" data-sell="${b.id}" ${occ || (b.t === 'office' && countB('office') <= 1) ? 'disabled' : ''}>Sell for ${money(sellValue(b))}</button></div>`;
   }
   if (html === ctxSig && !force) return; ctxSig = html;
   el.innerHTML = html;
@@ -6381,7 +6451,8 @@ function renderCtx(force) {
   el.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { const bl = SEL.ref; bl.rec.col = parseInt(b.dataset.col.slice(1), 16); if (bl.mesh) bl.mesh.userData.wallMat.color.setHex(bl.rec.col); AU.sfx.click(); saveGame(); });
   el.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openTool(b.dataset.open));
   el.querySelectorAll('[data-move]').forEach(b => b.onclick = () => startMove(SEL.ref));
-  el.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { const bl = SEL.ref; S.money += BLD[bl.t].cost / 2; addMarkFor(bl.rec); removeBuilding(bl.id); select(null); AU.sfx.cash(); saveGame(); });
+  el.querySelectorAll('[data-upg]').forEach(b => b.onclick = () => doUpgrade(SEL.ref));
+  el.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { const bl = SEL.ref; S.money += sellValue(bl); addMarkFor(bl.rec); removeBuilding(bl.id); select(null); AU.sfx.cash(); saveGame(); });
 }
 const whereText = I => I.bld ? 'At a ' + (I.bld.kind === 'flat' ? 'block of flats' : I.bld.kind) : I.T.tpl === 'pursuit' ? 'Heading through town' : I.T.where === 'park' ? 'On the grass' : I.T.where === 'tree' ? 'Up a tree' : 'On the road';
 const stateName = v => v.stall ? '⛽ Out of fuel' : ({ service: 'To service station', servicing: 'At service station', yard: 'Servicing', home: 'At base', boarding: 'Crew boarding', leaving: 'Leaving', enroute: 'En route', onscene: 'On scene', return: 'Returning', entering: 'Parking', patrol: 'On patrol', hospital: 'To hospital', unloading: 'At hospital', free: 'Out driving' }[v.state] || v.state);

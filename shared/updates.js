@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-11 01:40', kind: 'update', title: 'Upgrade your buildings', notes: [
+    'Tap a building to upgrade it twice (★★★). Offices go from 4 to 6 to 8 staff; rest rooms, canteens, first aid, training, the training yard, pumps, wash bays and workshops all get faster (and the service ones cheaper); custody pays more per prisoner.',
+    'Balanced against building new: the first upgrade costs 60% of the building and the second the full price, and each level adds £20 a day upkeep. A second office is still the cheaper way to add staff if you have the land.',
+    'First upgrade from level 2, the second from level 4. Upgraded buildings get solar panels, then a plant room and an aerial on the roof.',
+  ] },
   { game: 'sirenyard', when: '2026-12-11 01:05', kind: 'update', title: 'Police bicycles, a calmer gate, cheaper kit', notes: [
     'New: the police bicycle (£150) and a free bike bay to park it in. Slow, needs no fuel, one officer; it radios for a car when it has someone in cuffs.',
     'The gate lets one vehicle through at a time. Units heading out on a job go first; units coming home queue on the road in the order they arrived instead of piling into the entrance.',
