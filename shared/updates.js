@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-11 10:29', kind: 'update', title: 'Online parks, click-together track, free camera', notes: [
+    'Online parks: up to 4 players share a room. Their parks appear next door, you can ride their coasters, and a board shows everyone\u2019s cash and excitement. Private rooms with a 4-letter code for family and friends.',
+    'Joining up is easy now: when you\u2019re close to the station the way back glows gold, and one tap clicks it all together.',
+    'A gold gate marks the station entrance, and the build bar tells you how far away it is.',
+    'Pieces are sized to fit: a Drop undoes a Lift hill exactly, and most pieces are 2 tiles long.',
+    'Camera: drag to spin round the spot you grab, tilt from ground level right up to overhead, zoom to the mouse, double-click to fly somewhere, plus camera buttons.',
+    'Flat track has drive tyres, so a slow train creeps home instead of getting stuck. Your old coaster still works as it was.',
+  ] },
   { game: 'sirenyard', when: '2026-12-11 10:45', kind: 'update', title: 'Every vehicle in the right bay, or the one you pick', notes: [
     'Vehicles now park in the bay that suits them best: bikes in a bike bay, cars in a car bay, big vehicles in a large bay or garage. Build a better bay and they move into it by themselves, one at a time.',
     'Pick it yourself: tap any bay and choose a vehicle under Park here. Whoever was there swaps into the old bay, or the next best free one. Your pick is kept (📌) until you tap "let it choose".',
