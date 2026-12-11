@@ -84,6 +84,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .btn small{font:600 12px Barlow;opacity:.8}
 .muted{color:var(--mute);font-size:13px}
 .vlist{display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto;margin-top:6px}
+.bpick{margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.bp{background:var(--navy2);color:#fff;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font:600 14px "Barlow Condensed";cursor:pointer}.bp:hover{border-color:#ffd400}.bp.on{background:#0f2a26;border-color:#1c7a52}.bp.un{color:#ffd400}
 .upg{margin-top:8px;background:#0a1430;border:1px solid var(--line);border-radius:10px;padding:6px 8px;font-size:14px;display:flex;flex-wrap:wrap;align-items:center;gap:6px}.upg .st{color:#ffd400;letter-spacing:1px}.upg .tx{flex:1;min-width:200px}.upg .btn{margin-left:auto;padding:4px 10px}
 .vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:5px;margin-top:6px;max-height:min(52dvh,460px);overflow:auto}
 .vt{background:var(--navy2);border:1px solid var(--line);border-radius:10px;padding:4px 7px 5px;min-width:0}
@@ -3476,6 +3477,7 @@ function goHome(v, fromStation) {
   const r = returnRoute(v); if (!r) { parkHome(v, true); return; } v.drive(r, {});
 }
 function parkHome(v, instant) {
+  if (!instant) { const nb = betterBay(v); if (nb) v.rec.bay = nb.id; }
   const b = LOT.blds.get(v.rec.bay);
   const finish = () => { v.state = 'home'; v.mode = 'park'; v.lights = false; crewWeather(v); unloadAtDepot(v); if (v.rec.post) postArrived(v); };
   if (v.rec.post) { if (instant) { postPark(v); finish(); } else { v.state = 'entering'; v.kin(postEnterPath(v), finish); } return; }
@@ -4980,6 +4982,62 @@ function finishMove(c, r, rot) {
   toast(`↔️ Moved. ${isBay(rec.t) ? 'Someone will come and paint the new lines.' : ''}`, 'g');
   markLotChanged(); saveGame();
 }
+// ---- which bay each vehicle uses ----
+// Every vehicle heads for the bay that suits it best: the snuggest one it fits (bike to the bike bay, car to a car bay,
+// fire engine to a large bay), with a garage counting a little extra for anything big. Vehicles move into a better
+// bay by themselves when one comes free, one at a time. A bay you pick for a vehicle (📌 rec.pin) is kept.
+function bayScore(v, b) { const B = BLD[b.t]; if (!B || !B.bay || !fits(v.T, B)) return -99; return 10 - ((B.fit || 3) - (v.T.sz || 1)) * 3 + (B.garage && (v.T.sz || 1) >= 2 ? 1.5 : 0); }
+const bayTaken = (b, v) => VEHS.some(o => o !== v && !o.rec.post && o.rec.bay === b.id);
+function betterBay(v) {
+  if (v.rec.post || v.rec.pin) return null;
+  const cur = LOT.blds.get(v.rec.bay), cs = cur ? bayScore(v, cur) : -99; let best = null, bs = cs + 0.5;
+  for (const b of LOT.blds.values()) { if (!BLD[b.t].bay || bayTaken(b, v)) continue; const s = bayScore(v, b); if (s > bs) { bs = s; best = b; } }
+  return best;
+}
+function driveToBay(v, from) { // a parked vehicle drives out of its old bay and backs into its new one
+  if (v.state !== 'home' || v.mode !== 'park') return;
+  let st;
+  if (from) { const bi = bayInfo(from); st = { pre: [], pts: [{ x: v.x, z: v.z }, { x: bi.front.x, z: bi.front.z }], cells: bi.cells }; }
+  else { const tc = toCell(v.x, v.z); st = { pre: [], pts: [{ x: v.x, z: v.z }], cells: freeCell(...tc) ? [tc] : bayInfo(LOT.blds.get(v.rec.bay)).cells }; }
+  const segs = enterPath(v, st); if (segs) { v.state = 'yard'; v.kin(segs, () => { v.state = 'home'; v.mode = 'park'; }); }
+}
+const TIDY = { t: 0 };
+function updateBayTidy(dt) {
+  TIDY.t -= dt; if (TIDY.t > 0) return; TIDY.t = 3;
+  if (VEHS.some(o => o.state === 'yard')) return; // one at a time
+  for (const v of VEHS) {
+    if (v.state !== 'home' || v.mode !== 'park' || v.crew.length || v.lifeBy || v.rec.post) continue;
+    if (v.rec.pin && !LOT.blds.get(v.rec.pin)) v.rec.pin = null;
+    const nb = betterBay(v); if (!nb) continue;
+    const old = LOT.blds.get(v.rec.bay); v.rec.bay = nb.id; driveToBay(v, old); return;
+  }
+}
+// you choose: put vehicle v in bay b. Whoever is there swaps into v's old bay if they fit, or the best free bay they fit.
+function chooseBay(v, b) {
+  if (!fits(v.T, BLD[b.t])) { toast(`${v.T.emoji} ${unitName(v)} won’t fit in a ${BLD[b.t].name.toLowerCase()}.`, 'r'); return; }
+  const old = LOT.blds.get(v.rec.bay), w = VEHS.find(o => o !== v && !o.rec.post && o.rec.bay === b.id);
+  if (v.rec.post) { toast('That unit is based at an outpost. Bring it back to the depot first (FLEET).', 'r'); return; }
+  let wTo = null;
+  if (w) {
+    if (old && old !== b && fits(w.T, BLD[old.t])) wTo = old;
+    else { let bs = -98; for (const q of LOT.blds.values()) { if (!BLD[q.t].bay || q === b || q === old || bayTaken(q, w)) continue; const s = bayScore(w, q); if (s > bs) { bs = s; wTo = q; } } }
+    if (!wTo) { toast(`No room to move ${unitName(w)} out of the way. Build another bay it fits first.`, 'r'); return; }
+  }
+  v.rec.bay = b.id; v.rec.pin = b.id;
+  if (w) { w.rec.bay = wTo.id; if (w.rec.pin === b.id) w.rec.pin = null; }
+  driveToBay(v, old);
+  if (w) after(v.state === 'yard' ? 2.5 : 0, () => driveToBay(w, b));
+  AU.sfx.click && AU.sfx.click();
+  toast(`📌 ${v.T.emoji} <b>${unitName(v)}</b> now lives in ${BLD[b.t].name} ${b.num || ''}${w ? `; ${unitName(w)} moves to ${BLD[wTo.t].name} ${wTo.num || ''}` : ''}.`, 'g');
+  saveGame(); renderCtx(true);
+}
+function unpinBay(b) { for (const v of VEHS) if (v.rec.pin === b.id) v.rec.pin = null; toast('🅿️ Vehicles will pick the best bay for themselves again.', 'b'); saveGame(); renderCtx(true); }
+function bayPickHtml(b) {
+  const T = BLD[b.t], here = VEHS.find(v => !v.rec.post && v.rec.bay === b.id), pinned = here && here.rec.pin === b.id;
+  const can = VEHS.filter(v => !v.rec.post && fits(v.T, T));
+  if (!can.length) return '';
+  return `<div class="bpick"><span class="muted">Park here:</span>${can.map(v => `<button class="bp ${v === here ? 'on' : ''}" data-park="${v.id}" title="${v.T.name}">${v.T.emoji} ${unitName(v)}</button>`).join('')}${pinned ? `<button class="bp un" data-unpin="1">📌 Kept here · let it choose</button>` : ''}</div>`;
+}
 function markLotChanged() { lotDirty = true; if (window.COOP) COOP.depotChanged(); }
 // ---- garages: warm, dry, and they mend small dents ----
 function garaged(v) { if (v.rec.post || v.state !== 'home') return false; const b = LOT.blds.get(v.rec.bay); return !!(b && BLD[b.t].garage); }
@@ -6425,6 +6483,7 @@ function renderCtx(force) {
         ${v.T.svc === 'police' ? `<button class="btn" data-duty="${v.id}">${v.rec.duty === 'patrol' ? '🔁 Patrolling' : v.rec.duty === 'reserve' ? '⛔ Reserve' : '🏠 At base'}</button>` : ''}
         <button class="btn" data-paint="${v.id}">🎨 Paint</button>
         ${hasWS && up ? `<button class="btn grn" data-up="${v.id}" data-cost="${up}">🔧 Tune up ${money(up)}</button>` : ''}
+        ${!v.rec.post && LOT.blds.get(v.rec.bay) ? `<button class="btn" data-selbay="${v.rec.bay}" title="Pick a different bay for it">🅿️ ${BLD[LOT.blds.get(v.rec.bay).t].name} ${LOT.blds.get(v.rec.bay).num || ''}${v.rec.pin ? ' 📌' : ''}</button>` : ''}
         ${hasWS && v.rec.dmg > 5 && v.state === 'home' ? `<button class="btn" data-fix="${v.id}" data-cost="${v.rec.dmg * 30}">🛠️ Repair ${money(v.rec.dmg * 30)}</button>` : ''}
       </div>`;
   } else if (SEL.kind === 'bld') {
@@ -6433,7 +6492,7 @@ function renderCtx(force) {
     const cols = ['#e8ecf0', '#f4e3c3', '#c9d8e8', '#cfe8d0', '#f2c9c9', '#ffd400', '#2f7bff', '#8a95a5', '#d8b48a', '#b05f3c', '#5a6b7c', '#333a44'];
     html = `<h4>${T.emoji} ${UPG[b.t] ? upgName(b) : T.name}${T.bay ? ' ' + b.num : ''}<button class="x" data-x>✕</button></h4><div class="muted">${b.t === 'office' ? `Room for ${4 + 2 * (b.rec.up || 0)} staff.` : T.desc || 'Makes the yard look nice.'}${occ ? ' Home of ' + unitName(occ) + '.' : T.bay ? ' Empty. Buy a vehicle in FLEET.' : ''}</div>
       ${b.mesh && !['tree', 'cone', 'planter', 'bench', 'lamp', 'flag', 'hedge', 'picnic', 'bikes', 'bins'].includes(b.t) && !isBay(b.t) ? `<div class="row" style="margin-top:6px"><span class="muted">Paint:</span>${cols.map(c => `<button class="sw" style="background:${c}" data-col="${c}"></button>`).join('')}</div>` : ''}
-      ${upgHtml(b)}<div class="row" style="margin-top:8px">${b.t === 'kit' || b.t === 'office' ? '<button class="btn" data-open="staff">👮 Staff & kit</button>' : ''}${b.t === 'control' ? '<button class="btn" data-open="control">📡 Control room</button>' : ''}${T.bay ? '<button class="btn" data-open="fleet">🚓 Fleet</button>' : ''}
+      ${upgHtml(b)}${T.bay ? bayPickHtml(b) : ''}<div class="row" style="margin-top:8px">${b.t === 'kit' || b.t === 'office' ? '<button class="btn" data-open="staff">👮 Staff & kit</button>' : ''}${b.t === 'control' ? '<button class="btn" data-open="control">📡 Control room</button>' : ''}${T.bay ? '<button class="btn" data-open="fleet">🚓 Fleet</button>' : ''}
       <button class="btn" data-move="${b.id}">↔️ Move</button><button class="btn red" data-sell="${b.id}" ${occ || (b.t === 'office' && countB('office') <= 1) ? 'disabled' : ''}>Sell for ${money(sellValue(b))}</button></div>`;
   }
   if (html === ctxSig && !force) return; ctxSig = html;
@@ -6447,11 +6506,14 @@ function renderCtx(force) {
   el.querySelectorAll('[data-duty]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.duty); v.rec.duty = { base: 'patrol', patrol: 'reserve', reserve: 'base' }[v.rec.duty || 'base']; if (v.rec.duty === 'patrol' && v.state === 'home') startPatrol(v); if (v.rec.duty !== 'patrol' && v.state === 'patrol') goHome(v); AU.sfx.click(); renderCtx(); });
   el.querySelectorAll('[data-paint]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.paint); if (v) paintShop(v); });
   el.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.up), c = upgradeCost(v); if (S.money < c) return noMoney(); S.money -= c; v.rec.lvl = (v.rec.lvl || 0) + 1; AU.sfx.buy(); toast(`🔧 ${unitName(v)} tuned to level ${v.rec.lvl + 1}: faster and grippier.`, 'g'); renderCtx(); saveGame(); });
+  el.querySelectorAll('[data-selbay]').forEach(b => b.onclick = () => { const bb = LOT.blds.get(+b.dataset.selbay); if (bb) { select({ kind: 'bld', ref: bb }); toast('🅿️ Tap any bay, then pick a vehicle under <b>Park here</b>.', 'b'); } });
   el.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id == b.dataset.fix), c = Math.round(v.rec.dmg * 30); if (S.money < c) return noMoney(); S.money -= c; v.rec.dmg = 0; AU.sfx.buy(); renderCtx(); });
   el.querySelectorAll('[data-col]').forEach(b => b.onclick = () => { const bl = SEL.ref; bl.rec.col = parseInt(b.dataset.col.slice(1), 16); if (bl.mesh) bl.mesh.userData.wallMat.color.setHex(bl.rec.col); AU.sfx.click(); saveGame(); });
   el.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openTool(b.dataset.open));
   el.querySelectorAll('[data-move]').forEach(b => b.onclick = () => startMove(SEL.ref));
   el.querySelectorAll('[data-upg]').forEach(b => b.onclick = () => doUpgrade(SEL.ref));
+  el.querySelectorAll('[data-park]').forEach(b => b.onclick = () => { const v = VEHS.find(q => q.id === +b.dataset.park); if (v) chooseBay(v, SEL.ref); });
+  el.querySelectorAll('[data-unpin]').forEach(b => b.onclick = () => unpinBay(SEL.ref));
   el.querySelectorAll('[data-sell]').forEach(b => b.onclick = () => { const bl = SEL.ref; S.money += sellValue(bl); addMarkFor(bl.rec); removeBuilding(bl.id); select(null); AU.sfx.cash(); saveGame(); });
 }
 const whereText = I => I.bld ? 'At a ' + (I.bld.kind === 'flat' ? 'block of flats' : I.bld.kind) : I.T.tpl === 'pursuit' ? 'Heading through town' : I.T.where === 'park' ? 'On the grass' : I.T.where === 'tree' ? 'Up a tree' : 'On the road';
@@ -7058,7 +7120,7 @@ function simStep(dt) {
   if (STARTED) tickClock(dt);
   for (const t of TRAFFIC) t.update(dt);
   stepVehicles(dt); updateGate(dt);
-  if (STARTED) { updateUnits(dt); updateIncidents(dt); updateStaff(dt); updateAuto(dt); updateUpkeep(dt); updateChores(dt); updateGarages(dt); updateLife(dt); updatePatrols(dt); updateDepotLife(dt); updateInjuries(dt); updateTraining(dt); for (const I of INCIDENTS) if (I.status === 'active' || I.status === 'assigned') riskTick(I, dt); }
+  if (STARTED) { updateUnits(dt); updateIncidents(dt); updateStaff(dt); updateAuto(dt); updateUpkeep(dt); updateChores(dt); updateGarages(dt); updateLife(dt); updatePatrols(dt); updateDepotLife(dt); updateBayTidy(dt); updateInjuries(dt); updateTraining(dt); for (const I of INCIDENTS) if (I.status === 'active' || I.status === 'assigned') riskTick(I, dt); }
   for (const a of ACTORS) a.update(dt);
   for (const p of PEDS) p.update(dt);
 }

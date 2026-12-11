@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-11 10:45', kind: 'update', title: 'Every vehicle in the right bay, or the one you pick', notes: [
+    'Vehicles now park in the bay that suits them best: bikes in a bike bay, cars in a car bay, big vehicles in a large bay or garage. Build a better bay and they move into it by themselves, one at a time.',
+    'Pick it yourself: tap any bay and choose a vehicle under Park here. Whoever was there swaps into the old bay, or the next best free one. Your pick is kept (📌) until you tap "let it choose".',
+    'A vehicle\u2019s panel shows its bay; tap it to jump there.',
+  ] },
   { game: 'pulsegrid', when: '2026-12-11 09:40', kind: 'update', title: 'Controllers, slicker sound, easier controls', notes: [
     'Full controller support: play and work every menu with a pad. RT keeps firing the way you last aimed, LB/RB/B bomb, and rumble on big hits.',
     'Sounds now pan left and right, and kills ring out a chime that climbs higher while the kills keep coming.',
