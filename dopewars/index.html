@@ -1003,6 +1003,26 @@ function hall() { try { return JSON.parse(localStorage.getItem('dw-hall') || '[]
 
 function gameRng() { let a = (G.rs = (G.rs + 0x6D2B79F5) | 0); let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 function useGame() { RNGf = G ? gameRng : Math.random; }
+// ============================================================ Daily Deal words from the KevArcade storyteller
+// The seed decides every price and event; the server's storyteller only supplies words for them (made at 5am by
+// Claude: newsboy headlines per event, the Mayor's Notice, bar gossip, the old lady's sayings). Used only when the
+// event matches (same drug, same direction), and never changes how many random numbers the game draws, so play is
+// identical with or without it. No pack (or an old one): the built-in words.
+let DAILY = null;
+function loadDaily() {
+  const want = G && G.daily; if (!want) { DAILY = null; return; } if (DAILY && DAILY.date === want) return; DAILY = null;
+  fetch('/api/daily/dopewars?date=' + want, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(p => {
+    if (!p || !G || G.daily !== want || p.date !== want) return; DAILY = p;
+    if (G.day === 1 && p.notice && !G.noticed) { G.noticed = true; G.headline = 'Mayor’s Notice: ' + p.notice; addLog(`📜 <b>Mayor’s Notice:</b> ${esc(p.notice)}`); if (mode === 'game') { showCrier(false); renderLog(); } }
+  }).catch(() => { });
+}
+function dailyList(k, def) { return G && G.daily && DAILY && Array.isArray(DAILY[k]) && DAILY[k].length ? (def ? DAILY[k].concat(def) : DAILY[k]) : def; }   // today's lines mixed in with the usual ones
+function dailyHead(head) {
+  if (!head || !G || !G.daily || !DAILY || !DAILY.events || !G.evt || !G.evtId) return head;
+  const e = DAILY.events[hashStr(G.seed + '|' + G.evtId).toString(36)];
+  return e && e.g === G.evt.g && !!e.up === !!G.evt.up && e.text ? e.text : head;
+}
+function dailyGossip() { const l = dailyList('gossip', null); return l ? `<br><br><i>Overheard at the bar: “${esc(l[G.day % l.length])}”</i>` : ''; }
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 function newGame(name, opt) {
   opt = opt || {}; RNGf = Math.random; const seed = String(opt.seed || Math.floor(Math.random() * 900000 + 100000));
@@ -1019,7 +1039,7 @@ function genPrices(first) {
   let present = GOODS.filter(() => pr() < 0.78);
   if (present.length < 6) present = GOODS.slice().sort(() => pr() - 0.5).slice(0, 6 + Math.floor(pr() * 3));
   for (const g of GOODS) { if (!present.includes(g)) { P[g.id] = null; continue; } P[g.id] = (g.lo + pr() * (g.hi - g.lo)) * (d.bias[g.id] || 1); }
-  let head = null; G.evt = null;
+  let head = null; G.evt = null; G.evtId = null;
   for (const tp of G.tips) if (tp.d === G.loc && G.day >= tp.from && G.day <= tp.until && !tp.used) {
     tp.used = true; if (tp.fake) { head = `${GI[tp.g].name} prices are… totally normal. Somebody’s tip was a dud.`; continue; }
     if (P[tp.g] == null) P[tp.g] = GI[tp.g].lo + pr() * (GI[tp.g].hi - GI[tp.g].lo); P[tp.g] *= 2.6 + pr() * 1.5; G.evt = { g: tp.g, up: true }; head = pick(SPIKE[tp.g]);
@@ -1028,7 +1048,7 @@ function genPrices(first) {
   if (!head && !first && pr() < 0.4) {
     const av = GOODS.filter(x => P[x.id] != null), g = av[Math.floor(pr() * av.length)], up = pr() < (['coke', 'heroin', 'opium', 'pcp', 'mda'].includes(g.id) ? 0.7 : 0.3);
     if (up) { P[g.id] *= 2.5 + pr() * 2; head = SPIKE[g.id][Math.floor(pr() * SPIKE[g.id].length)]; } else { P[g.id] /= 2.6 + pr() * 2.4; head = CRASH[g.id][Math.floor(pr() * CRASH[g.id].length)]; }
-    G.evt = { g: g.id, up };
+    G.evt = { g: g.id, up }; G.evtId = G.day + '-' + G.loc;
   }
   for (const k in P) if (P[k] != null) { P[k] = Math.max(1, Math.round(P[k])); G.hist[k].push([G.day, G.loc, P[k]]); }
   const ST = {};
@@ -1324,8 +1344,8 @@ function startTravel(dest) {
 function arrive(dest) {
   travelAnim = null; G.day++; G.loc = dest; const lines = [atmosLabel(atmosFor(G))]; arriveT = tNow;
   interest(lines);
-  const head = genPrices();
-  G.headline = head || pick(NEWS_IDLE);
+  const head = dailyHead(genPrices());
+  G.headline = head || pick(dailyList('idle', NEWS_IDLE));
   if (G.day === 30) G.headline = 'Last day of the month! Dishonest Harry is waiting. ' + (head || '');
   Q = [];
   if (G.gear.pager && RNG() < 0.4) Q.push(evPager);
@@ -1465,7 +1485,7 @@ function evDogs() {
 function evLady() {
   const tipGood = RNG() < 0.35;
   if (tipGood) { const g = pick(GOODS.slice(0, 9)), d = pick(DIST.filter((x, i) => i !== G.loc)); G.tips.push({ d: DIST.indexOf(d), g: g.id, from: G.day + 1, until: G.day + 2, fake: RNG() < 0.3 }); return result('The lady on the subway', 'lady', `The lady next to you on the subway leans over: “<b>${g.name} will be fetching silly money in ${d.name}</b> soon, dear.” Then she offers you a butterscotch. The tip is marked on your map. She’s right more often than not.`); }
-  result('The lady on the subway', 'lady', `The lady next to you on the subway said, “${pick(LADY)}” (At least, you <i>think</i> that’s what she said.)`);
+  result('The lady on the subway', 'lady', `The lady next to you on the subway said, “${esc(pick(dailyList('lady', LADY)))}” (At least, you <i>think</i> that’s what she said.)`);
 }
 function evFriend() { const g = pick(GOODS.slice(4)), n = Math.min(space(), ri(2, 8)); G.inv[g.id] += n; Snd.play('coin'); result('An old friend', 'friend', `You meet an old friend from high school! He lays <b>${n} ${g.name}</b> on you, for old times’ sake, and makes you promise to come to the reunion. You will not.`, { g: g.id }); }
 function evFrozen() { const d = ri(2, 4); G.frozen = G.day + d - 1; Snd.play('deny'); result('Account frozen!', 'bank', `The Feds froze your bank account for <b>${d} days</b>, “pending routine inquiries”. Your $${fmt(G.bank)} is safe but you can’t touch it until day ${G.frozen + 1}. Interest still accrues, out of spite.`); }
@@ -1503,7 +1523,7 @@ function openLady() {
 }
 function openPub() {
   const cost = 250 + G.day * 25;
-  choice('The Rusty Nail', 'pub', `It’s dark, it’s sticky, and everybody knows somebody. Buy the bar a round and someone will tell you something worth knowing.`, [
+  choice('The Rusty Nail', 'pub', `It’s dark, it’s sticky, and everybody knows somebody. Buy the bar a round and someone will tell you something worth knowing.${dailyGossip()}`, [
     { label: 'Buy a round', small: `$${fmt(cost)}`, key: 'Y', disabled: G.cash < cost, fn: () => { G.cash -= cost; Snd.play('coin'); const g = pick(GOODS.slice(0, 8)), d = pick(DIST.filter((x, i) => i !== G.loc)); G.tips.push({ d: DIST.indexOf(d), g: g.id, from: G.day + 1, until: G.day + 2, fake: RNG() < 0.15 }); result('Word at the bar', 'pub', `A guy with one eyebrow leans in: “<b>${g.name}</b> is gonna be crazy money in <b>${d.name}</b>, tomorrow or the next day.” The tip is marked on your map.`); } },
     { label: 'Leave', key: 'Esc', cls: 'ghost', fn: () => { closeModal(); refresh(); } }]);
 }
@@ -1638,7 +1658,7 @@ function startNew(daily) {
   newGame(nm, daily === true ? { seed: 'daily-' + today, daily: today, cop } : { seed: sd || null, cop }); begin();
 }
 function cont() { const s = loadSave(); if (!s) return; G = s; if (!G.stock) G.stock = {}; useGame(); begin(); }
-function begin() { mode = 'game'; Q = []; pendingAt = 0; sel = 0; arriveT = tNow; uiFor(); refresh(); renderLog(); dayCard = { day: G.day, name: D().name, lines: G.day === 1 ? [G.daily ? `Daily Deal, ${G.daily}` : `Game #${G.seed}`, atmosLabel(atmosFor(G)), 'You owe Dishonest Harry $5,500 at 10% a day'] : ['Welcome back', atmosLabel(atmosFor(G))], t0: tNow }; Snd.play('thud'); setTimeout(() => { if (mode === 'game') showCrier(true); }, 900); }
+function begin() { loadDaily(); mode = 'game'; Q = []; pendingAt = 0; sel = 0; arriveT = tNow; uiFor(); refresh(); renderLog(); dayCard = { day: G.day, name: D().name, lines: G.day === 1 ? [G.daily ? `Daily Deal, ${G.daily}` : `Game #${G.seed}`, atmosLabel(atmosFor(G)), 'You owe Dishonest Harry $5,500 at 10% a day'] : ['Welcome back', atmosLabel(atmosFor(G))], t0: tNow }; Snd.play('thud'); setTimeout(() => { if (mode === 'game') showCrier(true); }, 900); }
 function openHelp() {
   openModal({
     title: 'How to play', wide: true,

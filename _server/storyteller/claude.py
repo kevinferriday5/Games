@@ -14,9 +14,10 @@ import urllib.request
 API_URL = "https://api.anthropic.com/v1/messages"
 SONNET = "claude-sonnet-5-5"
 HAIKU = "claude-haiku-5-5"
-# $ per million tokens: input, output, cache write (5 min), cache read
+# $ per million tokens: input, output, cache write (5 min), cache read. From platform.claude.com/docs pricing
+# (Dec 2026); Haiku 5.5's prices are for prompts under 100k tokens (over that: 0.50 / 2.50 / 0.625 / 0.05).
 PRICES = {"claude-sonnet-5-5": (2.0, 10.0, 2.5, 0.10), "claude-sonnet-5": (2.0, 10.0, 2.5, 0.20),
-          "claude-haiku-5-5": (1.0, 5.0, 1.25, 0.10)}
+          "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01)}
 FALLBACK_PRICE = (3.0, 15.0, 3.75, 0.30)
 
 _fake = {}         # app (or None = every app) -> fn(body) -> reply

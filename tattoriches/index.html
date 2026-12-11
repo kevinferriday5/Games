@@ -77,6 +77,7 @@ h1,h2,h3{font-family:"Arial Black","Arial Bold",Impact,sans-serif;letter-spacing
 .btn:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.6)}
 .btn.alt{background:#5a5246;color:var(--ink);box-shadow:0 3px 0 #2f2a23}
 .btn.grn{background:var(--grn);color:#0d2a10;box-shadow:0 3px 0 #2f7d36}
+.btn.gold{background:#f2c230;color:#2a1d00;box-shadow:0 3px 0 #9a7a10}
 .btn.red{background:var(--red);color:#fff;box-shadow:0 3px 0 #85251d}
 .btn.pink{background:var(--pink);color:#fff;box-shadow:0 3px 0 #9c2a5c}
 .btn.sm{padding:5px 10px;font-size:13px}
@@ -550,7 +551,10 @@ const RANKS=[
 
 /* ====================== UTILITIES ====================== */
 const $=s=>document.querySelector(s);
-const R=Math.random;
+let RF=Math.random;const R=()=>RF();   // the Daily Challenge reseeds RF at fixed points (seedR), so everyone gets the same day
+function hashStr(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function mulb(seed){let a=seed|0;return()=>{a=(a+0x6D2B79F5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
+function seedR(tag){RF=G&&G.daily?mulb(hashStr(G.seed+':'+tag)):Math.random}
 const rnd=(a,b)=>a+R()*(b-a);
 const ri=(a,b)=>Math.floor(rnd(a,b+1));
 const pick=a=>a[Math.floor(R()*a.length)];
@@ -568,7 +572,8 @@ const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},se
 const WDL=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
 const SLOTS=['Morning','Afternoon','Evening'];
 const wd=d=>(d+4)%7;            // day 1 is a Saturday (0 = Monday)
-const SAVE='tattoriches-save-v1';
+const SAVE='tattoriches-save-v1', SAVE_D='tattoriches-daily-v1';   // the Daily Challenge keeps its own save
+const saveKey=()=>G&&G.daily?SAVE_D:SAVE;
 
 /* ====================== SOUND ====================== */
 const Snd={ctx:null,muted:store.get('tattoriches.muted')==='1',
@@ -586,19 +591,34 @@ function toast(msg,cls){const d=document.createElement('div');d.className='toast
 
 /* ====================== STATE ====================== */
 let G=null, SCR='title', V=null, HG=null;
-function save(){if(G&&!G.over)store.set(SAVE,JSON.stringify(G))}
-function loadSave(){try{const s=JSON.parse(store.get(SAVE)||'null');if(s&&s.v===1&&!s.over)return s}catch(e){}return null}
+function save(){if(G&&!G.over)store.set(saveKey(),JSON.stringify(G))}
+function loadSave(daily){try{const s=JSON.parse(store.get(daily?SAVE_D:SAVE)||'null');if(s&&s.v===1&&!s.over&&(!daily||s.daily===ukDate()))return s}catch(e){}return null}
+const ukDate=()=>{try{return new Date().toLocaleDateString('en-CA',{timeZone:'Europe/London'})}catch(e){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}};
 function log(m){G.log.unshift(m);G.log.length=Math.min(G.log.length,40)}
 
-function newGame(name){
-  G={v:1,name:name||'Dave',day:1,slot:0,cash:200,rep:30,heat:0,van:0,gear:{},items:[],uid:1,fads:[],nextFad:null,leads:[],log:[],pending:[],flags:{},at:null,
+function newGame(name,daily){
+  G={v:1,name:name||'Dave',daily:daily||null,seed:daily?'tat-'+daily:null,day:1,slot:0,cash:200,rep:30,heat:0,van:0,gear:{},items:[],uid:1,fads:[],nextFad:null,leads:[],log:[],pending:[],flags:{},at:null,
      tvDone:false,over:false,submitted:false,stats:{bought:0,sold:0,spent:0,earned:0,gems:0,fakes:0,brk:0,best:null,tv:0,squints:0,auction:0},hist:[]};
-  const hot=addFad(true,null,ri(5,7));addFad(false,null,ri(4,6));schedNext();
-  G.firstHL=FAD_HOT[hot];
+  seedR('fads:0');const hot=addFad(true,null,ri(5,7));const cold=addFad(false,null,ri(4,6));schedNext();seedR('init');
+  G.firstHL=FAD_HOT[hot];if(G.daily){G.firstPk=['f1-'+hot+'-hot','f1-'+cold+'-cold'];loadDaily()}
   G.leads.push({day:3,tier:0,who:pick(CLEAR_NAMES[0]),exec:ri(0,2),done:false});
   log('You start with £200, a battered van and a dream.');
   SCR='hub';morning();
 }
+
+/* ====================== DAILY CHALLENGE WORDS ======================
+   The seed decides the fads, stalls, prices and who turns up; the KevArcade storyteller (Claude, at 5am) only writes
+   today's cast (new names, greetings and haggling lines for each roster slot, whose numbers stay the same) and the
+   paper's fad headlines, matched by id. Missing or different: the built-in words. Never changes the random draws. */
+let DAILY=null;const PAPER={blurb:''};
+function loadDaily(date,done){const want=date||(G&&G.daily);if(!want){DAILY=null;return done&&done()}if(DAILY&&DAILY.date===want)return done&&done();DAILY=null;
+  let fin=false;const end=()=>{if(!fin){fin=true;done&&done()}};setTimeout(end,2500);   // don't keep a player waiting long
+  fetch('/api/daily/tattoriches?date='+want,{cache:'no-store'}).then(r=>r.ok?r.json():null).then(p=>{if(p&&p.date===want&&(!G||!G.daily||G.daily===want)){DAILY=p;if(fin&&G&&SCR==='hub')render()}end()}).catch(end)}
+function dailyList(k){return G&&G.daily&&DAILY&&Array.isArray(DAILY[k])&&DAILY[k].length?DAILY[k]:null}
+function fadWords(id,def,head){const w=G&&G.daily&&DAILY&&DAILY.fads&&id&&DAILY.fads[id];if(!w||!w.head)return def;if(head)PAPER.blurb=w.blurb||'';return w.head}
+function dress(c){if(!G||!G.daily||!DAILY||!DAILY.cast||!c)return c;
+  const id=SELLERS.includes(c)?'s'+SELLERS.indexOf(c):CUSTOMERS.includes(c)?'c'+CUSTOMERS.indexOf(c):VOLUNTEERS.includes(c)?'v'+VOLUNTEERS.indexOf(c):null,w=id&&DAILY.cast[id];
+  if(!w||!w.n)return c;return Object.assign({},c,{n:w.n,hi:w.hi||c.hi,bye:w.bye||c.bye,about:w.about||'',say:{counter:w.counter,insult:w.insult,deal:w.deal}})}
 
 /* ====================== FADS & VALUES ====================== */
 function addFad(hot,cat,len,m){const used=G.fads.map(f=>f.cat);cat=cat||pick(Object.keys(CATS).filter(c=>!used.includes(c)));
@@ -706,15 +726,18 @@ function renderScreen(){const s=$('#screen');
   const f={title:scrTitle,hub:scrHub,boot:scrBoot,charity:scrCharity,clearance:scrClear,market:scrMarket,antique:scrAntique,auction:scrAuction,pub:scrPub,end:scrEnd}[SCR];
   s.innerHTML=f?f():'';}
 
-function scrTitle(){const sv=loadSave();
+function scrTitle(){const sv=loadSave(),svd=loadSave(true);
   return `<div class="title"><div class="van">🚐💨</div><div class="bigl">TAT TO RICHES<small>30 days. £200. One battered van.</small></div>
    <p class="blurb">Buy junk at car boots, charity shops and house clearances. Haggle like your life depends on it. Spot the hidden gems, dodge the fakes, and flog the lot at the market, the antique shop, online and under the auctioneer’s hammer. Make a fortune, or go down in history as a <b>Total Plonker</b>.</p>
    <div>Your name: <input id="pname" maxlength="14" value="${esc(store.get('tattoriches.name')||'Dave')}"></div>
    <div class="row" style="justify-content:center;margin-top:16px">
      <button class="btn" data-a="newgame" data-key="Enter">Start trading <kbd>Enter</kbd></button>
+     <button class="btn gold" data-a="daily" data-key="d">📅 Daily Challenge <kbd>D</kbd></button>
+     ${svd?`<button class="btn grn" data-a="contd">Carry on today’s Daily: day ${svd.day}</button>`:''}
      ${sv?`<button class="btn grn" data-a="cont" data-key="c">Carry on: ${esc(sv.name)}, day ${sv.day} <kbd>C</kbd></button>`:''}
      <button class="btn alt" data-a="help">How to play</button>${window.KGScores?'<button class="btn alt" data-a="scores">🏆 High scores</button>':''}</div>
-   <p class="small mut" style="margin-top:26px">Best played with a mouse and keyboard. The game saves itself every morning and every time you get back in the van.</p></div>`}
+   <p class="small mut" style="margin-top:14px">📅 <b>Daily Challenge:</b> everyone plays the same 30 days today: the same fads, the same stalls, the same characters and the same bargains, with its own high-score board.${(()=>{const b=dailyBest();return b?' Your best today: <b>'+money(b)+'</b>.':''})()}</p>
+   <p class="small mut" style="margin-top:12px">Best played with a mouse and keyboard. The game saves itself every morning and every time you get back in the van.</p></div>`}
 
 const LOCS=[
  {id:'boot',n:'Car Boot Sale',e:'🚗',d:'A muddy field behind the leisure centre. Weekends, morning and afternoon.',drive:1},
@@ -763,7 +786,7 @@ function icard(e,idx,tag){const it=e.it;const k=idx<9?`<span class="kk">${idx+1}
 
 /* ---------- car boot ---------- */
 function genBoot(){const aft=G.slot-1===1;let ns=aft?ri(3,4):ri(4,5);if(G.flags.rival)ns--;
-  const sellers=shuffle(SELLERS.slice()).slice(0,ns),items=[];
+  const sellers=shuffle(SELLERS.slice()).slice(0,ns).map(dress),items=[];
   sellers.forEach((s,si)=>{const k=ri(1,3)+(aft?0:1);for(let j=0;j<k;j++){const it=genItem({tiers:[.6,.34,.06,0,0,0],gem:.07,fake:.09,gemMax:5});
     const mood=chance(.12)?rnd(1.2,1.7):rnd(.45,1);items.push({it,s:si,ask:niceP(av(it)*mood*(G.flags.rival?1.25:1)),st:'open',r:rnd(-3,3),tries:0})}});
   return{type:'boot',sellers,items,squints:squintsBase(),aft}}
@@ -773,7 +796,7 @@ function scrBoot(){
   return vHead('🚗 Car Boot Sale',V.aft?'Afternoon. Half the stalls have packed up, but the ones left want rid of their stuff.':'Muddy field, bacon rolls, a man selling 400 identical phone chargers. Click an item to look closer, haggle or buy.',eyes())+stalls}
 
 /* ---------- charity ---------- */
-function genCharity(){const vol=pick(VOLUNTEERS),items=[];for(let j=0,n=ri(5,7);j<n;j++){const it=genItem({tiers:[.66,.31,.03,0,0,0],gem:.06,fake:.04,gemMax:4});
+function genCharity(){const vol=dress(pick(VOLUNTEERS)),items=[];for(let j=0,n=ri(5,7);j<n;j++){const it=genItem({tiers:[.66,.31,.03,0,0,0],gem:.06,fake:.04,gemMax:4});
   const rare=chance(.12);items.push({it,ask:niceP(av(it)*(rare?rnd(1.15,1.5):rnd(.3,.7))),st:'open',r:rnd(-3,3),tag:rare})}
   return{type:'charity',vol,items,squints:squintsBase(),cheeky:false}}
 function scrCharity(){return vHead('🛍️ Charity Shops','St Agnes Hospice, the Cat Rescue and the Donkey Sanctuary shop. Prices are fixed. Mostly.',eyes())+
@@ -849,7 +872,7 @@ function ensureFits(next){if(used()<=cap())return next();
 
 /* ---------- market ---------- */
 function genMarket(){const w=wd(G.day);const n=clamp(4+Math.floor(G.rep/25)+(w>=5?2:0)+(G.slot-1===0?1:0),3,10);
-  return{type:'market',queue:Array.from({length:n},()=>pick(CUSTOMERS)),cur:null,takings:0,sold:0}}
+  return{type:'market',queue:Array.from({length:n},()=>dress(pick(CUSTOMERS))),cur:null,takings:0,sold:0}}
 function nextCust(){V.cur=null;while(V.queue.length){const c=V.queue.shift();const st=stock();
     if(!st.length){V.queue=[];break}
     const ws=st.map(i=>(c.likes.includes(i.cat)?4:1)*fadM(i.cat)*(punterV(i)<=c.bud[1]*1.3?1:.12));
@@ -1014,25 +1037,26 @@ function drawHaggle(){const h=HG;if(!h)return;const buy=h.mode==='buy',it=h.item
   const inp=$('#hgIn'),rng=$('#hgR');
   inp.oninput=()=>{h.offer=Math.round(+inp.value||0);rng.value=h.offer};rng.oninput=()=>{h.offer=+rng.value;inp.value=h.offer}}
 function say(t){HG.lines.push({t})}
+function lines(k,def){const w=HG&&HG.who&&HG.who.say&&HG.who.say[k];return Array.isArray(w)&&w.length?w:typeof w==='string'&&w?[w]:def}
 function hgOffer(){const h=HG;if(!h||h.done)return;const buy=h.mode==='buy';const o=Math.round(+$('#hgIn').value||0);if(o<1)return;h.offer=o;
   if(buy&&o>G.cash){toast('You haven’t got that much!','bad');return}
   h.lines.push({me:1,t:(buy?'I’ll give you ':'I want ')+money(o)+'.'});
   if(buy){
     if(o>=h.counter)return hgDeal(h.counter);
-    if(o<h.min*.55){h.pat-=2;say(pick(INSULTS_BUY))}
+    if(o<h.min*.55){h.pat-=2;say(pick(lines('insult',INSULTS_BUY)))}
     else if(o>=h.min){if((h.counter-o)/h.ask<.07||chance((o-h.min)/Math.max(1,h.counter-h.min)*.45))return hgDeal(o);
-      h.counter=Math.max(h.min,Math.round(h.counter-(h.counter-o)*rnd(.35,.6)));if(h.counter<=o)return hgDeal(o);h.pat--;say(fmtP(pick(COUNTERS_BUY),h.counter))}
-    else{h.counter=Math.max(h.min,Math.round(h.counter-(h.counter-h.min)*rnd(.2,.45)));h.pat--;say(pick(['Nah. Not having that.','You’ll have to do better than that.','Pull the other one.'])+' '+fmtP(pick(COUNTERS_BUY),h.counter))}
+      h.counter=Math.max(h.min,Math.round(h.counter-(h.counter-o)*rnd(.35,.6)));if(h.counter<=o)return hgDeal(o);h.pat--;say(fmtP(pick(lines('counter',COUNTERS_BUY)),h.counter))}
+    else{h.counter=Math.max(h.min,Math.round(h.counter-(h.counter-h.min)*rnd(.2,.45)));h.pat--;say(pick(['Nah. Not having that.','You’ll have to do better than that.','Pull the other one.'])+' '+fmtP(pick(lines('counter',COUNTERS_BUY)),h.counter))}
   }else{
     if(o<=h.counter)return hgDeal(h.counter);
-    if(o>h.max*1.7){h.pat-=2;say(pick(INSULTS_SELL))}
+    if(o>h.max*1.7){h.pat-=2;say(pick(lines('insult',INSULTS_SELL)))}
     else if(o<=h.max){if((o-h.counter)/o<.07||chance((h.max-o)/Math.max(1,h.max-h.counter)*.45))return hgDeal(o);
-      h.counter=Math.min(h.max,Math.round(h.counter+(o-h.counter)*rnd(.35,.6)));if(h.counter>=o)return hgDeal(o);h.pat--;say(fmtP(pick(COUNTERS_SELL),h.counter))}
-    else{h.counter=Math.min(h.max,Math.round(h.counter+(h.max-h.counter)*rnd(.25,.5)));h.pat--;say(pick(['Steady on.','That’s a bit steep.','Ooh, I don’t know about that.'])+' '+fmtP(pick(COUNTERS_SELL),h.counter))}
+      h.counter=Math.min(h.max,Math.round(h.counter+(o-h.counter)*rnd(.35,.6)));if(h.counter>=o)return hgDeal(o);h.pat--;say(fmtP(pick(lines('counter',COUNTERS_SELL)),h.counter))}
+    else{h.counter=Math.min(h.max,Math.round(h.counter+(h.max-h.counter)*rnd(.25,.5)));h.pat--;say(pick(['Steady on.','That’s a bit steep.','Ooh, I don’t know about that.'])+' '+fmtP(pick(lines('counter',COUNTERS_SELL)),h.counter))}
   }
   if(h.pat<=0)return hgWalkOff();
   Snd.click();drawHaggle()}
-function hgDeal(p){const h=HG;h.done=true;const cb=h.onDeal;toast(`${esc(h.who.n)}: “${esc(pick(ACCEPTS))}”`,'good');closeModal();cb(p)}
+function hgDeal(p){const h=HG;h.done=true;const cb=h.onDeal;toast(`${esc(h.who.n)}: “${esc(pick(lines('deal',ACCEPTS)))}”`,'good');closeModal();cb(p)}
 function hgWalkOff(){const h=HG;h.done=true;Snd.bad();toast(`${esc(h.who.n)}: “${esc(h.who.bye||pick(['Forget it.','Not interested any more.','I’ve gone off it.']))}”`,'bad');const cb=h.onWalk;closeModal();cb&&cb()}
 function hgBanter(){const h=HG;if(!h||h.done||h.banters>=2)return;h.banters++;const ok=h.needle>=h.zone[0]&&h.needle<=h.zone[1];
   h.lines.push({me:1,t:pick(h.mode==='buy'?BANTER_BUY:BANTER_SELL)});
@@ -1107,12 +1131,12 @@ function travel(id){const[ok,why]=locStatus(id);if(!ok){toast(esc(why),'bad');re
   if(G.cash<fuel+fee&&!selling){toast(fuel?'Not enough cash for diesel! Go somewhere you can sell (you can drive there on fumes), or list something on FleaBay.':'You can’t afford it.','bad');return}
   if(G.cash<fuel+fee)toast('Running on fumes. Steve’s garage puts the diesel on your tab.','bad');
   const go=()=>{G.cash-=fuel+fee;G.slot++;G.at=id;enter(id);save()};
-  if(fuel&&chance(VANS[G.van].brk))breakdown(go);else go()}
+  seedR('drive:'+G.day+':'+G.slot);if(fuel&&chance(VANS[G.van].brk))breakdown(go);else go()}
 function breakdown(go){G.stats.brk++;Snd.honk();const cost=niceP(ri(40,110)*(1+G.van*.6));
   ev('🧑‍🔧','The van’s conked out!',`A bang, a cough, a cloud of black smoke. Spanner Steve turns up, sucks his teeth and says: “${pick(['Your big end’s gone. And your little end. All the ends, really.','It’s the alternator. Or the fan belt. Or a ghost.','I’ve seen worse. Not on a road, mind.'])}” He wants <b>${money(cost)}</b> to fix it now. Otherwise he tows you home and you lose the rest of the day.`,null,
    [{l:`Pay ${money(cost)}`,cls:'grn',dis:G.cash<cost,f:()=>{G.cash-=cost;log(`Van broke down. Steve charged ${money(cost)}.`);setTimeout(go,0)}},
     {l:'Get towed home (lose the day)',cls:'red',f:()=>{log('Van broke down. Towed home. Day over.');G.slot=3;setTimeout(endDay,0)}}],true)}
-function enter(id){SCR=id;
+function enter(id){SCR=id;seedR(G.day+':'+G.slot+':'+id);
   if(id==='boot')V=genBoot();
   else if(id==='charity'){V=genCharity();G.flags.charityDone=true}
   else if(id==='clearance'){V=genClear(leadToday());V.L.done=true}
@@ -1124,7 +1148,7 @@ function enter(id){SCR=id;
 function leave(){if(V&&V.lock)return;clearTimeout(V&&V.timer);G.at=null;V=null;SCR='hub';if(G.slot>=3){render();endDay();return}save();render()}
 
 /* ====================== DAY CYCLE ====================== */
-function endDay(){if(!G||G.over)return;const d=G.day,lines=[];
+function endDay(){if(!G||G.over)return;const d=G.day,lines=[];seedR('night:'+d);
   G.items.filter(i=>i.where==='listed'&&i.ends<=d).forEach(it=>{
     if(it.hot&&chance(.2)){removeItem(it);G.heat=Math.min(100,G.heat+20);lines.push(`💻🚔 The FleaBay buyer for your ${nm(it)} was an undercover copper. Item seized. Police heat +20.`);return}
     if(chance(.12)){it.where='stock';lines.push(`💻 No bids on your ${nm(it)}. Not even from your mum. It’s back in the van.`);return}
@@ -1143,11 +1167,12 @@ function endDay(){if(!G||G.over)return;const d=G.day,lines=[];
    <div class="kv" style="margin-top:12px"><span>Cash</span><b>${money(G.cash)}</b><span>Worth (est.)</span><b>${money(worthEst())}</b></div>
    <div class="acts"><button class="btn" data-key="Enter" id="slp">${G.day>30?'The final reckoning…':'Get some kip'} <kbd>Enter</kbd></button></div>`;
   const m=openModal(html,'',{onClose:()=>{G.day>30?finish():morning()}});m.querySelector('#slp').onclick=()=>closeModal();render()}
-function morning(){G.flags={};const news=[];let hl=null;
-  if(G.firstHL){hl=G.firstHL;delete G.firstHL}
-  G.fads=G.fads.filter(f=>{if(f.until<G.day){news.push(`The ${CATS[f.cat].n.toLowerCase()} ${f.m>1?'craze':'slump'} is over. Prices are back to normal.`);return false}return true});
-  if(G.nextFad&&G.day>=G.nextFad.start){const f=G.nextFad;addFad(f.hot,f.cat);hl=(f.hot?FAD_HOT:FAD_COLD)[f.cat];schedNext()}
-  if(!G.fads.some(f=>f.m>1)){const c=addFad(true);if(!hl)hl=FAD_HOT[c];else news.push(FAD_HOT[c])}
+function morning(){G.flags={};const news=[];let hl=null;seedR('fads:'+G.day);PAPER.blurb='';
+  if(G.firstHL){hl=fadWords(G.firstPk&&G.firstPk[0],G.firstHL,true);if(G.firstPk)news.push(fadWords(G.firstPk[1],FAD_COLD[G.firstPk[1].split('-')[1]]));delete G.firstHL;delete G.firstPk}
+  G.fads=G.fads.filter(f=>{if(f.until<G.day){news.push(fadWords('o'+G.day+'-'+f.cat,`The ${CATS[f.cat].n.toLowerCase()} ${f.m>1?'craze':'slump'} is over. Prices are back to normal.`));return false}return true});
+  if(G.nextFad&&G.day>=G.nextFad.start){const f=G.nextFad;addFad(f.hot,f.cat);hl=fadWords('f'+G.day+'-'+f.cat+'-'+(f.hot?'hot':'cold'),(f.hot?FAD_HOT:FAD_COLD)[f.cat],true);schedNext()}
+  if(!G.fads.some(f=>f.m>1)){const c=addFad(true),w=fadWords('f'+G.day+'-'+c+'-hot',FAD_HOT[c],!hl);if(!hl)hl=w;else news.push(w)}
+  seedR('morning:'+G.day);
   G.leads=G.leads.filter(l=>l.day>=G.day);genLead(news,false);
   const lt=leadToday();if(lt&&!lt.done)news.push(`📞 Reminder: the ${lt.who} clearance is today.`);
   G.pending=G.pending.filter(p=>{if(p.day<=G.day){G.rep=Math.max(0,G.rep-5);news.push(`😠 Someone who bought your “${p.n}” has found out it’s a fake. They’re telling everyone. Reputation −5.`);return false}return true});
@@ -1160,11 +1185,11 @@ function genLead(news,force){const p=.36+(G.gear.phone?.25:0);if(!force&&!chance
   const c=G.cash,w=[1,1.1,c>900?.8:.12,c>6000?.6:c>2500?.2:.02];if(G.day<4){w[2]*=.3;w[3]=0}const tier=wpick(w);
   const L={day,tier,who:pick(CLEAR_NAMES[tier]),exec:tier===3?3:ri(0,2),done:false};G.leads.push(L);
   news&&news.push(`📞 Phone message: a ${CLEAR_TIERS[tier].n.toLowerCase()} clearance for ${L.who}, ${dayName(day)}.`);return L}
-function paper(hl,news,next){const filler=shuffle(FILLER_HL.slice());
+function paper(hl,news,next){const filler=shuffle(FILLER_HL.slice());const fl=dailyList('fillers');if(fl){filler[0]=fl[G.day%fl.length];filler[1]=fl[(G.day+1)%fl.length]}
   const m=openModal(`<div class="mast"><b>THE DAILY GRUMBLE</b><small>Britain’s Most Moaned-About Newspaper · 40p</small></div>
    <div class="dateline"><span>${WDL[wd(G.day)]}, day ${G.day} of 30</span><span>Weather: ${pick(['drizzle','mizzle','grey','sunny spells (two)','blowy','“close”'])}</span></div>
    <div class="hl">${esc(hl||filler[0])}</div>
-   <p>${hl?'Dealers across the region are rubbing their hands. Or wringing them, depending what’s in their lock-up.':'In other news, nothing happened, and it happened slowly.'}</p>
+   <p>${hl?(PAPER.blurb?esc(PAPER.blurb):'Dealers across the region are rubbing their hands. Or wringing them, depending what’s in their lock-up.'):'In other news, nothing happened, and it happened slowly.'}</p>
    <div class="col">${news.map(n=>`<p>• ${esc(n)}</p>`).join('')}<p><b>${esc(filler[1])}</b></p><p>${esc(pick(TICKER))}.</p></div>
    <div class="acts"><button class="btn alt" data-key="Enter" id="ppX">Fold it up <kbd>Enter</kbd></button></div>`,'paper wide',{onClose:next});m.querySelector('#ppX').onclick=()=>closeModal()}
 function checkRaid(){const hot=G.items.filter(i=>i.hot);if(!hot.length||!chance(G.heat/110))return null;
@@ -1216,9 +1241,11 @@ function tvEvent(next){G.tvDone=true;
 
 /* ====================== THE END ====================== */
 function rankFor(w){let r=RANKS[0];RANKS.forEach(x=>{if(w>=x[0])r=x});return r}
-function finish(){G.over=true;G.day=30;store.del(SAVE);SCR='end';V=null;render();
-  const w=Math.round(worthTrue());
-  if(window.KGScores&&!G.submitted&&w>0){G.submitted=true;setTimeout(()=>KGScores.submit('tattoriches','networth',w,{rank:rankFor(w)[1],gems:G.stats.gems}),1400)}}
+function finish(){G.over=true;G.day=30;store.del(saveKey());SCR='end';V=null;render();
+  const w=Math.round(worthTrue()),meta={rank:rankFor(w)[1],gems:G.stats.gems},daily=G.daily;
+  if(daily){meta.daily=daily;if(w>(dailyBest()||-Infinity))store.set('tattoriches-daily-best',JSON.stringify({date:daily,w}))}
+  if(window.KGScores&&!G.submitted&&w>0){G.submitted=true;setTimeout(()=>{KGScores.submit('tattoriches','networth',w,meta);if(daily)KGScores.submit('tattoriches','daily-'+daily,w,meta)},1400)}}
+function dailyBest(){try{const b=JSON.parse(store.get('tattoriches-daily-best')||'null');return b&&b.date===ukDate()?b.w:null}catch(e){return null}}
 function scrEnd(){const w=Math.round(worthTrue()),rk=rankFor(w);
   const stockT=G.items.reduce((a,i)=>a+tv(i)*.8*(i.hot?.5:1),0);
   const missed=G.items.filter(i=>i.kind==='gem'&&!i.known),fakes=G.items.filter(i=>i.kind==='fake'&&!i.known);
@@ -1232,16 +1259,20 @@ function scrEnd(){const w=Math.round(worthTrue()),rk=rankFor(w);
      ${missed.map(i=>`<div class="note gem">💎 You never noticed: that “${esc(i.appN)}” in the van was a <b>${esc(i.trueN)}</b>!</div>`).join('')}
      ${fakes.map(i=>`<div class="note fake">❌ That “${esc(i.appN)}” you were saving? Fake.</div>`).join('')}</div>
    <div class="sbox"><h3>The ladder</h3><ul class="ladder">${RANKS.slice().reverse().map(r=>`<li class="${r===rk?'me':''}"><span>${r[1]}</span><span>${r[0]===-Infinity?'':money(r[0])}</span></li>`).join('')}</ul></div></div>
-   <div class="row" style="justify-content:center;margin-top:18px"><button class="btn" data-a="again" data-key="Enter">Have another go <kbd>Enter</kbd></button>${window.KGScores?'<button class="btn alt" data-a="scores">🏆 High scores</button>':''}</div></div>`}
+   <div class="row" style="justify-content:center;margin-top:18px"><button class="btn" data-a="again" data-key="Enter">Have another go <kbd>Enter</kbd></button>${window.KGScores?'<button class="btn alt" data-a="scores">🏆 High scores</button>':''}${window.KGScores&&G.daily?'<button class="btn alt" data-a="dscores">📅 Today’s Daily board</button>':''}</div></div>`}
 function showScores(){if(window.KGScores)KGScores.show('tattoriches','networth',{title:'Tat to Riches: the richest dealers',sub:'Best net worth after 30 days. Each player’s best counts.',label:'Net worth',
   fmt:s=>'£'+Math.round(s).toLocaleString('en-GB'),extra:r=>r.meta&&r.meta.rank?'· '+r.meta.rank:''})}
 
 /* ====================== INPUT ====================== */
 const ACT={
- help:()=>helpPanel(), scores:()=>showScores(),
+ help:()=>helpPanel(), scores:()=>showScores(), dscores:()=>{if(window.KGScores&&G&&G.daily)KGScores.show('tattoriches','daily-'+G.daily,{title:'Daily Challenge: '+G.daily,sub:'Everyone played the same 30 days. Each player’s best counts.',label:'Net worth',fmt:s=>'£'+Math.round(s).toLocaleString('en-GB'),extra:r=>r.meta&&r.meta.rank?'· '+r.meta.rank:''})},
  sound:()=>{Snd.muted=!Snd.muted;store.set('tattoriches.muted',Snd.muted?'1':'0');renderTop()},
  newgame:()=>{const n=($('#pname')&&$('#pname').value.trim())||'Dave';store.set('tattoriches.name',n);
    if(loadSave()){ev('⚠️','Start again?','You’ve got a game on the go. Starting a new one wipes it.',null,[{l:'Start fresh',cls:'red',f:()=>setTimeout(()=>newGame(n),0)},{l:'Keep my old one'}])}else newGame(n)},
+ daily:()=>{const n=($('#pname')&&$('#pname').value.trim())||'Dave';store.set('tattoriches.name',n);const d=ukDate();
+   const go=()=>loadDaily(d,()=>newGame(n,d));   // fetch today's words first, so day 1's paper has them
+   if(loadSave(true)){ev('⚠️','Start today’s again?','You’ve got today’s Daily on the go. Starting again wipes it.',null,[{l:'Start again',cls:'red',f:()=>setTimeout(go,0)},{l:'Keep it'}])}else go()},
+ contd:()=>{const s=loadSave(true);if(!s)return;G=s;V=null;SCR='hub';seedR('load:'+G.day+':'+G.slot);loadDaily();if(G.at){G.at=null;if(G.slot>=3){render();endDay();return}}setTicker();render()},
  cont:()=>{const s=loadSave();if(!s)return;G=s;V=null;SCR='hub';if(G.at){G.at=null;if(G.slot>=3){render();endDay();return}}setTicker();render()},
  again:()=>{G=null;SCR='title';render()},
  go:v=>travel(v), leave:()=>leave(), home:()=>{ev('🏠','Call it a day?',`You’ve still got ${3-G.slot} part${3-G.slot===1?'':'s'} of the day left.`,null,[{l:'Yes, home time',cls:'red',f:()=>setTimeout(endDay,0)},{l:'No, keep going'}])},
@@ -1252,7 +1283,7 @@ const ACT={
    openHaggle({mode:'buy',who:V.exec,item:null,label:'The whole lot',ask:V.ask,flex:V.exec.flex,pat,onDeal:p=>{V.ask=p;if(!buyLot(p))render()},onWalk:()=>{V.L.done=true;leave()},onCancel:()=>render()})},
  mkAccept:()=>{const c=V.cur;marketSell(c.it,c.open);nextCust();render()},
  mkNo:()=>{nextCust();render()},
- mkHaggle:()=>{const c=V.cur;openHaggle({mode:'sell',who:{n:c.c.n,e:c.c.e},item:c.it,label:nm(c.it),open:c.open,max:c.max,guide:guide(c.it),pat:3,
+ mkHaggle:()=>{const c=V.cur;openHaggle({mode:'sell',who:{n:c.c.n,e:c.c.e,say:c.c.say},item:c.it,label:nm(c.it),open:c.open,max:c.max,guide:guide(c.it),pat:3,
    onDeal:p=>{marketSell(c.it,p);nextCust();render()},onWalk:()=>{toast(`${esc(c.c.n)} wanders off to look at socks.`);nextCust();render()}})},
  anSell:v=>{const it=G.items.find(i=>i.id===+v);const o=antiqueOffer(it);if(o.no)return;sellItem(it,o.p,'Crispin’s');Snd.ching();toast(`Crispin: “${esc(pick(['A pleasure. Mostly mine.','Splendid. Do close the door on your way out.','Done. Now, shoo.']))}” +${money(o.p)}`,'good');save();render()},
  anVal:v=>{const it=G.items.find(i=>i.id===+v);if(G.cash<10)return;G.cash-=10;reveal(it);

@@ -65,6 +65,11 @@ body.tdot{background:#008080}
 .logo .l3{font-family:"Comic Sans MS","Comic Sans",cursive;font-size:56px;font-weight:bold;background:linear-gradient(90deg,#ff3b3b,#ffb400,#f4ff3b,#3bff6b,#3bc8ff,#b13bff);-webkit-background-clip:text;background-clip:text;color:transparent;transform:rotate(-3deg);display:inline-block}
 .tagline{font-size:18px;color:#cfc8d8;margin:16px 0 0}
 .eras{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin:30px 0 22px}
+.era-card.daily{grid-column:1/-1}
+.era-card.daily .ec{flex-direction:row;align-items:center;flex-wrap:wrap;gap:6px 18px}
+.era-card.daily h3{flex:0 0 auto}
+.era-card.daily p{flex:1 1 320px;margin:0}
+.era-card.daily .dtag{font-family:var(--font-num);font-size:12px;letter-spacing:.08em;padding:3px 8px;border-radius:4px;background:var(--accent);color:var(--bg,#000)}
 .era-card{text-align:left;border:1px solid var(--border);background:var(--panel);color:var(--ink);font-family:var(--font-body);cursor:pointer;transition:transform .15s,box-shadow .15s;display:flex;flex-direction:column;padding:0;border-radius:var(--radius);font-size:14px}
 .era-card:hover{transform:translateY(-6px) rotate(-.4deg)}
 .era-card.t20s{background:repeating-conic-gradient(from 0deg at 50% 120%,rgba(216,173,74,.06) 0 3deg,transparent 3deg 9deg),var(--panel);box-shadow:inset 0 0 0 4px var(--panel),inset 0 0 0 5px rgba(216,173,74,.5)}
@@ -381,12 +386,15 @@ dl.rows dd{margin:0;text-align:right;font-family:var(--font-num)}
    BULLS, BEARS & BAD IDEAS: a comedic stock market game
    ===================================================================== */
 const $ = (q, el = document) => el.querySelector(q);
-const rand = (a, b) => a + Math.random() * (b - a);
+let RNG = Math.random;     // Daily Challenge: a seeded stream per trading tick (see doTick), otherwise Math.random
+function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulb(seed) { let a = seed | 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const rand = (a, b) => a + RNG() * (b - a);
 const randi = (a, b) => Math.floor(rand(a, b + 1));
-const pick = a => a[Math.floor(Math.random() * a.length)];
+const pick = a => a[Math.floor(RNG() * a.length)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-function randn() { let u = 0, v = 0; while (!u) u = Math.random(); while (!v) v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(RNG() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function randn() { let u = 0, v = 0; while (!u) u = RNG(); while (!v) v = RNG(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function money(v, dec) {
   const neg = v < 0; v = Math.abs(v);
@@ -686,8 +694,9 @@ let G = null;
 let COL = {};
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) { } } };
 
-function newGame(id) {
+function newGame(id, daily) {
   const E = ERAS[id];
+  if (daily) RNG = mulb(hashStr('bbbi-' + daily + ':init'));
   G = {
     E, day: 0, tick: 0, abs: 0, speed: 0, paused: false, started: false, over: false, acc: 0,
     cash: START, loan: 0, heat: 0, frozen: 0, record: false, nid: 0,
@@ -699,6 +708,85 @@ function newGame(id) {
   };
   G.stocks.forEach(s => { if (s.scam) { const d = randi(s.scam[0], s.scam[1]); s.collapseDay = d; schedule(d * T + randi(3, 20), () => collapse(s)); } });
   for (const [d, sp] of Object.entries(E.special)) (sp.news || []).forEach(([t, txt, al]) => schedule(+d * T + t, () => addNews(al ? 'break' : 'macro', txt, { big: !!al, alarm: !!al })));
+  if (daily) { G.daily = daily; G.seed = 'bbbi-' + daily; G.script = dailyScript(G.seed, E); RNG = Math.random; loadDaily(daily); }
+}
+/* ---------------- Daily Challenge ----------------
+   Everyone gets the same era (picked from the date), the same prices and the same news on the same tick: every market
+   draw comes from a stream seeded by the date and tick (doTick), the news comes from dailyScript() instead of
+   maybeNews(), and the insider's tip comes true (or not) whether you pay for it or not. Only your own luck with the
+   investigators stays random. The words can come from the KevArcade storyteller (Claude writes them at 5am for the
+   script's event ids; the server runs a Python copy of dailyScript); missing words fall back to the built-in lines. */
+const dailyEra = date => Object.keys(ERAS)[hashStr('bbbi:' + date) % Object.keys(ERAS).length];
+const ukDate = () => { try { return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }); } catch (e) { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; } };
+function dailyScript(seed, E) {
+  const out = {}, n = E.companies.length, ntip = E.tipSources.length; let warnLeft = E.warnings.length;
+  for (let d = 0; d < DAYS; d++) for (let k = 0; k < T; k++) {
+    const r = mulb(hashStr(seed + ':n:' + d + ':' + k));
+    if (r() > 0.21) continue;
+    const w = r(), x = r(), a = r(), b = r(), u = r(), v = r(), m = r(), z = r();
+    const ev = { id: d + '-' + k, d, k, s: Math.floor(a * n), u, v, m, src: Math.floor(z * ntip) };
+    ev.o = (ev.s + 1 + Math.floor(b * (n - 1))) % n;
+    if (d >= E.warnDays[0] && d <= E.warnDays[1] && warnLeft > 0 && w < 0.14) { ev.kind = 'warn'; ev.wi = E.warnings.length - warnLeft; warnLeft--; }
+    else ev.kind = x < 0.36 ? 'co' : x < 0.56 ? 'rum' : x < 0.71 ? 'tip' : x < 0.80 ? 'mac' : 'fluff';
+    out[ev.id] = ev;
+  }
+  return out;
+}
+let DAILY = null;
+function loadDaily(date) {
+  DAILY = null;
+  fetch('/api/daily/bullsbears?date=' + date, { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(p => { if (p && G && G.daily === date && p.date === date) DAILY = p; }).catch(() => { });
+}
+function words(ev) {   // the storyteller's words for this event, only if it's about the same thing
+  const w = DAILY && DAILY.era === G.E.id && DAILY.events && DAILY.events[hashStr(G.seed + '|' + ev.id).toString(36)];
+  return w && w.kind === ev.kind && w.s === ev.s ? w : null;
+}
+function scriptedNews() {
+  const ev = G.script[G.day + '-' + G.tick]; if (!ev) return;
+  const E = G.E, s = G.stocks[ev.s], o = G.stocks[ev.o], W = words(ev), at = (list, r) => list[Math.floor(r * list.length)];
+  if (ev.kind === 'warn') { addNews('warn', (W && W.up) || E.warnings[ev.wi % E.warnings.length]); effect('MKT', -rand(.002, .006), 4); return; }
+  if (ev.kind === 'fluff') { addNews('fluff', (W && W.up) || at(E.fluff, ev.m)); return; }
+  if (ev.kind === 'mac') {
+    const good = ev.u < 0.5 + moodBias();
+    effect('MKT', (good ? 1 : -1) * rand(.008, .022), randi(4, 8));
+    addNews('macro', (W && (good ? W.up : W.down)) || at(good ? E.macroGood : E.macroBad, ev.m), { dir: good ? 1 : -1 }); return;
+  }
+  if (s.dead) return;
+  if (ev.kind === 'co') {
+    let pGood = 0.52 + moodBias(); if (s.scam && !s.collapsed) pGood += 0.2; if (s.drift < 0) pGood -= 0.15;
+    const good = ev.u < pGood;
+    const txt = (W && (good ? W.up : W.down)) || (ev.v < 0.6 ? at(good ? s.good : s.bad, ev.m) : fill(at(good ? E.good : E.bad, ev.m), s));
+    effect(s.sym, (good ? 1 : -1) * rand(.035, .12) * Math.sqrt(s.hype), randi(3, 6));
+    addNews('news', txt, { sym: s.sym, dir: good ? 1 : -1 }); return;
+  }
+  if (ev.kind === 'rum') {
+    const d = ev.u < 0.5 ? 1 : -1, truth = ev.v < 0.5, pool = E.rumours.filter(r => r.d === d), R = at(pool.length ? pool : E.rumours, ev.m);
+    effect(s.sym, d * rand(.02, .06) * s.hype, randi(3, 5));
+    const n = addNews('rumour', (W && W.up) || fill(R.t, s, o), { sym: s.sym });
+    schedule(G.abs + randi(Math.round(T * 0.7), Math.round(T * 2.2)), () => {
+      if (s.dead) return;
+      if (truth) effect(s.sym, d * rand(.07, .17) * s.hype, randi(3, 6)); else effect(s.sym, -d * rand(.04, .09) * s.hype, randi(3, 6));
+      n.result = truth ? 'right' : 'wrong'; G.newsDirty = true;
+      addNews('result', (W && W.down) || fill(truth ? R.y : R.n, s, o), { sym: s.sym, dir: truth ? d : -d });
+    });
+    return;
+  }
+  if (ev.kind === 'tip') {
+    const src = E.tipSources[ev.src];
+    if (s.scam && !s.collapsed) {
+      const n = addNews('tip', `TIP from ${src.n}: “BUY ${s.sym}! ${(W && W.up) || at(E.quips, ev.m)}”`, { sym: s.sym });
+      effect(s.sym, rand(.06, .11), 6);
+      schedule(G.abs + randi(8, 20), () => { if (!s.dead) effect(s.sym, rand(.05, .09), 6); });
+      schedule(G.abs + randi(T + 8, T * 2 + 10), () => { if (s.dead) return; effect(s.sym, -rand(.25, .4), 6); n.result = 'wrong'; G.newsDirty = true; });
+      return;
+    }
+    const dir = ev.u < 0.6 + moodBias() ? 1 : -1, truth = ev.v < src.r;
+    const verb = dir > 0 ? (ev.m < 0.67 ? 'BUY' : 'LOAD UP ON') : ['DUMP', 'SHORT', 'SELL'][Math.floor(ev.m * 3)];
+    const n = addNews('tip', `TIP from ${src.n}: “${verb} ${s.sym}! ${(W && (dir > 0 ? W.up : W.down)) || at(E.quips, ev.m)}”`, { sym: s.sym });
+    const when = G.abs + randi(3, 22);
+    schedule(when, () => { if (s.dead) return; if (truth) effect(s.sym, dir * rand(.08, .16), randi(8, 14)); else effect(s.sym, -dir * rand(.03, .07), randi(6, 10)); });
+    schedule(when + 14, () => { n.result = truth ? 'right' : 'wrong'; G.newsDirty = true; });
+  }
 }
 function schedule(at, fn) { G.sched.push({ at, fn }); }
 function runScheduled() {
@@ -735,6 +823,10 @@ function timeFor(tick) { const mins = 9 * 60 + 30 + tick * 15; const h = Math.fl
    SIMULATION
    ===================================================================== */
 function doTick() {
+  if (G.daily) RNG = mulb(hashStr(G.seed + ':t:' + G.abs));
+  try { tick(); } finally { RNG = Math.random; }
+}
+function tick() {
   if (G.tick === 0) dayOpen();
   runScheduled();
   if (G.over) return;
@@ -767,7 +859,7 @@ function dayOpen() {
   for (const s of G.stocks) { s.open = s.price; s.mom = s.mom * 0.8 + randn() * 0.004 * s.hype; }
   G.dayStartNW = netWorth();
   AU.bell();
-  if (G.day >= G.nextCall && !G.callPending && G.frozen <= 0) { G.callPending = true; schedule(G.abs + randi(2, 14), phoneCall); }
+  if (G.day >= G.nextCall && !G.callPending && (G.frozen <= 0 || G.daily)) { G.callPending = true; schedule(G.abs + randi(2, 14), phoneCall); }
   tickerPush({ type: 'quote', html: alive().map(s => { const c = s.price / s.hist[Math.max(0, s.hist.length - 1 - T)] - 1; return `${s.sym} ${px(s.price)} <span class="${c >= 0 ? 'u' : 'd'}">${c >= 0 ? '▲' : '▼'}${Math.abs(c * 100).toFixed(1)}</span>`; }).join(' &nbsp; ') });
   if (G.day === 0) toast('🔔 The opening bell rings. Good luck. You’ll need it.', 'info');
 }
@@ -822,12 +914,13 @@ function addNews(type, text, opt = {}) {
   return n;
 }
 function maybeNews() {
-  if (Math.random() > 0.21) return;
+  if (G.daily) return scriptedNews();
+  if (RNG() > 0.21) return;
   const E = G.E;
-  if (G.day >= E.warnDays[0] && G.day <= E.warnDays[1] && G.warnPool.length && Math.random() < 0.14) {
+  if (G.day >= E.warnDays[0] && G.day <= E.warnDays[1] && G.warnPool.length && RNG() < 0.14) {
     addNews('warn', G.warnPool.pop()); effect('MKT', -rand(.002, .006), 4); return;
   }
-  const r = Math.random();
+  const r = RNG();
   if (r < 0.36) companyNews(); else if (r < 0.56) rumourNews(); else if (r < 0.71) tipNews(); else if (r < 0.80) macroNews(); else fluffNews();
 }
 function companyNews(s, forceDir, mag) {
@@ -835,8 +928,8 @@ function companyNews(s, forceDir, mag) {
   let pGood = 0.52 + moodBias();
   if (s.scam && !s.collapsed) pGood += 0.2;
   if (s.drift < 0) pGood -= 0.15;
-  const good = forceDir ? forceDir > 0 : Math.random() < pGood;
-  const txt = Math.random() < 0.6 ? pick(good ? s.good : s.bad) : fill(pick(good ? G.E.good : G.E.bad), s);
+  const good = forceDir ? forceDir > 0 : RNG() < pGood;
+  const txt = RNG() < 0.6 ? pick(good ? s.good : s.bad) : fill(pick(good ? G.E.good : G.E.bad), s);
   const m = mag || rand(.035, .12) * Math.sqrt(s.hype);
   effect(s.sym, (good ? 1 : -1) * m, randi(3, 6));
   return addNews(forceDir ? 'break' : 'news', txt, { sym: s.sym, dir: good ? 1 : -1, big: !!forceDir });
@@ -844,7 +937,7 @@ function companyNews(s, forceDir, mag) {
 function rumourNews() {
   const list = alive(); if (list.length < 2) return;
   const s = pick(list); let o = pick(list); while (o === s) o = pick(list);
-  const R = pick(G.E.rumours), truth = Math.random() < 0.5;
+  const R = pick(G.E.rumours), truth = RNG() < 0.5;
   effect(s.sym, R.d * rand(.02, .06) * s.hype, randi(3, 5));
   const n = addNews('rumour', fill(R.t, s, o), { sym: s.sym });
   schedule(G.abs + randi(Math.round(T * 0.7), Math.round(T * 2.2)), () => {
@@ -865,8 +958,8 @@ function tipNews() {
     schedule(G.abs + randi(T + 8, T * 2 + 10), () => { if (s.dead) return; effect(s.sym, -rand(.25, .4), 6); n.result = 'wrong'; G.newsDirty = true; });
     return;
   }
-  const dir = Math.random() < 0.6 + moodBias() ? 1 : -1;
-  const truth = Math.random() < src.r;
+  const dir = RNG() < 0.6 + moodBias() ? 1 : -1;
+  const truth = RNG() < src.r;
   const verb = dir > 0 ? pick(['BUY', 'BUY', 'LOAD UP ON']) : pick(['DUMP', 'SHORT', 'SELL']);
   const n = addNews('tip', `TIP from ${src.n}: “${verb} ${s.sym}! ${pick(E.quips)}”`, { sym: s.sym });
   const at = G.abs + randi(3, 22);
@@ -874,7 +967,7 @@ function tipNews() {
   schedule(at + 14, () => { n.result = truth ? 'right' : 'wrong'; G.newsDirty = true; });
 }
 function macroNews() {
-  const good = Math.random() < 0.5 + moodBias();
+  const good = RNG() < 0.5 + moodBias();
   effect('MKT', (good ? 1 : -1) * rand(.008, .022), randi(4, 8));
   addNews('macro', pick(good ? G.E.macroGood : G.E.macroBad), { dir: good ? 1 : -1 });
 }
@@ -991,32 +1084,36 @@ function marginCall() {
 }
 function phoneCall() {
   G.callPending = false; G.nextCall = G.day + randi(4, 8);
-  if (G.over || G.frozen > 0) return;
+  if (G.over || (G.frozen > 0 && !G.daily)) return;
   const E = G.E, C = E.contact, list = alive(); if (!list.length) return;
   const s = pick(list);
   const days = randi(1, 2);
-  let dir = Math.random() < 0.55 + moodBias() ? 1 : -1;
-  for (let k = 1; k <= days + 1; k++) if (plan(G.day + k).crash) dir = Math.random() < 0.75 ? -1 : dir;
+  let dir = RNG() < 0.55 + moodBias() ? 1 : -1;
+  for (let k = 1; k <= days + 1; k++) if (plan(G.day + k).crash) dir = RNG() < 0.75 ? -1 : dir;
   if (s.scam && !s.collapsed && s.collapseDay - G.day <= days + 1) dir = -1;
-  const truth = Math.random() < 0.82;
+  const truth = RNG() < 0.82;
+  const at = G.abs + days * T + randi(-6, 4), hello = pick(C.hello), mag = rand(.15, .3) * Math.sqrt(s.hype);
+  let callNews = null;
+  const happen = () => schedule(at, () => {
+    if (s.dead) return;
+    if (truth) companyNews(s, dir, mag);
+    if (callNews) { callNews.result = truth ? 'right' : 'wrong'; G.newsDirty = true; }
+  });
+  if (G.daily) happen();          // the same for every player, whatever they do with the call
+  if (G.frozen > 0) return;
   const nw = Math.max(0, netWorth());
   const fee = Math.max(200, Math.round(nw * 0.03 / 50) * 50);
   AU.ring();
   modal({ cls: 'call', icon: C.icon, ring: true, title: C.ring,
-    body: `<p><b>${esc(C.name)}</b> is calling from ${esc(C.where)}.</p><p class="quote">${esc(pick(C.hello))} ${esc(C.ask.replace('{fee}', money(fee)))}</p><p class="muted" style="font-size:12.5px">Insider tips are usually right, but trading on them raises your suspicion level, and suspicious people get investigated.</p>`,
+    body: `<p><b>${esc(C.name)}</b> is calling from ${esc(C.where)}.</p><p class="quote">${esc(hello)} ${esc(C.ask.replace('{fee}', money(fee)))}</p><p class="muted" style="font-size:12.5px">Insider tips are usually right, but trading on them raises your suspicion level, and suspicious people get investigated.</p>`,
     buttons: [
       { label: `Pay ${money(fee)} and listen`, key: 'y', fn: () => {
         G.cash -= fee; normCash(); G.stats.calls++; G.heat = clamp(G.heat + 5, 0, 100);
         const dTxt = days === 1 ? 'a day' : 'two days';
         const line = (dir > 0 ? C.up : C.down).replace(/\{S\}/g, s.sym).replace(/\{N\}/g, s.name).replace(/\{d\}/g, dTxt);
-        const at = G.abs + days * T + randi(-6, 4);
         G.insider[s.sym] = { dir, until: at + T };
-        const n = addNews('insider', `${C.name}: ${dir > 0 ? 'BUY' : 'SELL / SHORT'} ${s.sym} within ${dTxt}`, { sym: s.sym });
-        schedule(at, () => {
-          if (s.dead) return;
-          if (truth) companyNews(s, dir, rand(.15, .3) * Math.sqrt(s.hype));
-          n.result = truth ? 'right' : 'wrong'; G.newsDirty = true;
-        });
+        callNews = addNews('insider', `${C.name}: ${dir > 0 ? 'BUY' : 'SELL / SHORT'} ${s.sym} within ${dTxt}`, { sym: s.sym });
+        if (!G.daily) happen();
         modal({ icon: C.icon, title: 'The tip', body: `<p class="quote">${esc(line)}</p><p>${esc(C.bye)}</p>`, buttons: [{ label: `Show me ${s.sym}`, key: 'enter', fn: () => select(s.i) }, { label: 'Got it', key: 'escape' }] });
       } },
       { label: 'Hang up', key: 'n', fn: () => toast(C.decline, 'info') },
@@ -1311,7 +1408,11 @@ function showTitle() {
   document.body.className = '';
   $('#game').classList.add('hidden'); $('#title').classList.remove('hidden');
   $('#tkTrack').innerHTML = ''; TK.x = 0;
-  $('#eraCards').innerHTML = Object.values(ERAS).map(E => {
+  const dd = ukDate(), DE = ERAS[dailyEra(dd)], db = (() => { try { return JSON.parse(store.get('bbbi-daily') || '{}'); } catch (e) { return {}; } })();
+  $('#eraCards').innerHTML = `<button class="era-card daily ${DE.cls}" data-daily="${dd}" type="button"><div class="ec">
+      <span class="dtag">📅 DAILY CHALLENGE</span><h3>${esc(DE.title)}</h3>
+      <p>Today everyone gets the same sixty days: same prices, same news, same scandals on the same day. One board for today.${db.date === dd ? ` <b>Your best today: ${money(db.nw)}</b>` : ''}</p>
+      <span>Play today’s ▶</span></div></button>` + Object.values(ERAS).map(E => {
     const b = bestLocal(E.id);
     return `<button class="era-card ${E.cls}" data-era="${E.id}" type="button"><div class="ptitle"><span class="grow">${E.years}</span></div><div class="ec">
       <h3>${E.title}</h3>
@@ -1319,24 +1420,24 @@ function showTitle() {
       <ul><li>Margin up to <b>${E.maxLev}:1</b></li><li>Index: ${E.idxName}</li><li>Dodgy contact: ${esc(E.contact.name)}</li></ul>
       <div class="go"><span class="best">${b ? 'Your best: ' + money(b.nw) : 'Not played yet'}</span><span>Play ▶</span></div></div></button>`;
   }).join('');
-  document.querySelectorAll('.era-card').forEach(el => el.onclick = () => startEra(el.dataset.era));
+  document.querySelectorAll('.era-card').forEach(el => el.onclick = () => el.dataset.daily ? startEra(dailyEra(el.dataset.daily), el.dataset.daily) : startEra(el.dataset.era));
 }
-function startEra(id) {
+function startEra(id, daily) {
   AU.init(); if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume();
   MQ.length = 0; modalOpen = false; $('#modalLayer').classList.add('hidden');
   const E = ERAS[id];
   document.body.className = E.cls;
   $('#title').classList.add('hidden'); $('#game').classList.remove('hidden');
   $('#tkTrack').innerHTML = ''; TK.x = 0;
-  newGame(id);
+  newGame(id, daily);
   readColors();
   $('#brand').innerHTML = `${esc(E.brand)}<small>${esc(E.brandSub)}</small>`;
   $('#idxName').textContent = E.idxName; $('#idxTitle').textContent = E.idxName;
   $('#tkLabel').textContent = E.id === '20s' ? 'TAPE' : E.id === '80s' ? 'NEWS' : 'e-NEWS';
   buildTable(); renderAll();
   tickerPush({ type: 'fluff', text: `Welcome to ${E.title}. You have ${money(START)} and sixty days. Try not to end up on the pavement.` });
-  modal({ icon: E.id === '20s' ? '🎩' : E.id === '80s' ? '🕶️' : '💾', title: E.title + ' · ' + E.years.toLowerCase(),
-    body: `<p>${E.intro}</p><ul class="brief"><li>Start with <b>${money(START)}</b>. In <b>60 trading days</b> you are ranked on net worth, from <i>Pavement Sleeper</i> to <i>Master of the Universe</i>.</li><li>Margin up to <b>${E.maxLev}:1</b>. Fall below a ${Math.round(0.5 / E.maxLev * 100)}% cushion and you get sold out.</li><li>Click a news item to jump to that stock. Some tips are scams.</li><li>The clock keeps running. <kbd>Space</kbd> pauses.</li></ul>`,
+  modal({ icon: E.id === '20s' ? '🎩' : E.id === '80s' ? '🕶️' : '💾', title: (daily ? 'Daily Challenge · ' : '') + E.title + ' · ' + E.years.toLowerCase(),
+    body: `${daily ? '<p><b>Daily Challenge:</b> every player today gets exactly these sixty days, prices and headlines. Only your trades (and your luck with the investigators) are your own.</p>' : ''}<p>${E.intro}</p><ul class="brief"><li>Start with <b>${money(START)}</b>. In <b>60 trading days</b> you are ranked on net worth, from <i>Pavement Sleeper</i> to <i>Master of the Universe</i>.</li><li>Margin up to <b>${E.maxLev}:1</b>. Fall below a ${Math.round(0.5 / E.maxLev * 100)}% cushion and you get sold out.</li><li>Click a news item to jump to that stock. Some tips are scams.</li><li>The clock keeps running. <kbd>Space</kbd> pauses.</li></ul>`,
     buttons: [{ label: '🔔 Ring the opening bell', key: 'enter', fn: () => { G.started = true; } }, { label: 'Back to the eras', key: 'escape', fn: showTitle }] });
 }
 function badges() {
@@ -1375,7 +1476,8 @@ function endGame(bust) {
       <div class="hs-local"><b>Your best games in ${esc(E.title)} (this browser)</b><table>${list.map(r => `<tr class="${r === entry ? 'me' : ''}"><td>${esc(r.rank)}</td><td>${esc(r.date)}</td><td>${money(r.nw)}</td></tr>`).join('')}</table></div></div></div>`,
     buttons: [
       ...(online ? [{ label: '🏆 Online high scores', key: 'h', stay: true, fn: showScores }] : []),
-      { label: `Play ${E.title} again`, key: 'enter', fn: () => startEra(E.id) },
+      ...(online && G.daily ? [{ label: '📅 Today’s Daily board', key: 'd', stay: true, fn: () => showScores(G.daily) }] : []),
+      { label: G.daily ? 'Play today’s again' : `Play ${E.title} again`, key: 'enter', fn: () => startEra(E.id, G.daily) },
       { label: 'Choose another era', key: 'escape', fn: showTitle }],
     after: () => setTimeout(() => {
       const cv = $('#endChart'); if (cv) drawLine(cv, G.nwHist, { x0: 0, xMax: Math.max(G.nwHist.length - 1, T * 5), days: true, zero: true });
@@ -1384,11 +1486,16 @@ function endGame(bust) {
 }
 /* Kevin's Games: online high scores (KGScores only exists on the games site) */
 function sendScore(nw, rankName) {
+  if (G.daily) { try { const b = JSON.parse(store.get('bbbi-daily') || '{}'); if (b.date !== G.daily || nw > b.nw) store.set('bbbi-daily', JSON.stringify({ date: G.daily, nw: Math.round(nw) })); } catch (e) { } }
   if (!window.KGScores || !(nw > 0)) return;
-  setTimeout(() => KGScores.submit('bullsbears', 'networth', Math.round(nw), { era: G.E.title, rank: rankName }), 1300);
+  const meta = { era: G.E.title, rank: rankName }, daily = G.daily;
+  if (daily) meta.daily = daily;
+  setTimeout(() => { KGScores.submit('bullsbears', 'networth', Math.round(nw), meta); if (daily) KGScores.submit('bullsbears', 'daily-' + daily, Math.round(nw), meta); }, 1300);
 }
-function showScores() {
+function showScores(daily) {
   if (!window.KGScores) return;
+  if (typeof daily === 'string') return KGScores.show('bullsbears', 'daily-' + daily, { title: 'Daily Challenge: ' + daily, sub: 'Everyone played the same sixty days today. Each player’s best counts.', label: 'Net worth',
+    fmt: s => '$' + Math.round(s).toLocaleString('en-GB'), extra: r => r.meta && r.meta.rank ? r.meta.rank : '' });
   KGScores.show('bullsbears', 'networth', { title: 'Bulls, Bears & Bad Ideas: high scores', sub: 'Best final net worth after 60 trading days, any era. Each player’s best counts.', label: 'Net worth',
     fmt: s => '$' + Math.round(s).toLocaleString('en-GB'), extra: r => r.meta && r.meta.era ? `${r.meta.rank || ''} · ${r.meta.era}` : '' });
 }

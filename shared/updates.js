@@ -15,6 +15,20 @@ window.KG_UPDATES = [
     'Party games: when the DM asks what you do, everyone at the table gets to answer before the story moves on (tap "Me too" to agree, or "Go along with the others"). The DM answers everyone together.',
     'Fights are balanced for your party: stronger heroes meet tougher foes, weaker ones meet fewer.',
   ] },
+  { game: 'bullsbears', when: '2026-12-11 00:06', kind: 'update', title: 'New: the Daily Challenge', notes: [
+    'A new 📅 Daily Challenge card on the title screen: everyone plays the same sixty days today, in the same era, with the same prices, news, rumours and scandals on the same day.',
+    'It has its own board for the day, so you can see who made the most out of exactly the same market.',
+    'The news tape for the Daily is freshly written every morning: new company news, rumours (some are red herrings), tips and silly stories.',
+  ] },
+  { game: 'tattoriches', when: '2026-12-11 00:06', kind: 'update', title: 'New: the Daily Challenge', notes: [
+    'Press 📅 Daily Challenge on the title screen: everyone gets the same 30 days today, with the same fads, stalls, bargains and characters if you make the same choices. It has its own board for the day.',
+    'Every day brings a new cast: fresh names, personalities and haggling lines for the car boot sellers, market customers and charity shop volunteers, plus new headlines for the fads in the paper.',
+    'The Daily keeps its own save, so your normal game is safe.',
+  ] },
+  { game: 'dopewars', when: '2026-12-11 00:06', kind: 'update', title: 'The Daily Deal gets its own news', notes: [
+    'In the Daily Deal the newsboy has fresh headlines every day explaining each price crash and spike, and the day starts with the Mayor\u2019s Notice.',
+    'New gossip at the Rusty Nail and new things for the lady on the subway to say, every day. Prices and events are exactly the same as before.',
+  ] },
   { game: 'thingummy', when: '2026-12-11 00:30', kind: 'update', title: 'New daily puzzle: Thingummy', notes: [
     'A brand new mystery thing every day, the same for everyone. Ask Hoot the owl up to 20 yes-or-no questions in your own words, then guess it in 3.',
     'Hoot answers from a fact sheet about the thing, and the game checks every answer, so he can\'t fib or give it away.',

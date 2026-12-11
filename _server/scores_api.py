@@ -47,6 +47,10 @@ Problem reports (players report bugs from a game's back tab or the homepage; Kev
   DELETE /api/issues/<id>                              admin only (pictures too)
   Pictures are files in ~/game-data/issue-shots/.
 
+Daily content (written by Claude once a day through the storyteller; package _server/daily, README there)
+  GET  /api/daily/<feature>?date=YYYY-MM-DD           roundup, challenges, weekly, dopewars, bullsbears, tattoriches
+  GET  /api/daily/roundup/archive, GET|POST /api/daily/optout, /api/daily/admin/... (admin)
+
 Admin: send header "X-Admin-Key: <key>". The key is created on first run in
 ~/game-data/admin_key (read it on the server with: cat ~/game-data/admin_key).
   GET    /api/admin/check
@@ -588,6 +592,34 @@ except Exception:
     print("d20 section failed to load; everything else is running", flush=True)
     d20api = None
 
+# ---------------------------------------------------------------- daily content (Morning Edition, challenges, Daily packs)
+# _server/daily/, written once a day by Claude through the storyteller (its own database ~/game-data/daily.db and
+# JSON files in ~/game-data/daily/); /api/daily/*. If it can't load, everything else carries on.
+daily_core = None
+try:
+    from daily import core as daily_core, api as daily_api
+    from daily.features import challenges as daily_challenges
+    daily_core.init(DATA_DIR, ADMIN_KEY, scores_con=con, scores_lock=lock, site_root=SITE_ROOT)
+except Exception:
+    traceback.print_exc()
+    print("daily content failed to load; everything else is running", flush=True)
+    daily_core = None
+
+
+def daily_score(game, board, uid, name, score, prev, rank, top, now):
+    """Tell the daily content about a posted score (for the Morning Edition and the challenges). Never fails a post."""
+    if not daily_core:
+        return
+    try:
+        best = prev is None or score > prev
+        daily_core.run_sql("INSERT INTO scorelog(ts, game, board, uid, name, score, prev, best, rank, top_uid, top_name,"
+                      " top_score) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (now, game, board, uid, name, score, prev, 1 if best else 0, rank,
+                       top[0] if top else None, top[1] if top else None, top[2] if top else None))
+        daily_challenges.on_score(game, board, uid, name, score, best, rank, now)
+    except Exception:
+        traceback.print_exc()
+
 
 class Bad(Exception):
     pass
@@ -723,6 +755,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if storyapi and self.path.startswith("/api/storyteller/") and storyapi.handle(self):
             return
+        if daily_core and self.path.startswith("/api/daily") and daily_api.handle(self):
+            return
         if self.live():
             return
         p, q = self.parts()
@@ -770,6 +804,8 @@ class Handler(BaseHTTPRequestHandler):
         if thingapi and self.path.startswith("/api/thingummy/") and thingapi.handle(self):
             return
         if storyapi and self.path.startswith("/api/storyteller/") and storyapi.handle(self):
+            return
+        if daily_core and self.path.startswith("/api/daily") and daily_api.handle(self):
             return
         if self.live():
             return
@@ -950,6 +986,8 @@ class Handler(BaseHTTPRequestHandler):
             cur = con.execute(
                 "SELECT score FROM scores WHERE game=? AND board=? AND uid=?", (game, board, uid)
             ).fetchone()
+            top = con.execute("SELECT uid, name, score FROM scores WHERE game=? AND board=? ORDER BY score DESC, ts ASC"
+                              " LIMIT 1", (game, board)).fetchone()
             best = cur is None or score > cur[0]
             if best:
                 con.execute("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?)",
@@ -958,6 +996,10 @@ class Handler(BaseHTTPRequestHandler):
                 con.execute("UPDATE scores SET name=? WHERE game=? AND board=? AND uid=?",
                             (name, game, board, uid))
             con.commit()
+            mine = score if best else cur[0]
+            rank = con.execute("SELECT COUNT(*) FROM scores WHERE game=? AND board=? AND score>?",
+                               (game, board, mine)).fetchone()[0] + 1
+        daily_score(game, board, uid, name, score, cur[0] if cur else None, rank, top, now)
         self.reply(200, {"ok": True, "best": best})
 
     # ------------------------------------------------------------ problem reports
@@ -1398,10 +1440,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def watched_files():
-    """This file plus the code of the packages it loads (d20, storyteller, thingummy; not their tests or data)."""
+    """This file plus the code of the packages it loads (d20, storyteller, thingummy, daily; not their tests or data)."""
     here = os.path.dirname(os.path.abspath(__file__))
     out = [os.path.abspath(__file__)]
-    for pkg in ("d20", "storyteller", "thingummy"):
+    for pkg in ("d20", "storyteller", "thingummy", "daily", os.path.join("daily", "features")):
         d = os.path.join(here, pkg)
         if os.path.isdir(d):
             for f in sorted(os.listdir(d)):

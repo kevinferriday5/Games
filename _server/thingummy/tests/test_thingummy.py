@@ -258,7 +258,7 @@ class Caps(unittest.TestCase):
         self.assertTrue(res["cached"])
 
     def test_daily_cap(self):
-        ledger.set_setting("thingummy.daily_cap", 0.007)    # room for one fake answer
+        ledger.set_setting("thingummy.daily_cap", 0.0061)   # room for one fake answer (EST_ANSWER 0.006 + its real cost)
         game.ask("player_aaaa1", DAY, "Is it alive?")
         res, _ = game.ask("player_bbbb2", DAY, "Is it red?")
         self.assertEqual(res["kind"], "tea")
@@ -275,7 +275,7 @@ class Caps(unittest.TestCase):
         self.assertEqual(res["kind"], "tea")
 
     def test_player_dollar_cap(self):
-        ledger.set_setting("thingummy.player_cap", 0.007)
+        ledger.set_setting("thingummy.player_cap", 0.0061)
         game.ask("player_aaaa1", DAY, "Is it alive?")
         res, _ = game.ask("player_aaaa1", DAY, "Is it red?")
         self.assertEqual(res["kind"], "tea")
