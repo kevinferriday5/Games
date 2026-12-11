@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-11 12:27', kind: 'update', title: 'Paint mode, live ride stats and up to 4 trains', notes: [
+    'Paint mode (the new 🎨 Paint button, or P): pick a colour and tap or drag along your track to paint it piece by piece. Paint the supports too, and the cars\u2019 body, trim and seats. Fill all, Rainbow and Stripes do the whole coaster at once, with Undo. Each coaster has its own colours.',
+    'A live card floats over each train with riders: how many are on, their total weight, their average fun, the speed and the height, plus a little height map and what\u2019s happening right now. Tap it to make it smaller.',
+    'Riders now have a weight and a fun meter. Fun goes up with speed, airtime and loops, and down with too many G, sideways shoves and slow dull bits. A full, heavy train runs a touch faster.',
+    'New 📊 Stats tab on each coaster: riders, average fun, money made, money a minute, speeds, excitement and more for the design you\u2019re running. Change the track and a fresh record starts; your last 10 designs are kept to compare.',
+    'More trains: buy a 2nd, 3rd and 4th train for a coaster from its Ride panel (park level 4, 7 and 10; the track must be 300, 450 or 600 m long). Block brakes keep them apart. Extra trains go when you rebirth, but your paint and records stay.',
+  ] },
   { game: 'sirenyard', when: '2026-12-11 11:30', kind: 'update', title: 'A proper way in and out of the depot', notes: [
     'The gate is now a short two-lane road: in on one side, out on the other, with a line down the middle, so vehicles coming and going no longer meet nose to nose.',
     'Vehicles plan their moves round the yard: if the way to a bay is blocked by someone backing in or coming the other way, they wait in their bay (or at the top of the in-lane) until it is clear, instead of pushing through each other.',
