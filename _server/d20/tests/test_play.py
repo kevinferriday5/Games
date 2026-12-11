@@ -220,6 +220,27 @@ class Play(unittest.TestCase):
         self.assertGreater(usage["daily"][0]["calls"], 20)
         print("\nsolo campaign: %d steps, %d events, %d DM calls" % (steps, len(p.events), usage["daily"][0]["calls"]))
 
+    def test_open_campaign(self):
+        p = Player("open_player_0001", "Ola")
+        p.post("name", name="Ola")
+        c = p.post("char/premade", i=1)["char"]
+        camps = call("/api/d20/campaigns")["campaigns"]
+        self.assertTrue(any(x["id"] == "tides-of-gullhaven" and x["open"] for x in camps))
+        r = p.post("table/new", mode="solo", campaign="tides-of-gullhaven", chars=[c["id"]])
+        p.table = r["table"]
+        self.play([p], solo_plan)
+        st = p.state
+        self.assertEqual(st["status"], "finished")
+        kinds = {e["t"] for e in p.events}
+        self.assertIn("chapter", kinds)
+        self.assertTrue(st["open"])
+        th = [q for q in st["quests"] if q["kind"] == "thread"]
+        self.assertGreaterEqual(len(th), 4, th)
+        self.assertTrue(any(q["title"] == "The odd stranger" for q in th))
+        ends = [e for e in p.events if e["t"] == "session_end"]
+        self.assertTrue(any(e["rundown"].get("world") for e in ends), "untouched threads should move on")
+        self.assertEqual(len(ends), 5)
+
     def test_party_and_away_player(self):
         a = Player("party_player_A01", "Ann")
         b = Player("party_player_B01", "Ben")

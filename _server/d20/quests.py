@@ -42,11 +42,22 @@ def main_quest(t, camp):
 
 
 def public(t, camp):
+    if camp.get("style") == "open":
+        ch = chapter(t) or {}
+        main = {"id": "main", "kind": "main", "title": ch.get("goal") or "Pick a thread and follow it.",
+                "name": ch.get("title", ""), "status": "done" if t["status"] in ("between", "finished") else "open",
+                "steps": [], "hidden": 0}
+        side_ = [q for q in _side(t)]
+        return [main] + threads_public(t, camp) + side_
+    return [main_quest(t, camp)] + _side(t)
+
+
+def _side(t):
     side = [{"id": q["id"], "kind": "side", "title": q["title"], "status": q["status"], "giver": q.get("giver", ""),
              "steps": [{"text": x["text"], "done": x["done"]} for x in q["steps"]]}
             for q in t.get("quests") or []]
     side.sort(key=lambda q: q["status"] != "open")
-    return [main_quest(t, camp)] + side
+    return side
 
 
 def scene_done(t, camp, sid, ev):
@@ -225,3 +236,152 @@ def rundown(t, camp):
     return {"heroes": hl, "foes": foes, "places": places, "npcs": npcs, "quests": quests, "stars": stars,
             "minutes": mins, "session": t["session"],
             "title": (CP.session(camp, t["session"]) or {}).get("title", "")}
+
+
+# ------------------------------------------------------------------------------------------------ open campaigns
+# An open campaign has a setting and threads instead of a fixed plot. Each thread is a loose end the heroes can pick
+# up (or ignore): the DM reveals it, the party pursues it, it develops and twists with their choices, and the DM can
+# spin new threads from what the players chase. Threads nobody touched in a chapter move on by themselves between
+# chapters (their `clock`), so the world doesn't wait for the heroes.
+T_STATUS = ("hidden", "known", "active", "done", "failed")
+MAX_NOTES = 8
+MAX_NEW = 6
+
+
+def threads(t, camp):
+    th = t.get("threads")
+    if th is None:
+        th = t["threads"] = {}
+    for k, v in (camp.get("threads") or {}).items():
+        if k not in th:
+            th[k] = {"status": "known" if v.get("known") else "hidden", "stage": 0, "notes": [], "touched": 0}
+    return th
+
+
+def _tinfo(t, camp, k):
+    v = (camp.get("threads") or {}).get(k)
+    s = t["threads"][k]
+    if v:
+        return v["title"], v.get("hook", "")
+    return s.get("title", k), s.get("hook", "")
+
+
+def thread_tool(t, a, ctx):
+    """DM tool `thread`. action: reveal | pursue | develop | advance | resolve | fail | new."""
+    camp, ev = ctx["camp"], ctx["ev"]
+    th = threads(t, camp)
+    act = a.get("action")
+    if act == "new":
+        title = _clean(a.get("title"), 70)
+        hook = _clean(a.get("hook"), 200)
+        if not title or not hook:
+            return False, "A new thread needs a title and a hook (what the heroes have noticed or taken on).", False
+        if len([k for k in th if k.startswith("x-")]) >= MAX_NEW:
+            return False, "Enough new threads: tie some off first.", False
+        k = "x-%d" % (len([k for k in th if k.startswith("x-")]) + 1)
+        th[k] = {"status": "active", "stage": 0, "notes": [], "touched": t["session"], "title": title, "hook": hook,
+                 "truth": _clean(a.get("truth"), 300), "clock": [_clean(x, 160) for x in (a.get("clock") or [])[:4]]}
+        ev.append({"t": "quest", "kind": "new", "quest": k, "text": title})
+        return True, "New thread %s: %s." % (k, title), False
+    k = str(a.get("id") or "").strip()
+    if k not in th:
+        low = k.lower()
+        k = next((x for x in th if _tinfo(t, camp, x)[0].lower() == low), None)
+    if not k:
+        return False, "No such thread. Threads: %s." % ", ".join(
+            "%s (%s)" % (x, _tinfo(t, camp, x)[0]) for x in th), False
+    s = th[k]
+    title = _tinfo(t, camp, k)[0]
+    s["touched"] = t["session"]
+    note = _clean(a.get("note"), 160)
+    if act in ("reveal", "pursue"):
+        if s["status"] in ("done", "failed"):
+            return False, "That thread is finished.", False
+        was = s["status"]
+        s["status"] = "active" if act == "pursue" else ("known" if was == "hidden" else was)
+        if note:
+            s["notes"] = (s["notes"] + [note])[-MAX_NOTES:]
+        if was == "hidden":
+            ev.append({"t": "quest", "kind": "new", "quest": k, "text": title})
+        elif note:
+            ev.append({"t": "quest", "kind": "sub", "quest": k, "text": note, "title": title})
+        return True, "Thread %s is %s." % (k, s["status"]), False
+    if act in ("develop", "advance"):
+        if s["status"] in ("done", "failed"):
+            return False, "That thread is finished.", False
+        if not note:
+            return False, "Say what changed (note), in a line the players can read.", False
+        if s["status"] == "hidden":
+            s["status"] = "known"
+        if act == "advance":
+            clock = ((camp.get("threads") or {}).get(k) or s).get("clock") or []
+            s["stage"] = min(s["stage"] + 1, max(0, len(clock) - 1))
+        s["notes"] = (s["notes"] + [note])[-MAX_NOTES:]
+        ev.append({"t": "quest", "kind": "sub", "quest": k, "text": note, "title": title})
+        return True, "Noted%s." % (" (clock stage %d)" % s["stage"] if act == "advance" else ""), False
+    if act in ("resolve", "fail"):
+        s["status"] = "done" if act == "resolve" else "failed"
+        if note:
+            s["notes"] = (s["notes"] + [note])[-MAX_NOTES:]
+        ev.append({"t": "quest", "kind": "done" if act == "resolve" else "fail", "quest": k, "text": title})
+        return True, "Thread %s %s." % (k, s["status"]), False
+    return False, "action must be reveal, pursue, develop, advance, resolve, fail or new.", False
+
+
+def chapter_tool(t, a, ctx):
+    title = _clean(a.get("title"), 60)
+    goal = _clean(a.get("goal"), 160)
+    if not title or not goal:
+        return False, "Give the chapter a title and a goal.", False
+    t["chapter"] = {"title": title, "goal": goal, "n": t["session"]}
+    ctx["ev"].append({"t": "chapter", "n": t["session"], "title": title, "goal": goal})
+    return True, "Chapter set.", False
+
+
+def chapter(t):
+    ch = t.get("chapter") or {}
+    return ch if ch.get("n") == t["session"] else None
+
+
+def threads_public(t, camp):
+    th = threads(t, camp)
+    out = []
+    order = {"active": 0, "known": 1, "done": 2, "failed": 3}
+    for k, s in sorted(th.items(), key=lambda kv: order.get(kv[1]["status"], 9)):
+        if s["status"] == "hidden":
+            continue
+        title, hook = _tinfo(t, camp, k)
+        out.append({"id": k, "kind": "thread", "title": title, "hook": hook,
+                    "status": {"active": "open", "known": "lead"}.get(s["status"], s["status"]),
+                    "steps": [{"text": n, "done": True} for n in s["notes"]]})
+    return out
+
+
+def threads_brief(t, camp):
+    th = threads(t, camp)
+    lines = []
+    for k, s in th.items():
+        v = (camp.get("threads") or {}).get(k) or s
+        clock = v.get("clock") or []
+        now = clock[s["stage"]] if clock and s["stage"] < len(clock) else ""
+        lines.append("%s \"%s\" [%s, clock %d/%d%s]%s" % (
+            k, v.get("title", k), s["status"], s["stage"], max(0, len(clock) - 1),
+            (": " + now) if now else "", (" notes: " + " | ".join(s["notes"][-4:])) if s["notes"] else ""))
+        if k.startswith("x-") and s.get("truth"):
+            lines[-1] += " truth: " + s["truth"]
+    return "THREADS (status, how far each has gone if left alone): " + "; ".join(lines) + "."
+
+
+def world_turns(t, camp):
+    """Between chapters: threads the heroes knew about but left alone move on. Returns [{title, text}]."""
+    out = []
+    for k, s in threads(t, camp).items():
+        if s["status"] not in ("known", "active") or s.get("touched", 0) >= t["session"]:
+            continue
+        v = (camp.get("threads") or {}).get(k) or s
+        clock = v.get("clock") or []
+        if s["stage"] + 1 < len(clock):
+            s["stage"] += 1
+            s["notes"] = (s["notes"] + ["⏳ " + clock[s["stage"]]])[-MAX_NOTES:]
+            out.append({"id": k, "title": v.get("title", k), "text": clock[s["stage"]]})
+    return out

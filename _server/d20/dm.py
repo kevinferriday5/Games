@@ -145,11 +145,27 @@ def srd_reference(camp):
             "Terrain for battles: " + ", ".join(T.K.TERRAIN))
 
 
+OPEN_RULES = """
+
+THIS IS AN OPEN CAMPAIGN
+- There is no fixed plot: a setting, people with their own aims, and threads (loose ends). The players choose what to chase, and their choices shape the story. Never railroad. If they ignore a thread, let it go on without them (the engine moves untouched threads along their clock between chapters, and tells you).
+- Sessions are chapters. Start each one (after a short "Previously on..." recap) by showing where things stand, with two or three threads in play through rumours, people and signs, then set_chapter once the party picks a direction (and again if they change course).
+- Threads: reveal them as the heroes hear of them, pursue when they take one up, develop when their actions change it (a line the players read: who now owes them, who is angry, what was found), advance when it gets worse, resolve or fail when it ends. When the players chase something that isn't a thread, make it one with thread new (with a truth and a clock). Let threads collide: a person from one can turn up in another.
+- Keep consequences: remember who the heroes helped, crossed or lied to (remember with npc_attitudes and x- flags) and bring it back later.
+- Encounters have a level. If the heroes are below it, warn them first (big tracks, a scared local, a warning) and give them ways round it; don't spring it on them.
+- Travel freely on the map with move_to_location; each place has encounters and loot to use where they fit. end_scene isn't used here.
+- End a chapter with end_session after 15 to 25 turns, at a good cliffhanger, with a recap. From session {min} on, when the big threads are tied off, you may finish with end_campaign and the ending that fits best.
+"""
+
+
 def system_blocks(camp, tone, mode):
     who = ("one player, maybe running a small party of heroes" if mode == "solo"
            else "a group of up to four family members and friends playing together")
+    rules = DM_RULES.format(who=who, tone=TONES.get(tone, TONES["family"]))
+    if CP.is_open(camp):
+        rules += OPEN_RULES.replace("{min}", str(camp.get("min_sessions", camp["sessions_n"])))
     return [
-        {"type": "text", "text": DM_RULES.format(who=who, tone=TONES.get(tone, TONES["family"]))},
+        {"type": "text", "text": rules},
         {"type": "text", "text": srd_reference(camp)},
         {"type": "text", "text": "THE CAMPAIGN (everything, including secrets the players don't know yet):\n" +
                                  CP.dm_text(camp), "cache_control": {"type": "ephemeral"}},
@@ -196,6 +212,21 @@ def state_text(t, camp, inputs, kind, away_ids):
              "WHERE: %s. Paths from here: %s. Visited: %s." % (
                  loc.get("name", t["loc"]), ", ".join(sorted(camp["_adj"].get(t["loc"], ()))), ", ".join(t["visited"])),
              "PARTY:"]
+    if CP.is_open(camp):
+        ch = Q.chapter(t)
+        here_ = t["loc"]
+        lines[1:4] = [
+            "CHAPTER %d%s (open campaign: the story can end from chapter %d; at most %d)." % (
+                t["session"], (": \"%s\", goal: %s" % (ch["title"], ch["goal"])) if ch else
+                " (no title yet: call set_chapter once the party picks a direction)",
+                camp.get("min_sessions", camp["sessions_n"]), camp["sessions_n"]),
+            Q.threads_brief(t, camp),
+            "HERE: people %s | encounters %s | loot %s | threads touching this place: %s." % (
+                ", ".join(k for k, v in camp["npcs"].items() if v.get("where") == here_) or "none",
+                ", ".join(k for k, v in camp.get("encounters", {}).items() if v.get("where") == here_) or "none",
+                ", ".join(k for k, v in camp.get("loot", {}).items() if v.get("where") == here_) or "none",
+                ", ".join(k for k, v in (camp.get("threads") or {}).items() if here_ in v.get("where", [])) or
+                "none")]
     for k in t["party"]:
         c = t["chars"][k]
         if c.get("dead"):
@@ -272,7 +303,7 @@ def run(t, camp, inputs, kind, ctx_tb, payers, away_ids, rng, emit):
     emit(events, finished) is called with the table locked by the caller's helper. Raises Paused."""
     mdl = model()
     check_caps(payers)
-    tools = T.tools_for(kind)
+    tools = T.tools_for(kind, camp)
     system = system_blocks(camp, t.get("tone", "family"), t["mode"])
     msgs = [{"role": "user", "content": state_text(t, camp, inputs, kind, away_ids)}]
     blocked = False
@@ -381,6 +412,15 @@ def fake_response(t, camp, inputs, kind, step, msgs):
              title=sc.get("title", ""))
         for n in sc.get("npcs", [])[:1]:
             call("voice_npc", npc=n, line="Oh my stars, adventurers! Just who we need.", mood="happy")
+        if CP.is_open(camp):
+            ths = list(camp.get("threads", {}))
+            if ths:
+                call("thread", action="reveal", id=ths[(t["session"] + 1) % len(ths)], note="A rumour at the inn.")
+                call("thread", action="pursue", id=ths[t["session"] % len(ths)])
+            call("set_chapter", title="Chapter of %s" % ths[t["session"] % len(ths)], goal="Follow the lead.")
+            if t["session"] == 1:
+                call("thread", action="new", title="The odd stranger", hook="Someone watches you from the quay.",
+                     truth="A pirate spy.", clock=["The spy reports back.", "The pirates know your names."])
         call("offer_choices", choices=["Look around", "Talk to the locals", "Press on"])
         return {"content": calls, "stop_reason": "tool_use", "usage": {"input_tokens": 1800, "output_tokens": 160,
                                                                        "cache_creation_input_tokens": 9000}}

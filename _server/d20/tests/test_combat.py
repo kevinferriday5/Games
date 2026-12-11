@@ -301,5 +301,31 @@ class Simulated(unittest.TestCase):
             self.assertGreater(won, floor, (eid, size, dict(cnt)))
 
 
+class SimulatedOpen(unittest.TestCase):
+    def test_open_campaign_encounters(self):
+        """Every encounter in the open campaign at the level it is written for (its "level")."""
+        rng = dice.Rng(11)
+        camp = CP.load("tides-of-gullhaven")
+        results = collections.defaultdict(collections.Counter)
+        for eid, e in camp["encounters"].items():
+            lvl = e.get("level", 1)
+            for size in (1, 2, 3, 4):
+                for n in range(20):
+                    party = [(n + i) % 6 for i in range(size)]
+                    t = table_with(party, lvl)
+                    foes = CP.encounter_monsters(camp, eid, size)
+                    K.start(t, foes, e.get("terrain", "open"), rng, ev=[], surrender=CP.encounter_surrender(camp, eid))
+                    fight_to_end(t, rng)
+                    results[(eid, size)][t["combat"]["result"]] += 1
+                    K.after_combat(t, False, rng, [])
+        print("\n" + "\n".join("%-16s %d heroes (level %d): won %3d%%" % (
+            eid, size, camp["encounters"][eid].get("level", 1), cnt["won"] / sum(cnt.values()) * 100)
+            for (eid, size), cnt in sorted(results.items())))
+        for (eid, size), cnt in results.items():
+            # an encounter with an objective has a way through that the autopilot doesn't try (calm the owlbear)
+            floor = 0 if size == 1 and camp["encounters"][eid].get("objective") else 0.4 if size == 1 else 0.5
+            self.assertGreaterEqual(cnt["won"] / sum(cnt.values()), floor, (eid, size, dict(cnt)))
+
+
 if __name__ == "__main__":
     unittest.main()

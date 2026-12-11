@@ -129,6 +129,25 @@ and your own places and people: no named published settings.
 }
 ```
 
+### Open campaigns (sandbox)
+
+Add `"style": "open"` and leave out `sessions`: the game makes plain chapters (`sessions_n` of them, at most;
+`"min_sessions"` is when the DM may end the story). Instead of scenes, give `threads`: loose ends the heroes can pick
+up or ignore. The DM reveals, pursues, develops and ties them off with its `thread` tool, names each chapter after
+what the party chases (`set_chapter`), and can spin new threads from what the players do. A thread the heroes knew
+about but left alone for a whole chapter moves one step along its `clock` between chapters. Give each encounter a
+`level` (what it is written for): the engine scales it to the party. `tides-of-gullhaven.json` is the example.
+
+```jsonc
+"threads": {
+  "lights-in-the-caves": {"title": "Lights in the caves", "known": true,          // known from the start, or hidden
+    "hook": "What the players hear.", "truth": "What is really going on (DM only).",
+    "clock": ["what is happening now", "if ignored, then…", "…and then the worst"],
+    "where": ["old-wick"], "npcs": ["lark"], "encounters": ["grey-gulls"], "loot": ["smuggler-crates"],
+    "ends": ["ways it could turn out"]}
+}
+```
+
 Allowed map `kind`s: village, ford, forest, hollow, camp, tower, marsh, chapel, road, cave, ruin, castle, town, tavern,
 hills, mountain, coast, dungeon, farm, bridge, lake. Art `scene`s: the same plus `interior` and `river`. Battle
 `terrain`: forest, interior, camp, river, ruin, marsh, chapel, road, cave, village, open.

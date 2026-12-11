@@ -8,7 +8,7 @@ async function newTable(mode) {
   const max = mode === 'solo' ? 4 : 1;
   const sel = [free[0].id];
   const m = modal(`<h2>${mode === 'solo' ? 'Play solo' : 'Open a party table'}</h2>
-   <div class="sect">Campaign</div><div class="opts" data-camp>${camps.map((c, i) => `<button class="opt ${i ? '' : 'on'}" data-k="${c.id}"><b>${esc(c.title)}</b><small>${esc(c.blurb)}</small><small>Levels ${c.levels[0]}-${c.levels[1]} · ${c.sessions} sessions · ${esc(c.minutes)}</small></button>`).join('')}</div>
+   <div class="sect">Campaign</div><div class="opts" data-camp>${camps.map((c, i) => `<button class="opt ${i ? '' : 'on'}" data-k="${c.id}"><b>${c.open ? '🧭 ' : ''}${esc(c.title)}</b><small>${esc(c.blurb)}</small><small>${c.open ? '<b>Open world</b>: your choices shape the story · up to ' + c.sessions + ' chapters' : c.sessions + ' sessions'} · levels ${c.levels[0]}-${c.levels[1]} · ${esc(c.minutes)}</small></button>`).join('')}</div>
    <div class="sect">${mode === 'solo' ? 'Your heroes (1 to 4: you play them all)' : 'Your hero'}</div><div class="heroes" data-pick>${free.map(c => `<div class="parch hcard ${sel.includes(c.id) ? 'on' : ''}" data-hid="${c.id}" style="${sel.includes(c.id) ? 'box-shadow:0 0 0 3px var(--red)' : ''}"><canvas width="56" height="56" data-face="${c.id}"></canvas><div><div class="nm" style="font-size:22px">${esc(c.name)}</div><div class="sub">${esc(S.srd.classes[c.cls].name)} ${c.level}${c.hardcore ? ' 💀' : ''}</div></div></div>`).join('')}</div>
    <div class="sect">Tone</div><div class="chips" data-tone><button class="chip on" data-v="family">Family-friendly</button><button class="chip" data-v="dark">Darker campaign</button></div>
    <div class="sect">Hardcore</div><label class="row"><input type="checkbox" id="hc"> <span>Permanent death: fallen heroes go to the Graveyard for good. Fresh heroes only.</span></label>
@@ -125,11 +125,12 @@ function questCard(st) {
   if (!qs.length) return `<p style="margin:4px 0"><i>${esc(st.goal)}</i></p>`;
   const step = x => `<li class="${x.done ? 'qd' : x.now ? 'qn' : ''}"><span class="qb">${x.done ? '✔' : x.now ? '▶' : '◻'}</span>${esc(x.text)}${(x.subs && x.subs.length) || x.left ? `<ul class="qsub">${(x.subs || []).map(u => `<li class="qd"><span class="qb">✔</span>${esc(u.text)}</li>`).join('')}${x.left ? `<li class="qh"><span class="qb">·</span>${x.left} more thing${x.left > 1 ? 's' : ''} to find out</li>` : ''}</ul>` : ''}</li>`;
   return `<div class="quests">${qs.map(q => `<div class="quest ${q.kind} ${q.status}" data-q="${q.id}">
-    <div class="qt"><span class="qi">${q.kind === 'main' ? '📜' : q.status === 'done' ? '✅' : q.status === 'failed' ? '✖' : '🔸'}</span><b>${esc(q.title)}</b>${q.giver ? `<small> · for ${esc(q.giver)}</small>` : ''}</div>
-    ${q.status === 'open' || q.kind === 'main' ? `<ul class="qsteps">${q.steps.map(step).join('')}${q.hidden ? `<li class="qh"><span class="qb">?</span>${q.hidden} more to discover…</li>` : ''}</ul>` : ''}</div>`).join('')}</div>`;
+    <div class="qt"><span class="qi">${q.kind === 'main' ? (st.open ? '🧭' : '📜') : q.status === 'done' ? '✅' : q.status === 'failed' ? '✖' : q.kind === 'thread' ? (q.status === 'lead' ? '❔' : '🧵') : '🔸'}</span><b>${esc(q.title)}</b>${q.giver ? `<small> · for ${esc(q.giver)}</small>` : ''}${q.kind === 'thread' && q.status === 'lead' ? '<small> · a lead</small>' : ''}</div>
+    ${q.hook && (q.status === 'open' || q.status === 'lead') ? `<div class="qhook">${esc(q.hook)}</div>` : ''}
+    ${(q.status === 'open' || q.status === 'lead' || q.kind === 'main') && (q.steps.length || q.hidden) ? `<ul class="qsteps">${q.steps.map(step).join('')}${q.hidden ? `<li class="qh"><span class="qb">?</span>${q.hidden} more to discover…</li>` : ''}</ul>` : ''}</div>`).join('')}</div>`;
 }
 function questPop(e) {
-  const t = { new: '📜 New quest', step: '✔ Quest step done', sub: '✔ Done', done: '🏆 Quest complete', fail: '✖ Quest failed' }[e.kind] || 'Quest';
+  const th = TB && TB.st && TB.st.open && /^(x-|[a-z])/.test(e.quest || '') && e.quest !== 'main' && !/^q\d/.test(e.quest || ''); const t = (th ? { new: '🧵 New thread', sub: '🧵 The story moves', done: '🏆 Thread tied off', fail: '✖ Thread lost' } : { new: '📜 New quest', step: '✔ Quest step done', sub: '✔ Done', done: '🏆 Quest complete', fail: '✖ Quest failed' })[e.kind] || 'Quest';
   const b = document.createElement('div'); b.className = 'qpop ' + e.kind;
   b.innerHTML = `<small>${t}</small><b>${esc(e.text)}</b>${e.title && e.kind === 'sub' ? `<i>${esc(e.title)}</i>` : ''}`;
   document.body.appendChild(b); setTimeout(() => b.remove(), 3600);
@@ -149,6 +150,7 @@ function recapHtml(r) {
     <h4>⚔️ The heroes</h4>${r.heroes.map(hero).join('')}
     ${r.quests.length ? `<h4>📜 Quests</h4><ul class="rq">${r.quests.map(q => `<li>${q.kind === 'new' ? '📜 Took on' : '✔'} ${esc(q.text)}</li>`).join('')}</ul>` : ''}
     ${r.places.length || r.npcs.length ? `<h4>🗺️ Places and people</h4><p class="tiny">${esc([...r.places, ...r.npcs].join(' · '))}</p>` : ''}
+    ${r.world && r.world.length ? `<h4>⏳ Meanwhile, in the world</h4><ul class="rq">${r.world.map(w => `<li><b>${esc(w.title)}:</b> ${esc(w.text)}</li>`).join('')}</ul>` : ''}
     ${r.foes.length ? `<h4>💀 Foes beaten</h4><p class="tiny">${esc(r.foes.join(', '))}</p>` : ''}
   </div>`;
 }
@@ -543,7 +545,8 @@ function logEvent(e, anim) {
     case 'cast': el.className = 'ev sys'; el.textContent = `✨ ${e.who} casts ${e.name}. ${e.msg || ''}`; break;
     case 'rest': el.className = 'ev sys'; el.textContent = `${e.kind === 'long' ? '🌙' : '☕'} ${e.who} ${e.kind === 'long' ? 'sleeps well' : 'rests a while'}: HP ${e.hp}/${e.max}`; break;
     case 'session': el.className = 'ev bigend'; el.innerHTML = `<div class="tiny">Session ${e.n}</div><h2>${esc(e.title)}</h2><i>${esc(e.goal)}</i>`; break;
-    case 'quest': el.className = 'ev loot'; el.textContent = `${{ new: '📜 New quest', step: '✔ Quest step', sub: '✔', done: '🏆 Quest complete', fail: '✖ Quest failed' }[e.kind] || '📜'}: ${e.text}`; break;
+    case 'chapter': el.className = 'ev sys'; el.innerHTML = `📖 <b>Chapter ${e.n}: ${esc(e.title)}</b> · ${esc(e.goal)}`; break;
+    case 'quest': el.className = 'ev loot'; el.textContent = `${(TB && TB.st && TB.st.open && e.quest !== 'main' && !/^q\d/.test(e.quest || '') ? { new: '🧵 New thread', sub: '🧵', done: '🏆 Thread tied off', fail: '✖ Thread lost' } : 0) ? { new: '🧵 New thread', sub: '🧵', done: '🏆 Thread tied off', fail: '✖ Thread lost' }[e.kind] : { new: '📜 New quest', step: '✔ Quest step', sub: '✔', done: '🏆 Quest complete', fail: '✖ Quest failed' }[e.kind] || '📜'}: ${e.text}`; break;
     case 'session_end': el.className = 'ev bigend'; el.innerHTML = `<h2>End of session ${e.n}</h2>${e.cliffhanger ? `<i>${esc(e.cliffhanger)}</i>` : ''}${e.level_ups && e.level_ups.length ? `<p>⭐ Level up: ${esc(e.level_ups.join(', '))}</p>` : ''}`; break;
     case 'campaign_end': el.className = 'ev bigend'; el.innerHTML = `<div class="tiny">The End</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>`; break;
     case 'combat_over': el.className = 'ev bigend'; el.innerHTML = `<h3>${{ won: '⚔ Victory!', lost: '☠ Defeat…', peace: '🕊 The fight ends peacefully', fled: '🏃 You got away!' }[e.result] || 'The fight is over'}</h3>${e.xp ? `<div>+${e.xp} XP each</div>` : ''}${e.fallen && e.fallen.length ? `<div>Fallen for ever: ${esc(e.fallen.join(', '))}</div>` : ''}`; break;
@@ -597,6 +600,7 @@ async function playEvent(e) {
     case 'cast': sfx('spell'); for (const r of e.rolls || []) await Dice.damage(r.roll, `${e.name}: ${r.who}`, `+${r.gain}`, 'heal', { quick: true }); logEvent(e, true); return;
     case 'session': sfx('level'); banner('Session ' + e.n); logEvent(e, true); await sleep(900); return;
     case 'session_end': sfx('level'); banner('End of session'); logEvent(e, true); await sleep(1400); showRecap(e.rundown); return;
+    case 'chapter': sfx('page'); banner('Chapter ' + e.n + ': ' + e.title); logEvent(e, true); await sleep(Q.fast ? 100 : 900); return;
     case 'quest': logEvent(e, true); questPop(e); await sleep(Q.fast ? 100 : 700); return;
     case 'campaign_end': sfx('crit'); confetti(220); banner(e.title || 'The End'); logEvent(e, true); await sleep(1500); return;
     case 'combat_over': { banner({ won: 'Victory!', lost: 'Defeat', peace: 'Peace', fled: 'Escaped!' }[e.result] || 'Over'); if (e.result === 'won' || e.result === 'peace') { sfx('crit'); confetti(120); } else sfx('down'); logEvent(e, true); await sleep(1400); Combat.leave(); return; }

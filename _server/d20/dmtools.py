@@ -128,6 +128,20 @@ TOOL_DEFS = [
      "input_schema": {"type": "object", "properties": {
          "cliffhanger": {"type": "string"}, "recap": {"type": "string"}, "summary": {"type": "string"}},
          "required": ["cliffhanger", "recap"]}},
+    {"name": "thread", "description": "OPEN CAMPAIGNS ONLY. The story threads (loose ends) on the players' quest "
+     "card. reveal: the heroes hear of a thread (a rumour, a person, a sign). pursue: they take it up. develop: "
+     "something changes in it because of what they did (note, one line players read). advance: it gets worse or "
+     "moves on (note). resolve / fail: it's over (note how). new: spin a new thread from what the players are chasing "
+     "(title, hook the players read, truth only you know, clock = 2 to 4 lines of how it grows if left alone).",
+     "input_schema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["reveal", "pursue", "develop", "advance", "resolve", "fail", "new"]},
+         "id": {"type": "string"}, "note": {"type": "string"}, "title": {"type": "string"},
+         "hook": {"type": "string"}, "truth": {"type": "string"},
+         "clock": {"type": "array", "items": {"type": "string"}}}, "required": ["action"]}},
+    {"name": "set_chapter", "description": "OPEN CAMPAIGNS ONLY. Name this chapter after what the heroes are "
+     "chasing (title, 2-5 words) and its goal (one line). Call it early in each chapter, and again if the party "
+     "changes course.", "input_schema": {"type": "object", "properties": {
+         "title": {"type": "string"}, "goal": {"type": "string"}}, "required": ["title", "goal"]}},
     {"name": "quest", "description": "Side quests on the players' quest card (the session's main quest and its steps "
      "are tracked for you from scenes and flags). add: a new side quest someone gives the heroes or they take on "
      "(title, giver, 1 to 4 short steps). step: tick a step (its text; a new step text adds and ticks it). done or "
@@ -150,7 +164,16 @@ STORY_ONLY = {"start_combat", "rest", "move_to_location", "end_scene", "end_sess
 COMBAT_ONLY = {"end_combat"}
 
 
-def tools_for(kind):
+OPEN_ONLY = {"thread", "set_chapter"}
+
+
+def tools_for(kind, camp=None):
+    if not (camp and CP.is_open(camp)):
+        return [t for t in _tools_for(kind) if t["name"] not in OPEN_ONLY]
+    return [t for t in _tools_for(kind) if t["name"] != "end_scene"]
+
+
+def _tools_for(kind):
     if kind == "combat":
         return [t for t in TOOL_DEFS if t["name"] not in STORY_ONLY]
     if kind == "epitaph":
@@ -373,11 +396,11 @@ def h_choices(t, a, ctx):
     return True, "Choices shown. End your turn now.", True
 
 
-def scale_for_level(t, camp, foes, party):
+def scale_for_level(t, camp, foes, party, level=None):
     """Encounters are written for the session's level. A stronger party meets tougher, more numerous foes; a weaker
     one meets fewer and softer ones. Sets t['_hp_mult'] for combat.start to use."""
     try:
-        want = int(camp["sessions"][t["session"] - 1].get("level", 1))
+        want = int(level or camp["sessions"][t["session"] - 1].get("level", 1))
     except (IndexError, KeyError, TypeError, ValueError):
         want = 1
     if not party or not foes:
@@ -410,7 +433,7 @@ def h_combat(t, a, ctx):
         if enc in t.get("fought", []):
             return False, "The heroes already dealt with '%s'." % enc, False
         foes = CP.encounter_monsters(camp, enc, size)
-        foes = scale_for_level(t, camp, foes, party)
+        foes = scale_for_level(t, camp, foes, party, camp["encounters"][enc].get("level"))
         E_ = camp["encounters"][enc]
         objective = E_.get("objective")
         surrender = CP.encounter_surrender(camp, enc)
@@ -768,8 +791,9 @@ def h_end_campaign(t, a, ctx):
     end = a.get("ending")
     if end not in ids:
         return False, "Ending must be one of: %s" % ", ".join(ids), False
-    if t["session"] < camp["sessions_n"]:
-        return False, "Not yet: this is session %d of %d." % (t["session"], camp["sessions_n"]), False
+    need = camp.get("min_sessions", camp["sessions_n"]) if CP.is_open(camp) else camp["sessions_n"]
+    if t["session"] < need:
+        return False, "Not yet: this is session %d; the story can end from session %d." % (t["session"], need), False
     ctx["tb"].finish_campaign(t, end, ids[end]["title"], clean(a.get("epilogue"), 1500), ctx["ev"])
     return True, "The campaign is over.", True
 
@@ -790,4 +814,8 @@ HANDLERS = {"narrate": h_narrate, "describe_scene": h_scene, "voice_npc": h_npc,
             "remove_item": h_remove_item, "give_gold": h_give_gold, "take_gold": h_take_gold, "award_xp": h_xp,
             "apply_damage_or_condition": h_harm, "heal": h_heal, "rest": h_rest, "move_to_location": h_move,
             "remember": h_remember, "end_scene": h_end_scene, "end_session": h_end_session,
-            "end_campaign": h_end_campaign, "end_combat": h_end_combat, "quest": lambda t, a, ctx: Q.tool(t, a, ctx)}
+            "end_campaign": h_end_campaign, "end_combat": h_end_combat, "quest": lambda t, a, ctx: Q.tool(t, a, ctx),
+            "thread": lambda t, a, ctx: Q.thread_tool(t, a, ctx) if CP.is_open(ctx["camp"]) else
+            (False, "This campaign has a fixed story: use quest for side quests.", False),
+            "set_chapter": lambda t, a, ctx: Q.chapter_tool(t, a, ctx) if CP.is_open(ctx["camp"]) else
+            (False, "Only for open campaigns.", False)}

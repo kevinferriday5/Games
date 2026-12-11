@@ -827,6 +827,11 @@ def finish_session(t, cliff, summary, ev, recap=""):
             recap += " Foes beaten: %s." % ", ".join(run["foes"][:8])
     run["recap"] = recap
     run["cliffhanger"] = cliff
+    if CP.is_open(camp):
+        run["world"] = Q.world_turns(t, camp)
+        if run["world"]:
+            t["memory"] = DM.T.clean((t.get("memory", "") + " Meanwhile: " + " ".join(
+                w["text"] for w in run["world"])).strip(), 1500)
     t["last_recap"] = run
     ev.append({"t": "session_end", "n": t["session"], "cliffhanger": cliff, "level_ups": ups,
                "next": t["session"] + 1, "recap": recap, "rundown": run})
@@ -939,6 +944,8 @@ def here(t, camp, sc):
     met = t.get("met", {})
     ids = [n for n in (sc.get("npcs") or []) if camp["npcs"].get(n, {}).get("where") in (t["loc"], None, "")]
     ids += [n for n in met if n in camp["npcs"] and camp["npcs"][n].get("where") == t["loc"] and n not in ids]
+    if CP.is_open(camp):
+        ids += [n for n, v in camp["npcs"].items() if v.get("where") == t["loc"] and n not in ids]
     npcs = []
     for n in ids[:5]:
         v = camp["npcs"].get(n)
@@ -964,7 +971,8 @@ def public_state(t, uid):
     return {
         "ver": t.get("ver", 0), "id": t["id"], "code": t["code"], "mode": t["mode"], "title": t["title"],
         "campaign": t["campaign"], "status": t["status"], "session": t["session"], "sessions": camp["sessions_n"],
-        "session_title": sess.get("title", ""), "goal": sess.get("goal", ""), "tone": t["tone"],
+        "session_title": (Q.chapter(t) or sess).get("title", ""), "goal": (Q.chapter(t) or sess).get("goal", ""),
+        "open": CP.is_open(camp), "tone": t["tone"],
         "hardcore": t["hardcore"], "owner": t["owner"] == uid,
         "seats": [{"name": x["name"], "me": x["uid"] == uid, "here": not away(t, x["uid"]), "chars": x["chars"],
                    "spot": x["uid"] == spot and t["mode"] != "solo"} for x in t["seats"]],

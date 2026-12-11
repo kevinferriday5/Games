@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'd20', when: '2026-12-11 01:45', kind: 'update', title: 'New open-world campaign: Tides of Gullhaven', notes: [
+    'A new kind of campaign with no fixed plot: a misty fishing town full of trouble (smugglers, a crooked harbourmaster, a bell that rings in a ruined abbey, missing cattle, half a treasure map). Pick a thread and pull it.',
+    'Your choices shape the story: the DM grows, twists and invents story threads from what you do, and each chapter is named after what you chase.',
+    'The world doesn\'t wait: a thread you know about but leave alone gets worse between chapters, and the end-of-chapter story tells you what happened meanwhile.',
+    'Threads show on the quest card with how they have changed so far.',
+  ] },
   { game: 'd20', when: '2026-12-11 01:20', kind: 'update', title: 'Walk around the places you visit', notes: [
     'The 3D stage is now a little map you can walk about: tap the ground and your party walks there. Tap a person to talk to them, ask about the quest or size them up; tap a glowing spot to look closer or search; tap a signpost to set off down the road.',
     'Caves, ruins, chapels and the fen are dark: your party carries a torch, and things to find only show up when you get close.',

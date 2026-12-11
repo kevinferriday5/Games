@@ -36,6 +36,7 @@ def load(cid):
         return hit[1]
     with open(path, encoding="utf-8") as f:
         c = json.load(f)
+    open_sessions(c)
     probs = validate(c)
     if probs:
         raise KeyError("%s has problems: %s" % (cid, "; ".join(probs[:5])))
@@ -54,8 +55,31 @@ def listing():
             continue
         out.append({"id": c["id"], "title": c["title"], "blurb": c["blurb"], "levels": c["levels"],
                     "players": c.get("players", [1, 4]), "sessions": c["sessions_n"],
-                    "minutes": c.get("minutes", ""), "tone": c.get("tone", "family")})
+                    "minutes": c.get("minutes", ""), "tone": c.get("tone", "family"),
+                    "open": is_open(c)})
     return out
+
+
+def is_open(c):
+    return c.get("style") == "open"
+
+
+def open_sessions(c):
+    """An open campaign has no fixed plot: give it plain chapters, each one a single open scene. The DM names each
+    chapter (set_chapter) after what the party chases; the party starts each chapter wherever it ended the last."""
+    if not is_open(c) or c.get("sessions"):
+        return
+    n = int(c.get("sessions_n") or 6)
+    lv = c.get("levels") or [1, 3]
+    start = next((l["id"] for l in c.get("map", {}).get("locations", []) if l.get("start")), None)
+    c["sessions"] = [{"n": i + 1, "title": "Chapter %d" % (i + 1),
+                      "level": min(lv[1], lv[0] + (i * (lv[1] - lv[0] + 1)) // n),
+                      "start": start if i == 0 else None, "goal": "Follow whichever thread you choose.",
+                      "summary": "Open play.",
+                      "scenes": [{"id": "open-%d" % (i + 1), "title": "Where the road leads", "where": start,
+                                  "setup": "Open play: the heroes choose what to chase. Use the threads.", "next": []}]}
+                     for i in range(n)]
+    c["sessions_n"] = n
 
 
 def index(c):
@@ -138,6 +162,24 @@ def validate(c):
             for nx in sc.get("next", []):
                 if nx not in ids:
                     p.append("scene %s: next '%s' isn't a scene" % (sc["id"], nx))
+    for tid, th in c.get("threads", {}).items():
+        for k in ("title", "hook", "truth", "clock"):
+            if k not in th:
+                p.append("thread %s missing %s" % (tid, k))
+        for w in th.get("where", []):
+            if w not in locs:
+                p.append("thread %s: where '%s' isn't on the map" % (tid, w))
+        for n in th.get("npcs", []):
+            if n not in c["npcs"]:
+                p.append("thread %s: unknown npc %s" % (tid, n))
+        for e in th.get("encounters", []):
+            if e not in c.get("encounters", {}):
+                p.append("thread %s: unknown encounter %s" % (tid, e))
+        for lt in th.get("loot", []):
+            if lt not in c.get("loot", {}):
+                p.append("thread %s: unknown loot %s" % (tid, lt))
+    if is_open(c) and not c.get("threads"):
+        p.append("an open campaign needs some threads")
     if len(c["sessions"]) != c.get("sessions_n", len(c["sessions"])):
         p.append("sessions_n doesn't match the number of sessions")
     if not c["endings"]:
@@ -204,5 +246,6 @@ if __name__ == "__main__":
     for path in sys.argv[1:]:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
+        open_sessions(data)
         probs = validate(data)
         print(path + ":", "OK" if not probs else "\n  " + "\n  ".join(probs))
