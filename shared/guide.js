@@ -20,6 +20,7 @@
     archerclub:      { mood: ['build', 'puzzle'], len: 'medium', depth: 2 },
     sirenyard:       { mood: ['build', 'action'], len: 'medium', depth: 2, friends: 'online' },
     rampartriot:     { mood: ['build', 'action'], len: 'long', depth: 2 },
+    loopwright:      { mood: ['build', 'trade'], len: 'long', depth: 2 },
     hollowgate:      { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     gravewake:       { mood: ['conquer', 'puzzle'], len: 'medium', depth: 3 },
     coldfall:        { mood: ['conquer'], len: 'long', depth: 3 },

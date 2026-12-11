@@ -1,0 +1,2524 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Loopwright</title>
+<meta name="theme-color" content="#1b2a4a">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Lilita+One&display=swap" rel="stylesheet">
+<script src="/shared/scoreboard.js"></script>
+<style>
+:root { --ui: 'Fredoka', system-ui, sans-serif; --big: 'Lilita One', 'Fredoka', system-ui, sans-serif; --s: 1; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #8ec9f5; font-family: var(--ui); color: #1d2433; user-select: none; -webkit-user-select: none; touch-action: none; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+button { font-family: var(--ui); cursor: pointer; border: 0; }
+.hidden { display: none !important; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud > * { pointer-events: auto; }
+#topL { position: absolute; left: calc(10px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; max-width: calc(100vw - 140px); pointer-events: none; }
+#topL > * { pointer-events: auto; }
+.pill { background: rgba(20, 28, 48, .78); color: #fff; border-radius: 14px; padding: 6px 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; box-shadow: 0 3px 0 rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.15); }
+.pill.cash { flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 14px 5px; min-width: 130px; cursor: pointer; }
+.pill.cash b { font-family: var(--big); font-size: 26px; color: #5dff8e; letter-spacing: .5px; text-shadow: 0 2px 0 #0b6b2d; line-height: 1.05; }
+.pill.cash small { font-size: 12px; color: #bfe9cc; font-weight: 600; }
+.pill.tix b { color: #ff9be4; font-family: var(--big); font-size: 20px; }
+.pill.lvl { min-width: 120px; flex-direction: column; align-items: stretch; gap: 3px; font-size: 14px; }
+.pill.lvl .bar { height: 7px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; }
+.pill.lvl .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd34d, #ff8a3d); }
+.pill.reb b { color: #ffd34d; font-family: var(--big); font-size: 18px; }
+.pill.boost { background: linear-gradient(90deg, #ff4fb0, #ff8a3d); font-size: 13px; }
+#topR { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); display: flex; gap: 6px; }
+.rb { width: 42px; height: 42px; border-radius: 12px; background: rgba(20,28,48,.78); color: #fff; font-size: 20px; box-shadow: 0 3px 0 rgba(0,0,0,.25); border: 2px solid rgba(255,255,255,.15); }
+
+#dock { position: absolute; right: calc(10px + env(safe-area-inset-right)); top: 50%; transform: translateY(-44%); display: flex; flex-direction: column; gap: 8px; }
+.db { position: relative; width: 64px; height: 64px; border-radius: 18px; color: #fff; font-size: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; box-shadow: 0 5px 0 rgba(0,0,0,.28), inset 0 -4px 0 rgba(0,0,0,.18), inset 0 3px 0 rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.85); transition: transform .08s; }
+.db span { font-size: 11px; font-weight: 700; margin-top: 3px; text-shadow: 0 1px 0 rgba(0,0,0,.4); }
+.db:active { transform: translateY(3px); box-shadow: 0 2px 0 rgba(0,0,0,.28); }
+.db .dot { position: absolute; top: -6px; right: -6px; min-width: 22px; height: 22px; border-radius: 11px; background: #ff3b4d; color: #fff; font-size: 12px; font-weight: 700; display: none; align-items: center; justify-content: center; padding: 0 5px; border: 2px solid #fff; }
+.db.has .dot { display: flex; }
+.c-build { background: #ff8a1f; } .c-shop { background: #ff4fb0; } .c-upg { background: #2fb84f; } .c-cars { background: #2f7bff; } .c-finds { background: #9a52ff; } .c-reb { background: #ffb800; } .c-gift { background: #ff3b4d; }
+.pulse { animation: pulse 1.1s infinite; }
+@keyframes pulse { 0%,100% { filter: none; } 50% { filter: brightness(1.25) drop-shadow(0 0 10px #fff); } }
+
+#rideCard { position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 8px; align-items: stretch; }
+.rc-main { background: rgba(255,255,255,.95); border-radius: 18px; padding: 8px 14px; min-width: 210px; box-shadow: 0 5px 0 rgba(0,0,0,.2); border: 3px solid #fff; cursor: pointer; display: flex; flex-direction: column; justify-content: center; }
+.rc-main .st { font-weight: 700; font-size: 15px; }
+.rc-main .sub { font-size: 12px; color: #56607a; font-weight: 600; }
+.bigb { border-radius: 18px; padding: 0 18px; font-family: var(--big); font-size: 22px; color: #fff; letter-spacing: .5px; box-shadow: 0 5px 0 rgba(0,0,0,.25), inset 0 -4px 0 rgba(0,0,0,.18), inset 0 3px 0 rgba(255,255,255,.3); border: 3px solid rgba(255,255,255,.85); text-shadow: 0 2px 0 rgba(0,0,0,.3); min-height: 58px; }
+.bigb:active { transform: translateY(3px); }
+.bigb.g { background: #2fb84f; } .bigb.b { background: #2f7bff; } .bigb.o { background: #ff8a1f; } .bigb.r { background: #ff3b4d; } .bigb.p { background: #9a52ff; } .bigb.y { background: #ffb800; } .bigb.k { background: #5a6684; }
+.bigb:disabled { filter: grayscale(.8) opacity(.6); }
+
+/* ---------- build bar ---------- */
+#buildBar { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); background: linear-gradient(0deg, rgba(20,28,48,.92), rgba(20,28,48,.78)); border-top: 3px solid rgba(255,255,255,.2); }
+#buildTop { display: flex; gap: 8px; align-items: center; margin-bottom: 7px; flex-wrap: wrap; }
+#buildMsg { flex: 1; color: #fff; font-weight: 600; font-size: 14px; min-width: 160px; }
+#buildMsg b { color: #ffd34d; }
+#buildMsg .bad { color: #ff8a8a; }
+.ab { height: 44px; border-radius: 13px; padding: 0 13px; font-weight: 700; font-size: 15px; color: #fff; box-shadow: 0 4px 0 rgba(0,0,0,.3), inset 0 -3px 0 rgba(0,0,0,.18); border: 2px solid rgba(255,255,255,.7); white-space: nowrap; }
+.ab:active { transform: translateY(2px); }
+.ab:disabled { filter: grayscale(.9) opacity(.5); }
+#pieceRow { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: thin; touch-action: pan-x; }
+.pc { flex: 0 0 auto; width: 84px; height: 92px; border-radius: 14px; background: #fff; border: 3px solid #dfe5f2; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 5px 3px 4px; position: relative; box-shadow: 0 4px 0 rgba(0,0,0,.25); }
+.pc svg { width: 62px; height: 40px; }
+.pc .nm { font-size: 11px; font-weight: 700; line-height: 1.05; text-align: center; color: #1d2433; }
+.pc .co { font-size: 12px; font-weight: 700; color: #138a3a; }
+.pc.sel { border-color: #ffb800; background: #fff7d6; transform: translateY(-4px); }
+.pc.poor .co { color: #d23; }
+.pc.lock { background: #c9cfdd; }
+.pc.lock::after { content: attr(data-lock); position: absolute; inset: 0; border-radius: 11px; background: rgba(30,36,56,.62); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+
+/* ---------- ride HUD ---------- */
+#rideHud { position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 10px; align-items: center; }
+.gauge { background: rgba(20,28,48,.8); color: #fff; border-radius: 16px; padding: 6px 14px; text-align: center; min-width: 86px; border: 2px solid rgba(255,255,255,.2); }
+.gauge b { display: block; font-family: var(--big); font-size: 26px; line-height: 1.1; }
+.gauge small { font-size: 11px; opacity: .8; font-weight: 600; }
+#gG.hot b { color: #ff7a7a; } #gG.air b { color: #7ad8ff; }
+#speedLines { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(255,255,255,.0) 60%, rgba(255,255,255,.35) 100%); transition: opacity .2s; }
+
+/* ---------- floating text / bubbles ---------- */
+#fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+.ft { position: absolute; left: 0; top: 0; font-family: var(--big); font-size: 22px; color: #5dff8e; text-shadow: 0 2px 0 #0b5a26, 0 0 8px rgba(0,0,0,.35); white-space: nowrap; will-change: transform; }
+.ft.c { color: #ffd34d; text-shadow: 0 2px 0 #8a5a00; }
+.ft.t { color: #ff9be4; text-shadow: 0 2px 0 #7a1f63; }
+.bub { position: absolute; left: 0; top: 0; background: #fff; border-radius: 12px; padding: 3px 8px; font-size: 14px; font-weight: 700; box-shadow: 0 2px 0 rgba(0,0,0,.2); white-space: nowrap; will-change: transform; }
+.bub::after { content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; border: 6px solid transparent; border-top-color: #fff; border-bottom: 0; }
+
+#toasts { position: absolute; top: calc(70px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; width: min(92vw, 460px); }
+.toast { background: rgba(20,28,48,.9); color: #fff; padding: 8px 16px; border-radius: 14px; font-weight: 600; font-size: 15px; box-shadow: 0 3px 0 rgba(0,0,0,.3); animation: tin .25s ease-out; text-align: center; pointer-events: auto; }
+.toast button { margin-left: 8px; background: #2fb84f; color: #fff; border-radius: 9px; padding: 4px 10px; font-weight: 700; }
+.toast.lvl { background: linear-gradient(90deg, #ff8a3d, #ffb800); font-size: 17px; }
+.toast.find { border: 2px solid var(--rc, #fff); }
+@keyframes tin { from { transform: translateY(-12px); opacity: 0; } }
+
+#tut { position: absolute; left: 50%; top: calc(118px + env(safe-area-inset-top)); transform: translateX(-50%); background: #fff; border-radius: 16px; padding: 10px 16px 10px 52px; font-weight: 600; font-size: 15px; max-width: min(92vw, 440px); box-shadow: 0 5px 0 rgba(0,0,0,.2); border: 3px solid #ffb800; }
+#tut::before { content: '🎢'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 28px; }
+#tut button { margin-left: 6px; background: none; color: #8a93a8; font-weight: 700; font-size: 13px; text-decoration: underline; }
+
+/* ---------- modal sheets ---------- */
+#modal { position: fixed; inset: 0; background: rgba(10,16,30,.5); display: flex; align-items: center; justify-content: center; padding: 12px; z-index: 50; }
+.sheet { background: #f4f7fd; border-radius: 24px; width: min(640px, 100%); max-height: min(88vh, 760px); display: flex; flex-direction: column; box-shadow: 0 10px 0 rgba(0,0,0,.25); border: 4px solid #fff; overflow: hidden; animation: pop .22s ease-out; }
+@keyframes pop { from { transform: scale(.92); opacity: 0; } }
+.sheet header { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px 18px; background: var(--hc, #2f7bff); color: #fff; }
+.sheet header h2 { margin: 0; font-family: var(--big); font-weight: 400; font-size: 26px; letter-spacing: .5px; flex: 1; text-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.sheet header .x { width: 40px; height: 40px; border-radius: 12px; background: rgba(255,255,255,.25); color: #fff; font-size: 20px; font-weight: 700; }
+.sheet .tabs { display: flex; gap: 6px; padding: 10px 14px 0; flex-wrap: wrap; }
+.sheet .tabs button { padding: 8px 14px; border-radius: 12px; background: #dfe5f2; font-weight: 700; font-size: 14px; color: #3a4460; }
+.sheet .tabs button.on { background: var(--hc, #2f7bff); color: #fff; }
+.sheet .body { padding: 12px 14px 16px; overflow-y: auto; touch-action: pan-y; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.card { background: #fff; border-radius: 16px; padding: 10px 12px; border: 3px solid #e3e9f5; display: flex; flex-direction: column; gap: 5px; box-shadow: 0 3px 0 rgba(0,0,0,.08); position: relative; }
+.card h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.card p { margin: 0; font-size: 13px; color: #56607a; font-weight: 500; }
+.card .lv { font-size: 12px; font-weight: 700; color: #8a93a8; }
+.card .em { font-size: 30px; line-height: 1; }
+.btn { border-radius: 12px; padding: 9px 12px; font-weight: 700; font-size: 15px; color: #fff; background: #2fb84f; box-shadow: 0 4px 0 rgba(0,0,0,.2), inset 0 -3px 0 rgba(0,0,0,.15); }
+.btn:active { transform: translateY(2px); }
+.btn.b { background: #2f7bff; } .btn.o { background: #ff8a1f; } .btn.k { background: #8a93a8; } .btn.p { background: #9a52ff; } .btn.r { background: #ff3b4d; } .btn.y { background: #ffb800; }
+.btn:disabled { background: #b9c1d3; box-shadow: none; color: #f3f5fa; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sp { flex: 1; }
+.r-common { --rc: #9aa6b8; } .r-rare { --rc: #3fa9ff; } .r-epic { --rc: #b15cff; } .r-legendary { --rc: #ffb800; }
+.card.find { border-color: var(--rc); }
+.card.find::before { content: ''; position: absolute; inset: 0; border-radius: 13px; background: linear-gradient(160deg, color-mix(in srgb, var(--rc) 18%, transparent), transparent 60%); pointer-events: none; }
+.card.find.r-legendary { box-shadow: 0 0 14px rgba(255,184,0,.6), 0 3px 0 rgba(0,0,0,.08); }
+.rtag { font-size: 11px; font-weight: 700; color: #fff; background: var(--rc); border-radius: 7px; padding: 2px 7px; align-self: flex-start; text-transform: uppercase; letter-spacing: .5px; }
+.statgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; margin: 8px 0; }
+.stat { background: #fff; border-radius: 12px; padding: 6px 10px; border: 2px solid #e3e9f5; }
+.stat small { display: block; font-size: 11px; color: #8a93a8; font-weight: 700; text-transform: uppercase; }
+.stat b { font-size: 18px; }
+.meter { display: grid; grid-template-columns: 96px 1fr 48px; gap: 8px; align-items: center; font-weight: 700; margin: 5px 0; font-size: 14px; }
+.meter .bar { height: 14px; background: #e3e9f5; border-radius: 7px; overflow: hidden; }
+.meter .bar i { display: block; height: 100%; border-radius: 7px; }
+.warn { background: #fff1e0; border: 2px solid #ffb35c; border-radius: 12px; padding: 6px 10px; font-weight: 600; font-size: 13px; margin: 4px 0; }
+.good { background: #e3f8e8; border: 2px solid #7fd894; border-radius: 12px; padding: 6px 10px; font-weight: 600; font-size: 13px; margin: 4px 0; }
+input[type=range] { width: 100%; accent-color: #2fb84f; height: 30px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 7px; margin: 6px 0 12px; }
+.sw { width: 36px; height: 36px; border-radius: 10px; border: 3px solid #fff; box-shadow: 0 0 0 2px #cfd6e6; }
+.sw.on { box-shadow: 0 0 0 3px #1d2433; }
+.big { font-family: var(--big); font-size: 30px; }
+.bar2 { height: 18px; background: #e3e9f5; border-radius: 9px; overflow: hidden; margin: 6px 0; }
+.bar2 i { display: block; height: 100%; background: linear-gradient(90deg, #ffd34d, #ff8a3d); }
+h4 { margin: 12px 0 6px; font-size: 15px; color: #3a4460; }
+
+/* ---------- crate opening ---------- */
+#crate { position: fixed; inset: 0; z-index: 60; background: radial-gradient(circle at 50% 45%, #2b3a66, #0c1124 70%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; }
+#crate .strip { width: min(94vw, 760px); height: 150px; overflow: hidden; position: relative; border-radius: 18px; background: rgba(255,255,255,.06); border: 3px solid rgba(255,255,255,.25); }
+#crate .strip::after { content: ''; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 4px; margin-left: -2px; background: #ffd34d; box-shadow: 0 0 12px #ffd34d; }
+#crate .reel { position: absolute; left: 0; top: 12px; display: flex; gap: 10px; will-change: transform; }
+#crate .it { width: 120px; height: 124px; border-radius: 14px; background: #1d2747; border: 3px solid var(--rc); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; font-weight: 700; text-align: center; padding: 4px; box-shadow: inset 0 -30px 40px -20px color-mix(in srgb, var(--rc) 60%, transparent); }
+#crate .it .em { font-size: 36px; }
+#crate .win { text-align: center; animation: pop .35s ease-out; }
+#crate .win .em { font-size: 74px; filter: drop-shadow(0 0 20px var(--rc)); }
+#crate .win h2 { font-family: var(--big); font-weight: 400; font-size: 34px; margin: 6px 0; color: var(--rc); text-shadow: 0 0 18px var(--rc); }
+#crate .rays { position: absolute; width: 900px; height: 900px; left: 50%; top: 50%; margin: -450px 0 0 -450px; background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--rc) 22%, transparent) 0 10deg, transparent 10deg 20deg); border-radius: 50%; animation: spin 12s linear infinite; pointer-events: none; mask: radial-gradient(circle, #000 20%, transparent 65%); -webkit-mask: radial-gradient(circle, #000 20%, transparent 65%); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- title ---------- */
+#title { position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: linear-gradient(180deg, rgba(30,60,120,.25), rgba(10,20,50,.55)); }
+#title h1 { margin: 0; font-family: var(--big); font-weight: 400; font-size: clamp(56px, 12vw, 120px); color: #fff; letter-spacing: 2px; text-shadow: 0 6px 0 #ff4fb0, 0 12px 0 #2f7bff, 0 18px 30px rgba(0,0,0,.4); transform: rotate(-3deg); }
+#title p { margin: 0; color: #fff; font-weight: 600; font-size: 18px; text-shadow: 0 2px 4px rgba(0,0,0,.5); text-align: center; padding: 0 20px; }
+#title .bigb { font-size: 30px; padding: 0 40px; min-height: 70px; }
+
+@media (max-width: 700px), (max-height: 520px) {
+  .db { width: 52px; height: 52px; font-size: 22px; border-radius: 15px; }
+  .db span { font-size: 9px; }
+  #dock { gap: 6px; }
+  .pill.cash b { font-size: 21px; } .pill.cash { min-width: 104px; }
+  .pill.lvl { min-width: 90px; }
+  .pc { width: 72px; height: 82px; } .pc svg { width: 52px; height: 34px; }
+  .bigb { font-size: 18px; min-height: 50px; padding: 0 12px; }
+  .rc-main { min-width: 150px; padding: 6px 10px; }
+  .ab { height: 40px; font-size: 13px; padding: 0 10px; }
+}
+@media (max-height: 520px) { #dock { top: calc(56px + env(safe-area-inset-top)); transform: none; gap: 5px; } .db { width: 42px; height: 42px; font-size: 19px; border-radius: 12px; border-width: 2px; } .db span { display: none; } .db .dot { min-width: 18px; height: 18px; font-size: 10px; top: -5px; right: -5px; } .sheet { max-height: 96vh; } .sheet header { padding: 6px 10px 6px 14px; } .sheet header h2 { font-size: 20px; } }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="speedLines"></div>
+<div id="fx"></div>
+<div id="hud">
+  <div id="topL">
+    <div class="pill cash" id="cashPill"><b id="cash">$0</b><small id="rate">Ride closed</small></div>
+    <div class="pill tix" title="Tickets">🎟️ <b id="tix">0</b></div>
+    <div class="pill lvl"><span id="lvlN">⭐ Park level 1</span><div class="bar"><i id="xpBar"></i></div></div>
+    <div class="pill reb" id="rebPill">🔁 <b id="rebX">×1</b></div>
+    <div id="boosts" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+  </div>
+  <div id="topR">
+    <button class="rb" id="bSound" title="Sound">🔊</button>
+    <button class="rb" id="bScores" title="High scores">🏆</button>
+    <button class="rb" id="bHelp" title="How to play">❓</button>
+  </div>
+  <div id="dock">
+    <button class="db c-build" id="dBuild">🛠️<span>Build</span><i class="dot"></i></button>
+    <button class="db c-shop" id="dShop">🛒<span>Shop</span><i class="dot"></i></button>
+    <button class="db c-upg" id="dUpg">⬆️<span>Upgrades</span><i class="dot"></i></button>
+    <button class="db c-cars" id="dCars">🚃<span>Cars</span><i class="dot"></i></button>
+    <button class="db c-finds" id="dFinds">🎒<span>Finds</span><i class="dot"></i></button>
+    <button class="db c-reb" id="dReb">🔁<span>Rebirth</span><i class="dot"></i></button>
+    <button class="db c-gift hidden" id="dGift">🎁<span>Daily</span><i class="dot"></i></button>
+  </div>
+  <div id="rideCard">
+    <div class="rc-main" id="rcMain"><div class="st" id="rcSt">🎢 No coaster yet</div><div class="sub" id="rcSub">Tap Build to make one</div></div>
+    <button class="bigb b" id="bCam" title="Camera">🎥</button>
+    <button class="bigb o" id="bRide">RIDE!</button>
+  </div>
+  <div id="buildBar" class="hidden">
+    <div id="buildTop">
+      <div id="buildMsg"></div>
+      <button class="ab" style="background:#5a6684" id="bUndo">↩ Undo</button>
+      <button class="ab" style="background:#9a52ff" id="bFinish">🧭 Finish</button>
+      <button class="ab" style="background:#ff3b4d" id="bClear">🗑️</button>
+      <button class="ab" style="background:#2fb84f" id="bDone">✅ Done</button>
+    </div>
+    <div id="pieceRow"></div>
+  </div>
+  <div id="rideHud" class="hidden">
+    <div class="gauge"><b id="gSpd">0</b><small id="gSpdU">mph</small></div>
+    <div class="gauge" id="gG"><b id="gGv">1.0</b><small>G-force</small></div>
+    <div class="gauge"><b id="gH">0</b><small>metres up</small></div>
+    <button class="bigb k" id="bCamR">🎥</button>
+    <button class="bigb r" id="bExit">EXIT</button>
+  </div>
+  <div id="toasts"></div>
+  <div id="tut" class="hidden"></div>
+</div>
+<div id="modal" class="hidden"><div class="sheet"><header><h2 id="mTitle"></h2><button class="x" id="mClose">✕</button></header><div class="tabs" id="mTabs"></div><div class="body" id="mBody"></div></div></div>
+<div id="crate" class="hidden"></div>
+<div id="title">
+  <h1>LOOPWRIGHT</h1>
+  <p>Build a roller coaster. Ride it. Get rich. Rebirth. Repeat.</p>
+  <button class="bigb g" id="bPlay">▶ PLAY</button>
+</div>
+<script type="module">
+// ==== CORE: three.js, helpers and all the game data
+let THREE;
+try { THREE = await import('/shared/three.module.min.js'); }
+catch (e) { THREE = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }
+
+const T = 8;            // one track tile, metres
+const H = 2;            // one height level, metres
+const G = 9.81;
+const SAVE_KEY = 'loopwright-v1';
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const sm5 = t => t * t * t * (t * (t * 6 - 15) + 10);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function fmt(n) {
+  n = Math.floor(n || 0);
+  if (Math.abs(n) < 1e5) return n.toLocaleString('en-GB');
+  const u = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  let i = -1, x = n;
+  while (Math.abs(x) >= 1000 && i < u.length - 1) { x /= 1000; i++; }
+  return (x < 10 ? x.toFixed(2) : x < 100 ? x.toFixed(1) : Math.floor(x)) + u[i];
+}
+const money = n => '$' + fmt(n);
+function wpick(w) {
+  let tot = 0; for (const k in w) tot += w[k];
+  let r = Math.random() * tot;
+  for (const k in w) { r -= w[k]; if (r <= 0) return k; }
+  return Object.keys(w)[0];
+}
+
+// ---- track pieces. f = tiles forward, l = tiles to the left, du = levels up, dh = quarter turns left
+const PIECES = {
+  station:  { n: 'Station', f: 3, path: 'line', station: true },
+  straight: { n: 'Straight',      f: 1, path: 'line', cost: 100,  lvl: 1, fam: 'straight' },
+  turnL:    { n: 'Turn left',     f: 1, l: 1,  dh: 1,  path: 'arc', r: 1, bank: 0.7, cost: 150, lvl: 1, fam: 'turn' },
+  turnR:    { n: 'Turn right',    f: 1, l: -1, dh: -1, path: 'arc', r: 1, bank: 0.7, cost: 150, lvl: 1, fam: 'turn' },
+  up:       { n: 'Slope up',      f: 2, du: 2,  path: 'hill', cost: 250, lvl: 1, fam: 'slope' },
+  down:     { n: 'Slope down',    f: 2, du: -2, path: 'hill', cost: 250, lvl: 1, fam: 'slope' },
+  lift:     { n: 'Lift hill',     f: 2, du: 5,  path: 'hill', chain: true, cost: 600, lvl: 1, fam: 'lift' },
+  drop:     { n: 'Drop',          f: 3, du: -5, path: 'hill', cost: 500, lvl: 1, fam: 'drop' },
+  wideL:    { n: 'Banked left',   f: 2, l: 2,  dh: 1,  path: 'arc', r: 2, bank: 0.95, cost: 450, lvl: 2, fam: 'wide' },
+  wideR:    { n: 'Banked right',  f: 2, l: -2, dh: -1, path: 'arc', r: 2, bank: 0.95, cost: 450, lvl: 2, fam: 'wide' },
+  hump:     { n: 'Airtime hill',  f: 3, path: 'hump', hh: 2, cost: 500, lvl: 2, fam: 'hump' },
+  brakes:   { n: 'Brakes',        f: 1, path: 'line', brake: true, cost: 300, lvl: 2, fam: 'brakes' },
+  booster:  { n: 'Booster',       f: 1, path: 'line', boost: true, cost: 1200, lvl: 3, fam: 'booster' },
+  megaLift: { n: 'Mega lift',     f: 3, du: 10, path: 'hill', chain: true, cost: 2500, lvl: 4, fam: 'lift' },
+  megaDrop: { n: 'Mega drop',     f: 4, du: -10, path: 'hill', cost: 2200, lvl: 4, fam: 'drop' },
+  loop:     { n: 'Loop',          f: 3, path: 'loop', R: 7, inv: 1, cost: 5000, lvl: 5, fam: 'loop' },
+  cork:     { n: 'Corkscrew',     f: 4, path: 'cork', r: 2.0, inv: 1, cost: 8000, lvl: 7, fam: 'cork' },
+};
+const BUILD_ORDER = ['straight', 'turnL', 'turnR', 'up', 'down', 'lift', 'drop', 'wideL', 'wideR', 'hump', 'brakes', 'booster', 'megaLift', 'megaDrop', 'loop', 'cork'];
+const FAMS = {
+  straight: { n: 'Straight', em: '➖', lvl: 1 }, turn: { n: 'Turn', em: '↪️', lvl: 1 }, slope: { n: 'Slope', em: '📐', lvl: 1 },
+  lift: { n: 'Lift Hill', em: '⛓️', lvl: 1 }, drop: { n: 'Drop', em: '⬇️', lvl: 1 }, wide: { n: 'Banked Turn', em: '🌀', lvl: 2 },
+  hump: { n: 'Airtime Hill', em: '〰️', lvl: 2 }, brakes: { n: 'Brake Run', em: '🛑', lvl: 2 }, booster: { n: 'Booster', em: '⚡', lvl: 3 },
+  loop: { n: 'Loop', em: '➰', lvl: 5 }, cork: { n: 'Corkscrew', em: '🌪️', lvl: 7 },
+};
+
+// ---- rarity, perks and finds
+const RAR = ['common', 'rare', 'epic', 'legendary'];
+const RARITY = {
+  common:    { n: 'Common',    col: '#9aa6b8', hex: 0xc9d3e2, glow: 0,    sell: 250 },
+  rare:      { n: 'Rare',      col: '#3fa9ff', hex: 0x3fa9ff, glow: 0.35, sell: 2000 },
+  epic:      { n: 'Epic',      col: '#b15cff', hex: 0xb15cff, glow: 0.7,  sell: 15000 },
+  legendary: { n: 'Legendary', col: '#ffb800', hex: 0xffc21a, glow: 1.1,  sell: 120000 },
+};
+const PERKS = {
+  cash:    { n: 'Cash',      em: '💰', v: [0.05, 0.12, 0.25, 0.6],  adj: ['Shiny', 'Golden', 'Diamond', 'Midas'],          d: v => `+${Math.round(v * 100)}% ticket cash` },
+  thrill:  { n: 'Thrill',    em: '⚡', v: [0.15, 0.35, 0.75, 1.6],  adj: ['Zippy', 'Neon', 'Plasma', 'Dragonfire'],       d: v => `+${v} excitement` },
+  coins:   { n: 'Coins',     em: '🪙', v: [1, 2, 3, 5],             adj: ['Jingly', 'Coin-Spout', 'Treasure', 'Jackpot'],  d: (v, r) => `Drops ${v} coin${v > 1 ? 's' : ''} a lap (worth ${[0.6, 1, 1.6, 3][r]}× a ticket)` },
+  comfort: { n: 'Comfort',   em: '☁️', v: [0.25, 0.5, 1, 2],        adj: ['Padded', 'Cloud', 'Silk', 'Featherlight'],      d: v => `−${v} intensity and nausea` },
+  luck:    { n: 'Luck',      em: '🍀', v: [0.15, 0.35, 0.8, 2],     adj: ['Clover', 'Horseshoe', 'Wishing', 'Star-Kissed'], d: v => `+${Math.round(v * 100)}% chance of finds` },
+};
+const COIN_MULT = [0.6, 1, 1.6, 3];
+
+// ---- coaster cars
+const CARS = [
+  { id: 'cart',   n: 'Wooden Cart',   em: '🪵', seats: 4, len: 2.9, cr: 0.017,  cd: 0.0011,  value: 1,   comfort: 0,   cost: 0,
+    d: 'Creaky but cheerful. 4 riders a car.' },
+  { id: 'steel',  n: 'Steel Runner',  em: '🚃', seats: 6, len: 3.9, cr: 0.013,  cd: 0.00095, value: 1.5, comfort: 0.6, cost: 6000,
+    d: '6 riders a car, smoother wheels, riders pay 50% more.' },
+  { id: 'hyper',  n: 'Hyper Glider',  em: '🚄', seats: 6, len: 3.9, cr: 0.010,  cd: 0.0008,  value: 2.2, comfort: 1.2, cost: 85000,
+    d: 'Low, sleek and slippery. Faster on every hill.' },
+  { id: 'rocket', n: 'Rocket Sled',   em: '🚀', seats: 8, len: 4.7, cr: 0.0085, cd: 0.00065, value: 3.2, comfort: 1.5, cost: 900000, boost: 5,
+    d: '8 riders a car. Boosters fire it 5 m/s faster.' },
+  { id: 'dragon', n: 'Golden Dragon', em: '🐉', seats: 8, len: 4.7, cr: 0.0075, cd: 0.00055, value: 4.5, comfort: 2,   cost: 15e6, boost: 5, cash: 1.3,
+    d: 'The legend. +30% cash from every rider.' },
+];
+const PAINTS = ['#e8413c', '#ff8a1f', '#ffc21a', '#2fb84f', '#19c3c3', '#2f7bff', '#7a4dff', '#ff4fb0', '#f4f4f4', '#2b2f3a', '#8b5a2b', '#9ad84a'];
+
+// ---- upgrades (reset on rebirth)
+const UPG = [
+  { id: 'train',   n: 'Longer train',    em: '🚃', base: 400,  mul: 3,    max: 3,  d: l => `${2 + l} cars a train`, nx: l => `${3 + l} cars` },
+  { id: 'market',  n: 'Marketing',       em: '📣', base: 250,  mul: 1.7,  max: 30, d: l => `+${30 * l}% guests`, nx: l => `+${30 * (l + 1)}%` },
+  { id: 'appeal',  n: 'Ticket appeal',   em: '🎫', base: 450,  mul: 1.85, max: 25, d: l => `Guests think it's worth +${10 * l}%`, nx: l => `+${10 * (l + 1)}%` },
+  { id: 'queue',   n: 'Bigger queue',    em: '🧍', base: 150,  mul: 1.6,  max: 12, d: l => `${qCapOf(l)} guests can wait`, nx: l => `${qCapOf(l + 1)}` },
+  { id: 'load',    n: 'Quick loading',   em: '⏱️', base: 300,  mul: 1.9,  max: 8,  d: l => `Train waits ${loadOf(l).toFixed(1)} s`, nx: l => `${loadOf(l + 1).toFixed(1)} s` },
+  { id: 'chain',   n: 'Turbo lift chain', em: '⛓️', base: 400, mul: 1.9,  max: 10, d: l => `Chain pulls at ${(3.5 + 0.7 * l).toFixed(1)} m/s`, nx: l => `${(3.5 + 0.7 * (l + 1)).toFixed(1)} m/s` },
+  { id: 'wheels',  n: 'Slick wheels',    em: '🛞', base: 900,  mul: 2.1,  max: 8,  d: l => `−${Math.round((1 - Math.pow(0.9, l)) * 100)}% friction`, nx: l => `−${Math.round((1 - Math.pow(0.9, l + 1)) * 100)}%` },
+  { id: 'land',    n: 'More land',       em: '🗺️', base: 4000, mul: 5,    max: 4,  d: l => `${LAND[l].w * 2}×${LAND[l].w * 2} tiles, ${LAND[l].lv * H} m high`, nx: l => `${LAND[l + 1].w * 2}×${LAND[l + 1].w * 2}, ${LAND[l + 1].lv * H} m` },
+  { id: 'luck',    n: 'Lucky finds',     em: '🍀', base: 1500, mul: 2.2,  max: 10, d: l => `+${15 * l}% find chance`, nx: l => `+${15 * (l + 1)}%` },
+  { id: 'offline', n: 'Night shift',     em: '🌙', base: 2000, mul: 2.6,  max: 7,  d: l => `Earn while away for ${1 + l} h`, nx: l => `${2 + l} h` },
+];
+const qCapOf = l => 8 + 5 * l;
+const loadOf = l => 4 * Math.pow(0.85, l);
+const LAND = [{ w: 9, lv: 14 }, { w: 11, lv: 18 }, { w: 13, lv: 24 }, { w: 16, lv: 30 }, { w: 19, lv: 38 }];
+
+// ---- rebirth perks (kept forever, bought with rebirth tokens)
+const RPERKS = [
+  { id: 'start', n: 'Head start', em: '💵', max: 5, d: l => `Start each rebirth with ${money(startCashOf(l))}` },
+  { id: 'guests', n: 'Famous park', em: '📸', max: 5, d: l => `+${20 * l}% guests` },
+  { id: 'luck', n: 'Four-leaf', em: '🍀', max: 5, d: l => `+${25 * l}% find chance` },
+  { id: 'xp', n: 'Fan club', em: '⭐', max: 5, d: l => `+${25 * l}% park XP` },
+];
+const startCashOf = l => 3000 + 12000 * l * l;
+const rebirthCost = r => 150000 * Math.pow(6, r);
+
+// ---- crates, boosts, passes
+const CRATES = [
+  { id: 'basic', n: 'Basic Crate', em: '📦', cost: 750,    cur: '$', odds: { common: 72, rare: 23, epic: 4.5, legendary: 0.5 } },
+  { id: 'super', n: 'Super Crate', em: '🎁', cost: 25000,  cur: '$', odds: { common: 40, rare: 42, epic: 15, legendary: 3 } },
+  { id: 'mega',  n: 'Mega Crate',  em: '💎', cost: 600000, cur: '$', odds: { common: 8, rare: 47, epic: 35, legendary: 10 } },
+  { id: 'deluxe', n: 'Ticket Crate', em: '🎟️', cost: 30,   cur: 't', odds: { rare: 55, epic: 35, legendary: 10 } },
+];
+const BOOSTS = [
+  { id: 'cash2', n: '2× Cash',     em: '💸', cost: 15, mins: 10, d: 'Every ticket pays double' },
+  { id: 'rush',  n: 'Guest Rush',  em: '🏃', cost: 10, mins: 10, d: 'Twice as many guests turn up' },
+  { id: 'lucky', n: 'Lucky Streak', em: '🍀', cost: 10, mins: 10, d: 'Three times the finds' },
+];
+const PASSES = [
+  { id: 'magnet', n: 'Coin Magnet', em: '🧲', cost: 50,  d: 'Coins fly to you by themselves' },
+  { id: 'vip',    n: 'VIP Gates',   em: '👑', cost: 80,  d: '+25% guests, forever' },
+  { id: 'charm',  n: 'Lucky Charm', em: '🌈', cost: 120, d: '+50% find chance, forever' },
+];
+
+// park level: xp needed to go from level n to n+1
+const xpNeed = n => Math.round(15 * Math.pow(n, 1.45));
+// ==== TRACK: piece shapes, sampling, collisions, route finder, train physics, test lap and ratings
+const DIRG = [[1, 0], [0, -1], [-1, 0], [0, 1]];   // forward per heading, grid (x, z)
+const LEFTG = [[0, -1], [-1, 0], [0, 1], [1, 0]];  // left per heading
+const START = { gx: 0, gz: 0, lv: 1, h: 0 };
+const sameState = (a, b) => a.gx === b.gx && a.gz === b.gz && a.lv === b.lv && a.h === b.h;
+
+// local shape of a piece: t in 0..1 -> [forward, up, left, roll]
+function localFn(P) {
+  const L = P.f * T, TAU = Math.PI * 2;
+  switch (P.path) {
+    case 'arc': {
+      // a cubic curve rather than a circle: it eases into the turn, so the bank can catch up
+      const R = P.r * T, s = Math.sign(P.l), k = 0.7 * R;
+      return t => {
+        const u = 1 - t, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
+        return [b1 * k + b2 * R + b3 * R, 0, s * (b2 * (R - k) + b3 * R), -s * P.bank * Math.sin(Math.PI * t)];
+      };
+    }
+    case 'hill': { // drops are steep at the top and pull out gently; climbs the other way round
+      const D = P.du * H, sh = P.du < 0 ? (t => Math.pow(t, 0.72)) : (t => 1 - Math.pow(1 - t, 0.72));
+      return t => [L * t, D * sm5(sh(t)), 0, 0];
+    }
+    case 'hump': { const Hh = P.hh * H; return t => [L * t, Hh * (1 - Math.cos(TAU * t)) / 2, 0, 0]; }
+    case 'loop': {
+      const R = P.R, w = 3;
+      return t => { const th = TAU * (t - 0.5 * Math.sin(TAU * t) / TAU); return [R * Math.sin(th) + L * t, R * (1 - Math.cos(th)), -w * (1 - Math.cos(th)) / 2, 0]; };
+    }
+    case 'cork': {
+      const r = P.r;
+      return t => { const ph = TAU * (t - Math.sin(TAU * t) / TAU); return [L * t, r * (1 - Math.cos(ph)), r * Math.sin(ph), ph]; };
+    }
+    default: return t => [L * t, 0, 0, 0];
+  }
+}
+const pieceMode = P => P.path === 'loop' ? 'loop' : P.path === 'cork' ? 'roll' : 'auto';
+
+function nextState(st, k) {
+  const P = PIECES[k], d = DIRG[st.h], lf = LEFTG[st.h], f = P.f, l = P.l || 0;
+  return { gx: st.gx + d[0] * f + lf[0] * l, gz: st.gz + d[1] * f + lf[1] * l, lv: st.lv + (P.du || 0), h: (st.h + (P.dh || 0) + 4) % 4 };
+}
+
+// fine samples of one piece placed at a state: positions and frames (tangent, up, right)
+const _Y = V3(0, 1, 0);
+function samplePiece(k, st) {
+  const P = PIECES[k], fn = localFn(P), mode = pieceMode(P);
+  const N = mode !== 'auto' ? 200 : Math.round(20 * P.f * (P.path === 'arc' ? 1.6 : 1)) + (P.path === 'hump' ? 24 : 0);
+  const th = st.h * Math.PI / 2, dx = Math.cos(th), dz = -Math.sin(th), lx = -Math.sin(th), lz = -Math.cos(th);
+  const ox = st.gx * T, oy = st.lv * H, oz = st.gz * T;
+  const pos = [], roll = [];
+  for (let i = 0; i <= N; i++) {
+    const q = fn(i / N);
+    pos.push(V3(ox + dx * q[0] + lx * q[2], oy + q[1], oz + dz * q[0] + lz * q[2]));
+    roll.push(q[3]);
+  }
+  const fwd = V3(dx, 0, dz), rgt0 = V3(-lx, 0, -lz);
+  const tan = [], up = [], right = [];
+  for (let i = 0; i <= N; i++) {
+    const tg = pos[Math.min(N, i + 1)].clone().sub(pos[Math.max(0, i - 1)]).normalize();
+    let u, r;
+    if (mode === 'auto') {
+      r = tg.clone().cross(_Y);
+      if (r.lengthSq() < 1e-6) r = rgt0.clone();
+      r.normalize(); u = r.clone().cross(tg).normalize();
+      if (roll[i]) { u.applyAxisAngle(tg, roll[i]); r.applyAxisAngle(tg, roll[i]); }
+    } else if (mode === 'loop') {
+      u = rgt0.clone().cross(tg).normalize(); r = tg.clone().cross(u).normalize();
+    } else {
+      u = _Y.clone().applyAxisAngle(fwd, roll[i]);
+      u.addScaledVector(tg, -u.dot(tg)).normalize(); r = tg.clone().cross(u).normalize();
+    }
+    tan.push(tg); up.push(u); right.push(r);
+  }
+  const cum = [0];
+  for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + pos[i].distanceTo(pos[i - 1]));
+  return { k, st, pos, tan, up, right, cum, len: cum[N] };
+}
+
+// whole layout: list of piece keys, starting with 'station'
+function buildTrack(list) {
+  const pcs = []; let st = START;
+  for (let i = 0; i < list.length; i++) {
+    const ps = samplePiece(list[i], st); ps.i = i; pcs.push(ps);
+    st = nextState(st, list[i]);
+  }
+  return { pcs, end: st, closed: list.length > 2 && sameState(st, START) };
+}
+
+// ---- collision voxels (2 m cubes). value = piece index that owns it (0 = station area)
+const vkey = (x, y, z) => ((Math.floor(x / 2) + 300) * 64 + clamp(Math.floor(y / 2), -2, 61) + 2) * 700 + (Math.floor(z / 2) + 300);
+const PIECE_PTS = {};      // [k][h] -> flat array of local offsets (points every ~1.2 m, plus clearance points above)
+function piecePts(k, h) {
+  const id = k + h;
+  if (PIECE_PTS[id]) return PIECE_PTS[id];
+  const ps = samplePiece(k, { gx: 0, gz: 0, lv: 0, h });
+  const out = [];
+  let next = 0;
+  for (let i = 0; i < ps.pos.length; i++) {
+    if (ps.cum[i] < next && i !== ps.pos.length - 1) continue;
+    next = ps.cum[i] + 1.2;
+    const p = ps.pos[i], u = ps.up[i];
+    out.push(p.x, p.y, p.z, 1);
+    out.push(p.x + u.x * 2.3, p.y + u.y * 2.3, p.z + u.z * 2.3, 0);
+  }
+  return (PIECE_PTS[id] = out);
+}
+function stationOcc(occ) {
+  for (let x = -1; x <= 25; x += 2) for (let z = -3; z <= 5; z += 2) for (let y = 0; y <= 7; y += 2) occ.set(vkey(x, y, z), 0);
+  // queue area, low down
+  for (let x = 2; x <= 24; x += 2) for (let z = 4; z <= 13; z += 2) for (let y = 0; y <= 3; y += 2) occ.set(vkey(x, y, z), 0);
+}
+function buildOcc(tb) {
+  const occ = new Map();
+  stationOcc(occ);
+  for (const ps of tb.pcs) {
+    if (ps.i === 0) continue;
+    const pts = piecePts(ps.k, ps.st.h), ox = ps.st.gx * T, oy = ps.st.lv * H, oz = ps.st.gz * T;
+    for (let j = 0; j < pts.length; j += 4) occ.set(vkey(ox + pts[j], oy + pts[j + 1], oz + pts[j + 2]), ps.i);
+  }
+  return occ;
+}
+// 0 ok, 1 hits track, 2 outside land, 3 too low, 4 too high
+function checkPiece(occ, k, st, ignA, ignB, landL) {
+  const pts = piecePts(k, st.h), ox = st.gx * T, oy = st.lv * H, oz = st.gz * T;
+  const lim = LAND[landL].w * T + 0.01, ns = nextState(st, k);
+  if (ns.lv < 1) return 3;
+  if (ns.lv > LAND[landL].lv) return 4;
+  for (let j = 0; j < pts.length; j += 4) {
+    const x = ox + pts[j], y = oy + pts[j + 1], z = oz + pts[j + 2];
+    if (pts[j + 3]) {
+      if (Math.abs(x) > lim || Math.abs(z) > lim) return 2;
+      if (y < 1.2) return 3;
+      if (y > LAND[landL].lv * H + 16) return 4;
+    }
+    const v = occ.get(vkey(x, y, z));
+    if (v !== undefined && v !== ignA && v !== ignB) return 1;
+  }
+  return 0;
+}
+const CHECK_MSG = ['', 'Hits the track or station', 'Outside your land (buy More land)', 'Too low — go up first', 'Too high (buy More land)'];
+
+// ---- route finder: cheapest run of simple pieces from the track end back to the station
+function autoRoute(list, landL) {
+  const tb = buildTrack(list);
+  if (tb.closed) return [];
+  const occ = buildOcc(tb), lastIdx = tb.pcs.length - 1;
+  const MOVES = ['straight', 'turnL', 'turnR', 'down', 'drop', 'up'];
+  const W = LAND[landL].w, MAXL = LAND[landL].lv;
+  const key = s => (((s.gx + 40) * 81 + (s.gz + 40)) * 80 + s.lv) * 4 + s.h;
+  const start = tb.end, seen = new Map(), best = new Map();
+  // Dijkstra by price, so it prefers straights and turns over hills
+  const heap = [[0, start, 0]];
+  const push = e => { heap.push(e); let i = heap.length - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  seen.set(key(start), null); best.set(key(start), 0);
+  let found = null, n = 0;
+  while (heap.length && n++ < 60000) {
+    const [cost, st, depth] = pop(), ks = key(st);
+    if (cost > (best.get(ks) ?? Infinity)) continue;
+    if (sameState(st, START) && depth) { found = ks; break; }
+    if (depth > 46) continue;
+    for (const k of MOVES) {
+      const ns = nextState(st, k);
+      if (ns.lv < 1 || ns.lv > MAXL || Math.abs(ns.gx) > W || Math.abs(ns.gz) > W) continue;
+      const kk = key(ns), nc = cost + PIECES[k].cost;
+      if (nc >= (best.get(kk) ?? Infinity)) continue;
+      const goal = sameState(ns, START);
+      if (checkPiece(occ, k, st, depth === 0 ? lastIdx : -1, goal ? 0 : -1, landL)) continue;
+      best.set(kk, nc); seen.set(kk, { from: ks, k, st });
+      push([nc, ns, depth + 1]);
+    }
+  }
+  if (!found) return null;
+  const route = [];
+  for (let k = found; k !== key(start);) { const e = seen.get(k); route.unshift(e.k); k = e.from; }
+  // check the route against itself too
+  let cur = list.slice();
+  for (const k of route) {
+    const t2 = buildTrack(cur), o2 = buildOcc(t2), ns = nextState(t2.end, k);
+    if (checkPiece(o2, k, t2.end, t2.pcs.length - 1, sameState(ns, START) ? 0 : -1, landL)) return null;
+    cur.push(k);
+  }
+  return route;
+}
+
+// ---- physics path: whole closed circuit resampled every ~0.5 m
+function makePath(tb) {
+  const P = [], Tn = [], U = [], PI = [];
+  tb.pcs.forEach((ps, j) => {
+    for (let i = j ? 1 : 0; i < ps.pos.length; i++) { P.push(ps.pos[i]); Tn.push(ps.tan[i]); U.push(ps.up[i]); PI.push(j); }
+  });
+  P.pop(); Tn.pop(); U.pop(); PI.pop();
+  const n = P.length, cum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + P[i].distanceTo(P[(i + 1) % n]);
+  const L = cum[n], M = Math.max(40, Math.round(L / 0.5)), ds = L / M;
+  const A = () => new Float32Array(M);
+  const px = A(), py = A(), pz = A(), tx = A(), ty = A(), tz = A(), ux = A(), uy = A(), uz = A(), rx = A(), ry = A(), rz = A(), kx = A(), ky = A(), kz = A();
+  const piece = new Int16Array(M), flags = new Uint8Array(M);
+  const t = V3(), u = V3(), r = V3();
+  let j = 0;
+  for (let m = 0; m < M; m++) {
+    const s = m * ds;
+    while (j < n - 1 && cum[j + 1] < s) j++;
+    const f = clamp((s - cum[j]) / ((cum[j + 1] - cum[j]) || 1), 0, 1), a = j, b = (j + 1) % n;
+    px[m] = lerp(P[a].x, P[b].x, f); py[m] = lerp(P[a].y, P[b].y, f); pz[m] = lerp(P[a].z, P[b].z, f);
+    t.copy(Tn[a]).lerp(Tn[b], f).normalize();
+    u.copy(U[a]).lerp(U[b], f); u.addScaledVector(t, -u.dot(t)).normalize();
+    r.copy(t).cross(u).normalize();
+    tx[m] = t.x; ty[m] = t.y; tz[m] = t.z; ux[m] = u.x; uy[m] = u.y; uz[m] = u.z; rx[m] = r.x; ry[m] = r.y; rz[m] = r.z;
+    const pi = f < 0.5 ? PI[a] : PI[b];
+    piece[m] = pi;
+    const pk = PIECES[tb.pcs[pi].k];
+    flags[m] = (pk.chain ? 1 : 0) | (pk.boost ? 2 : 0) | (pk.brake ? 4 : 0) | (pk.station ? 8 : 0);
+  }
+  // curvature of the rails, smoothed over about a metre
+  for (let m = 0; m < M; m++) {
+    const a = (m - 2 + M) % M, b = (m + 2) % M;
+    kx[m] = (tx[b] - tx[a]) / (4 * ds); ky[m] = (ty[b] - ty[a]) / (4 * ds); kz[m] = (tz[b] - tz[a]) / (4 * ds);
+  }
+  // where each piece starts and ends along the circuit
+  const range = tb.pcs.map(() => [Infinity, -Infinity]);
+  for (let m = 0; m < M; m++) { const q = range[piece[m]]; q[0] = Math.min(q[0], m * ds); q[1] = Math.max(q[1], m * ds); }
+  return { M, ds, L, px, py, pz, tx, ty, tz, ux, uy, uz, rx, ry, rz, kx, ky, kz, piece, flags, range, stationLen: tb.pcs[0].len };
+}
+const pIdx = (path, s) => { const M = path.M; let i = Math.round(s / path.ds) % M; return i < 0 ? i + M : i; };
+function pathAt(path, s, o) {
+  const M = path.M; let x = (s / path.ds) % M; if (x < 0) x += M;
+  const i = Math.floor(x), f = x - i, j = (i + 1) % M;
+  o.p.set(lerp(path.px[i], path.px[j], f), lerp(path.py[i], path.py[j], f), lerp(path.pz[i], path.pz[j], f));
+  o.t.set(lerp(path.tx[i], path.tx[j], f), lerp(path.ty[i], path.ty[j], f), lerp(path.tz[i], path.tz[j], f)).normalize();
+  o.u.set(lerp(path.ux[i], path.ux[j], f), lerp(path.uy[i], path.uy[j], f), lerp(path.uz[i], path.uz[j], f));
+  o.u.addScaledVector(o.t, -o.u.dot(o.t)).normalize();
+  o.r.copy(o.t).cross(o.u);
+  return o;
+}
+const newFrame = () => ({ p: V3(), t: V3(), u: V3(), r: V3() });
+// felt G-forces at s for speed v: [vertical, lateral]
+function gAt(path, s, v) {
+  const i = pIdx(path, s), v2 = v * v;
+  const ax = v2 * path.kx[i], ay = v2 * path.ky[i] + G, az = v2 * path.kz[i];
+  return [(ax * path.ux[i] + ay * path.uy[i] + az * path.uz[i]) / G, (ax * path.rx[i] + ay * path.ry[i] + az * path.rz[i]) / G];
+}
+
+// ---- the train
+class Train {
+  constructor() { this.s = 0; this.v = 0; this.state = 'load'; this.lapBase = 0; this.lapT = 0; this.wait = 0; this.riders = 0; this.seats = []; }
+}
+// tp: { cars, gap, cr, cd, chainV, boostV, brakeV }. Returns 1 when it arrives home, -1 if it rolled back into the station
+function stepTrain(tr, path, tp, dt) {
+  const disp = path.stationLen - 0.6;
+  if (tr.state === 'load') { tr.v = 0; tr.s = tr.lapBase + disp; return 0; }
+  tr.lapT += dt;
+  const n = tp.cars;
+  let gy = 0, chain = false, boost = false;
+  for (let i = 0; i < n; i++) {
+    const k = pIdx(path, tr.s - i * tp.gap);
+    gy += path.ty[k];
+    const fl = path.flags[k];
+    if (fl & 1) chain = true;
+    if (fl & 2) boost = true;
+  }
+  const ff = path.flags[pIdx(path, tr.s)], v = tr.v;
+  let a = -G * gy / n - Math.sign(v) * (tp.cr * G + tp.cd * v * v);
+  const rel = tr.s - tr.lapBase;
+  if (rel >= 0 && rel < path.stationLen + (n - 1) * tp.gap && v < 3) a = Math.max(a, 0) + 4;
+  if (boost && v < tp.boostV) a += 11;
+  if ((ff & 4) && v > tp.brakeV) a -= 14;
+  const arr = tr.s - (tr.lapBase + path.L);
+  if (arr >= -1) { if (v > 2.5) a = -18; else if (v < 1.2) a = 3; else a = 0; }
+  if (chain && v <= tp.chainV) tr.v = Math.min(tp.chainV, v + 7 * dt);
+  else tr.v = v + a * dt;
+  tr.s += tr.v * dt;
+  if (tr.s - (tr.lapBase + path.L) >= disp) {
+    tr.s = tr.lapBase + path.L + disp; tr.v = 0; tr.lapBase += path.L; tr.state = 'load';
+    return 1;
+  }
+  if (tr.v < 0 && tr.s < tr.lapBase + disp - 0.8) { tr.s = tr.lapBase + disp; tr.v = 0; tr.state = 'load'; return -1; }
+  return 0;
+}
+
+// run one lap with no drawing and collect the stats
+function testLap(path, tp) {
+  const tr = new Train(); tr.state = 'run'; tr.s = path.stationLen - 0.6;
+  const dt = 1 / 120;
+  const st = { ok: false, why: '', vmax: 0, hmax: 0, drop: 0, air: 0, posG: 1, negG: 1, latG: 0, len: path.L, time: 0, far: 0, at: {} };
+  let hi = -1e9, lo = 1e9, t = 0;
+  while (t < 300) {
+    const r = stepTrain(tr, path, tp, dt); t += dt;
+    if (r === 1) { st.ok = true; break; }
+    if (r === -1) { st.why = 'rollback'; break; }
+    st.far = Math.max(st.far, tr.s);
+    const v = Math.abs(tr.v);
+    if (v > st.vmax) { st.vmax = v; st.at.v = tr.s; }
+    const y = path.py[pIdx(path, tr.s)];
+    st.hmax = Math.max(st.hmax, y);
+    if (y > lo + 1.5) { hi = y; lo = y; } else { if (y > hi) hi = y; if (y < lo) { lo = y; st.drop = Math.max(st.drop, hi - lo); } }
+    if (tr.s - (path.stationLen) < 0) continue;      // ignore the station push
+    for (const i of [0, tp.cars - 1]) {
+      const s = tr.s - i * tp.gap, g = gAt(path, s, tr.v);
+      if (g[0] > st.posG) { st.posG = g[0]; st.at.pos = s; }
+      if (g[0] < st.negG) { st.negG = g[0]; st.at.neg = s; }
+      if (Math.abs(g[1]) > st.latG) { st.latG = Math.abs(g[1]); st.at.lat = s; }
+    }
+    if (v > 3 && gAt(path, tr.s, tr.v)[0] < 0.3) st.air += dt;
+  }
+  st.time = t;
+  if (!st.ok && !st.why) st.why = 'slow';
+  return st;
+}
+
+// excitement, intensity, nausea out of the test stats
+function rateRide(st, ex) {
+  let E = 0.5 + st.vmax * 0.1 + st.drop * 0.045 + ex.inv * 0.9 + Math.min(st.air, 6) * 0.5 + Math.min(st.len, 1600) / 420
+        + clamp(st.posG - 1.5, 0, 2.5) * 0.3 + Math.min(ex.turns, 14) * 0.04 + Math.min(ex.variety, 9) * 0.05;
+  let I = 0.3 + st.posG * 0.8 + Math.max(0, -st.negG) * 1.1 + st.latG * 1.0 + ex.inv * 0.35 + st.vmax * 0.05;
+  let N = 0.3 + st.latG * 1.15 + ex.inv * 0.55 + Math.max(0, -st.negG) * 0.85 + st.posG * 0.2;
+  const warn = [];
+  if (st.posG > 5.5) { E *= 0.65; warn.push(`Ouch! ${st.posG.toFixed(1)} G squashes riders into their seats. Make drops and loops longer, or come in slower.`); }
+  if (st.latG > 2.6) { E *= 0.72; warn.push(`Riders get thrown sideways (${st.latG.toFixed(1)} G). Use banked turns at speed, or add brakes before tight turns.`); }
+  if (st.negG < -2.2) { E *= 0.8; warn.push(`Riders get flung out of their seats (${st.negG.toFixed(1)} G). Slow down before airtime hills.`); }
+  if (st.vmax < 9) warn.push('Pretty slow. A bigger lift and drop would make it more exciting.');
+  I -= ex.comfort; N -= ex.comfort;
+  E += ex.thrill;
+  return { E: Math.max(0.1, E), I: Math.max(0, I), N: Math.max(0, N), warn };
+}
+const rateWord = E => E < 2 ? 'Meh' : E < 3.5 ? 'Fun' : E < 5 ? 'Great' : E < 7 ? 'Thrilling' : E < 9 ? 'Epic' : E < 12 ? 'Legendary' : 'Mythic';
+// ==== RENDER: scene, painted textures, park, station, track meshes, train, people, coins
+const R = { t: 0 };
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
+}
+// draw something on a tiling canvas so it wraps round the edges
+function wrapDraw(g, w, h, x, y, pad, fn) {
+  for (const ox of [0, -w, w]) for (const oy of [0, -h, h]) {
+    if (ox && (x + ox < -pad || x + ox > w + pad)) continue;
+    if (oy && (y + oy < -pad || y + oy > h + pad)) continue;
+    fn(x + ox, y + oy);
+  }
+}
+const gradTex = (() => { const d = new Uint8Array([70, 140, 205, 255]); const t = new THREE.DataTexture(d, 4, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; })();
+const toon = (c, o = {}) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradTex, ...o });
+
+function mergeGeos(list) {
+  // list of [geometry, matrix]; all indexed with position/normal/uv
+  let nv = 0, ni = 0;
+  list = list.map(([g, m]) => { if (!g.index) { g = g.clone(); g.setIndex([...Array(g.attributes.position.count).keys()]); } return [g, m]; });
+  for (const [g] of list) { nv += g.attributes.position.count; ni += g.index.count; }
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), idx = new Uint32Array(ni);
+  let ov = 0, oi = 0;
+  const v = V3(), nm = new THREE.Matrix3();
+  for (const [g, m] of list) {
+    const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv;
+    nm.getNormalMatrix(m);
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i).applyMatrix4(m); pos.set([v.x, v.y, v.z], (ov + i) * 3);
+      v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (ov + i) * 3);
+      if (u) uv.set([u.getX(i), u.getY(i)], (ov + i) * 2);
+    }
+    for (let i = 0; i < g.index.count; i++) idx[oi + i] = g.index.getX(i) + ov;
+    ov += p.count; oi += g.index.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+const M4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s = 1) => new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V3(s, s, s));
+
+// ---- painted textures
+function paintGrass(g, w, h, base, tones, n) {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 60; i++) {
+    const x = Math.random() * w, y = Math.random() * h, r = rnd(20, 70);
+    wrapDraw(g, w, h, x, y, r, (X, Y) => {
+      const gr = g.createRadialGradient(X, Y, 0, X, Y, r);
+      gr.addColorStop(0, pick(tones) + '55'); gr.addColorStop(1, pick(tones) + '00');
+      g.fillStyle = gr; g.fillRect(X - r, Y - r, r * 2, r * 2);
+    });
+  }
+  g.lineCap = 'round';
+  for (let i = 0; i < n; i++) {
+    const x = Math.random() * w, y = Math.random() * h, l = rnd(5, 13), a = rnd(-0.5, 0.5) - Math.PI / 2;
+    g.strokeStyle = pick(tones); g.globalAlpha = rnd(0.35, 0.8); g.lineWidth = rnd(1.2, 2.6);
+    wrapDraw(g, w, h, x, y, 14, (X, Y) => { g.beginPath(); g.moveTo(X, Y); g.quadraticCurveTo(X + rnd(-3, 3), Y - l * 0.5, X + Math.cos(a) * l, Y + Math.sin(a) * l); g.stroke(); });
+  }
+  g.globalAlpha = 1;
+}
+function makeTextures() {
+  R.tex = {};
+  R.tex.grass = canvasTex(512, 512, (g, w, h) => {
+    paintGrass(g, w, h, '#6faa43', ['#5d9a36', '#7cbc4c', '#8fcf58', '#4f8a2e', '#a6d66a'], 4200);
+    for (let i = 0; i < 40; i++) { g.fillStyle = pick(['#fff6', '#ffe14d88', '#ff8fd088']); const x = Math.random() * w, y = Math.random() * h; g.beginPath(); g.arc(x, y, rnd(1.5, 3), 0, 7); g.fill(); }
+  }, true);
+  R.tex.lawn = canvasTex(512, 512, (g, w, h) => {
+    paintGrass(g, w, h, '#82c450', ['#76b947', '#8ed45d', '#9bdc66', '#6aac3e'], 3600);
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? 'rgba(255,255,255,.07)' : 'rgba(0,40,0,.05)'; g.fillRect(i * 64, 0, 64, h); }
+  }, true);
+  R.tex.pave = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#d9c29a'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const ox = (y % 2) * 16;
+      g.fillStyle = pick(['#e6d1a8', '#d4b98c', '#ecdab6', '#cdb084']);
+      g.beginPath(); g.roundRect((x * 32 + ox) % w + 2, y * 32 + 2, 28, 28, 6); g.fill();
+      if (x * 32 + ox + 32 > w) { g.beginPath(); g.roundRect(x * 32 + ox - w + 2, y * 32 + 2, 28, 28, 6); g.fill(); }
+    }
+    for (let i = 0; i < 500; i++) { g.fillStyle = `rgba(${pick(['120,90,50', '255,255,255', '90,70,40'])},${rnd(0.04, 0.12)})`; g.fillRect(Math.random() * w, Math.random() * h, rnd(2, 6), rnd(1, 3)); }
+  }, true);
+  R.tex.wood = canvasTex(128, 128, (g, w, h) => {
+    for (let i = 0; i < 4; i++) { g.fillStyle = pick(['#b77b45', '#a96d3a', '#c48a52', '#9e6434']); g.fillRect(0, i * 32, w, 32); g.fillStyle = '#5b3a1e'; g.fillRect(0, i * 32 + 30, w, 2); }
+    for (let i = 0; i < 90; i++) { g.strokeStyle = `rgba(80,45,20,${rnd(0.1, 0.3)})`; g.lineWidth = 1; const y = Math.random() * h; g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(40, y + rnd(-3, 3), 90, y + rnd(-3, 3), w, y); g.stroke(); }
+  }, true);
+  R.tex.stripe = canvasTex(256, 64, (g, w, h) => {
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#fff4e6' : '#ff4a5a'; g.fillRect(i * 32, 0, 32, h); }
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(0,0,0,.15)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+  }, true);
+  R.tex.face = canvasTex(64, 64, (g) => {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 64, 64);
+    g.fillStyle = '#1b1b1b'; g.beginPath(); g.ellipse(22, 26, 4, 6, 0, 0, 7); g.ellipse(42, 26, 4, 6, 0, 0, 7); g.fill();
+    g.strokeStyle = '#1b1b1b'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.arc(32, 36, 13, 0.2, Math.PI - 0.2); g.stroke();
+  });
+  R.tex.chain = canvasTex(32, 64, (g) => {
+    g.fillStyle = '#2b2d33'; g.fillRect(0, 0, 32, 64);
+    g.strokeStyle = '#8d939e'; g.lineWidth = 4;
+    g.beginPath(); g.roundRect(9, 3, 14, 26, 7); g.stroke(); g.beginPath(); g.roundRect(9, 35, 14, 26, 7); g.stroke();
+    g.fillStyle = '#c7ccd4'; g.fillRect(14, 0, 4, 6); g.fillRect(14, 30, 4, 6); g.fillRect(14, 58, 4, 6);
+  }, true);
+  R.tex.dot = canvasTex(64, 64, (g) => {
+    const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#fff'); gr.addColorStop(0.25, 'rgba(255,255,255,.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  });
+  R.tex.sign = canvasTex(1024, 192, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#ff5fb7'); gr.addColorStop(1, '#c42d86');
+    g.fillStyle = gr; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 40); g.fill();
+    g.lineWidth = 10; g.strokeStyle = '#fff'; g.stroke();
+    g.font = '400 118px "Lilita One", "Fredoka", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#2f7bff'; g.fillText('LOOPWRIGHT', w / 2 + 5, h / 2 + 9); g.fillStyle = '#fff'; g.fillText('LOOPWRIGHT', w / 2, h / 2 + 2);
+    g.fillStyle = '#ffd34d'; for (let i = 0; i < 18; i++) { g.beginPath(); g.arc(40 + i * 55, 20, 6, 0, 7); g.fill(); g.beginPath(); g.arc(40 + i * 55, h - 20, 6, 0, 7); g.fill(); }
+  });
+  R.tex.sky = canvasTex(2048, 1024, (g, w, h) => {
+    const gr = g.createLinearGradient(0, 0, 0, h);
+    gr.addColorStop(0, '#2f78d8'); gr.addColorStop(0.32, '#5aa4ee'); gr.addColorStop(0.47, '#b8e0ff'); gr.addColorStop(0.5, '#e8f6ff'); gr.addColorStop(0.53, '#cfe6d8'); gr.addColorStop(1, '#7fa870');
+    g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    for (let c = 0; c < 26; c++) {
+      const cx = Math.random() * w, cy = rnd(0.2, 0.46) * h, s = rnd(0.6, 1.6) * (cy / h + 0.2);
+      for (let i = 0; i < 26; i++) {
+        const x = cx + rnd(-130, 130) * s, y = cy + rnd(-28, 14) * s, r = rnd(22, 52) * s;
+        wrapDraw(g, w, 1e9, x, y, r, (X, Y) => {
+          const rg = g.createRadialGradient(X, Y - r * 0.3, 0, X, Y, r);
+          rg.addColorStop(0, 'rgba(255,255,255,.9)'); rg.addColorStop(0.6, 'rgba(250,252,255,.55)'); rg.addColorStop(1, 'rgba(215,230,250,0)');
+          g.fillStyle = rg; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill();
+        });
+      }
+      for (let i = 0; i < 8; i++) {
+        const x = cx + rnd(-110, 110) * s, y = cy + rnd(6, 18) * s, r = rnd(20, 40) * s;
+        wrapDraw(g, w, 1e9, x, y, r, (X, Y) => { g.fillStyle = 'rgba(170,190,220,.12)'; g.beginPath(); g.arc(X, Y, r, 0, 7); g.fill(); });
+      }
+    }
+  });
+}
+
+// ---- scene
+function initRender() {
+  const canvas = $('#gl');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, TOUCH ? 1.5 : 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  R.renderer = renderer;
+  const scene = new THREE.Scene(); R.scene = scene;
+  scene.fog = new THREE.Fog(0xcfe8ff, 220, 900);
+  R.cam = new THREE.PerspectiveCamera(50, 1, 0.3, 3000);
+  makeTextures();
+  // sky + environment for shiny metal
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 48, 24), new THREE.MeshBasicMaterial({ map: R.tex.sky, side: THREE.BackSide, fog: false, depthWrite: false }));
+  scene.add(sky);
+  const envScene = new THREE.Scene(); envScene.add(sky.clone());
+  const pm = new THREE.PMREMGenerator(renderer); R.env = pm.fromScene(envScene, 0.02, 1, 4000).texture; scene.environment = R.env;
+  scene.add(new THREE.HemisphereLight(0xe4f2ff, 0x6c8f3c, 1.25));
+  const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+  sun.position.set(90, 150, 70); sun.castShadow = true;
+  sun.shadow.mapSize.set(TOUCH ? 1024 : 2048, TOUCH ? 1024 : 2048);
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
+  scene.add(sun); scene.add(sun.target); R.sun = sun;
+  // ground
+  const gTex = R.tex.grass; gTex.repeat.set(140, 140);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), toon(0xffffff, { map: gTex }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  // far hills ring
+  const hillG = new THREE.IcosahedronGeometry(1, 2), hills = new THREE.InstancedMesh(hillG, toon(0xffffff), 26);
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2 + rnd(-0.1, 0.1), d = rnd(650, 900), r = rnd(120, 260);
+    hills.setMatrixAt(i, new THREE.Matrix4().compose(V3(Math.cos(a) * d, -r * 0.45, Math.sin(a) * d), new THREE.Quaternion(), V3(r * 1.6, r * rnd(0.6, 0.9), r)));
+    hills.setColorAt(i, new THREE.Color().setHSL(rnd(0.25, 0.36), 0.35, rnd(0.42, 0.55)));
+  }
+  scene.add(hills);
+  R.world = new THREE.Group(); scene.add(R.world);
+  R.plot = new THREE.Group(); scene.add(R.plot);
+  R.trackG = new THREE.Group(); scene.add(R.trackG);
+  R.trainG = new THREE.Group(); scene.add(R.trainG);
+  buildStation();
+  initPeople();
+  initCoins();
+  window.addEventListener('resize', resize); resize();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  R.renderer.setSize(w, h, false); R.cam.aspect = w / h; R.cam.updateProjectionMatrix();
+}
+
+// ---- trees
+function treeGeos() {
+  if (R.treeGeo) return R.treeGeo;
+  const trunk = new THREE.CylinderGeometry(0.25, 0.4, 3, 6); trunk.translate(0, 1.5, 0);
+  const blob = new THREE.IcosahedronGeometry(1, 1);
+  const leaves = mergeGeos([[blob, M4(0, 3.6, 0, 0, 0, 0, 2.1)], [blob, M4(0.9, 4.6, 0.3, 0.3, 0, 0, 1.5)], [blob, M4(-0.7, 4.9, -0.4, 0, 0.5, 0, 1.4)], [blob, M4(0.1, 5.6, 0.1, 0, 0, 0, 1.1)]]);
+  const pine = mergeGeos([[new THREE.ConeGeometry(2.2, 3.2, 7), M4(0, 3.4, 0)], [new THREE.ConeGeometry(1.7, 2.8, 7), M4(0, 4.9, 0)], [new THREE.ConeGeometry(1.1, 2.2, 7), M4(0, 6.2, 0)]]);
+  return (R.treeGeo = { trunk, leaves, pine });
+}
+// ---- plot: lawn, hedges, trees, gate and paths (rebuilt when the land grows)
+function buildPlot(landL) {
+  R.plot.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  R.plot.clear();
+  const W = LAND[landL].w * T, E = W + 4;
+  const lawnT = R.tex.lawn.clone(); lawnT.needsUpdate = true; lawnT.repeat.set(E / 12, E / 12);
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(E * 2, E * 2), toon(0xffffff, { map: lawnT }));
+  lawn.rotation.x = -Math.PI / 2; lawn.position.y = 0.03; lawn.receiveShadow = true; R.plot.add(lawn);
+  // hedge border with a gap for the gate
+  const hedgeM = toon(0x3f8a34), hg = new THREE.BoxGeometry(1, 1, 1);
+  const segs = [];
+  for (const side of [0, 1, 2, 3]) {
+    const n = Math.ceil(E * 2 / 4);
+    for (let i = 0; i < n; i++) {
+      const u = -E + (i + 0.5) * (E * 2 / n);
+      let x, z; if (side === 0) { x = u; z = -E; } else if (side === 1) { x = u; z = E; } else if (side === 2) { x = -E; z = u; } else { x = E; z = u; }
+      if (side === 1 && x > -2 && x < 30) continue;
+      segs.push([x, z, side < 2]);
+    }
+  }
+  const hedges = new THREE.InstancedMesh(hg, hedgeM, segs.length);
+  segs.forEach(([x, z, alongX], i) => { hedges.setMatrixAt(i, new THREE.Matrix4().compose(V3(x, 0.7, z), new THREE.Quaternion(), V3(alongX ? E * 2 / Math.ceil(E * 2 / 4) + 0.05 : 1.6, 1.4 + Math.sin(i * 1.7) * 0.12, alongX ? 1.6 : E * 2 / Math.ceil(E * 2 / 4) + 0.05))); });
+  hedges.castShadow = true; hedges.receiveShadow = true; R.plot.add(hedges);
+  // paths: gate -> queue, platform exit -> gate
+  const pave = R.tex.pave.clone(); pave.needsUpdate = true;
+  const pathM = toon(0xffffff, { map: pave });
+  const strip = (x0, z0, x1, z1, wd) => {
+    const len = Math.hypot(x1 - x0, z1 - z0), m = new THREE.Mesh(new THREE.PlaneGeometry(wd, len), pathM.clone());
+    m.material.map = pave.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set(wd / 4, len / 4);
+    m.rotation.set(-Math.PI / 2, 0, Math.atan2(x1 - x0, z1 - z0) + Math.PI);
+    m.position.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2); m.receiveShadow = true; R.plot.add(m);
+  };
+  strip(3, 12.8, 3, E + 30, 3.6);
+  strip(26.5, 3.5, 26.5, E + 30, 3.6);
+  strip(22, 3.4, 28.3, 3.4, 3.4);
+  strip(3, E + 6, 26.5, E + 6, 3.6);
+  // gate arch
+  const gate = new THREE.Group(), gm = toon(0xff4fb0), gm2 = toon(0xffd34d);
+  for (const x of [-1.2, 30.4]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 7, 10), gm); p.position.set(x, 3.5, E + 1); p.castShadow = true; gate.add(p); const b = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), gm2); b.position.set(x, 7.4, E + 1); gate.add(b); }
+  for (const back of [0, 1]) {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(26, 4.9), new THREE.MeshBasicMaterial({ map: R.tex.sign, transparent: true }));
+    sign.position.set(14.6, 6.5, E + 1 + (back ? -0.05 : 0.05)); if (back) sign.rotation.y = Math.PI; gate.add(sign);
+  }
+  R.plot.add(gate);
+  // trees all around outside
+  const tg = treeGeos(), N = 90 + landL * 30;
+  const trunks = new THREE.InstancedMesh(tg.trunk, toon(0x7a4a26), N), leaves = new THREE.InstancedMesh(tg.leaves, toon(0xffffff), N), pines = new THREE.InstancedMesh(tg.pine, toon(0xffffff), N);
+  let nl = 0, np = 0;
+  for (let i = 0; i < N; i++) {
+    let x, z;
+    do { const a = Math.random() * Math.PI * 2, d = E + rnd(8, 160) * (0.4 + Math.random()); x = Math.cos(a) * d; z = Math.sin(a) * d; }
+    while ((x > -8 && x < 38 && z > E - 2 && z < E + 60) || Math.max(Math.abs(x), Math.abs(z)) < E + 5);
+    const s = rnd(0.8, 1.7), m = new THREE.Matrix4().compose(V3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(_Y, Math.random() * 6), V3(s, s * rnd(0.9, 1.25), s));
+    trunks.setMatrixAt(i, m);
+    if (Math.random() < 0.35) { pines.setMatrixAt(np, m); pines.setColorAt(np++, new THREE.Color().setHSL(rnd(0.3, 0.38), 0.45, rnd(0.25, 0.35))); }
+    else { leaves.setMatrixAt(nl, m); leaves.setColorAt(nl++, new THREE.Color().setHSL(rnd(0.2, 0.33), rnd(0.45, 0.6), rnd(0.33, 0.47))); }
+  }
+  leaves.count = nl; pines.count = np;
+  for (const m of [trunks, leaves, pines]) { m.castShadow = true; R.plot.add(m); }
+  // a couple of food stalls by the path
+  for (const [x, z, c] of [[-4, E - 8, 0xff8a1f], [9.5, E - 16, 0x2f7bff]]) R.plot.add(stall(x, z, c));
+  // shadows cover the whole plot
+  const sc = R.sun.shadow.camera, s = W + 30;
+  sc.left = -s; sc.right = s; sc.top = s; sc.bottom = -s; sc.near = 10; sc.far = 600; sc.updateProjectionMatrix();
+  R.sun.position.set(10 + 90, 160, 10 + 70); R.sun.target.position.set(10, 0, 10);
+}
+function stall(x, z, col) {
+  const g = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(3, 2.2, 2.4), toon(col)); box.position.y = 1.1; box.castShadow = true; g.add(box);
+  const st = R.tex.stripe.clone(); st.needsUpdate = true; st.repeat.set(1, 1);
+  const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.6, 1.4, 4, 1), toon(0xffffff, { map: st })); roof.position.y = 3; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 0.6), toon(0xfff4e6)); counter.position.set(0, 1.2, 1.4); g.add(counter);
+  g.position.set(x, 0, z); return g;
+}
+
+// ---- station, queue, ticket booth (fixed: the station never moves)
+const QUEUE = [[4, 5.5], [21, 5.5], [21, 7.5], [4, 7.5], [4, 9.5], [21, 9.5], [21, 11.5], [4, 11.5], [3, 12.8]];
+function queueSpot(i) {      // position of the i-th person in the line (0 = front)
+  let d = i * 0.95;
+  for (let k = 0; k < QUEUE.length - 1; k++) {
+    const a = QUEUE[k], b = QUEUE[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (d <= l) return [lerp(a[0], b[0], d / l), lerp(a[1], b[1], d / l), Math.atan2(-(a[1] - b[1]), a[0] - b[0])];
+    d -= l;
+  }
+  const z = QUEUE[QUEUE.length - 1]; return [z[0], z[1] + (d * 0.3), Math.PI / 2];
+}
+function buildStation() {
+  const g = new THREE.Group(); R.station = g;
+  const deck = toon(0xe9dcc4), wood = toon(0xffffff, { map: R.tex.wood }), pinkM = toon(0xff4fb0), white = toon(0xfffaf2);
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(24, 1.5, 3.2), deck); plat.position.set(12, 0.75, 2.5); plat.castShadow = plat.receiveShadow = true; g.add(plat);
+  const plat2 = new THREE.Mesh(new THREE.BoxGeometry(24, 1.5, 1.6), deck); plat2.position.set(12, 0.75, -1.7); plat2.receiveShadow = true; g.add(plat2);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(24, 0.08, 0.3), toon(0xffd34d)); edge.position.set(12, 1.52, 1.05); g.add(edge);
+  for (let x = 0; x <= 24; x += 6) for (const z of [-2.6, 4.2]) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 6, 8), white); p.position.set(x, 3, z); p.castShadow = true; g.add(p);
+  }
+  const st = R.tex.stripe.clone(); st.needsUpdate = true; st.repeat.set(6, 1);
+  const roofG = new THREE.CylinderGeometry(4.6, 4.6, 26, 18, 1, true, 0, Math.PI);
+  const roof = new THREE.Mesh(roofG, toon(0xffffff, { map: st, side: THREE.DoubleSide }));
+  roof.rotation.z = Math.PI / 2; roof.scale.set(0.42, 1, 1); roof.position.set(12, 6, 0.8); roof.castShadow = true; g.add(roof);
+  const trim = new THREE.Mesh(new THREE.BoxGeometry(26.4, 0.5, 0.4), pinkM); trim.position.set(12, 6, 5.4); g.add(trim);
+  const trim2 = trim.clone(); trim2.position.z = -3.8; g.add(trim2);
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(13, 2.45), new THREE.MeshBasicMaterial({ map: R.tex.sign, transparent: true })); sign.position.set(12, 8.9, 3.4); sign.rotation.x = -0.35; g.add(sign);
+  const sign2 = sign.clone(); sign2.rotation.set(-0.35, Math.PI, 0, 'YXZ'); sign2.position.z = -1.8; g.add(sign2);
+  // steps from the queue up to the platform
+  for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.BoxGeometry(18, 0.5, 0.6), deck); s.position.set(12, 0.25 + i * 0.5, 4.4 - i * 0.3); s.receiveShadow = true; g.add(s); }
+  // queue fences: posts and rails along the zig-zag
+  const postG = new THREE.CylinderGeometry(0.07, 0.07, 1.1, 6), postM = toon(0xc0c6d4), ropeM = toon(0xff4fb0);
+  const posts = [], ropes = [];
+  for (let k = 0; k < QUEUE.length - 2; k++) {
+    const a = QUEUE[k], b = QUEUE[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (Math.abs(a[1] - b[1]) > 0.1) continue;
+    for (const dz of [-0.9, 0.9]) {
+      const n = Math.ceil(l / 3);
+      for (let i = 0; i <= n; i++) posts.push([lerp(a[0], b[0], i / n), a[1] + dz]);
+      ropes.push([(a[0] + b[0]) / 2, a[1] + dz, l]);
+    }
+  }
+  const pm = new THREE.InstancedMesh(postG, postM, posts.length);
+  posts.forEach(([x, z], i) => pm.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x, 0.55, z))); g.add(pm);
+  const rm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.08, 0.08), ropeM, ropes.length);
+  ropes.forEach(([x, z, l], i) => rm.setMatrixAt(i, new THREE.Matrix4().compose(V3(x, 1.0, z), new THREE.Quaternion(), V3(l, 1, 1)))); g.add(rm);
+  // ticket booth
+  const booth = stall(1, 15.5, 0x2fb84f); booth.rotation.y = -Math.PI / 2; g.add(booth);
+  R.scene.add(g);
+}
+
+// ---- track meshes
+const TRACK = { buckets: {} };
+function tubeInto(B, ps, from, to, offR, offU, rad, seg) {
+  const base = B.pos.length / 3;
+  let rows = 0;
+  const c = V3(), d = V3();
+  for (let i = from; i <= to; i++) {
+    const p = ps.pos[i], r = ps.right[i], u = ps.up[i];
+    c.copy(p).addScaledVector(r, offR).addScaledVector(u, offU);
+    for (let a = 0; a < seg; a++) {
+      const ang = a / seg * Math.PI * 2;
+      d.copy(r).multiplyScalar(Math.cos(ang)).addScaledVector(u, Math.sin(ang));
+      B.pos.push(c.x + d.x * rad, c.y + d.y * rad, c.z + d.z * rad); B.nor.push(d.x, d.y, d.z);
+    }
+    rows++;
+  }
+  for (let i = 0; i < rows - 1; i++) for (let a = 0; a < seg; a++) {
+    const a1 = (a + 1) % seg, p0 = base + i * seg + a, p1 = base + i * seg + a1, q0 = p0 + seg, q1 = p1 + seg;
+    B.idx.push(p0, q0, p1, p1, q0, q1);
+  }
+}
+function railsInto(B, ps, scale = 1) {
+  const n = ps.pos.length - 1;
+  tubeInto(B, ps, 0, n, 0.56, 0, 0.1 * scale, 7);
+  tubeInto(B, ps, 0, n, -0.56, 0, 0.1 * scale, 7);
+  tubeInto(B, ps, 0, n, 0, -0.5, 0.21 * scale, 8);
+}
+function geoFrom(B) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(B.nor, 3));
+  g.setIndex(B.idx); return g;
+}
+function trackMat(hex, glow) {
+  return new THREE.MeshStandardMaterial({ color: hex, metalness: 0.55, roughness: 0.32, emissive: glow ? hex : 0, emissiveIntensity: glow || 0, envMapIntensity: 1.1 });
+}
+function clearGroup(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose && !o.userData.keepMat) o.material.dispose(); }); g.clear(); }
+// finds: map piece index -> find object
+function buildTrackMeshes(tb, findOf, cols) {
+  clearGroup(R.trackG);
+  const buckets = {};
+  const supports = [], ties = [], fins = [], chain = { pos: [], nor: [], uv: [], idx: [] }, spark = {};
+  for (const ps of tb.pcs) {
+    const P = PIECES[ps.k], f = findOf(ps.i), key = f ? f.r : 'base';
+    if (!buckets[key]) buckets[key] = { pos: [], nor: [], idx: [] };
+    if (!P.station) railsInto(buckets[key], ps);
+    else { // station: rails only, the platform hides the rest
+      tubeInto(buckets[key], ps, 0, ps.pos.length - 1, 0.56, 0, 0.1, 7); tubeInto(buckets[key], ps, 0, ps.pos.length - 1, -0.56, 0, 0.1, 7);
+    }
+    // ties, supports, fins along the piece
+    let nextTie = 0, nextSup = 2, nextFin = 0.4;
+    for (let i = 0; i < ps.pos.length; i++) {
+      const s = ps.cum[i], p = ps.pos[i], u = ps.up[i];
+      if (s >= nextTie) { nextTie = s + 1.25; ties.push(i, ps); }
+      if (!P.station && s >= nextSup && u.y > 0.55 && p.y > 1.6) { nextSup = s + 5.5; supports.push(p.x - u.x * 0.6, p.y - u.y * 0.6, p.z - u.z * 0.6); }
+      if ((P.boost || P.brake) && s >= nextFin && s < ps.len - 0.3) { nextFin = s + 0.9; fins.push(i, ps, P.boost ? 1 : 0); }
+    }
+    if (P.chain) {
+      const base = chain.pos.length / 3;
+      for (let i = 0; i < ps.pos.length; i++) {
+        const p = ps.pos[i], r = ps.right[i], u = ps.up[i];
+        for (const sd of [-0.16, 0.16]) { chain.pos.push(p.x + r.x * sd - u.x * 0.27, p.y + r.y * sd - u.y * 0.27, p.z + r.z * sd - u.z * 0.27); chain.nor.push(u.x, u.y, u.z); chain.uv.push(sd < 0 ? 0 : 1, ps.cum[i] / 0.7); }
+        if (i) { const a = base + (i - 1) * 2; chain.idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
+      }
+    }
+    if (f && (f.r === 'epic' || f.r === 'legendary')) {
+      const arr = spark[f.r] || (spark[f.r] = []);
+      for (let n = 0; n < (f.r === 'legendary' ? 26 : 12); n++) { const i = Math.floor(Math.random() * ps.pos.length), p = ps.pos[i], r = ps.right[i], u = ps.up[i], side = rnd(-1.4, 1.4), up = rnd(-0.6, 1.6); arr.push(p.x + r.x * side + u.x * up, p.y + r.y * side + u.y * up, p.z + r.z * side + u.z * up); }
+    }
+  }
+  for (const key in buckets) {
+    const hex = key === 'base' ? new THREE.Color(cols.track).getHex() : RARITY[key].hex;
+    const m = new THREE.Mesh(geoFrom(buckets[key]), trackMat(hex, key === 'base' ? 0 : RARITY[key].glow * 0.5));
+    m.castShadow = true; m.receiveShadow = true; R.trackG.add(m);
+  }
+  // ties
+  const tieGeo = mergeGeos([[new THREE.BoxGeometry(0.2, 0.12, 1.36), M4(0, -0.17, 0)], [new THREE.BoxGeometry(0.14, 0.34, 0.14), M4(0, -0.38, 0)]]);
+  const nt = ties.length / 2, tm = new THREE.InstancedMesh(tieGeo, trackMat(new THREE.Color(cols.track).multiplyScalar(0.55).getHex(), 0), nt);
+  const mx = new THREE.Matrix4();
+  for (let j = 0; j < nt; j++) {
+    const i = ties[j * 2], ps = ties[j * 2 + 1];
+    mx.makeBasis(ps.tan[i], ps.up[i], ps.right[i]).setPosition(ps.pos[i]); tm.setMatrixAt(j, mx);
+  }
+  tm.castShadow = true; R.trackG.add(tm);
+  // supports
+  const ns = supports.length / 3;
+  if (ns) {
+    const cg = new THREE.CylinderGeometry(0.2, 0.26, 1, 8); cg.translate(0, 0.5, 0);
+    const sm = new THREE.InstancedMesh(cg, toon(cols.sup), ns), foot = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.3, 1), toon(0xb9b2a6), ns);
+    for (let j = 0; j < ns; j++) {
+      const x = supports[j * 3], y = supports[j * 3 + 1], z = supports[j * 3 + 2], thick = 1 + y / 40;
+      sm.setMatrixAt(j, new THREE.Matrix4().compose(V3(x, 0, z), new THREE.Quaternion(), V3(thick, y, thick)));
+      foot.setMatrixAt(j, new THREE.Matrix4().makeTranslation(x, 0.15, z));
+    }
+    sm.castShadow = true; R.trackG.add(sm); R.trackG.add(foot);
+  }
+  // booster tyres (blue) and brake fins (red)
+  const nf = fins.length / 3;
+  if (nf) {
+    const fm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.45, 0.2, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff }), nf);
+    for (let j = 0; j < nf; j++) {
+      const i = fins[j * 3], ps = fins[j * 3 + 1], boost = fins[j * 3 + 2];
+      mx.makeBasis(ps.tan[i], ps.up[i], ps.right[i]).setPosition(ps.pos[i].clone().addScaledVector(ps.up[i], -0.22)); fm.setMatrixAt(j, mx);
+      fm.setColorAt(j, new THREE.Color(boost ? 0x3fd2ff : 0xff3b3b));
+    }
+    R.trackG.add(fm); R.fins = fm;
+  }
+  if (chain.pos.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(chain.pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(chain.nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(chain.uv, 2)); g.setIndex(chain.idx);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: R.tex.chain, metalness: 0.6, roughness: 0.5, side: THREE.DoubleSide }));
+    m.material.userData = {}; R.trackG.add(m);
+  }
+  R.sparks = [];
+  for (const r in spark) {
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(spark[r], 3));
+    const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: RARITY[r].hex, size: r === 'legendary' ? 0.9 : 0.6, map: R.tex.dot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    R.trackG.add(pts); R.sparks.push(pts);
+  }
+}
+// see-through preview of the next piece
+function showGhost(k, st, ok) {
+  if (R.ghost) { R.scene.remove(R.ghost); R.ghost.geometry.dispose(); R.ghost = null; }
+  if (!k) return;
+  const B = { pos: [], nor: [], idx: [] }, ps = samplePiece(k, st);
+  railsInto(B, ps, 1.6);
+  R.ghost = new THREE.Mesh(geoFrom(B), new THREE.MeshBasicMaterial({ color: ok ? 0x3dff7a : 0xff4040, transparent: true, opacity: 0.75, depthWrite: false }));
+  R.ghost.renderOrder = 5;
+  R.scene.add(R.ghost);
+}
+function showArrow(st) {
+  if (!R.arrow) {
+    const g = mergeGeos([[new THREE.ConeGeometry(1.1, 2, 12), M4(0, 0, 0, 0, 0, -Math.PI / 2)], [new THREE.CylinderGeometry(0.35, 0.35, 2, 8), M4(-1.8, 0, 0, 0, 0, Math.PI / 2)]]);
+    R.arrow = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffd34d })); R.scene.add(R.arrow);
+  }
+  R.arrow.visible = !!st;
+  if (st) { R.arrow.userData.base = V3(st.gx * T, st.lv * H + 3.2, st.gz * T); R.arrow.rotation.y = st.h * Math.PI / 2; }
+}
+// pulsing outline on pieces that a find could go on
+function showHighlight(list) {
+  if (R.hl) { R.scene.remove(R.hl); R.hl.geometry.dispose(); R.hl = null; }
+  if (!list || !list.length) return;
+  const B = { pos: [], nor: [], idx: [] };
+  for (const ps of list) railsInto(B, ps, 2.2);
+  R.hl = new THREE.Mesh(geoFrom(B), new THREE.MeshBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.5, depthWrite: false }));
+  R.scene.add(R.hl);
+}
+
+// ---- train
+function carMesh(tier, front, paint) {
+  const C = CARS[tier], L = C.len - 0.35, W = 1.5, g = new THREE.Group();
+  const paintM = tier === 0 ? toon(0xffffff, { map: R.tex.wood }) : tier === 4 ? new THREE.MeshStandardMaterial({ color: 0xffc83a, metalness: 0.9, roughness: 0.28 }) : new THREE.MeshStandardMaterial({ color: paint, metalness: tier === 3 ? 0.75 : 0.35, roughness: tier === 3 ? 0.22 : 0.3 });
+  const dark = toon(0x2a2f3c), chrome = new THREE.MeshStandardMaterial({ color: 0xe8edf5, metalness: 1, roughness: 0.18 });
+  const accent = tier === 4 ? new THREE.MeshStandardMaterial({ color: 0xc0262e, metalness: 0.4, roughness: 0.35 }) : tier === 0 ? toon(0x3b3b44) : chrome;
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; g.add(m); return m; };
+  const nose = front ? (tier === 0 ? 0.25 : 0.9) : 0;
+  const hTop = tier === 2 ? 0.6 : 0.68, y0 = 0.22;
+  const sh = new THREE.Shape(), x0 = -L / 2, x1 = L / 2 + nose;
+  if (tier === 0) {
+    sh.moveTo(x0, y0); sh.lineTo(x1, y0); sh.lineTo(x1, hTop + 0.3); sh.lineTo(x0, hTop + 0.3); sh.lineTo(x0, y0);
+  } else {
+    const r = 0.25;
+    sh.moveTo(x0 + r, y0); sh.lineTo(x1 - nose * 0.6 - r, y0);
+    if (front) sh.quadraticCurveTo(x1 + 0.1, y0, x1, hTop * (tier === 2 ? 0.55 : 0.8));
+    else sh.quadraticCurveTo(x1, y0, x1, y0 + r);
+    sh.lineTo(x1 - (front ? nose * 0.7 : 0), hTop + (front ? 0.05 : 0.25));
+    sh.lineTo(x1 - nose - 0.1, hTop + 0.32); sh.lineTo(x0 + 0.25, hTop + 0.32);
+    sh.quadraticCurveTo(x0, hTop + 0.32, x0, hTop); sh.lineTo(x0, y0 + r); sh.quadraticCurveTo(x0, y0, x0 + r, y0);
+  }
+  // two side walls plus a floor make the tub
+  const wall = new THREE.ExtrudeGeometry(sh, { depth: 0.16, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2, curveSegments: 8 });
+  for (const z of [-W / 2, W / 2 - 0.16]) add(wall, paintM, 0, 0, z);
+  add(new THREE.BoxGeometry(L + nose * 0.6, 0.32, W - 0.1), paintM, nose * 0.3, y0 + 0.16, 0);
+  if (front) { // front panel / nose
+    const ns = new THREE.Shape(); ns.moveTo(-W / 2 + 0.1, 0); ns.lineTo(W / 2 - 0.1, 0); ns.lineTo(W / 2 - 0.1, hTop + 0.05); ns.lineTo(-W / 2 + 0.1, hTop + 0.05);
+    const np = new THREE.ExtrudeGeometry(ns, { depth: 0.12, bevelEnabled: false });
+    add(np, paintM, L / 2 + nose * 0.35, y0, 0, 0, Math.PI / 2, 0);
+    for (const z of [-0.45, 0.45]) add(new THREE.CircleGeometry(0.13, 12), new THREE.MeshBasicMaterial({ color: 0xfff6c8 }), L / 2 + nose * 0.35 + 0.13, y0 + 0.35, z, 0, Math.PI / 2, 0);
+  } else add(new THREE.BoxGeometry(0.12, hTop + 0.1, W - 0.2), paintM, L / 2 - 0.06, y0 + (hTop + 0.1) / 2, 0);
+  add(new THREE.BoxGeometry(0.12, hTop + 0.3, W - 0.2), paintM, -L / 2 + 0.06, y0 + (hTop + 0.3) / 2, 0);
+  // trim
+  if (tier > 0) for (const z of [-W / 2 - 0.05, W / 2 + 0.05]) add(new THREE.BoxGeometry(L * 0.92, 0.07, 0.04), accent, 0, hTop - 0.05, z);
+  if (tier === 2) for (const z of [-W / 2 - 0.06, W / 2 + 0.06]) add(new THREE.BoxGeometry(L * 0.8, 0.14, 0.03), new THREE.MeshBasicMaterial({ color: 0xffffff }), 0.1, 0.45, z);
+  // seats and lap bars
+  const rows = C.seats / 2, pitch = (L - 0.5) / rows, seats = [];
+  for (let r = 0; r < rows; r++) {
+    const x = L / 2 - 0.45 - pitch * (r + 0.5) + pitch * 0.15;
+    add(new THREE.BoxGeometry(0.55, 0.14, W - 0.36), dark, x, 0.56, 0);
+    add(new THREE.BoxGeometry(0.14, 0.62, W - 0.36), dark, x - 0.3, 0.88, 0);
+    add(new THREE.BoxGeometry(0.06, 0.06, W - 0.5), chrome, x + 0.34, 1.02, 0);
+    for (const z of [-0.37, 0.37]) seats.push([x - 0.02, 0.62, z]);
+  }
+  // bogie and wheels down on the rails
+  add(new THREE.BoxGeometry(L * 0.6, 0.16, 0.9), dark, 0, 0.1, 0);
+  const wg = new THREE.CylinderGeometry(0.17, 0.17, 0.16, 12);
+  for (const x of [-L * 0.28, L * 0.28]) for (const z of [-0.56, 0.56]) add(wg, chrome, x, 0.16, z, Math.PI / 2, 0, 0);
+  if (tier === 0) for (const x of [-L * 0.25, L * 0.25]) add(new THREE.BoxGeometry(0.08, 0.05, W + 0.04), dark, x, hTop + 0.2, 0);
+  if (tier === 3) { // fins and exhaust
+    const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.lineTo(-0.9, 0); fin.lineTo(-1.1, 0.7); fin.lineTo(-0.7, 0.7);
+    const fg = new THREE.ExtrudeGeometry(fin, { depth: 0.05, bevelEnabled: false });
+    for (const z of [-W / 2 - 0.06, W / 2 + 0.01]) add(fg, accent, -L / 2 + 1.0, hTop + 0.1, z);
+    const ex = add(new THREE.CylinderGeometry(0.22, 0.3, 0.5, 12), chrome, -L / 2 - 0.2, 0.42, 0, 0, 0, Math.PI / 2);
+    const flame = new THREE.Mesh(new THREE.ConeGeometry(0.26, 1.4, 10), new THREE.MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }));
+    flame.position.set(-L / 2 - 1.1, 0.42, 0); flame.rotation.z = Math.PI / 2; flame.visible = false; g.add(flame); g.userData.flame = flame; void ex;
+    if (front) add(new THREE.ConeGeometry(0.42, 1.0, 14), chrome, L / 2 + nose + 0.25, 0.5, 0, 0, 0, -Math.PI / 2);
+  }
+  if (tier === 4) { // spikes along the back; a dragon head on the front car
+    for (let i = 0; i < 3; i++) add(new THREE.ConeGeometry(0.12, 0.35, 6), accent, -L / 2 + 0.05, hTop + 0.45 + i * 0.0, (i - 1) * 0.45);
+    if (front) {
+      const hx = L / 2 + nose + 0.2, gold = paintM, eye = new THREE.MeshBasicMaterial({ color: 0xff3b1a });
+      add(new THREE.BoxGeometry(1.0, 0.55, 0.7), gold, hx, 0.85, 0);
+      add(new THREE.BoxGeometry(0.75, 0.3, 0.55), gold, hx + 0.65, 0.72, 0);
+      add(new THREE.BoxGeometry(0.7, 0.14, 0.5), accent, hx + 0.6, 0.5, 0, 0, 0, -0.25);
+      for (const z of [-0.36, 0.36]) { add(new THREE.SphereGeometry(0.1, 8, 6), eye, hx + 0.35, 1.0, z); add(new THREE.ConeGeometry(0.1, 0.6, 6), accent, hx - 0.25, 1.3, z * 0.8, 0, 0, 0.8); }
+    }
+  }
+  g.userData.seats = seats; g.userData.len = C.len;
+  return g;
+}
+function buildTrain(tier, cars, paint) {
+  clearGroup(R.trainG);
+  R.cars = [];
+  for (let i = 0; i < cars; i++) { const c = carMesh(tier, i === 0, new THREE.Color(paint).getHex()); c.matrixAutoUpdate = false; R.trainG.add(c); R.cars.push(c); }
+}
+const _fr = newFrame(), _m4 = new THREE.Matrix4();
+function placeTrain(tr, path, gap) {
+  if (!path || !R.cars) { R.trainG.visible = false; return; }
+  R.trainG.visible = true;
+  for (let i = 0; i < R.cars.length; i++) {
+    pathAt(path, tr.s - i * gap - gap * 0.5 + 0.2, _fr);
+    const c = R.cars[i];
+    c.matrix.makeBasis(_fr.t, _fr.u, _fr.r).setPosition(_fr.p);
+    c.matrixWorldNeedsUpdate = true;
+    if (c.userData.flame) { const on = (path.flags[pIdx(path, tr.s - i * gap)] & 2) || tr.v > 20; c.userData.flame.visible = !!on; c.userData.flame.scale.y = 0.7 + Math.random() * 0.6; }
+  }
+}
+
+// ---- people (instanced): guests walking about, and riders sitting in the cars
+const SKIN = ['#ffd7b0', '#f1c08f', '#d79b6b', '#a86b42', '#7b4a2c', '#ffcf9e', '#ffe14d'];
+const SHIRT = ['#ff4a5a', '#2f7bff', '#2fb84f', '#ffb800', '#9a52ff', '#ff4fb0', '#19c3c3', '#ff8a1f', '#f4f4f4', '#30343f'];
+const PANTS = ['#2b3a66', '#30343f', '#5a6684', '#2b6b3a', '#7a4dff', '#8b5a2b'];
+function initPeople() {
+  const NG = 150, NR = 48;
+  const torso = mergeGeos([[new THREE.BoxGeometry(0.42, 0.6, 0.62), M4(0, 0, 0)], [new THREE.BoxGeometry(0.2, 0.56, 0.18), M4(0, -0.02, 0.42)], [new THREE.BoxGeometry(0.2, 0.56, 0.18), M4(0, -0.02, -0.42)]]);
+  const head = new THREE.BoxGeometry(0.38, 0.38, 0.38);
+  const leg = new THREE.BoxGeometry(0.2, 0.7, 0.26); leg.translate(0, -0.35, 0);
+  const arms = mergeGeos([[new THREE.BoxGeometry(0.18, 0.55, 0.18), M4(0, -0.27, 0.42)], [new THREE.BoxGeometry(0.18, 0.55, 0.18), M4(0, -0.27, -0.42)]]);
+  const rTorso = new THREE.BoxGeometry(0.4, 0.58, 0.6);
+  const faceM = toon(0xffffff, { map: R.tex.face }), skinM = toon(0xffffff);
+  const headMats = [faceM, skinM, skinM, skinM, skinM, skinM];
+  const mk = (geo, mat, n) => { const m = new THREE.InstancedMesh(geo, mat, n); m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.setColorAt(0, new THREE.Color()); R.scene.add(m); return m; };
+  R.gm = { torso: mk(torso, toon(0xffffff), NG), head: mk(head, headMats, NG), legL: mk(leg, toon(0xffffff), NG), legR: mk(leg, toon(0xffffff), NG) };
+  R.rm = { torso: mk(rTorso, toon(0xffffff), NR), head: mk(head, headMats, NR), arms: mk(arms, toon(0xffffff), NR) };
+  for (const k in R.gm) R.gm[k].castShadow = true;
+}
+const _o = new THREE.Object3D(), _c = new THREE.Color(), _q = new THREE.Quaternion();
+function drawGuests(list) {
+  const gm = R.gm; let n = 0;
+  for (const g of list) {
+    if (!g.vis || n >= 150) continue;
+    const bob = g.moving ? Math.abs(Math.sin(g.ph * 2)) * 0.06 : 0, sw = g.moving ? Math.sin(g.ph * 2) * 0.6 : 0;
+    _q.setFromAxisAngle(_Y, g.yaw);
+    const set = (m, x, y, z, rz, col) => {
+      _o.position.set(x, y, z).applyQuaternion(_q).add(g.p); _o.position.y += bob;
+      _o.quaternion.copy(_q); if (rz) _o.rotateZ(rz);
+      _o.scale.setScalar(g.sc); _o.updateMatrix(); m.setMatrixAt(n, _o.matrix); m.setColorAt(n, _c.set(col));
+    };
+    const s = g.sc;
+    set(gm.legL, 0, 0.72 * s, 0.11 * s, sw, g.pants);
+    set(gm.legR, 0, 0.72 * s, -0.11 * s, -sw, g.pants);
+    set(gm.torso, 0, 1.02 * s, 0, 0, g.shirt);
+    set(gm.head, 0, 1.52 * s, 0, 0, g.skin);
+    n++;
+  }
+  for (const k in gm) { gm[k].count = n; gm[k].instanceMatrix.needsUpdate = true; if (gm[k].instanceColor) gm[k].instanceColor.needsUpdate = true; }
+}
+const _sm = new THREE.Matrix4(), _pm = new THREE.Matrix4();
+function drawRiders(tr, cheer) {
+  const rm = R.rm; let n = 0;
+  if (R.cars && R.trainG.visible) {
+    const pov = CAM.mode === 'ride';
+    for (const seat of tr.seats) {
+      const c = R.cars[seat.car]; if (!c || !seat.shown) continue;
+      if (pov && seat.car === 0 && seat.seat < 2) continue;
+      const sp = c.userData.seats[seat.seat]; if (!sp) continue;
+      const put = (m, x, y, z, rz, col) => {
+        _sm.makeTranslation(sp[0] + x, sp[1] + y, sp[2] + z);
+        if (rz) _sm.multiply(_pm.makeRotationZ(rz));
+        _sm.premultiply(c.matrix);
+        m.setMatrixAt(n, _sm); m.setColorAt(n, _c.set(col));
+      };
+      const lift = seat.g.wild ? 2.8 : 0;
+      const raise = lerp(0.35, lift, clamp(cheer + seat.g.brave * 0.4, 0, 1)) + Math.sin(R.t * 9 + seat.seat) * 0.08 * cheer;
+      put(rm.torso, 0, 0.32, 0, 0, seat.g.shirt);
+      put(rm.head, 0, 0.82, 0, 0, seat.g.skin);
+      put(rm.arms, 0, 0.55, 0, raise, seat.g.shirt);
+      n++;
+    }
+  }
+  for (const k in rm) { rm[k].count = n; rm[k].instanceMatrix.needsUpdate = true; if (rm[k].instanceColor) rm[k].instanceColor.needsUpdate = true; }
+}
+
+// ---- coins and gifts
+function initCoins() {
+  const cg = new THREE.CylinderGeometry(0.55, 0.55, 0.14, 20); cg.rotateX(Math.PI / 2);
+  R.coinM = new THREE.InstancedMesh(cg, new THREE.MeshStandardMaterial({ color: 0xffc83a, metalness: 0.95, roughness: 0.22, emissive: 0x6b4200, emissiveIntensity: 0.4 }), 60);
+  R.coinM.count = 0; R.coinM.frustumCulled = false; R.scene.add(R.coinM);
+  R.gifts = new THREE.Group(); R.scene.add(R.gifts);
+}
+function drawCoins(coins) {
+  let n = 0;
+  for (const c of coins) {
+    if (n >= 60) break;
+    _o.position.copy(c.p); _o.position.y += Math.sin(R.t * 3 + c.ph) * 0.25 + (c.fly ? c.fly * 6 : 0);
+    _o.rotation.set(0, R.t * 3 + c.ph, 0); _o.scale.setScalar(c.fly ? 1 - c.fly : 1); _o.updateMatrix(); R.coinM.setMatrixAt(n++, _o.matrix);
+  }
+  R.coinM.count = n; R.coinM.instanceMatrix.needsUpdate = true;
+}
+function giftMesh(r) {
+  const g = new THREE.Group(), col = RARITY[r].hex;
+  const box = new THREE.Mesh(new THREE.BoxGeometry(1, 0.9, 1), new THREE.MeshStandardMaterial({ color: col, metalness: 0.2, roughness: 0.4, emissive: col, emissiveIntensity: 0.25 }));
+  box.position.y = 0.45; box.castShadow = true; g.add(box);
+  const rib = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4 });
+  const a = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.94, 0.18), rib); a.position.y = 0.45; g.add(a);
+  const b = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.94, 1.04), rib); b.position.y = 0.45; g.add(b);
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.07, 6, 12), rib); bow.position.y = 1.0; g.add(bow);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: R.tex.dot, color: col, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+  glow.scale.setScalar(3.2); glow.position.y = 0.5; g.add(glow);
+  return g;
+}
+
+// ---- camera
+const CAM = { mode: 'orbit', tgt: V3(10, 2, 8), yaw: 0.75, pitch: 0.62, dist: 78, look: { y: 0, p: 0 }, shake: 0, fov: 50, q: new THREE.Quaternion() };
+const _cp = V3(), _cq = new THREE.Quaternion(), _ce = new THREE.Euler(0, 0, 0, 'YXZ');
+function updateCamera(dt, tr, path, gap) {
+  const cam = R.cam;
+  if (CAM.mode === 'ride' && path && R.cars) {
+    // front row of the front car
+    const seat = R.cars[0].userData.seats[0];
+    pathAt(path, tr.s - gap * 0.5 + 0.2 + seat[0] + 0.05, _fr);
+    _cp.copy(_fr.p).addScaledVector(_fr.u, 1.55);
+    _m4.makeBasis(_fr.r, _fr.u, _fr.t.clone().negate());
+    _cq.setFromRotationMatrix(_m4);
+    _ce.set(CAM.look.p, CAM.look.y, 0); _cq.multiply(new THREE.Quaternion().setFromEuler(_ce));
+    if (!CAM.qInit) { CAM.q.copy(_cq); CAM.qInit = true; }
+    CAM.q.slerp(_cq, 1 - Math.pow(0.0005, dt));
+    cam.position.copy(_cp);
+    if (CAM.shake > 0) cam.position.addScaledVector(_fr.u, (Math.random() - 0.5) * CAM.shake).addScaledVector(_fr.r, (Math.random() - 0.5) * CAM.shake);
+    cam.quaternion.copy(CAM.q);
+    CAM.look.y *= Math.pow(0.25, dt); CAM.look.p *= Math.pow(0.25, dt);
+    const fov = 72 + clamp(Math.abs(tr.v) - 8, 0, 25) * 0.7;
+    if (Math.abs(cam.fov - fov) > 0.1) { cam.fov = lerp(cam.fov, fov, 1 - Math.pow(0.02, dt)); cam.updateProjectionMatrix(); }
+    return;
+  }
+  CAM.qInit = false;
+  if (CAM.mode === 'follow' && path && R.cars) {
+    pathAt(path, tr.s - gap, _fr);
+    CAM.tgt.lerp(_fr.p, 1 - Math.pow(0.02, dt));
+    CAM.yaw += dt * 0.12;
+  }
+  if (Math.abs(cam.fov - 50) > 0.1) { cam.fov = lerp(cam.fov, 50, 1 - Math.pow(0.01, dt)); cam.updateProjectionMatrix(); }
+  CAM.pitch = clamp(CAM.pitch, 0.08, 1.45); CAM.dist = clamp(CAM.dist, 8, 320);
+  const cp = Math.cos(CAM.pitch);
+  cam.position.set(CAM.tgt.x + Math.sin(CAM.yaw) * cp * CAM.dist, CAM.tgt.y + Math.sin(CAM.pitch) * CAM.dist, CAM.tgt.z + Math.cos(CAM.yaw) * cp * CAM.dist);
+  if (cam.position.y < 1.5) cam.position.y = 1.5;
+  cam.lookAt(CAM.tgt);
+}
+function project(p) {
+  const v = _cp.copy(p).project(R.cam);
+  if (v.z > 1) return null;
+  return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight];
+}
+// ==== GAME: save, derived numbers, the ride, guests, money, finds, rebirth
+let S = null;
+const GM = { tb: null, path: null, occ: null, test: null, rate: null, tr: new Train(), guests: [], queue: [], coins: [], gifts: [],
+  guestAcc: 0, riding: false, testRun: false, hookUsed: false, equip: null, perMin: 0, rpm: 0, lapLog: [], started: false };
+
+function newSave() {
+  return { v: 1, cash: 3000, tix: 10, run: 0, life: 0, riders: 0, xp: 0, lvl: 1, reb: 0, rtok: 0, rperk: {}, upg: {}, tier: 0, owned: [0],
+    paint: '#e8413c', trackCol: '#2f7bff', supCol: '#f4efe6', track: [], open: false, price: 5, finds: [], fid: 1, best: { E: 0 },
+    pass: {}, boost: {}, daily: { d: '', streak: 0 }, t: Date.now(), tut: 0, laps: 0, crates: 0, sentLife: 0, seenFinds: 0, named: false };
+}
+function loadSave() {
+  try { const j = JSON.parse(localStorage.getItem(SAVE_KEY)); if (j && j.v === 1) return Object.assign(newSave(), j); } catch (e) { /* no save */ }
+  return null;
+}
+function save() { if (!S) return; S.t = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ } }
+
+// ---- derived numbers
+const upl = id => S.upg[id] || 0;
+const rpl = id => S.rperk[id] || 0;
+const boostOn = id => (S.boost[id] || 0) > Date.now();
+const car = () => CARS[S.tier];
+const landL = () => upl('land');
+function trainP() {
+  const C = car(), w = Math.pow(0.9, upl('wheels'));
+  return { cars: 2 + upl('train'), gap: C.len, cr: C.cr * w, cd: C.cd * w, chainV: 3.5 + 0.7 * upl('chain'), boostV: 22 + (C.boost || 0), brakeV: 9 };
+}
+const trackList = () => ['station', ...S.track.map(e => e.k)];
+const findById = id => S.finds.find(f => f.id === id);
+const findName = f => PERKS[f.p].adj[RAR.indexOf(f.r)] + ' ' + FAMS[f.fam].n;
+const findDesc = f => PERKS[f.p].d(PERKS[f.p].v[RAR.indexOf(f.r)], RAR.indexOf(f.r));
+const isOn = f => S.track.some(e => e.f === f.id);
+function onTrack() { const o = []; for (const e of S.track) if (e.f) { const f = findById(e.f); if (f) o.push(f); } return o; }
+function perkSum(p) { let s = 0; for (const f of onTrack()) if (f.p === p) s += PERKS[p].v[RAR.indexOf(f.r)]; return s; }
+function cashMult() { return (1 + S.reb) * (1 + perkSum('cash')) * (car().cash || 1) * (boostOn('cash2') ? 2 : 1); }
+function luckMult() { return (1 + perkSum('luck') + 0.15 * upl('luck') + 0.25 * rpl('luck') + (S.pass.charm ? 0.5 : 0)) * (boostOn('lucky') ? 3 : 1); }
+function guestRate() {
+  if (!GM.rate) return 0;
+  return 14 * (1 + 0.3 * upl('market')) * (1 + 0.2 * rpl('guests')) * (S.pass.vip ? 1.25 : 1) * (boostOn('rush') ? 2 : 1) * (0.5 + GM.rate.E * 0.13);
+}
+function rideValue() { return GM.rate ? Math.max(1, Math.round(Math.pow(GM.rate.E, 1.6) * 10 * car().value * (1 + 0.1 * upl('appeal')))) : 0; }
+const tolerance = () => 7 + car().comfort;
+function willingParts(price) {
+  const r = GM.rate; if (!r) return [0, 0, 0];
+  const val = rideValue();
+  return [price <= val ? 1 : clamp(1 - (price / val - 1) * 1.6, 0, 1),
+    clamp(1 - Math.max(0, r.I - tolerance()) * 0.22, 0.05, 1),
+    clamp(1 - Math.max(0, r.N - 5.5 - car().comfort) * 0.2, 0.1, 1)];
+}
+function willing(price) { const w = willingParts(price); return w[0] * w[1] * w[2]; }
+const seatsPerTrain = () => (2 + upl('train')) * car().seats;
+const lapSecs = () => GM.test && GM.test.ok ? GM.test.time + loadOf(upl('load')) + 1.5 : 60;
+function estPerMin(price) {
+  if (!GM.rate) return [0, 0];
+  const riders = Math.min(guestRate() * willing(price), seatsPerTrain() * 60 / lapSecs());
+  return [riders, riders * price * cashMult()];
+}
+function bestPrice() {
+  let best = 1, bv = -1; const v = rideValue();
+  for (let i = 1; i <= 100; i++) { const p = Math.max(1, Math.round(v * i / 50)); const e = estPerMin(p)[1]; if (e > bv * 1.0001) { bv = e; best = p; } }
+  return best;
+}
+const qCap = () => qCapOf(upl('queue'));
+
+// ---- (re)building the coaster
+function rebuild() {
+  GM.tb = buildTrack(trackList()); GM.occ = buildOcc(GM.tb);
+  refreshTrackLook();
+  GM.path = null; GM.test = null; GM.rate = null;
+  if (GM.tb.closed) { GM.path = makePath(GM.tb); retest(); }
+  if (S.open && !(GM.test && GM.test.ok)) S.open = false;
+  resetTrain();
+}
+function refreshTrackLook() {
+  const fm = {}; S.track.forEach((e, i) => { if (e.f) fm[i + 1] = findById(e.f); });
+  buildTrackMeshes(GM.tb, i => fm[i], { track: S.trackCol, sup: S.supCol });
+}
+function retest() { if (!GM.path) return; GM.test = testLap(GM.path, trainP()); rerate(); }
+function rerate() {
+  if (!GM.test || !GM.test.ok) { GM.rate = null; return; }
+  const inv = S.track.reduce((a, e) => a + (PIECES[e.k].inv || 0), 0);
+  const turns = S.track.filter(e => PIECES[e.k].path === 'arc').length;
+  const variety = new Set(S.track.map(e => PIECES[e.k].fam)).size;
+  GM.rate = rateRide(GM.test, { inv, turns, variety, thrill: perkSum('thrill'), comfort: perkSum('comfort') });
+}
+function resetTrain() {
+  const tr = GM.tr;
+  for (const st of tr.seats) if (st.g) dropGuest(st.g);
+  tr.s = GM.path ? GM.path.stationLen - 0.6 : 0; tr.lapBase = 0; tr.v = 0; tr.state = 'load'; tr.wait = loadOf(upl('load')); tr.seats = []; tr.fare = 0; tr.lapT = 0;
+  buildTrain(S.tier, 2 + upl('train'), S.paint);
+}
+// after car or train upgrades: same track, new physics
+function carsChanged() {
+  resetTrain();
+  if (GM.path) {
+    retest();
+    if (S.open && !(GM.test && GM.test.ok)) { S.open = false; toast('🚧 Your coaster failed its new test. Check it in Build.'); }
+  }
+}
+
+// ---- money and xp
+function earn(v) { S.cash += v; S.run += v; S.life += v; }
+function addXP(n) {
+  S.xp += n * (1 + 0.25 * rpl('xp'));
+  while (S.xp >= xpNeed(S.lvl)) { S.xp -= xpNeed(S.lvl); S.lvl++; levelUp(); }
+}
+function levelUp() {
+  const t = 3 + Math.floor(S.lvl / 2); S.tix += t;
+  const un = BUILD_ORDER.filter(k => PIECES[k].lvl === S.lvl).map(k => PIECES[k].n);
+  toast(`⭐ Park level ${S.lvl}! +${t} 🎟️${un.length ? ' · Unlocked: ' + un.join(', ') : ''}`, 'lvl', 5000);
+  SFX.level(); refreshPieces();
+}
+
+// ---- guests
+let GUEST_ID = 1;
+function newGuest(state) {
+  const W = LAND[landL()].w * T + 4;
+  const g = { id: GUEST_ID++, p: V3(rnd(2, 4), 0.05, rnd(20, W + 6)), yaw: Math.PI / 2, path: [], state, ph: Math.random() * 6, moving: true, vis: GM.guests.length < 140,
+    sc: rnd(0.85, 1.08), shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN), brave: Math.random(), wild: Math.random() < 0.6, spd: rnd(2.4, 3.1) };
+  GM.guests.push(g); return g;
+}
+function dropGuest(g) { const i = GM.guests.indexOf(g); if (i >= 0) GM.guests.splice(i, 1); }
+function guestArrives() {
+  const W = LAND[landL()].w * T + 4;
+  const wl = willingParts(S.price), queued = GM.queue.length + GM.guests.filter(g => g.state === 'in').length;
+  if (Math.random() < wl[0] * wl[1] * wl[2] && queued < qCap()) {
+    const g = newGuest('in'); g.path = [[3, 13.2]];
+  } else {
+    const g = newGuest('no'); g.path = [[3, Math.max(14, g.p.z - rnd(3, 8))]];
+    g.why = queued >= qCap() ? '😩 Queue\'s too long!' : wl[0] < 1 && wl[0] <= Math.min(wl[1], wl[2]) ? '💸 Too pricey!' : wl[1] < wl[2] ? '😱 Too scary!' : '🤢 No thanks!';
+  }
+}
+// route along the queue rails from the tail down to place i
+function queueRoute(i) {
+  const sp = queueSpot(i);
+  let d = i * 0.95, k = 0;
+  for (; k < QUEUE.length - 1; k++) { const a = QUEUE[k], b = QUEUE[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d <= l) break; d -= l; }
+  const r = [];
+  for (let j = QUEUE.length - 1; j > k; j--) r.push(QUEUE[j]);
+  r.push([sp[0], sp[1]]);
+  return r;
+}
+function stepGuests(dt) {
+  const W = LAND[landL()].w * T + 4;
+  for (let i = GM.guests.length - 1; i >= 0; i--) {
+    const g = GM.guests[i];
+    if (g.state === 'q') { const qi = GM.queue.indexOf(g); const sp = queueSpot(qi); if (!g.path.length) g.path = [[sp[0], sp[1]]]; else g.path[g.path.length - 1] = [sp[0], sp[1]]; }
+    const tgt = g.path[0];
+    g.moving = false;
+    if (tgt) {
+      const dx = tgt[0] - g.p.x, dz = tgt[1] - g.p.z, d = Math.hypot(dx, dz), step = g.spd * dt * (g.state === 'board' ? 1.6 : g.state === 'q' && g.path.length > 1 ? 1.8 : 1);
+      if (d > 0.05) {
+        g.moving = d > 0.25 || g.path.length > 1;
+        const m = Math.min(step, d); g.p.x += dx / d * m; g.p.z += dz / d * m;
+        if (g.moving) { const ty = Math.atan2(-dz, dx); let dy = ty - g.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); g.yaw += dy * Math.min(1, dt * 10); }
+      }
+      if (d <= step + 0.02) {
+        g.path.shift();
+        if (!g.path.length) arrived(g);
+      }
+    }
+    if (g.moving) g.ph += dt * g.spd * 2.4;
+    // platform and steps
+    const onDeck = g.p.x > 0 && g.p.x < 24 && g.p.z < 4.8;
+    g.p.y = onDeck ? clamp((4.75 - g.p.z) / 0.95, 0, 1) * 1.5 + 0.05 : 0.05;
+    if (g.state === 'q' && !g.path.length) { const sp = queueSpot(GM.queue.indexOf(g)); let dy = sp[2] - g.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); g.yaw += dy * Math.min(1, dt * 6); }
+    if (g.gone || (g.state === 'out' && g.p.z > W + 12)) GM.guests.splice(i, 1);
+  }
+}
+function arrived(g) {
+  const W = LAND[landL()].w * T + 4;
+  if (g.state === 'in') {
+    if (!S.open) { g.state = 'out'; g.path = [[3, W + 14]]; bubble(g, '😢 It\'s closed'); return; }
+    g.state = 'q'; GM.queue.push(g); g.path = queueRoute(GM.queue.length - 1);
+  } else if (g.state === 'no') { bubble(g, g.why); g.state = 'out'; g.path = [[3, W + 14]]; }
+  else if (g.state === 'board') { if (g.seat) g.seat.shown = true; g.gone = true; }
+}
+function boardOne() {
+  const tr = GM.tr, g = GM.queue.shift(); if (!g) return;
+  const per = car().seats, idx = tr.seats.length;
+  const seat = { car: Math.floor(idx / per), seat: idx % per, g, shown: false };
+  tr.seats.push(seat);
+  g.state = 'board'; g.seat = seat;
+  const cx = GM.path.stationLen - 0.6 - car().len * (seat.car + 0.5);
+  g.path = [[4.2, 4.9], [clamp(cx, 1.5, 22.5), 3.1], [clamp(cx, 1.5, 22.5), 2.2]];
+  const fare = S.price * cashMult();
+  earn(fare); tr.fare += fare; S.riders++; addXP(1);
+}
+function closeRideNow() {
+  S.open = false;
+  const W = LAND[landL()].w * T + 4;
+  for (const g of GM.queue) { g.state = 'out'; g.path = [[3, 13.2], [3, W + 14]]; }
+  GM.queue.length = 0;
+}
+
+// ---- the ride, every frame
+const _pv = V3();
+function simRide(dt) {
+  const tr = GM.tr, path = GM.path;
+  if (!path) return;
+  const tp = trainP(), seats = seatsPerTrain();
+  if (tr.state === 'load') {
+    tr.wait -= dt;
+    if (S.open && tr.seats.length < seats && GM.queue.length && GM.queue[0].p.distanceTo(_pv.set(4, 0.05, 5.5)) < 2.5) {
+      tr.boardT = (tr.boardT || 0) - dt;
+      if (tr.boardT <= 0) { tr.boardT = 0.22; boardOne(); }
+    }
+    const allSeated = tr.seats.every(s => s.shown);
+    const full = tr.seats.length >= seats, nobody = !GM.queue.length || !S.open;
+    if (tr.wait <= 0 && allSeated && (full || nobody || tr.wait < -4) && (tr.seats.length || GM.riding || GM.testRun || tr.wait < -8)) dispatch();
+    return;
+  }
+  const L = path.L, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
+  const before = tr.s;
+  for (let i = 0; i < n; i++) {
+    const r = stepTrain(tr, path, tp, h);
+    if (r === 1) { arrive(); break; }
+    if (r === -1) { stalled(); break; }
+  }
+  // coin pieces drop coins as the train goes past
+  if (S.open) {
+    const a = ((before % L) + L) % L, b = ((tr.s % L) + L) % L;
+    S.track.forEach((e, i) => {
+      if (!e.f) return; const f = findById(e.f); if (!f || f.p !== 'coins') return;
+      const rg = path.range[i + 1], mid = (rg[0] + rg[1]) / 2;
+      if (a <= b ? (a < mid && mid <= b) : (mid > a || mid <= b)) spawnCoins(f, mid);
+    });
+  }
+}
+function dispatch() {
+  const tr = GM.tr;
+  tr.state = 'run'; tr.lapT = 0;
+  for (const st of tr.seats) st.shown = true;
+  if (tr.fare > 0) { fxText(V3(12, 4, 3), '+' + money(tr.fare), '', 1.6); SFX.cash(); }
+  tr.fare = 0;
+}
+function arrive() {
+  const tr = GM.tr, W = LAND[landL()].w * T + 4;
+  S.laps++;
+  GM.lapLog.push([performance.now(), tr.seats.length]);
+  if (GM.testRun && !GM.riding) GM.testRun = false;
+  const E = GM.rate ? GM.rate.E : 3, N = GM.rate ? GM.rate.N : 2;
+  let gifts = 0;
+  for (const st of tr.seats) {
+    const g = st.g; if (!g) continue;
+    const cx = GM.path.stationLen - 0.6 - car().len * (st.car + 0.5);
+    g.p.set(clamp(cx, 1.5, 22.5), 1.55, 2.4); g.gone = false; g.state = 'out'; g.seat = null; g.vis = GM.guests.length < 140;
+    g.path = [[22.5, 3.0], [26.5, 3.4], [26.5, W + 6], [26.5, W + 14]];
+    GM.guests.push(g);
+    if (Math.random() < 0.35) bubble(g, N > 6.5 && Math.random() < 0.4 ? '🤢 Urgh…' : E >= 6 ? pick(['🤩 WOW!', '😆 AGAIN!', '🎢 Best ride ever!', '🔥 INSANE!']) : E >= 3.5 ? pick(['😄 Fun!', '🙂 Nice!', '😆 Again!']) : pick(['🙂 OK', '😐 Meh']));
+    if (Math.random() < 0.0035 * luckMult() && gifts < 2) { gifts++; spawnGift(); }
+  }
+  tr.seats = []; tr.wait = loadOf(upl('load')); tr.boardT = 0.4;
+}
+function stalled() {
+  const tr = GM.tr;
+  for (const st of tr.seats) if (st.g) { st.g.state = 'out'; st.g.gone = false; st.g.p.set(12, 1.55, 2.4); st.g.path = [[22.5, 3], [26.5, 3.4], [26.5, 200]]; GM.guests.push(st.g); }
+  tr.seats = [];
+  if (S.open) { closeRideNow(); toast('🚧 The train rolled back! Ride closed. Fix it in Build.'); }
+  GM.testRun = false; if (GM.riding) exitRide();
+}
+// ---- coins and gifts
+function spawnCoins(f, s) {
+  const r = RAR.indexOf(f.r), n = PERKS.coins.v[r], val = S.price * cashMult() * COIN_MULT[r];
+  pathAt(GM.path, s, _fr);
+  for (let i = 0; i < n; i++) {
+    if (GM.coins.length >= 60) break;
+    const p = _fr.p.clone().addScaledVector(_fr.u, 2.4 + Math.random() * 1.2).addScaledVector(_fr.r, rnd(-2.5, 2.5)).addScaledVector(_fr.t, rnd(-2, 2));
+    if (p.y < 1.2) p.y = 1.2;
+    GM.coins.push({ p, val, ph: Math.random() * 6, t: 0, fly: 0, tix: Math.random() < 0.02 });
+  }
+  SFX.coinPop();
+}
+function collectCoin(c) {
+  if (c.fly) return;
+  c.fly = 0.001; earn(c.val); fxText(c.p, '+' + money(c.val), 'c', 1.1); SFX.coin();
+  if (c.tix) { S.tix += 1; fxText(c.p.clone().add(V3(0, 1.5, 0)), '+1 🎟️', 't', 1.4); }
+}
+function spawnGift() {
+  if (GM.gifts.length >= 6) return;
+  const W = LAND[landL()].w * T + 4, odds = { common: 70, rare: 24, epic: 5, legendary: 1 };
+  const r = rollRarity(odds);
+  const m = giftMesh(r);
+  const x = rnd(23, 30), z = rnd(6, Math.min(W - 2, 30));
+  m.position.set(x, 0.05, z); R.gifts.add(m);
+  GM.gifts.push({ m, r, t: 0 });
+  toast(`🎁 A guest dropped a ${RARITY[r].n} gift! Tap it to open.`, 'find', 4000, RARITY[r].col);
+}
+function openGift(gf) {
+  R.gifts.remove(gf.m); GM.gifts.splice(GM.gifts.indexOf(gf), 1);
+  const f = makeFind(gf.r); SFX.reveal(RAR.indexOf(f.r));
+  revealFind(f, '🎁 Lost & found!');
+}
+function rollRarity(odds) {
+  const L = Math.sqrt(luckMult()), w = {};
+  for (const r in odds) w[r] = odds[r] * (r === 'common' ? 1 : r === 'rare' ? L : L * L);
+  return wpick(w);
+}
+function makeFind(r) {
+  const fams = Object.keys(FAMS).filter(f => FAMS[f].lvl <= S.lvl + 1);
+  const it = { id: S.fid++, fam: pick(fams), r, p: pick(Object.keys(PERKS)) };
+  S.finds.push(it); save(); return it;
+}
+function sellValue(f) { return RARITY[f.r].sell * (1 + S.reb); }
+
+// ---- equipping finds onto matching pieces
+function famPieces(fam) { return GM.tb.pcs.filter(ps => ps.i > 0 && PIECES[ps.k].fam === fam); }
+function equipOn(f, pieceIdx) {
+  const e = S.track[pieceIdx - 1]; if (!e || PIECES[e.k].fam !== f.fam) return false;
+  for (const x of S.track) if (x.f === f.id) delete x.f;
+  e.f = f.id;
+  refreshTrackLook(); rerate(); save(); return true;
+}
+function unequip(f) { for (const x of S.track) if (x.f === f.id) delete x.f; refreshTrackLook(); rerate(); save(); }
+
+// ---- rebirth
+const canRebirth = () => S.run >= rebirthCost(S.reb);
+function doRebirth() {
+  const cost = rebirthCost(S.reb), tok = 1 + (S.run >= cost * 4 ? 1 : 0) + (S.run >= cost * 16 ? 1 : 0);
+  S.reb++; S.rtok += tok; S.tix += 25;
+  for (const e of S.track) delete e.f;
+  S.track = []; S.open = false; S.upg = {}; S.tier = 0; S.owned = [0]; S.run = 0; S.cash = startCashOf(rpl('start')); S.price = 5; S.priced = false;
+  closeRideNow();
+  for (const g of GM.gifts) R.gifts.remove(g.m);
+  GM.gifts = []; GM.coins = [];
+  buildPlot(0); rebuild(); save(); sendScores(true);
+  return tok;
+}
+
+// ---- offline earnings
+function offlineGain(secs, factor) {
+  if (!S.open || !GM.rate || secs < 30) return 0;
+  const cap = (1 + upl('offline')) * 3600;
+  const t = Math.min(secs, cap), per = estPerMin(S.price);
+  const gain = per[1] / 60 * t * factor;
+  const riders = Math.floor(per[0] / 60 * t * factor);
+  earn(gain); S.riders += riders; addXP(riders);
+  return gain;
+}
+
+// ---- daily gift
+const dayKey = (d = new Date()) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+const dailyReady = () => S.daily.d !== dayKey();
+
+// ---- high scores (not sent once the test hook has been used)
+let sendT = 0;
+function sendScores(force) {
+  if (GM.hookUsed || !window.KGScores) return;
+  const named = !!KGScores.getName();
+  if (GM.rate && S.open && GM.rate.E > S.best.E + 0.005) {
+    S.best.E = GM.rate.E;
+    if (named) KGScores.submit('loopwright', 'excite', Math.round(S.best.E * 100), { pieces: S.track.length, inv: S.track.filter(e => PIECES[e.k].inv).length, car: car().id, reb: S.reb });
+    else if (S.best.E >= 4 && !S.named) { S.named = true; toastBtn(`🏆 ${S.best.E.toFixed(2)} excitement! Put it on the high scores?`, 'Add me', () => { KGScores.submit('loopwright', 'excite', Math.round(S.best.E * 100), { pieces: S.track.length, car: car().id, reb: S.reb }); }); }
+  }
+  if (named && (force || performance.now() - sendT > 150000) && S.life > S.sentLife * 1.05 + 100) {
+    sendT = performance.now(); S.sentLife = S.life;
+    KGScores.submit('loopwright', 'earned', Math.floor(S.life), { reb: S.reb, lvl: S.lvl });
+  }
+}
+// ==== UI: HUD, floating text, toasts, panels, build bar, crates, tutorial
+const FX = [];
+const fxLayer = $('#fx');
+function fxText(p, text, cls = '', dur = 1.3) {
+  if (FX.length > 40) return;
+  const el = document.createElement('div'); el.className = 'ft ' + cls; el.textContent = text; fxLayer.appendChild(el);
+  FX.push({ el, p: p.clone(), t: 0, dur, rise: 2.5 });
+}
+function bubble(g, text) {
+  if (!g.vis || FX.length > 40) return;
+  const el = document.createElement('div'); el.className = 'bub'; el.textContent = text; fxLayer.appendChild(el);
+  FX.push({ el, g, t: 0, dur: 2.4, rise: 0 });
+}
+function updateFX(dt) {
+  for (let i = FX.length - 1; i >= 0; i--) {
+    const f = FX[i]; f.t += dt;
+    if (f.t >= f.dur) { f.el.remove(); FX.splice(i, 1); continue; }
+    const p = f.g ? _pv.copy(f.g.p).add(V3(0, 2.4 * f.g.sc, 0)) : _pv.copy(f.p).add(V3(0, f.rise * f.t / f.dur, 0));
+    const s = project(p);
+    if (!s || CAM.mode === 'ride' && f.g) { f.el.style.opacity = 0; continue; }
+    f.el.style.opacity = Math.min(1, (f.dur - f.t) * 3);
+    f.el.style.transform = `translate(${s[0]}px, ${s[1]}px) translate(-50%, -100%) scale(${f.g ? 1 : 1 + Math.min(0.3, f.t * 2) - 0.15})`;
+  }
+}
+function toast(text, cls = '', ms = 3200, col) {
+  const el = document.createElement('div'); el.className = 'toast ' + cls; el.textContent = text;
+  if (col) el.style.setProperty('--rc', col);
+  const box = $('#toasts'); box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => el.remove(), ms);
+}
+function toastBtn(text, label, fn, ms = 9000) {
+  const el = document.createElement('div'); el.className = 'toast'; el.textContent = text;
+  const b = document.createElement('button'); b.textContent = label; b.onclick = () => { el.remove(); fn(); }; el.appendChild(b);
+  $('#toasts').appendChild(el); setTimeout(() => el.remove(), ms);
+}
+
+// ---- HUD
+function updateHUD() {
+  $('#cash').textContent = money(S.cash);
+  const pm = S.open && GM.rate ? estPerMin(S.price)[1] : 0;
+  $('#rate').textContent = S.open ? `≈ ${money(pm)}/min` : 'Ride closed';
+  $('#tix').textContent = fmt(S.tix);
+  $('#lvlN').textContent = `⭐ Park level ${S.lvl}`;
+  $('#xpBar').style.width = (S.xp / xpNeed(S.lvl) * 100).toFixed(1) + '%';
+  $('#rebX').textContent = '×' + fmt(1 + S.reb) + ' cash';
+  // boosts
+  const now = Date.now(), bx = $('#boosts'); let h = '';
+  for (const b of BOOSTS) if (S.boost[b.id] > now) { const s = Math.ceil((S.boost[b.id] - now) / 1000); h += `<div class="pill boost">${b.em} ${b.n} ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}</div>`; }
+  if (bx.innerHTML !== h) bx.innerHTML = h;
+  // dock dots
+  const canUp = UPG.filter(u => upl(u.id) < u.max && S.cash >= upgCost(u)).length;
+  dot('#dUpg', canUp); dot('#dFinds', Math.max(0, S.finds.length - S.seenFinds)); dot('#dReb', canRebirth() ? '!' : 0);
+  dot('#dShop', S.tix >= 30 ? '🎟️' : 0); dot('#dCars', S.owned.length < CARS.length && S.cash >= CARS[S.owned.length].cost ? '!' : 0);
+  $('#dGift').classList.toggle('hidden', !dailyReady()); dot('#dGift', dailyReady() ? 1 : 0);
+  // ride card
+  let st, sub;
+  if (!S.track.length) { st = '🎢 No coaster yet'; sub = 'Tap 🛠️ Build to make one'; }
+  else if (!GM.tb.closed) { st = '🚧 Track not finished'; sub = 'Join it back to the station'; }
+  else if (!GM.test || !GM.test.ok) { st = '⚠️ Train can\'t make it'; sub = 'Add a lift or a booster'; }
+  else if (!S.open) { st = `⭐ ${GM.rate.E.toFixed(2)} ${rateWord(GM.rate.E)} · Closed`; sub = 'Tap here to set a price and open'; }
+  else { const e = estPerMin(S.price); st = `⭐ ${GM.rate.E.toFixed(2)} ${rateWord(GM.rate.E)} · ${money(S.price)}`; sub = `${e[0].toFixed(0)} riders/min · ${GM.queue.length} waiting`; }
+  $('#rcSt').textContent = st; $('#rcSub').textContent = sub;
+}
+function dot(sel, v) { const b = $(sel); b.classList.toggle('has', !!v); b.querySelector('.dot').textContent = v === true ? '' : v || ''; }
+const upgCost = u => Math.round(u.base * Math.pow(u.mul, upl(u.id)));
+
+// ---- modal sheets
+const MODAL = { name: null, tab: null };
+function openModal(name, tab) {
+  MODAL.name = name; MODAL.tab = tab || MODAL.tab;
+  const P = PANELS[name]; if (!P) return;
+  if (tab === undefined && P.tabs) MODAL.tab = P.tabs[0][0];
+  $('#modal').classList.remove('hidden');
+  $('#modal .sheet').style.setProperty('--hc', P.col);
+  $('#mTitle').textContent = P.title;
+  renderModal();
+  SFX.click();
+}
+function renderModal() {
+  const P = PANELS[MODAL.name]; if (!P) return;
+  const tabs = $('#mTabs');
+  tabs.innerHTML = P.tabs ? P.tabs.map(([id, n]) => `<button data-tab="${id}" class="${id === MODAL.tab ? 'on' : ''}">${n}</button>`).join('') : '';
+  tabs.style.display = P.tabs ? '' : 'none';
+  const body = $('#mBody'), sc = body.scrollTop;
+  body.innerHTML = P.render(MODAL.tab);
+  body.scrollTop = sc;
+  if (P.after) P.after(body);
+}
+function closeModal() { $('#modal').classList.add('hidden'); MODAL.name = null; }
+$('#mClose').onclick = closeModal;
+$('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
+$('#mTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { MODAL.tab = b.dataset.tab; $('#mBody').scrollTop = 0; renderModal(); SFX.click(); } });
+$('#mBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+  const fn = ACTS[b.dataset.act]; if (fn) { fn(b.dataset.arg, b); if (MODAL.name) renderModal(); updateHUD(); }
+});
+$('#mBody').addEventListener('input', e => { if (e.target.id === 'price') { S.price = +e.target.value; updatePriceText(); } });
+
+function meter(label, v, max, col) { return `<div class="meter"><span>${label}</span><div class="bar"><i style="width:${clamp(v / max, 0, 1) * 100}%;background:${col}"></i></div><b>${v.toFixed(2)}</b></div>`; }
+function updatePriceText() {
+  const e = estPerMin(S.price), wl = willingParts(S.price), v = rideValue();
+  const el = $('#priceTxt'); if (!el) return;
+  const mood = S.price <= v * 0.6 ? '🤑 A bargain! Guests love it' : S.price <= v ? '🙂 Fair price' : wl[0] > 0.5 ? '😬 A bit pricey' : wl[0] > 0 ? '😠 Most guests walk away' : '🚫 Nobody will pay that';
+  el.innerHTML = `<div class="row"><span class="big">${money(S.price)}</span><span class="sp"></span><span>${mood}</span></div>
+    <div class="row" style="font-weight:600;color:#56607a"><span>Worth to guests: <b>${money(v)}</b></span><span class="sp"></span><span>≈ <b style="color:#138a3a">${money(e[1])}/min</b> · ${e[0].toFixed(1)} riders/min</span></div>`;
+}
+
+const PANELS = {
+  ride: { title: '🎢 Your Coaster', col: '#ff8a1f', render() {
+    if (!GM.tb || !GM.tb.closed) return `<p>Your track isn't joined back to the station yet. Tap <b>🛠️ Build</b> and finish it (🧭 Finish does it for you).</p>`;
+    const t = GM.test;
+    if (!t.ok) return `<div class="warn">😬 The train ${t.why === 'rollback' ? 'rolled back into the station' : 'took too long to get round'}. It got ${Math.round(t.far - GM.path.stationLen)} m along. Add a ⛓️ Lift hill before climbs, or a ⚡ Booster.</div><button class="btn o" data-act="build">🛠️ Fix it in Build</button>`;
+    const r = GM.rate, v = rideValue(), maxP = Math.max(10, Math.ceil(v * 2.2));
+    if (!S.priced) { S.priced = true; S.price = bestPrice(); }
+    if (S.price > maxP) S.price = maxP;
+    return `<div class="row"><span class="big">⭐ ${r.E.toFixed(2)}</span><span class="rtag" style="--rc:#ff8a1f">${rateWord(r.E)}</span><span class="sp"></span>${S.open ? '<b style="color:#138a3a">● OPEN</b>' : '<b style="color:#d23">● CLOSED</b>'}</div>
+      <h4 style="margin-top:6px">🎫 Ticket price</h4>
+      <input type="range" id="price" min="1" max="${maxP}" step="1" value="${S.price}">
+      <div id="priceTxt"></div>
+      <div class="row" style="margin:10px 0 6px">
+        <button class="btn b" data-act="bestPrice">💡 Best price</button>
+        <span class="sp"></span>
+        <button class="btn o" data-act="rideNow">🎢 Ride it</button>
+        ${S.open ? '<button class="btn r" data-act="closeRide">Close ride</button>' : '<button class="btn" data-act="openRide" style="font-size:18px;padding:10px 18px">✅ OPEN RIDE</button>'}
+      </div>
+      ${meter('Excitement', r.E, 12, 'linear-gradient(90deg,#ffd34d,#ff8a1f)')}
+      ${meter('Intensity', r.I, 12, r.I > tolerance() ? '#ff3b4d' : '#ff8a8a')}
+      ${meter('Nausea', r.N, 10, r.N > 5.5 + car().comfort ? '#2fb84f' : '#9be3a9')}
+      ${r.warn.map(w => `<div class="warn">⚠️ ${w}</div>`).join('')}
+      ${r.I > tolerance() ? `<div class="warn">😱 Too intense for many guests (they can take ${tolerance().toFixed(1)}). Comfier cars or ☁️ Comfort finds help.</div>` : ''}
+      <div class="statgrid">
+        <div class="stat"><small>Top speed</small><b>${Math.round(t.vmax * 2.237)} mph</b></div>
+        <div class="stat"><small>Biggest drop</small><b>${t.drop.toFixed(0)} m</b></div>
+        <div class="stat"><small>Max G</small><b>${t.posG.toFixed(1)} G</b></div>
+        <div class="stat"><small>Airtime</small><b>${t.air.toFixed(1)} s</b></div>
+        <div class="stat"><small>Inversions</small><b>${S.track.filter(e => PIECES[e.k].inv).length}</b></div>
+        <div class="stat"><small>Length</small><b>${Math.round(t.len)} m</b></div>
+        <div class="stat"><small>Lap</small><b>${Math.round(t.time)} s</b></div>
+        <div class="stat"><small>Seats a train</small><b>${seatsPerTrain()}</b></div>
+      </div>`;
+  }, after() { updatePriceText(); } },
+
+  shop: { title: '🛒 Shop', col: '#ff4fb0', tabs: [['crates', '📦 Crates'], ['boosts', '⚡ Boosts'], ['passes', '👑 Passes']], render(tab) {
+    if (tab === 'crates') return `<p style="margin:0 0 8px">Crates hold special track pieces. Fit them onto matching pieces of your coaster for bonuses. Luck: <b>×${luckMult().toFixed(2)}</b></p><div class="grid">` + CRATES.map(c => {
+      const cost = c.cur === 't' ? c.cost + ' 🎟️' : money(c.cost), can = c.cur === 't' ? S.tix >= c.cost : S.cash >= c.cost;
+      return `<div class="card"><div class="em">${c.em}</div><h3>${c.n}</h3>${Object.entries(c.odds).map(([r, w]) => `<p class="r-${r}"><b style="color:var(--rc)">${RARITY[r].n}</b> ${w}%</p>`).join('')}<button class="btn ${c.cur === 't' ? 'p' : ''}" data-act="crate" data-arg="${c.id}" ${can ? '' : 'disabled'}>Open · ${cost}</button></div>`;
+    }).join('') + '</div>';
+    if (tab === 'boosts') return `<p style="margin:0 0 8px">Spend 🎟️ tickets on a boost. You earn tickets from park levels, the daily gift and lucky coins.</p><div class="grid">` + BOOSTS.map(b => `<div class="card"><div class="em">${b.em}</div><h3>${b.n}</h3><p>${b.d}. ${b.mins} minutes${boostOn(b.id) ? ' (adds more time)' : ''}.</p><button class="btn p" data-act="boost" data-arg="${b.id}" ${S.tix >= b.cost ? '' : 'disabled'}>${b.cost} 🎟️</button></div>`).join('') + '</div>';
+    return `<p style="margin:0 0 8px">Passes last forever, even through rebirth.</p><div class="grid">` + PASSES.map(p => `<div class="card"><div class="em">${p.em}</div><h3>${p.n}</h3><p>${p.d}</p>${S.pass[p.id] ? '<b style="color:#138a3a">✅ Owned</b>' : `<button class="btn p" data-act="pass" data-arg="${p.id}" ${S.tix >= p.cost ? '' : 'disabled'}>${p.cost} 🎟️</button>`}</div>`).join('') + '</div>';
+  } },
+
+  upg: { title: '⬆️ Upgrades', col: '#2fb84f', render() {
+    return `<p style="margin:0 0 8px">Upgrades reset when you rebirth.</p><div class="grid">` + UPG.map(u => {
+      const l = upl(u.id), max = l >= u.max, c = upgCost(u);
+      return `<div class="card"><h3><span class="em" style="font-size:24px">${u.em}</span>${u.n}</h3><span class="lv">Level ${l}/${u.max}</span><p>${u.d(l)}</p>${max ? '<b style="color:#138a3a">MAX</b>' : `<p>Next: <b>${u.nx(l)}</b></p><button class="btn" data-act="upg" data-arg="${u.id}" ${S.cash >= c ? '' : 'disabled'}>${money(c)}</button>`}</div>`;
+    }).join('') + '</div>';
+  } },
+
+  cars: { title: '🚃 Cars', col: '#2f7bff', tabs: [['cars', '🚃 Cars'], ['paint', '🎨 Paint']], render(tab) {
+    if (tab === 'cars') return `<div class="grid">` + CARS.map((c, i) => {
+      const own = S.owned.includes(i), next = i === S.owned.length, on = S.tier === i;
+      const btn = on ? '<b style="color:#138a3a">✅ Riding now</b>' : own ? `<button class="btn b" data-act="carUse" data-arg="${i}">Use</button>` : next ? `<button class="btn" data-act="carBuy" data-arg="${i}" ${S.cash >= c.cost ? '' : 'disabled'}>${money(c.cost)}</button>` : '<span class="lv">🔒 Buy the one before first</span>';
+      return `<div class="card"><div class="em">${c.em}</div><h3>${c.n}</h3><p>${c.d}</p><p>👥 ${c.seats} a car · 💵 ×${c.value} worth · ☁️ +${c.comfort} comfort</p>${btn}</div>`;
+    }).join('') + '</div><p style="margin-top:10px;color:#56607a;font-size:13px">Cars reset to the Wooden Cart when you rebirth.</p>';
+    const sw = (key, list) => `<div class="swatches">${list.map(c => `<button class="sw ${S[key] === c ? 'on' : ''}" style="background:${c}" data-act="paint" data-arg="${key}|${c}"></button>`).join('')}</div>`;
+    return `<h4>Car paint</h4>${sw('paint', PAINTS)}<h4>Track colour</h4>${sw('trackCol', PAINTS)}<h4>Supports colour</h4>${sw('supCol', ['#f4efe6', '#c0c6d4', '#5a6684', '#2b2f3a', '#ffc21a', '#ff4fb0', '#2fb84f', '#8b5a2b'])}`;
+  } },
+
+  finds: { title: '🎒 Finds', col: '#9a52ff', render() {
+    S.seenFinds = S.finds.length;
+    if (!S.finds.length) return `<p>No finds yet! Open crates in the 🛒 Shop, or tap gifts that guests drop after a ride.</p><p>Finds are special track pieces: <b style="color:#3fa9ff">Rare</b>, <b style="color:#b15cff">Epic</b> and <b style="color:#e0a000">Legendary</b> ones give big bonuses. Fit one onto a matching piece of your coaster.</p>`;
+    const cnt = r => S.finds.filter(f => f.r === r && !isOn(f)).length;
+    const merges = RAR.slice(0, 3).map((r, i) => `<button class="btn ${cnt(r) >= 3 ? 'p' : ''}" data-act="merge" data-arg="${r}" ${cnt(r) >= 3 ? '' : 'disabled'}>3 ${RARITY[r].n} → 1 ${RARITY[RAR[i + 1]].n}</button>`).join('');
+    const list = S.finds.slice().sort((a, b) => (isOn(b) - isOn(a)) || RAR.indexOf(b.r) - RAR.indexOf(a.r) || b.id - a.id);
+    return `<div class="row" style="margin-bottom:8px">${merges}</div><div class="grid">` + list.map(f => {
+      const on = isOn(f);
+      return `<div class="card find r-${f.r}"><div class="row"><span class="em">${FAMS[f.fam].em}</span><span class="em" style="font-size:22px">${PERKS[f.p].em}</span><span class="sp"></span><span class="rtag">${RARITY[f.r].n}</span></div>
+        <h3>${findName(f)}</h3><p>${findDesc(f)}</p><p style="font-size:12px">Fits any ${FAMS[f.fam].n}${FAMS[f.fam].lvl > S.lvl ? ` (unlocks at level ${FAMS[f.fam].lvl})` : ''}</p>
+        <div class="row">${on ? `<b style="color:#138a3a">✅ On track</b><span class="sp"></span><button class="btn k" data-act="unequip" data-arg="${f.id}">Take off</button>` : `<button class="btn p" data-act="equip" data-arg="${f.id}">Fit it</button><span class="sp"></span><button class="btn k" data-act="sell" data-arg="${f.id}">Sell ${money(sellValue(f))}</button>`}</div></div>`;
+    }).join('') + '</div>';
+  } },
+
+  reb: { title: '🔁 Rebirth', col: '#ffb800', tabs: [['reb', '🔁 Rebirth'], ['perks', '🪙 Rebirth shop']], render(tab) {
+    if (tab === 'reb') {
+      const cost = rebirthCost(S.reb), pr = clamp(S.run / cost, 0, 1);
+      return `<p>Earn <b>${money(cost)}</b> this rebirth to be reborn. You start again with an empty plot, but every rider pays more, forever.</p>
+        <div class="bar2"><i style="width:${pr * 100}%"></i></div><p><b>${money(S.run)}</b> / ${money(cost)}</p>
+        <div class="statgrid"><div class="stat"><small>Cash now</small><b>×${1 + S.reb}</b></div><div class="stat"><small>After rebirth</small><b style="color:#e08a00">×${2 + S.reb}</b></div><div class="stat"><small>Tokens</small><b>+${1 + (S.run >= cost * 4 ? 1 : 0) + (S.run >= cost * 16 ? 1 : 0)} 🪙</b></div><div class="stat"><small>Bonus</small><b>+25 🎟️</b></div></div>
+        <div class="good">✅ You keep: finds, tickets, passes, park level, paint, rebirth perks</div>
+        <div class="warn">🔄 You lose: cash, track, upgrades, cars</div>
+        <p style="font-size:13px;color:#56607a">Earn 4× the target before rebirthing for a bonus token (16× for two).</p>
+        <button class="bigb y" style="width:100%;margin-top:8px" data-act="rebirth" ${canRebirth() ? '' : 'disabled'}>🔁 REBIRTH</button>`;
+    }
+    return `<p>You have <b>${S.rtok} 🪙</b> rebirth tokens. Perks stay forever.</p><div class="grid">` + RPERKS.map(p => {
+      const l = rpl(p.id), c = l + 1;
+      return `<div class="card"><h3><span class="em" style="font-size:24px">${p.em}</span>${p.n}</h3><span class="lv">Level ${l}/${p.max}</span><p>${p.d(l)}</p>${l >= p.max ? '<b style="color:#138a3a">MAX</b>' : `<button class="btn y" data-act="rperk" data-arg="${p.id}" ${S.rtok >= c ? '' : 'disabled'}>${c} 🪙</button>`}</div>`;
+    }).join('') + '</div>';
+  } },
+
+  daily: { title: '🎁 Daily gift', col: '#ff3b4d', render() {
+    const y = dayKey(new Date(Date.now() - 864e5)), streak = S.daily.d === y ? S.daily.streak + 1 : 1, t = 10 + 5 * Math.min(streak - 1, 6);
+    return `<p>Come back every day for a bigger gift. Day <b>${streak}</b> in a row!</p><div class="row" style="gap:6px;margin:10px 0">${[1, 2, 3, 4, 5, 6, 7].map(d => `<div class="stat" style="text-align:center;${d === Math.min(streak, 7) ? 'border-color:#ff3b4d' : ''}"><small>Day ${d}</small><b>${10 + 5 * (d - 1)}🎟️</b></div>`).join('')}</div><p>Today: <b>${t} 🎟️</b> and a free 📦 Basic Crate.</p><button class="bigb r" style="width:100%" data-act="claimDaily">🎁 CLAIM</button>`;
+  } },
+
+  help: { title: '❓ How to play', col: '#5a6684', render() {
+    return `<p><b>1. Build.</b> Tap 🛠️ Build, then tap pieces to see them on the end of your track (green = fits). Tap the same piece again to build it. A ⛓️ Lift hill pulls the train up; a ⬇️ Drop gives it speed. Join the track back to the station (🧭 Finish does it for you).</p>
+      <p><b>2. Open.</b> Tap ✅ Done. Your coaster gets tested with real physics. Set a ticket price and open it. Guests pay as they get on.</p>
+      <p><b>3. Price.</b> Guests pay up to what they think the ride is worth. More excitement = higher price. Too pricey, too scary or too sickly and they walk off.</p>
+      <p><b>4. Ride it!</b> Tap RIDE! to sit in the front seat.</p>
+      <p><b>5. Grow.</b> ⬆️ Upgrades add cars, guests and speed. 🚃 Better cars hold more riders who pay more. Park levels unlock loops, corkscrews and mega drops.</p>
+      <p><b>6. Finds.</b> Crates and lost-property gifts hold Common, Rare, Epic and Legendary pieces. Fit them on a matching piece for cash, thrills, coin showers, comfort or luck. Tap the coins that pop out!</p>
+      <p><b>7. Rebirth.</b> Earn enough and rebirth: start again with a permanent cash multiplier and tokens for perks.</p>
+      <p style="color:#56607a"><b>Controls:</b> drag to look around, pinch or scroll to zoom, two fingers or right-drag to move. Keys: WASD move, Q/E turn, R ride, B build, Esc back.</p>
+      <button class="btn k" data-act="resetTut">Show the tips again</button>`;
+  } },
+};
+
+const ACTS = {
+  build() { closeModal(); enterBuild(); },
+  bestPrice() { S.price = bestPrice(); S.priced = true; },
+  openRide() { openRide(); },
+  closeRide() { closeRideNow(); save(); },
+  rideNow() { closeModal(); startRide(); },
+  crate(id) { buyCrate(id); },
+  boost(id) { const b = BOOSTS.find(x => x.id === id); if (S.tix < b.cost) return; S.tix -= b.cost; S.boost[id] = Math.max(Date.now(), S.boost[id] || 0) + b.mins * 60000; SFX.buy(); toast(`${b.em} ${b.n} on for ${b.mins} minutes!`); save(); },
+  pass(id) { const p = PASSES.find(x => x.id === id); if (S.tix < p.cost || S.pass[id]) return; S.tix -= p.cost; S.pass[id] = 1; SFX.buy(); toast(`${p.em} ${p.n} is yours!`); save(); },
+  upg(id) {
+    const u = UPG.find(x => x.id === id), c = upgCost(u);
+    if (S.cash < c || upl(id) >= u.max) return;
+    S.cash -= c; S.upg[id] = upl(id) + 1; SFX.buy();
+    if (id === 'train' || id === 'wheels' || id === 'chain') carsChanged();
+    if (id === 'land') { buildPlot(upl('land')); toast('🗺️ Your land just got bigger!'); }
+    if (S.tut === 7) S.tut = 8;
+    save();
+  },
+  carBuy(i) { i = +i; const c = CARS[i]; if (S.cash < c.cost || S.owned.includes(i)) return; S.cash -= c.cost; S.owned.push(i); S.tier = i; SFX.buy(); carsChanged(); toast(`${c.em} ${c.n} unlocked!`); save(); },
+  carUse(i) { S.tier = +i; carsChanged(); save(); },
+  paint(arg) { const [k, c] = arg.split('|'); S[k] = c; if (k === 'paint') buildTrain(S.tier, 2 + upl('train'), S.paint); else refreshTrackLook(); save(); },
+  equip(id) { startEquip(findById(+id)); },
+  unequip(id) { unequip(findById(+id)); },
+  sell(id) { const f = findById(+id); if (!f || isOn(f)) return; earn(sellValue(f)); S.finds.splice(S.finds.indexOf(f), 1); S.seenFinds = S.finds.length; SFX.cash(); save(); },
+  merge(r) {
+    const pool = S.finds.filter(f => f.r === r && !isOn(f)).sort((a, b) => a.id - b.id).slice(0, 3);
+    if (pool.length < 3) return;
+    for (const f of pool) S.finds.splice(S.finds.indexOf(f), 1);
+    const nf = makeFind(RAR[RAR.indexOf(r) + 1]); S.seenFinds = S.finds.length;
+    closeModal(); SFX.reveal(RAR.indexOf(nf.r)); revealFind(nf, '✨ Merged!');
+  },
+  rebirth() {
+    if (!canRebirth()) return;
+    const tok = doRebirth(); closeModal(); SFX.level();
+    toast(`🔁 Reborn! Cash ×${1 + S.reb} forever, +${tok} 🪙, +25 🎟️`, 'lvl', 6000);
+  },
+  rperk(id) { const p = RPERKS.find(x => x.id === id), l = rpl(id); if (S.rtok < l + 1 || l >= p.max) return; S.rtok -= l + 1; S.rperk[id] = l + 1; SFX.buy(); save(); },
+  claimDaily() {
+    if (!dailyReady()) return;
+    const y = dayKey(new Date(Date.now() - 864e5)); S.daily.streak = S.daily.d === y ? S.daily.streak + 1 : 1; S.daily.d = dayKey();
+    const t = 10 + 5 * Math.min(S.daily.streak - 1, 6); S.tix += t; closeModal();
+    toast(`🎁 +${t} 🎟️`, 'lvl');
+    const f = makeFind(rollRarity(CRATES[0].odds)); save();
+    crateAnim(CRATES[0], f);
+  },
+  resetTut() { S.tut = 0; closeModal(); },
+};
+
+function openRide() {
+  if (!GM.rate) return;
+  const v = rideValue(); if (S.price < v * 0.5 || S.price > v * 1.7) S.price = bestPrice();
+  S.open = true; closeModal(); SFX.level();
+  toast('🎢 Your coaster is OPEN! Guests are on their way.', 'lvl');
+  if (S.tut <= 5) S.tut = 6;
+  sendScores(); save();
+}
+function buyCrate(id) {
+  const c = CRATES.find(x => x.id === id);
+  if (c.cur === 't') { if (S.tix < c.cost) return; S.tix -= c.cost; } else { if (S.cash < c.cost) return; S.cash -= c.cost; }
+  S.crates++;
+  const f = makeFind(rollRarity(c.odds));
+  closeModal(); crateAnim(c, f);
+}
+// spinning reel, CS-style, landing on the find
+function crateAnim(c, f) {
+  const box = $('#crate'); box.classList.remove('hidden');
+  const items = [];
+  for (let i = 0; i < 46; i++) { const r = i === 40 ? f.r : rollRarity(c.odds); items.push(i === 40 ? f : { fam: pick(Object.keys(FAMS)), p: pick(Object.keys(PERKS)), r }); }
+  box.innerHTML = `<h2 style="font-family:var(--big);font-weight:400;font-size:32px;margin:0">${c.em} ${c.n}</h2><div class="strip"><div class="reel">${items.map(it => `<div class="it r-${it.r}"><span class="em">${FAMS[it.fam].em}</span><span>${PERKS[it.p].em} ${RARITY[it.r].n}</span></div>`).join('')}</div></div><p style="opacity:.7">Opening…</p>`;
+  const reel = box.querySelector('.reel'), strip = box.querySelector('.strip');
+  const target = 40 * 130 + 60 - strip.clientWidth / 2 + rnd(-40, 40);
+  const t0 = performance.now(), D = 4200; let lastI = -1;
+  const anim = now => {
+    const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 4), x = target * e;
+    reel.style.transform = `translateX(${-x}px)`;
+    const i = Math.floor((x + strip.clientWidth / 2) / 130); if (i !== lastI) { lastI = i; SFX.tick(); }
+    if (k < 1) requestAnimationFrame(anim); else setTimeout(() => { SFX.reveal(RAR.indexOf(f.r)); revealFind(f, `${c.em} ${c.n}`); }, 250);
+  };
+  requestAnimationFrame(anim);
+  box.onclick = null;
+}
+function revealFind(f, from) {
+  const box = $('#crate'); box.classList.remove('hidden');
+  box.className = 'r-' + f.r;
+  box.innerHTML = `<div class="rays"></div><div class="win"><div style="opacity:.7;font-weight:600">${from}</div><div class="em">${FAMS[f.fam].em}</div><h2>${findName(f)}</h2><span class="rtag" style="font-size:16px">${RARITY[f.r].n}</span><p style="font-size:18px;font-weight:600">${PERKS[f.p].em} ${findDesc(f)}</p><p style="opacity:.75">Fits any ${FAMS[f.fam].n} on your coaster</p>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="bigb p" id="rvFit">Fit it now</button><button class="bigb k" id="rvOk">Nice!</button></div></div>`;
+  box.querySelector('#rvOk').onclick = () => { box.classList.add('hidden'); S.seenFinds = Math.max(0, S.finds.length - 1); };
+  box.querySelector('#rvFit').onclick = () => { box.classList.add('hidden'); S.seenFinds = S.finds.length; startEquip(f); };
+  if (f.r === 'legendary') toast(`🌟 LEGENDARY: ${findName(f)}!`, 'lvl', 5000);
+}
+
+// ---- fitting a find onto the track
+function startEquip(f) {
+  if (!f) return;
+  closeModal();
+  if (!GM.tb) return;
+  const list = famPieces(f.fam);
+  if (!list.length) { toast(`You need a ${FAMS[f.fam].n} on your track first.${FAMS[f.fam].lvl > S.lvl ? ` (Unlocks at park level ${FAMS[f.fam].lvl})` : ''}`); return; }
+  if (list.length === 1) { equipOn(f, list[0].i); SFX.place(); toast(`✨ ${findName(f)} fitted!`); return; }
+  GM.equip = f; showHighlight(list);
+  if (CAM.mode === 'ride') exitRide();
+  tutShow(`Tap a glowing ${FAMS[f.fam].n} to fit <b>${esc(findName(f))}</b> <button id="eqCancel">Cancel</button>`, true);
+  $('#eqCancel').onclick = endEquip;
+}
+function endEquip() { GM.equip = null; showHighlight(null); tutShow(null, true); }
+
+// ---- build mode
+const B = { on: false, sel: null, ok: 0 };
+const PIECE_SVG = {
+  straight: '<path d="M6 20H54"/>', turnL: '<path d="M10 36V24Q10 8 26 8H40"/>', turnR: '<path d="M50 36V24Q50 8 34 8H20"/>',
+  up: '<path d="M4 34H16Q30 34 34 20Q38 6 56 6"/>', down: '<path d="M4 6H16Q30 6 34 20Q38 34 56 34"/>',
+  lift: '<path d="M4 36H12Q28 36 34 18Q40 4 56 4"/><path class="d" d="M14 34L18 31M20 30L24 26M26 23L29 19M30 15L33 11"/>',
+  drop: '<path d="M4 4H14Q24 4 30 22Q36 38 56 37"/>', wideL: '<path d="M6 37V28Q6 6 28 6H54"/><path class="d" d="M10 28L16 25M14 16L19 15M24 9L28 12"/>',
+  wideR: '<path d="M54 37V28Q54 6 32 6H6"/><path class="d" d="M50 28L44 25M46 16L41 15M36 9L32 12"/>',
+  hump: '<path d="M4 34Q18 34 24 18Q30 2 36 18Q42 34 56 34"/>', brakes: '<path d="M6 20H54"/><path class="r" d="M16 13V27M26 13V27M36 13V27M46 13V27"/>',
+  booster: '<path d="M6 20H54"/><path class="b" d="M14 13L20 20L14 27M26 13L32 20L26 27M38 13L44 20L38 27"/>',
+  megaLift: '<path d="M2 38H10Q24 38 30 20Q36 2 58 2"/><path class="d" d="M12 36L16 33M18 31L21 27M23 24L26 20M27 16L30 12M31 9L34 6"/>',
+  megaDrop: '<path d="M2 2H10Q20 2 26 20Q32 38 58 38"/>', loop: '<path d="M2 36H22Q36 36 38 24Q40 6 30 6Q20 6 22 24Q24 36 38 36H58"/>',
+  cork: '<path d="M2 26Q14 26 18 18Q22 8 30 8Q38 8 40 18Q42 30 30 30Q20 30 22 20Q26 10 44 16Q52 20 58 20"/>',
+};
+function pieceSvg(k) { return `<svg viewBox="0 0 60 40" fill="none" stroke="#2f7bff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><style>.d{stroke:#30343f;stroke-width:3}.r{stroke:#ff3b4d;stroke-width:3}.b{stroke:#19c3ff;stroke-width:3}</style>${PIECE_SVG[k]}</svg>`; }
+function makePieceRow() {
+  $('#pieceRow').innerHTML = BUILD_ORDER.map(k => `<button class="pc" data-k="${k}">${pieceSvg(k)}<span class="nm">${PIECES[k].n}</span><span class="co">${money(PIECES[k].cost)}</span></button>`).join('');
+}
+function refreshPieces() {
+  if (!S) return;
+  for (const b of document.querySelectorAll('.pc')) {
+    const k = b.dataset.k, P = PIECES[k];
+    b.classList.toggle('lock', P.lvl > S.lvl); b.dataset.lock = '🔒 Lv ' + P.lvl;
+    b.classList.toggle('sel', B.sel === k); b.classList.toggle('poor', S.cash < P.cost);
+  }
+}
+function enterBuild() {
+  if (GM.riding) exitRide();
+  closeModal(); endEquip();
+  if (S.open) { closeRideNow(); toast('🚧 Ride closed while you build'); }
+  GM.testRun = false;
+  B.on = true; B.sel = null;
+  $('#buildBar').classList.remove('hidden'); $('#rideCard').classList.add('hidden'); $('#dock').classList.add('hidden');
+  resetTrain(); focusEnd(); refreshBuild();
+  if (S.tut === 0) S.tut = 1;
+}
+function exitBuild() {
+  B.on = false; B.sel = null;
+  showGhost(null); showArrow(null);
+  $('#buildBar').classList.add('hidden'); $('#rideCard').classList.remove('hidden'); $('#dock').classList.remove('hidden');
+  if (GM.tb.closed) {
+    if (S.tut <= 4) S.tut = 5;
+    openModal('ride');
+  } else if (S.track.length) toast('Your track needs to join back up to the station before it can open.');
+  save();
+}
+function focusEnd() {
+  const e = GM.tb.end; CAM.mode = 'orbit';
+  CAM.tgt.set(clamp(e.gx * T, -80, 80), e.lv * H, clamp(e.gz * T, -80, 80));
+  CAM.dist = clamp(CAM.dist, 30, 60); CAM.pitch = clamp(CAM.pitch, 0.5, 0.9);
+}
+function refreshBuild() {
+  if (!B.on) return;
+  const tb = GM.tb, msg = $('#buildMsg');
+  refreshPieces();
+  if (tb.closed) {
+    showGhost(null); showArrow(null);
+    const t = GM.test;
+    msg.innerHTML = t && t.ok ? `✅ <b>Complete!</b> ⭐ ${GM.rate.E.toFixed(2)} ${rateWord(GM.rate.E)}. Tap Done to open it.` : `<span class="bad">⚠️ Joined up, but the train can't get round (it stops after ${Math.round(t.far - GM.path.stationLen)} m). Undo and add a lift or booster.</span>`;
+    return;
+  }
+  showArrow(tb.end);
+  if (!B.sel) { showGhost(null); msg.innerHTML = `Tap a piece to try it on the end. <b>${money(S.cash)}</b> to spend.`; return; }
+  const P = PIECES[B.sel], ns = nextState(tb.end, B.sel);
+  const res = checkPiece(GM.occ, B.sel, tb.end, tb.pcs.length - 1, sameState(ns, START) ? 0 : -1, landL());
+  B.ok = res;
+  showGhost(B.sel, tb.end, !res);
+  msg.innerHTML = res ? `<span class="bad">✖ ${P.n}: ${CHECK_MSG[res]}</span>` : S.cash < P.cost ? `<span class="bad">${P.n} costs ${money(P.cost)}. Not enough cash.</span>` : `<b>${P.n}</b> · ${money(P.cost)} · tap it again to build${sameState(ns, START) ? ' — this joins it up! 🎉' : ''}`;
+}
+function selectPiece(k) {
+  const P = PIECES[k];
+  if (P.lvl > S.lvl) { toast(`🔒 ${P.n} unlocks at park level ${P.lvl}`); SFX.bad(); return; }
+  if (GM.tb.closed) { toast('Your track is joined up. Undo the last piece to change it.'); return; }
+  if (B.sel === k) { placePiece(k); return; }
+  B.sel = k; SFX.click(); refreshBuild();
+}
+function placePiece(k) {
+  const P = PIECES[k], tb = GM.tb, ns = nextState(tb.end, k);
+  const res = checkPiece(GM.occ, k, tb.end, tb.pcs.length - 1, sameState(ns, START) ? 0 : -1, landL());
+  if (res) { toast('✖ ' + CHECK_MSG[res]); SFX.bad(); return; }
+  if (S.cash < P.cost) { toast('Not enough cash!'); SFX.bad(); return; }
+  S.cash -= P.cost; S.track.push({ k });
+  rebuild(); SFX.place();
+  const ps = GM.tb.pcs[GM.tb.pcs.length - 1]; fxText(ps.pos[ps.pos.length >> 1], '-' + money(P.cost), 'c', 0.9);
+  if (S.tut === 1 && PIECES[k].chain) S.tut = 2;
+  if (S.tut === 2 && PIECES[k].fam === 'drop') S.tut = 3;
+  if (GM.tb.closed) { B.sel = null; if (S.tut <= 3) S.tut = 4; if (GM.test.ok) { SFX.level(); toast(`🎉 Joined up! Excitement ⭐ ${GM.rate.E.toFixed(2)}`, 'lvl'); } }
+  focusEndSoft(); refreshBuild(); save();
+}
+function focusEndSoft() { const e = GM.tb.end; CAM.tgt.lerp(V3(e.gx * T, e.lv * H, e.gz * T), 0.5); }
+function undoPiece() {
+  if (!S.track.length) return;
+  const e = S.track.pop(); S.cash += PIECES[e.k].cost;
+  rebuild(); SFX.click(); refreshBuild(); save();
+}
+function clearTrack() {
+  if (!S.track.length) return;
+  if (!confirm('Remove the whole track? You get all your money back.')) return;
+  for (const e of S.track) S.cash += PIECES[e.k].cost;
+  S.track = []; rebuild(); refreshBuild(); save();
+}
+function finishTrack() {
+  if (GM.tb.closed) return;
+  const route = autoRoute(trackList(), landL());
+  if (!route) { toast('🧭 Can\'t find a clear way back from here. Try undoing a piece or two.'); SFX.bad(); return; }
+  const cost = route.reduce((a, k) => a + PIECES[k].cost, 0);
+  if (S.cash < cost) { toast(`🧭 Joining up needs ${route.length} pieces (${money(cost)}). Not enough cash!`); SFX.bad(); return; }
+  if (!confirm(`Join up with ${route.length} pieces for ${money(cost)}?`)) return;
+  for (const k of route) { S.track.push({ k }); S.cash -= PIECES[k].cost; }
+  rebuild(); SFX.place();
+  if (S.tut <= 3) S.tut = 4;
+  if (GM.test && GM.test.ok) toast(`🎉 Joined up! Excitement ⭐ ${GM.rate.E.toFixed(2)}`, 'lvl');
+  refreshBuild(); save();
+}
+
+// ---- riding
+function startRide() {
+  if (!GM.path || !GM.test || !GM.test.ok) { toast(GM.path ? 'The train can\'t get round yet. Fix it in Build.' : 'Build a coaster and join it up first!'); return; }
+  if (B.on) exitBuild();
+  closeModal(); endEquip();
+  GM.riding = true; if (!S.open) GM.testRun = true;
+  CAM.mode = 'ride'; CAM.look.y = CAM.look.p = 0;
+  $('#rideHud').classList.remove('hidden'); $('#rideCard').classList.add('hidden'); $('#dock').classList.add('hidden');
+  if (S.tut === 6) S.tut = 7;
+}
+function exitRide() {
+  GM.riding = false; CAM.mode = 'orbit';
+  $('#rideHud').classList.add('hidden'); $('#rideCard').classList.remove('hidden'); $('#dock').classList.remove('hidden');
+  $('#speedLines').style.opacity = 0;
+}
+
+// ---- tutorial tips
+const TUT = [
+  'Welcome to your park! Tap <b>🛠️ Build</b> to start your first coaster.',
+  'Tap <b>⛓️ Lift hill</b>, then tap it again to build it. The chain pulls the train up high.',
+  'Now a <b>⬇️ Drop</b>! That\'s where the speed comes from.',
+  'Add turns and hills, then head back to the station. Or tap <b>🧭 Finish</b> to join it up for you.',
+  'Joined up! Tap <b>✅ Done</b> to test your coaster.',
+  'Set a ticket price and tap <b>✅ OPEN RIDE</b>.',
+  'Guests are coming! Tap <b>RIDE!</b> to sit in the front seat.',
+  'Spend cash on <b>⬆️ Upgrades</b>. A Longer train carries more riders, so more cash.',
+  'Tip: the <b>🛒 Shop</b> has crates of Rare, Epic and Legendary pieces. Fit them on your coaster!',
+];
+const TUT_TARGET = ['#dBuild', '.pc[data-k=lift]', '.pc[data-k=drop]', '#bFinish', '#bDone', null, '#bRide', '#dUpg', '#dShop'];
+let tutLock = false, tutT = 0, tutLast = -1, tutHtml = '', tutEl = null;
+function tutShow(html, lock) {
+  const el = $('#tut');
+  if (lock !== undefined) tutLock = !!html && lock;
+  if (!html) { el.classList.add('hidden'); tutHtml = ''; return; }
+  if (html !== tutHtml) { el.innerHTML = html; tutHtml = html; }
+  el.classList.remove('hidden');
+}
+function pulseOn(e) { if (tutEl === e) return; if (tutEl) tutEl.classList.remove('pulse'); tutEl = e; if (e) e.classList.add('pulse'); }
+function updateTut(dt) {
+  if (tutLock) { pulseOn(null); return; }
+  if (S.tut >= TUT.length || !GM.started || GM.riding) { tutShow(null); pulseOn(null); return; }
+  if (S.tut !== tutLast) { tutLast = S.tut; tutT = 0; }
+  tutT += dt;
+  if ((S.tut === 6 || S.tut === 8) && tutT > 40) { S.tut++; return; }
+  const html = TUT[S.tut] + ' <button id="tutSkip">Skip tips</button>';
+  if (html !== tutHtml) { tutShow(html); $('#tutSkip').onclick = () => { S.tut = 99; tutShow(null); save(); }; }
+  const t = TUT_TARGET[S.tut]; pulseOn(t ? document.querySelector(t) : null);
+}
+// ==== AUDIO: all Web Audio, no files
+const AU = { ctx: null, on: true, chainT: 0, screamT: 0, clackT: 0 };
+try { AU.on = localStorage.getItem('loopwright-sound') !== 'off'; } catch (e) { /* default on */ }
+function auInit() {
+  if (AU.ctx) { if (AU.ctx.state === 'suspended') AU.ctx.resume(); return; }
+  try {
+    const C = AU.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    AU.master = C.createGain(); AU.master.gain.value = AU.on ? 0.7 : 0; AU.master.connect(C.destination);
+    const buf = C.createBuffer(1, C.sampleRate * 2, C.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    AU.noise = buf;
+    const loop = (type, f, q) => { const s = C.createBufferSource(); s.buffer = buf; s.loop = true; const fl = C.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = C.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(AU.master); s.start(); return { fl, g }; };
+    AU.wind = loop('bandpass', 700, 0.6);
+    AU.rumble = loop('lowpass', 140, 0.8);
+  } catch (e) { AU.ctx = null; }
+}
+function setSound(on) { AU.on = on; try { localStorage.setItem('loopwright-sound', on ? 'on' : 'off'); } catch (e) { /* ignore */ } if (AU.master) AU.master.gain.value = on ? 0.7 : 0; $('#bSound').textContent = on ? '🔊' : '🔇'; }
+function tone(f, d, type = 'sine', v = 0.2, f2 = 0, when = 0) {
+  const C = AU.ctx; if (!C || !AU.on) return;
+  const t = C.currentTime + when, o = C.createOscillator(), g = C.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g).connect(AU.master); o.start(t); o.stop(t + d + 0.05);
+}
+function noiseHit(d, f, v = 0.2, type = 'bandpass', when = 0) {
+  const C = AU.ctx; if (!C || !AU.on) return;
+  const t = C.currentTime + when, s = C.createBufferSource(), fl = C.createBiquadFilter(), g = C.createGain();
+  s.buffer = AU.noise; fl.type = type; fl.frequency.value = f; fl.Q.value = 1.2;
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  s.connect(fl).connect(g).connect(AU.master); s.start(t, Math.random()); s.stop(t + d + 0.05);
+}
+const SFX = {
+  click() { tone(880, 0.06, 'triangle', 0.08); },
+  bad() { tone(220, 0.18, 'square', 0.06, 160); },
+  place() { noiseHit(0.12, 2400, 0.12); tone(520, 0.1, 'triangle', 0.1, 780); },
+  buy() { tone(660, 0.08, 'triangle', 0.12); tone(990, 0.12, 'triangle', 0.12, 0, 0.07); },
+  cash() { tone(1318, 0.07, 'square', 0.05); tone(1760, 0.16, 'square', 0.05, 0, 0.06); },
+  coin() { tone(1568, 0.06, 'square', 0.06); tone(2093, 0.14, 'square', 0.06, 0, 0.05); },
+  coinPop() { tone(900, 0.12, 'sine', 0.05, 1600); },
+  tick() { tone(1200 + Math.random() * 200, 0.03, 'square', 0.04); },
+  level() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, 'triangle', 0.12, 0, i * 0.09)); },
+  reveal(r) {
+    const base = [440, 523, 659, 784][r] || 440;
+    [1, 1.25, 1.5, 2].forEach((m, i) => tone(base * m, 0.35 + r * 0.1, 'triangle', 0.1 + r * 0.02, 0, i * 0.08));
+    if (r >= 2) [2, 2.5, 3].forEach((m, i) => tone(base * m, 0.5, 'sine', 0.06, 0, 0.35 + i * 0.07));
+    if (r === 3) noiseHit(1.2, 6000, 0.08, 'highpass', 0.3);
+  },
+  scream() {
+    const C = AU.ctx; if (!C || !AU.on) return;
+    const t = C.currentTime, n = 2 + Math.floor(Math.random() * 3);
+    for (let k = 0; k < n; k++) {
+      const o = C.createOscillator(), g = C.createGain(), f1 = C.createBiquadFilter(), f2 = C.createBiquadFilter(), st = t + k * 0.12, base = rnd(380, 620);
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(base, st); o.frequency.linearRampToValueAtTime(base * 1.35, st + 0.4); o.frequency.linearRampToValueAtTime(base * 0.8, st + 1.3);
+      f1.type = 'bandpass'; f1.frequency.value = 900; f1.Q.value = 6; f2.type = 'bandpass'; f2.frequency.value = 1400; f2.Q.value = 5;
+      const vib = C.createOscillator(), vg = C.createGain(); vib.frequency.value = 7; vg.gain.value = 18; vib.connect(vg).connect(o.frequency); vib.start(st); vib.stop(st + 1.4);
+      g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.05, st + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, st + 1.3);
+      o.connect(f1).connect(g); o.connect(f2).connect(g); g.connect(AU.master); o.start(st); o.stop(st + 1.4);
+    }
+  },
+};
+// continuous sounds that follow the train
+function auUpdate(dt, tr, path, near) {
+  if (!AU.ctx || !AU.wind) return;
+  const v = Math.abs(tr.v), C = AU.ctx, t = C.currentTime;
+  const loud = GM.riding ? 1 : near;
+  AU.wind.g.gain.setTargetAtTime(AU.on ? clamp((v - 3) / 25, 0, 1) * 0.35 * loud : 0, t, 0.1);
+  AU.wind.fl.frequency.setTargetAtTime(400 + v * 45, t, 0.2);
+  AU.rumble.g.gain.setTargetAtTime(AU.on && tr.state === 'run' ? clamp(v / 18, 0, 1) * 0.5 * loud : 0, t, 0.1);
+  if (!path || tr.state !== 'run') return;
+  const k = pIdx(path, tr.s), fl = path.flags[k];
+  if (fl & 1) { AU.chainT -= dt; if (AU.chainT <= 0) { AU.chainT = 0.16; noiseHit(0.03, 3200, 0.12 * loud); tone(180, 0.03, 'square', 0.03 * loud); } }
+  if (fl & 2 && v < 22) { AU.clackT -= dt; if (AU.clackT <= 0) { AU.clackT = 0.25; tone(90, 0.3, 'sawtooth', 0.06 * loud, 300); } }
+  AU.screamT -= dt;
+  if (loud > 0.3 && v > 15 && path.ty[k] < -0.55 && AU.screamT <= 0 && tr.seats.length) { AU.screamT = 6; SFX.scream(); }
+}
+// ==== MAIN: boot, input, loop, test hook
+initRender();
+S = loadSave() || newSave();
+makePieceRow();
+buildPlot(landL());
+rebuild();
+setSound(AU.on);
+updateHUD();
+
+// ---- buttons
+$('#dBuild').onclick = () => enterBuild();
+$('#dShop').onclick = () => openModal('shop');
+$('#dUpg').onclick = () => openModal('upg');
+$('#dCars').onclick = () => openModal('cars');
+$('#dFinds').onclick = () => openModal('finds');
+$('#dReb').onclick = () => openModal('reb');
+$('#dGift').onclick = () => openModal('daily');
+$('#rcMain').onclick = () => { if (!GM.tb.closed) enterBuild(); else openModal('ride'); };
+$('#bRide').onclick = () => startRide();
+$('#bCam').onclick = () => { CAM.mode = CAM.mode === 'follow' ? 'orbit' : 'follow'; if (CAM.mode === 'follow') CAM.dist = 32; toast(CAM.mode === 'follow' ? '🎥 Following the train' : '🎥 Free camera'); };
+$('#bCamR').onclick = () => { CAM.mode = CAM.mode === 'ride' ? 'follow' : 'ride'; if (CAM.mode === 'follow') CAM.dist = 22; };
+$('#bExit').onclick = () => exitRide();
+$('#bSound').onclick = () => { auInit(); setSound(!AU.on); };
+$('#bHelp').onclick = () => openModal('help');
+$('#bScores').onclick = () => {
+  if (!window.KGScores) { toast('High scores work on kevarcade.uk'); return; }
+  const P = { excite: ['Most exciting coasters', 'Best excitement rating of a coaster that opened', s => (s / 100).toFixed(2) + ' ⭐'], earned: ['Richest park owners', 'Cash earned, all rebirths', s => money(s)] };
+  const which = MODAL.scoreBoard === 'excite' ? 'earned' : 'excite'; MODAL.scoreBoard = which;
+  KGScores.show('loopwright', which, { title: '🏆 ' + P[which][0], sub: P[which][1] + ' · tap 🏆 again for the other table', label: which === 'excite' ? 'Excitement' : 'Earned', fmt: P[which][2] });
+};
+$('#cashPill').onclick = () => openModal('upg');
+$('#pieceRow').addEventListener('click', e => { const b = e.target.closest('.pc'); if (b) selectPiece(b.dataset.k); });
+$('#bUndo').onclick = undoPiece; $('#bFinish').onclick = finishTrack; $('#bClear').onclick = clearTrack; $('#bDone').onclick = exitBuild;
+$('#bPlay').onclick = () => {
+  auInit(); $('#title').classList.add('hidden'); GM.started = true; SFX.level();
+  const away = (Date.now() - S.t) / 1000, g = offlineGain(away, 0.5);
+  if (g > 0) toast(`🌙 While you were away your coaster earned ${money(g)}!`, 'lvl', 6000);
+  if (dailyReady() && S.tut >= 5) setTimeout(() => openModal('daily'), 600);
+  save();
+};
+document.addEventListener('pointerdown', () => auInit(), { once: true });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { GM.hiddenAt = Date.now(); save(); }
+  else if (GM.hiddenAt && GM.started) { const s = (Date.now() - GM.hiddenAt) / 1000; if (s > 20) { const g = offlineGain(s, 1); if (g > 0) toast(`💵 Your coaster earned ${money(g)} while you were gone`); } GM.hiddenAt = 0; }
+});
+window.addEventListener('pagehide', save);
+
+// ---- pointer: drag to orbit/look, pinch to zoom, two fingers or right button to pan, tap to pick
+const canvas = $('#gl'), PTR = new Map();
+let pinch = null;
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  PTR.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), b: e.button, moved: 0 });
+  if (PTR.size === 2) { const [a, b] = [...PTR.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
+});
+canvas.addEventListener('pointermove', e => {
+  const p = PTR.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; p.moved += Math.abs(dx) + Math.abs(dy);
+  if (PTR.size === 2 && pinch) {
+    const [a, b] = [...PTR.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (CAM.mode !== 'ride') { CAM.dist *= pinch.d / Math.max(10, d); pan(mx - pinch.mx, my - pinch.my); }
+    pinch.d = d; pinch.mx = mx; pinch.my = my; return;
+  }
+  if (CAM.mode === 'ride') { CAM.look.y = clamp(CAM.look.y - dx * 0.006, -2.4, 2.4); CAM.look.p = clamp(CAM.look.p - dy * 0.006, -1.1, 1.1); return; }
+  if (p.b === 2 || p.b === 1 || e.shiftKey) pan(dx, dy);
+  else { CAM.yaw -= dx * 0.0065; CAM.pitch += dy * 0.005; if (CAM.mode === 'follow' && p.moved > 30) CAM.mode = 'orbit'; }
+});
+const endPtr = e => {
+  const p = PTR.get(e.pointerId); if (!p) return;
+  PTR.delete(e.pointerId);
+  if (PTR.size < 2) pinch = null;
+  if (p.moved < 10 && performance.now() - p.t < 450 && PTR.size === 0) tapAt(e.clientX, e.clientY);
+};
+canvas.addEventListener('pointerup', endPtr); canvas.addEventListener('pointercancel', endPtr);
+canvas.addEventListener('wheel', e => { e.preventDefault(); if (CAM.mode !== 'ride') CAM.dist *= Math.exp(e.deltaY * 0.0012); }, { passive: false });
+function pan(dx, dy) {
+  if (CAM.mode === 'follow') CAM.mode = 'orbit';
+  const k = CAM.dist * 0.0016, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
+  CAM.tgt.x -= (cy * dx + sy * dy) * k; CAM.tgt.z -= (-sy * dx + cy * dy) * k;
+  const lim = LAND[landL()].w * T + 30;
+  CAM.tgt.x = clamp(CAM.tgt.x, -lim, lim); CAM.tgt.z = clamp(CAM.tgt.z, -lim, lim + 20);
+}
+function tapAt(x, y) {
+  let best = null, bd = 56;
+  const near = (p, r, obj) => { const s = project(p); if (!s) return; const d = Math.hypot(s[0] - x, s[1] - y); if (d < Math.max(bd, 0) && d < r) { bd = d; best = obj; } };
+  for (const c of GM.coins) if (!c.fly) near(c.p, 60, { c });
+  for (const g of GM.gifts) near(g.m.position.clone().add(V3(0, 0.6, 0)), 70, { g });
+  if (best && best.c) { collectCoin(best.c); return; }
+  if (best && best.g) { openGift(best.g); return; }
+  if (GM.equip) {
+    let bp = null, bd2 = 70;
+    for (const ps of famPieces(GM.equip.fam)) for (let i = 0; i < ps.pos.length; i += 4) { const s = project(ps.pos[i]); if (s) { const d = Math.hypot(s[0] - x, s[1] - y); if (d < bd2) { bd2 = d; bp = ps; } } }
+    if (bp) { const f = GM.equip; equipOn(f, bp.i); endEquip(); SFX.place(); toast(`✨ ${findName(f)} fitted!`); fxText(bp.pos[bp.pos.length >> 1], '✨', 't', 1.2); }
+    return;
+  }
+  if (!B.on && CAM.mode !== 'ride') { const s = project(V3(12, 3, 1)); if (s && Math.hypot(s[0] - x, s[1] - y) < 90) { if (GM.tb.closed) openModal('ride'); else enterBuild(); } }
+}
+// ---- keys
+const KEYS = new Set();
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
+  const k = e.key.toLowerCase(); KEYS.add(k);
+  if (!$('#crate').classList.contains('hidden')) { if (k === 'escape' || k === 'enter' || k === ' ') { const b = $('#rvOk'); if (b) b.click(); } return; }
+  if (!$('#title').classList.contains('hidden')) { if (k === 'enter' || k === ' ') $('#bPlay').click(); return; }
+  if (k === 'escape') { if (MODAL.name) closeModal(); else if (GM.equip) endEquip(); else if (GM.riding) exitRide(); else if (B.on) exitBuild(); }
+  else if (MODAL.name) return;
+  else if (k === 'r') { if (GM.riding) exitRide(); else startRide(); }
+  else if (k === 'b') { if (B.on) exitBuild(); else enterBuild(); }
+  else if (B.on && (k === 'backspace' || k === 'z')) undoPiece();
+});
+addEventListener('keyup', e => KEYS.delete(e.key.toLowerCase()));
+function keyCam(dt) {
+  if (CAM.mode === 'ride') { if (KEYS.has('arrowleft') || KEYS.has('a')) CAM.look.y += dt * 2; if (KEYS.has('arrowright') || KEYS.has('d')) CAM.look.y -= dt * 2; return; }
+  const sp = 500 * dt;
+  if (KEYS.has('w') || KEYS.has('arrowup')) pan(0, sp); if (KEYS.has('s') || KEYS.has('arrowdown')) pan(0, -sp);
+  if (KEYS.has('a') || KEYS.has('arrowleft')) pan(sp, 0); if (KEYS.has('d') || KEYS.has('arrowright')) pan(-sp, 0);
+  if (KEYS.has('q')) CAM.yaw += dt * 1.5; if (KEYS.has('e')) CAM.yaw -= dt * 1.5;
+  if (KEYS.has('=') || KEYS.has('+')) CAM.dist *= 1 - dt; if (KEYS.has('-')) CAM.dist *= 1 + dt;
+}
+
+// ---- simulation step
+function simulate(dt) {
+  if (S.open && GM.rate) {
+    GM.guestAcc += guestRate() / 60 * dt;
+    while (GM.guestAcc >= 1) { GM.guestAcc -= 1; guestArrives(); }
+  }
+  simRide(dt);
+  stepGuests(dt);
+  for (let i = GM.coins.length - 1; i >= 0; i--) {
+    const c = GM.coins[i]; c.t += dt;
+    if (c.fly) { c.fly += dt * 2.2; if (c.fly >= 1) GM.coins.splice(i, 1); continue; }
+    if (S.pass.magnet && c.t > 1.5) collectCoin(c);
+    else if (c.t > 25) GM.coins.splice(i, 1);
+  }
+  for (let i = GM.gifts.length - 1; i >= 0; i--) { const g = GM.gifts[i]; g.t += dt; if (g.t > 120) { R.gifts.remove(g.m); GM.gifts.splice(i, 1); } }
+}
+
+// ---- frame loop
+let last = performance.now(), hudT = 0, saveT = 0, slowT = 0, fpsAcc = 0, fpsN = 0, lowQ = false;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now; R.t += dt;
+  if (GM.started) simulate(dt);
+  keyCam(dt);
+  const tp = trainP(), tr = GM.tr;
+  placeTrain(tr, GM.path, tp.gap);
+  updateCamera(dt, tr, GM.path, tp.gap);
+  drawGuests(GM.guests);
+  let cheer = 0;
+  if (GM.path && tr.state === 'run') { const g = gAt(GM.path, tr.s, tr.v); cheer = clamp((Math.abs(tr.v) - 10) / 10, 0, 1) + (g[0] < 0.4 ? 0.8 : 0); }
+  drawRiders(tr, clamp(cheer, 0, 1));
+  drawCoins(GM.coins);
+  for (const g of GM.gifts) { g.m.rotation.y += dt; g.m.position.y = 0.05 + Math.abs(Math.sin(R.t * 3 + g.t)) * 0.4; }
+  if (R.arrow && R.arrow.visible) { R.arrow.position.copy(R.arrow.userData.base); R.arrow.position.y += Math.sin(R.t * 4) * 0.5; }
+  if (R.ghost) R.ghost.material.opacity = 0.62 + Math.sin(R.t * 6) * 0.18;
+  if (R.hl) R.hl.material.opacity = 0.3 + Math.sin(R.t * 7) * 0.25;
+  for (const s of R.sparks || []) s.material.opacity = 0.55 + Math.sin(R.t * 5 + s.id) * 0.4;
+  R.tex.chain.offset.y -= dt * tp.chainV / 0.7;
+  updateFX(dt);
+  // sound near the train
+  let near = 0;
+  if (GM.path) { pathAt(GM.path, tr.s, _fr); near = clamp(1 - R.cam.position.distanceTo(_fr.p) / 120, 0, 1); }
+  auUpdate(dt, tr, GM.path, near);
+  if (GM.riding && GM.path) {
+    const g = tr.state === 'run' ? gAt(GM.path, tr.s, tr.v)[0] : 1;
+    $('#gSpd').textContent = Math.round(Math.abs(tr.v) * 2.237); $('#gGv').textContent = g.toFixed(1);
+    $('#gG').className = 'gauge' + (g > 3.5 ? ' hot' : g < 0.3 ? ' air' : '');
+    $('#gH').textContent = Math.max(0, Math.round(GM.path.py[pIdx(GM.path, tr.s)]));
+    $('#speedLines').style.opacity = clamp((Math.abs(tr.v) - 14) / 14, 0, 0.9);
+    CAM.shake = clamp((Math.abs(tr.v) - 8) / 30, 0, 0.12);
+  }
+  hudT -= dt; if (hudT <= 0) { hudT = 0.25; updateHUD(); updateTut(0.25); if (MODAL.name === 'ride' && GM.started) { const el = $('#priceTxt'); if (el) updatePriceText(); } }
+  saveT -= dt; if (saveT <= 0 && GM.started) { saveT = 5; save(); sendScores(); }
+  // drop the resolution if frames are slow
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc > 3) { if (fpsAcc / fpsN > 1 / 32 && !lowQ) { lowQ = true; R.renderer.setPixelRatio(1); resize(); } fpsAcc = 0; fpsN = 0; }
+  R.renderer.render(R.scene, R.cam);
+}
+requestAnimationFrame(frame);
+updateTut(0);
+
+// ---- test hook (a game that used it doesn't send high scores)
+const LW_HOOK = {
+  get S() { return S; }, GM, R, CAM, PIECES, START,
+  build(k) { selectPiece(k); if (B.sel === k) selectPiece(k); return GM.tb.closed; },
+  place(k) { placePiece(k); return GM.tb.end; },
+  finish() { const r = autoRoute(trackList(), landL()); if (r) { for (const k of r) S.track.push({ k }); rebuild(); } return r; },
+  open() { if (GM.rate) { S.open = true; } return GM.rate; },
+  step(n = 60, dt = 1 / 60) { for (let i = 0; i < n; i++) simulate(dt); },
+  cash(n) { S.cash += n; },
+  ride: startRide, exitRide, enterBuild, exitBuild, rebuild, testLap, autoRoute, buildTrack, buildPlot, bestPrice, estPerMin,
+};
+Object.defineProperty(window, 'LW', { get() { GM.hookUsed = true; return LW_HOOK; } });
+
+</script>
+</body>
+</html>
