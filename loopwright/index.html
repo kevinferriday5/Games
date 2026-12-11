@@ -203,6 +203,12 @@ h4 { margin: 12px 0 6px; font-size: 15px; color: #3a4460; }
 .nb b { color: #5dff8e; } .nb em { color: #ffd34d; font-style: normal; font-weight: 700; }
 .nb button { width: 28px; height: 26px; border-radius: 8px; background: #ff8a1f; color: #fff; font-size: 14px; }
 @media (max-width: 700px), (max-height: 520px) { #netBoard { display: none; } }
+
+#coTabs { position: absolute; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; gap: 6px; }
+#coTabs button { background: rgba(20,28,48,.8); color: #fff; font-weight: 700; font-size: 14px; padding: 6px 14px; border-radius: 12px; border: 2px solid rgba(255,255,255,.2); display: flex; align-items: center; gap: 6px; box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+#coTabs button.on { background: #ff8a1f; border-color: #fff; }
+#coTabs button i { width: 10px; height: 10px; border-radius: 5px; display: inline-block; }
+@media (max-width: 700px), (max-height: 520px) { #coTabs { bottom: calc(70px + env(safe-area-inset-bottom)); } }
 </style>
 </head>
 <body>
@@ -233,6 +239,7 @@ h4 { margin: 12px 0 6px; font-size: 15px; color: #3a4460; }
     <button class="db c-reb" id="dReb">🔁<span>Rebirth</span><i class="dot"></i></button>
     <button class="db c-gift hidden" id="dGift">🎁<span>Daily</span><i class="dot"></i></button>
   </div>
+  <div id="coTabs" class="hidden"></div>
   <div id="rideCard">
     <div class="rc-main" id="rcMain"><div class="st" id="rcSt">🎢 No coaster yet</div><div class="sub" id="rcSub">Tap Build to make one</div></div>
     <button class="bigb b" id="bCam" title="Camera">🎥</button>
@@ -422,7 +429,9 @@ const xpNeed = n => Math.round(15 * Math.pow(n, 1.45));
 // ==== TRACK: piece shapes, sampling, collisions, route finder, train physics, test lap and ratings
 const DIRG = [[1, 0], [0, -1], [-1, 0], [0, 1]];   // forward per heading, grid (x, z)
 const LEFTG = [[0, -1], [-1, 0], [0, 1], [1, 0]];  // left per heading
-const START = { gx: 0, gz: 0, lv: 1, h: 0 };
+// the station of the coaster being worked on. With two coasters the game swaps these (use() in d_game):
+// START is that coaster's station, ST_DZ how far south it sits, OCC_EXTRA adds the other coaster to the collision map
+let START = { gx: 0, gz: 0, lv: 1, h: 0 }, ST_DZ = 0, OCC_EXTRA = null;
 const sameState = (a, b) => a.gx === b.gx && a.gz === b.gz && a.lv === b.lv && a.h === b.h;
 
 // local shape of a piece: t in 0..1 -> [forward, up, left, roll]
@@ -524,12 +533,12 @@ function piecePts(k, h) {
   }
   return (PIECE_PTS[id] = out);
 }
-function stationOcc(occ) {
-  for (let x = -1; x <= 25; x += 2) for (let z = -3; z <= 5; z += 2) for (let y = 0; y <= 7; y += 2) occ.set(vkey(x, y, z), 0);
+function stationOcc(occ, dz = ST_DZ, val = 0) {
+  for (let x = -1; x <= 25; x += 2) for (let z = -3; z <= 5; z += 2) for (let y = 0; y <= 7; y += 2) occ.set(vkey(x, y, z + dz), val);
   // queue area, low down
-  for (let x = 2; x <= 24; x += 2) for (let z = 4; z <= 13; z += 2) for (let y = 0; y <= 3; y += 2) occ.set(vkey(x, y, z), 0);
+  for (let x = 2; x <= 24; x += 2) for (let z = 4; z <= 13; z += 2) for (let y = 0; y <= 3; y += 2) occ.set(vkey(x, y, z + dz), val);
 }
-function buildOcc(tb) {
+function buildOcc(tb, extra = true) {
   const occ = new Map();
   stationOcc(occ);
   for (const ps of tb.pcs) {
@@ -537,6 +546,7 @@ function buildOcc(tb) {
     const pts = piecePts(ps.k, ps.st.h), ox = ps.st.gx * T, oy = ps.st.lv * H, oz = ps.st.gz * T;
     for (let j = 0; j < pts.length; j += 4) occ.set(vkey(ox + pts[j], oy + pts[j + 1], oz + pts[j + 2]), ps.i);
   }
+  if (extra && OCC_EXTRA) OCC_EXTRA(occ);
   return occ;
 }
 // 0 ok, 1 hits track, 2 outside land, 3 too low, 4 too high
@@ -930,8 +940,6 @@ function initRender() {
   scene.add(hills);
   R.world = new THREE.Group(); scene.add(R.world);
   R.plot = new THREE.Group(); scene.add(R.plot);
-  R.trackG = new THREE.Group(); scene.add(R.trackG);
-  R.trainG = new THREE.Group(); scene.add(R.trainG);
   buildStation();
   initPeople();
   initCoins();
@@ -987,6 +995,11 @@ function buildPlot(landL) {
   strip(26.5, 3.5, 26.5, E + 30, 3.6);
   strip(22, 3.4, 28.3, 3.4, 3.4);
   strip(3, E + 6, 26.5, E + 6, 3.6);
+  if (S && S.co2) {   // paths to coaster 2's station, round the west of coaster 1
+    const dz = S.co2gz * T;
+    strip(3, 16, -7, 16, 3.2); strip(-7, 16, -7, dz + 13.2, 3.2); strip(-7, dz + 13.2, 3, dz + 13.2, 3.2);
+    strip(26.5, dz + 3.5, 26.5, 3.4, 3.6); strip(22, dz + 3.4, 28.3, dz + 3.4, 3.4);
+  }
   // gate arch
   const gate = new THREE.Group(), gm = toon(0xff4fb0), gm2 = toon(0xffd34d);
   for (const x of [-1.2, 30.4]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 7, 10), gm); p.position.set(x, 3.5, E + 1); p.castShadow = true; gate.add(p); const b = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), gm2); b.position.set(x, 7.4, E + 1); gate.add(b); }
@@ -1032,10 +1045,10 @@ function queueSpot(i) {      // position of the i-th person in the line (0 = fro
   let d = i * 0.95;
   for (let k = 0; k < QUEUE.length - 1; k++) {
     const a = QUEUE[k], b = QUEUE[k + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (d <= l) return [lerp(a[0], b[0], d / l), lerp(a[1], b[1], d / l), Math.atan2(-(a[1] - b[1]), a[0] - b[0])];
+    if (d <= l) return [lerp(a[0], b[0], d / l), lerp(a[1], b[1], d / l) + ST_DZ, Math.atan2(-(a[1] - b[1]), a[0] - b[0])];
     d -= l;
   }
-  const z = QUEUE[QUEUE.length - 1]; return [z[0], z[1] + (d * 0.3), Math.PI / 2];
+  const z = QUEUE[QUEUE.length - 1]; return [z[0], z[1] + (d * 0.3) + ST_DZ, Math.PI / 2];
 }
 function buildStation() {
   const g = new THREE.Group(); R.station = g;
@@ -1116,7 +1129,6 @@ function trackMat(hex, glow) {
 function clearGroup(g) { g.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.dispose && !o.userData.keepMat) o.material.dispose(); }); g.clear(); }
 // finds: map piece index -> find object
 function buildTrackMeshes(tb, findOf, cols, group = R.trackG) {
-  const mine = group === R.trackG;
   clearGroup(group);
   const buckets = {};
   const supports = [], ties = [], fins = [], chain = { pos: [], nor: [], uv: [], idx: [] }, spark = {};
@@ -1183,7 +1195,7 @@ function buildTrackMeshes(tb, findOf, cols, group = R.trackG) {
       mx.makeBasis(ps.tan[i], ps.up[i], ps.right[i]).setPosition(ps.pos[i].clone().addScaledVector(ps.up[i], -0.22)); fm.setMatrixAt(j, mx);
       fm.setColorAt(j, new THREE.Color(boost ? 0x3fd2ff : 0xff3b3b));
     }
-    group.add(fm); if (mine) R.fins = fm;
+    group.add(fm);
   }
   if (chain.pos.length) {
     const g = new THREE.BufferGeometry();
@@ -1191,11 +1203,11 @@ function buildTrackMeshes(tb, findOf, cols, group = R.trackG) {
     const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: R.tex.chain, metalness: 0.6, roughness: 0.5, side: THREE.DoubleSide }));
     group.add(m);
   }
-  if (mine) R.sparks = [];
+  group.userData.sparks = [];
   for (const r in spark) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(spark[r], 3));
     const pts = new THREE.Points(g, new THREE.PointsMaterial({ color: RARITY[r].hex, size: r === 'legendary' ? 0.9 : 0.6, map: R.tex.dot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    group.add(pts); if (mine) R.sparks.push(pts);
+    group.add(pts); group.userData.sparks.push(pts);
   }
 }
 // see-through preview of the next piece
@@ -1326,7 +1338,7 @@ const SKIN = ['#ffd7b0', '#f1c08f', '#d79b6b', '#a86b42', '#7b4a2c', '#ffcf9e', 
 const SHIRT = ['#ff4a5a', '#2f7bff', '#2fb84f', '#ffb800', '#9a52ff', '#ff4fb0', '#19c3c3', '#ff8a1f', '#f4f4f4', '#30343f'];
 const PANTS = ['#2b3a66', '#30343f', '#5a6684', '#2b6b3a', '#7a4dff', '#8b5a2b'];
 function initPeople() {
-  const NG = 150, NR = 48;
+  const NG = 150, NR = 96;
   const torso = mergeGeos([[new THREE.BoxGeometry(0.42, 0.6, 0.62), M4(0, 0, 0)], [new THREE.BoxGeometry(0.2, 0.56, 0.18), M4(0, -0.02, 0.42)], [new THREE.BoxGeometry(0.2, 0.56, 0.18), M4(0, -0.02, -0.42)]]);
   const head = new THREE.BoxGeometry(0.38, 0.38, 0.38);
   const leg = new THREE.BoxGeometry(0.2, 0.7, 0.26); leg.translate(0, -0.35, 0);
@@ -1361,14 +1373,15 @@ function drawGuests(list) {
   for (const k in gm) { gm[k].count = n; gm[k].instanceMatrix.needsUpdate = true; if (gm[k].instanceColor) gm[k].instanceColor.needsUpdate = true; }
 }
 const _sm = new THREE.Matrix4(), _pm = new THREE.Matrix4();
-function drawRiders(tr, cheer) {
+function drawRiders(list) {    // list of [train, cars, cheer]
   const rm = R.rm; let n = 0;
-  if (R.cars && R.trainG.visible) {
-    const pov = CAM.mode === 'ride';
+  const pov = CAM.mode === 'ride';
+  for (const [tr, cars, cheer] of list) {
+    if (!cars || !cars.length || !cars[0].parent || !cars[0].parent.visible) continue;
     for (const seat of tr.seats) {
-      const c = R.cars[seat.car]; if (!c || !seat.shown) continue;
-      if (pov && seat.car === 0 && seat.seat < 2) continue;
-      const sp = c.userData.seats[seat.seat]; if (!sp) continue;
+      const c = cars[seat.car]; if (!c || !seat.shown) continue;
+      if (pov && cars === R.povCars && seat.car === 0 && seat.seat < 2) continue;
+      const sp = c.userData.seats[seat.seat]; if (!sp || n >= 96) continue;
       const put = (m, x, y, z, rz, col) => {
         _sm.makeTranslation(sp[0] + x, sp[1] + y, sp[2] + z);
         if (rz) _sm.multiply(_pm.makeRotationZ(rz));
@@ -1482,7 +1495,7 @@ function showBeacon(on) {
     g.userData = { ring, inner, arrow };
     R.scene.add(g); R.beacon = g;
   }
-  R.beacon.visible = !!on;
+  R.beacon.visible = !!on; R.beacon.position.z = ST_DZ;
 }
 const BURSTS = [];
 function burst(p, col, n = 40, speed = 9, size = 0.7) {
@@ -1522,14 +1535,64 @@ function povHide(cars, on) {
   if (!cars || !cars[0]) return;
   for (const c of cars[0].children) if (c.userData.pov) c.visible = !on;
 }
+
+// big number over each station, so you can tell coaster 1 from coaster 2
+function stationBadge(n) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#ffd34d'; g.beginPath(); g.arc(64, 64, 58, 0, 7); g.fill(); g.lineWidth = 8; g.strokeStyle = '#fff'; g.stroke();
+  g.font = '400 84px "Lilita One", Fredoka, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#3a2400'; g.fillText(String(n), 64, 70);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t })); sp.scale.set(5, 5, 1); sp.position.set(-1.5, 9.5, 1);
+  return sp;
+}
 // ==== GAME: save, derived numbers, the ride, guests, money, finds, rebirth
 let S = null;
-const GM = { tb: null, path: null, occ: null, test: null, rate: null, tr: new Train(), guests: [], queue: [], coins: [], gifts: [],
-  guestAcc: 0, riding: false, testRun: false, hookUsed: false, equip: null, perMin: 0, rpm: 0, lapLog: [], started: false };
+const GM = { guests: [], coins: [], gifts: [], riding: false, rideC: 0, hookUsed: false, equip: null, lapLog: [], started: false };
+
+// ---- coasters. Everything about "the coaster" (GM.tb, GM.path, GM.rate, GM.tr, GM.queue..., S.track, S.open,
+// S.price) reads the coaster in use (CUR). The loop runs each coaster in turn with withCo(); the screens use SEL.
+const CO = [];
+let CUR = 0, SEL = 0;
+const PER_CO = ['tb', 'path', 'occ', 'test', 'rate', 'tr', 'queue', 'guestAcc', 'testRun'];
+for (const k of PER_CO) Object.defineProperty(GM, k, { get: () => CO[CUR][k], set: v => { CO[CUR][k] = v; } });
+Object.defineProperty(R, 'trackG', { get: () => CO[CUR].trackG });
+Object.defineProperty(R, 'trainG', { get: () => CO[CUR].trainG });
+Object.defineProperty(R, 'cars', { get: () => CO[CUR].cars, set: v => { CO[CUR].cars = v; } });
+function makeCo(i, gz) {
+  const c = { i, gz, dz: gz * T, start: { gx: 0, gz, lv: 1, h: 0 }, tb: null, path: null, occ: null, test: null, rate: null, tr: new Train(),
+    queue: [], guestAcc: 0, testRun: false, trackG: new THREE.Group(), trainG: new THREE.Group(), cars: [], vox: [] };
+  R.scene.add(c.trackG, c.trainG);
+  const st = i ? R.station.clone() : R.station;
+  if (i) { st.position.z = c.dz; R.scene.add(st); }
+  const badge = stationBadge(i + 1); st.add(badge); c.station = st;
+  CO[i] = c; return c;
+}
+function use(i) { CUR = i; const c = CO[i]; START = c.start; ST_DZ = c.dz; }
+function withCo(i, fn) { const old = CUR; use(i); try { return fn(); } finally { use(old); } }
+const coOn = () => CO.filter(Boolean);
+// the other coaster (and its station) count as solid when building
+OCC_EXTRA = occ => { for (const o of coOn()) if (o.i !== CUR) for (const k of o.vox) occ.set(k, -2); };
+// where coaster 2's station goes: south of the first, clear of coaster 1's track
+function co2Site() {
+  const mine = new Set(CO[0].vox);
+  for (let gz = -5; gz >= -8; gz--) {
+    const occ = new Map(); stationOcc(occ, gz * T, 0);
+    let ok = true; for (const k of occ.keys()) if (mine.has(k)) { ok = false; break; }
+    if (ok) return gz;
+  }
+  return null;
+}
+const CO2_COST = 25000, CO2_LVL = 3;
+// save fields that belong to one coaster
+function bindSave() {
+  for (const k of ['track', 'open', 'price', 'priced']) Object.defineProperty(S, k, { get: () => S.co[CUR][k], set: v => { S.co[CUR][k] = v; }, enumerable: false, configurable: true });
+}
+const newCoSave = () => ({ track: [], open: false, price: 5, priced: false });
 
 function newSave() {
   return { v: 1, cash: 3000, tix: 10, run: 0, life: 0, riders: 0, xp: 0, lvl: 1, reb: 0, rtok: 0, rperk: {}, upg: {}, tier: 0, owned: [0],
-    paint: '#e8413c', trackCol: '#2f7bff', supCol: '#f4efe6', track: [], open: false, price: 5, finds: [], fid: 1, best: { E: 0 },
+    paint: '#e8413c', trackCol: '#2f7bff', supCol: '#f4efe6', co: [newCoSave(), newCoSave()], co2: false, co2gz: -5, finds: [], fid: 1, best: { E: 0 },
     pass: {}, boost: {}, daily: { d: '', streak: 0 }, t: Date.now(), tut: 0, laps: 0, crates: 0, sentLife: 0, seenFinds: 0, named: false, pv: 2 };
 }
 function loadSave() {
@@ -1538,6 +1601,8 @@ function loadSave() {
     if (j && j.v === 1) {
       // saves from before the even-sized pieces keep their old shapes, so their coasters still join up
       if (j.pv !== 2) { for (const e of j.track || []) if (LEGACY[e.k]) e.k += '_v1'; j.pv = 2; }
+      // saves from before two coasters: the one coaster becomes coaster 1
+      if (!j.co) { j.co = [{ track: j.track || [], open: !!j.open, price: j.price || 5, priced: !!j.priced }, newCoSave()]; delete j.track; delete j.open; delete j.price; delete j.priced; }
       return Object.assign(newSave(), j);
     }
   } catch (e) { /* no save */ }
@@ -1559,9 +1624,11 @@ const trackList = () => ['station', ...S.track.map(e => e.k)];
 const findById = id => S.finds.find(f => f.id === id);
 const findName = f => PERKS[f.p].adj[RAR.indexOf(f.r)] + ' ' + FAMS[f.fam].n;
 const findDesc = f => PERKS[f.p].d(PERKS[f.p].v[RAR.indexOf(f.r)], RAR.indexOf(f.r));
-const isOn = f => S.track.some(e => e.f === f.id);
-function onTrack() { const o = []; for (const e of S.track) if (e.f) { const f = findById(e.f); if (f) o.push(f); } return o; }
-function perkSum(p) { let s = 0; for (const f of onTrack()) if (f.p === p) s += PERKS[p].v[RAR.indexOf(f.r)]; return s; }
+const allTracks = () => S.co.filter((c, i) => i === 0 || S.co2).map(c => c.track);
+const isOn = f => allTracks().some(t => t.some(e => e.f === f.id));
+function onTrack(only) { const o = []; for (const t of only ? [S.track] : allTracks()) for (const e of t) if (e.f) { const f = findById(e.f); if (f) o.push(f); } return o; }
+// cash and luck count across the park; thrill and comfort only for the coaster they're on
+function perkSum(p, only) { let s = 0; for (const f of onTrack(only)) if (f.p === p) s += PERKS[p].v[RAR.indexOf(f.r)]; return s; }
 function cashMult() { return (1 + S.reb) * (1 + perkSum('cash')) * (car().cash || 1) * (boostOn('cash2') ? 2 : 1); }
 function luckMult() { return (1 + perkSum('luck') + 0.15 * upl('luck') + 0.25 * rpl('luck') + (S.pass.charm ? 0.5 : 0)) * (boostOn('lucky') ? 3 : 1); }
 function guestRate() {
@@ -1594,7 +1661,9 @@ const qCap = () => qCapOf(upl('queue'));
 
 // ---- (re)building the coaster
 function rebuild() {
-  GM.tb = buildTrack(trackList()); GM.occ = buildOcc(GM.tb);
+  GM.tb = buildTrack(trackList());
+  CO[CUR].vox = [...buildOcc(GM.tb, false).keys()];
+  GM.occ = buildOcc(GM.tb);
   refreshTrackLook();
   GM.path = null; GM.test = null; GM.rate = null;
   if (GM.tb.closed) { GM.path = makePath(GM.tb); retest(); }
@@ -1611,7 +1680,7 @@ function rerate() {
   const inv = S.track.reduce((a, e) => a + (PIECES[e.k].inv || 0), 0);
   const turns = S.track.filter(e => PIECES[e.k].path === 'arc').length;
   const variety = new Set(S.track.map(e => PIECES[e.k].fam)).size;
-  GM.rate = rateRide(GM.test, { inv, turns, variety, thrill: perkSum('thrill'), comfort: perkSum('comfort') });
+  GM.rate = rateRide(GM.test, { inv, turns, variety, thrill: perkSum('thrill', true), comfort: perkSum('comfort', true) });
 }
 function resetTrain() {
   const tr = GM.tr;
@@ -1621,11 +1690,13 @@ function resetTrain() {
 }
 // after car or train upgrades: same track, new physics
 function carsChanged() {
-  resetTrain();
-  if (GM.path) {
-    retest();
-    if (S.open && !(GM.test && GM.test.ok)) { S.open = false; toast('🚧 Your coaster failed its new test. Check it in Build.'); }
-  }
+  for (const c of coOn()) withCo(c.i, () => {
+    resetTrain();
+    if (GM.path) {
+      retest();
+      if (S.open && !(GM.test && GM.test.ok)) { S.open = false; toast(`🚧 Coaster ${c.i + 1} failed its new test. Check it in Build.`); }
+    }
+  });
 }
 
 // ---- money and xp
@@ -1645,7 +1716,7 @@ function levelUp() {
 let GUEST_ID = 1;
 function newGuest(state) {
   const W = LAND[landL()].w * T + 4;
-  const g = { id: GUEST_ID++, p: V3(rnd(2, 4), 0.05, rnd(20, W + 6)), yaw: Math.PI / 2, path: [], state, ph: Math.random() * 6, moving: true, vis: GM.guests.length < 140,
+  const g = { id: GUEST_ID++, co: CUR, p: V3(rnd(2, 4), 0.05, rnd(20, W + 6)), yaw: Math.PI / 2, path: [], state, ph: Math.random() * 6, moving: true, vis: GM.guests.length < 140,
     sc: rnd(0.85, 1.08), shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN), brave: Math.random(), wild: Math.random() < 0.6, spd: rnd(2.4, 3.1) };
   GM.guests.push(g); return g;
 }
@@ -1654,7 +1725,7 @@ function guestArrives() {
   const W = LAND[landL()].w * T + 4;
   const wl = willingParts(S.price), queued = GM.queue.length + GM.guests.filter(g => g.state === 'in').length;
   if (Math.random() < wl[0] * wl[1] * wl[2] && queued < qCap()) {
-    const g = newGuest('in'); g.path = [[3, 13.2]];
+    const g = newGuest('in'); g.path = inRoute();
   } else {
     const g = newGuest('no'); g.path = [[3, Math.max(14, g.p.z - rnd(3, 8))]];
     g.why = queued >= qCap() ? '😩 Queue\'s too long!' : wl[0] < 1 && wl[0] <= Math.min(wl[1], wl[2]) ? '💸 Too pricey!' : wl[1] < wl[2] ? '😱 Too scary!' : '🤢 No thanks!';
@@ -1670,10 +1741,15 @@ function queueRoute(i) {
   r.push([sp[0], sp[1]]);
   return r;
 }
+// coaster 2's guests go round coaster 1's station on the path to the west
+const inRoute = () => ST_DZ ? [[3, 16], [-7, 16], [-7, ST_DZ + 13.2], [3, ST_DZ + 13.2]] : [[3, 13.2]];
+function outRoute(W) { return ST_DZ ? [[3, ST_DZ + 13.2], [-7, ST_DZ + 13.2], [-7, 16], [3, 16], [3, W + 14]] : [[3, 13.2], [3, W + 14]]; }
+const exitRoute = W => [[22.5, ST_DZ + 3.0], [26.5, ST_DZ + 3.4], [26.5, W + 6], [26.5, W + 14]];
 function stepGuests(dt) {
   const W = LAND[landL()].w * T + 4;
   for (let i = GM.guests.length - 1; i >= 0; i--) {
     const g = GM.guests[i];
+    if (g.co !== CUR) continue;
     if (g.state === 'q') { const qi = GM.queue.indexOf(g); const sp = queueSpot(qi); if (!g.path.length) g.path = [[sp[0], sp[1]]]; else g.path[g.path.length - 1] = [sp[0], sp[1]]; }
     const tgt = g.path[0];
     g.moving = false;
@@ -1691,8 +1767,8 @@ function stepGuests(dt) {
     }
     if (g.moving) g.ph += dt * g.spd * 2.4;
     // platform and steps
-    const onDeck = g.p.x > 0 && g.p.x < 24 && g.p.z < 4.8;
-    g.p.y = onDeck ? clamp((4.75 - g.p.z) / 0.95, 0, 1) * 1.5 + 0.05 : 0.05;
+    const lz = g.p.z - ST_DZ, onDeck = g.p.x > 0 && g.p.x < 24 && lz < 4.8 && lz > -3;
+    g.p.y = onDeck ? clamp((4.75 - lz) / 0.95, 0, 1) * 1.5 + 0.05 : 0.05;
     if (g.state === 'q' && !g.path.length) { const sp = queueSpot(GM.queue.indexOf(g)); let dy = sp[2] - g.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); g.yaw += dy * Math.min(1, dt * 6); }
     if (g.gone || (g.state === 'out' && g.p.z > W + 12)) GM.guests.splice(i, 1);
   }
@@ -1700,7 +1776,7 @@ function stepGuests(dt) {
 function arrived(g) {
   const W = LAND[landL()].w * T + 4;
   if (g.state === 'in') {
-    if (!S.open) { g.state = 'out'; g.path = [[3, W + 14]]; bubble(g, '😢 It\'s closed'); return; }
+    if (!S.open) { g.state = 'out'; g.path = outRoute(W); bubble(g, '😢 It\'s closed'); return; }
     g.state = 'q'; GM.queue.push(g); g.path = queueRoute(GM.queue.length - 1);
   } else if (g.state === 'no') { bubble(g, g.why); g.state = 'out'; g.path = [[3, W + 14]]; }
   else if (g.state === 'board') { if (g.seat) g.seat.shown = true; g.gone = true; }
@@ -1712,14 +1788,14 @@ function boardOne() {
   tr.seats.push(seat);
   g.state = 'board'; g.seat = seat;
   const cx = GM.path.stationLen - 0.6 - car().len * (seat.car + 0.5);
-  g.path = [[4.2, 4.9], [clamp(cx, 1.5, 22.5), 3.1], [clamp(cx, 1.5, 22.5), 2.2]];
+  g.path = [[4.2, ST_DZ + 4.9], [clamp(cx, 1.5, 22.5), ST_DZ + 3.1], [clamp(cx, 1.5, 22.5), ST_DZ + 2.2]];
   const fare = S.price * cashMult();
   earn(fare); tr.fare += fare; S.riders++; addXP(1);
 }
 function closeRideNow() {
   S.open = false;
   const W = LAND[landL()].w * T + 4;
-  for (const g of GM.queue) { g.state = 'out'; g.path = [[3, 13.2], [3, W + 14]]; }
+  for (const g of GM.queue) { g.state = 'out'; g.path = outRoute(W); }
   GM.queue.length = 0;
 }
 
@@ -1731,13 +1807,13 @@ function simRide(dt) {
   const tp = trainP(), seats = seatsPerTrain();
   if (tr.state === 'load') {
     tr.wait -= dt;
-    if (S.open && tr.seats.length < seats && GM.queue.length && GM.queue[0].p.distanceTo(_pv.set(4, 0.05, 5.5)) < 2.5) {
+    if (S.open && tr.seats.length < seats && GM.queue.length && GM.queue[0].p.distanceTo(_pv.set(4, 0.05, ST_DZ + 5.5)) < 2.5) {
       tr.boardT = (tr.boardT || 0) - dt;
       if (tr.boardT <= 0) { tr.boardT = 0.22; boardOne(); }
     }
     const allSeated = tr.seats.every(s => s.shown);
     const full = tr.seats.length >= seats, nobody = !GM.queue.length || !S.open;
-    if (tr.wait <= 0 && allSeated && (full || nobody || tr.wait < -4) && (tr.seats.length || GM.riding || GM.testRun || tr.wait < -8)) dispatch();
+    if (tr.wait <= 0 && allSeated && (full || nobody || tr.wait < -4) && (tr.seats.length || (GM.riding && !GM.rideN && GM.rideC === CUR) || GM.testRun || tr.wait < -8)) dispatch();
     return;
   }
   const L = path.L, n = Math.max(1, Math.ceil(dt * 120)), h = dt / n;
@@ -1768,14 +1844,14 @@ function arrive() {
   const tr = GM.tr, W = LAND[landL()].w * T + 4;
   S.laps++;
   GM.lapLog.push([performance.now(), tr.seats.length]);
-  if (GM.testRun && !GM.riding) GM.testRun = false;
+  if (GM.testRun && !(GM.riding && GM.rideC === CUR)) GM.testRun = false;
   const E = GM.rate ? GM.rate.E : 3, N = GM.rate ? GM.rate.N : 2;
   let gifts = 0;
   for (const st of tr.seats) {
     const g = st.g; if (!g) continue;
     const cx = GM.path.stationLen - 0.6 - car().len * (st.car + 0.5);
-    g.p.set(clamp(cx, 1.5, 22.5), 1.55, 2.4); g.gone = false; g.state = 'out'; g.seat = null; g.vis = GM.guests.length < 140;
-    g.path = [[22.5, 3.0], [26.5, 3.4], [26.5, W + 6], [26.5, W + 14]];
+    g.p.set(clamp(cx, 1.5, 22.5), 1.55, ST_DZ + 2.4); g.gone = false; g.state = 'out'; g.seat = null; g.vis = GM.guests.length < 140;
+    g.path = exitRoute(W);
     GM.guests.push(g);
     if (Math.random() < 0.35) bubble(g, N > 6.5 && Math.random() < 0.4 ? '🤢 Urgh…' : E >= 6 ? pick(['🤩 WOW!', '😆 AGAIN!', '🎢 Best ride ever!', '🔥 INSANE!']) : E >= 3.5 ? pick(['😄 Fun!', '🙂 Nice!', '😆 Again!']) : pick(['🙂 OK', '😐 Meh']));
     if (Math.random() < 0.0035 * luckMult() && gifts < 2) { gifts++; spawnGift(); }
@@ -1784,10 +1860,10 @@ function arrive() {
 }
 function stalled() {
   const tr = GM.tr;
-  for (const st of tr.seats) if (st.g) { st.g.state = 'out'; st.g.gone = false; st.g.p.set(12, 1.55, 2.4); st.g.path = [[22.5, 3], [26.5, 3.4], [26.5, 200]]; GM.guests.push(st.g); }
+  for (const st of tr.seats) if (st.g) { st.g.state = 'out'; st.g.gone = false; st.g.p.set(12, 1.55, ST_DZ + 2.4); st.g.path = exitRoute(LAND[landL()].w * T + 4); GM.guests.push(st.g); }
   tr.seats = [];
   if (S.open) { closeRideNow(); toast('🚧 The train rolled back! Ride closed. Fix it in Build.'); }
-  GM.testRun = false; if (GM.riding) exitRide();
+  GM.testRun = false; if (GM.riding && !GM.rideN && GM.rideC === CUR) exitRide();
 }
 // ---- coins and gifts
 function spawnCoins(f, s) {
@@ -1834,31 +1910,37 @@ function makeFind(r) {
 function sellValue(f) { return RARITY[f.r].sell * (1 + S.reb); }
 
 // ---- equipping finds onto matching pieces
-function famPieces(fam) { return GM.tb.pcs.filter(ps => ps.i > 0 && PIECES[ps.k].fam === fam); }
-function equipOn(f, pieceIdx) {
-  const e = S.track[pieceIdx - 1]; if (!e || PIECES[e.k].fam !== f.fam) return false;
-  for (const x of S.track) if (x.f === f.id) delete x.f;
+// matching pieces on both coasters: [{ c: coaster number, ps }]
+function famPieces(fam) { const o = []; for (const c of coOn()) for (const ps of c.tb.pcs) if (ps.i > 0 && PIECES[ps.k].fam === fam) o.push({ c: c.i, ps }); return o; }
+function refreshAllLooks() { for (const c of coOn()) withCo(c.i, () => { refreshTrackLook(); rerate(); }); }
+function equipOn(f, ci, pieceIdx) {
+  const e = S.co[ci].track[pieceIdx - 1]; if (!e || PIECES[e.k].fam !== f.fam) return false;
+  for (const t of allTracks()) for (const x of t) if (x.f === f.id) delete x.f;
   e.f = f.id;
-  refreshTrackLook(); rerate(); save(); return true;
+  refreshAllLooks(); save(); return true;
 }
-function unequip(f) { for (const x of S.track) if (x.f === f.id) delete x.f; refreshTrackLook(); rerate(); save(); }
+function unequip(f) { for (const t of allTracks()) for (const x of t) if (x.f === f.id) delete x.f; refreshAllLooks(); save(); }
 
 // ---- rebirth
 const canRebirth = () => S.run >= rebirthCost(S.reb);
 function doRebirth() {
   const cost = rebirthCost(S.reb), tok = 1 + (S.run >= cost * 4 ? 1 : 0) + (S.run >= cost * 16 ? 1 : 0);
   S.reb++; S.rtok += tok; S.tix += 25;
-  for (const e of S.track) delete e.f;
-  S.track = []; S.open = false; S.upg = {}; S.tier = 0; S.owned = [0]; S.run = 0; S.cash = startCashOf(rpl('start')); S.price = 5; S.priced = false;
-  closeRideNow();
+  S.upg = {}; S.tier = 0; S.owned = [0]; S.run = 0; S.cash = startCashOf(rpl('start'));
+  for (const c of coOn()) withCo(c.i, () => { closeRideNow(); S.co[c.i] = newCoSave(); });
   for (const g of GM.gifts) R.gifts.remove(g.m);
   GM.gifts = []; GM.coins = [];
-  buildPlot(0); rebuild(); save(); sendScores(true);
+  buildPlot(0); for (const c of coOn()) withCo(c.i, rebuild); save(); sendScores(true);
   return tok;
 }
 
 // ---- offline earnings
 function offlineGain(secs, factor) {
+  let g = 0;
+  for (const c of coOn()) g += withCo(c.i, () => offlineGain1(secs, factor));
+  return g;
+}
+function offlineGain1(secs, factor) {
   if (!S.open || !GM.rate || secs < 30) return 0;
   const cap = (1 + upl('offline')) * 3600;
   const t = Math.min(secs, cap), per = estPerMin(S.price);
@@ -1875,7 +1957,7 @@ const dailyReady = () => S.daily.d !== dayKey();
 // ---- high scores (not sent once the test hook has been used)
 let sendT = 0;
 function sendScores(force) {
-  if (GM.rate && S.open && GM.rate.E > S.best.E + 0.005) { S.best.E = GM.rate.E; S.bestNew = 1; }
+  for (const c of coOn()) if (c.rate && S.co[c.i].open && c.rate.E > S.best.E + 0.005) { S.best.E = c.rate.E; S.bestNew = 1; }
   if (GM.hookUsed || !window.KGScores) return;
   const named = !!KGScores.getName();
   if (S.bestNew) {
@@ -1928,8 +2010,10 @@ function toastBtn(text, label, fn, ms = 9000) {
 // ---- HUD
 function updateHUD() {
   $('#cash').textContent = money(S.cash);
-  const pm = S.open && GM.rate ? estPerMin(S.price)[1] : 0;
-  $('#rate').textContent = S.open ? `≈ ${money(pm)}/min` : 'Ride closed';
+  let pm = 0, nOpen = 0;
+  for (const c of coOn()) withCo(c.i, () => { if (S.open && GM.rate) { pm += estPerMin(S.price)[1]; nOpen++; } });
+  $('#rate').textContent = nOpen ? `≈ ${money(pm)}/min` : 'Rides closed';
+  updateCoTabs();
   $('#tix').textContent = fmt(S.tix);
   $('#lvlN').textContent = `⭐ Park level ${S.lvl}`;
   $('#xpBar').style.width = (S.xp / xpNeed(S.lvl) * 100).toFixed(1) + '%';
@@ -1963,7 +2047,7 @@ function openModal(name, tab) {
   if (tab === undefined && P.tabs) MODAL.tab = P.tabs[0][0];
   $('#modal').classList.remove('hidden');
   $('#modal .sheet').style.setProperty('--hc', P.col);
-  $('#mTitle').textContent = P.title;
+  $('#mTitle').textContent = name === 'ride' ? `🎢 Coaster ${SEL + 1}` : P.title;
   renderModal();
   SFX.click();
 }
@@ -1997,7 +2081,7 @@ function updatePriceText() {
 }
 
 const PANELS = {
-  ride: { title: '🎢 Your Coaster', col: '#ff8a1f', render() {
+  ride: { title: '🎢 Coaster 1', col: '#ff8a1f', render() {
     if (!GM.tb || !GM.tb.closed) return `<p>Your track isn't joined back to the station yet. Tap <b>🛠️ Build</b> and finish it (🧭 Finish does it for you).</p>`;
     const t = GM.test;
     if (!t.ok) return `<div class="warn">😬 The train ${t.why === 'rollback' ? 'rolled back into the station' : 'took too long to get round'}. It got ${Math.round(t.far - GM.path.stationLen)} m along. Add a ⛓️ Lift hill before climbs, or a ⚡ Booster.</div><button class="btn o" data-act="build">🛠️ Fix it in Build</button>`;
@@ -2041,7 +2125,8 @@ const PANELS = {
   } },
 
   upg: { title: '⬆️ Upgrades', col: '#2fb84f', render() {
-    return `<p style="margin:0 0 8px">Upgrades reset when you rebirth.</p><div class="grid">` + UPG.map(u => {
+    const co2 = S.co2 ? '' : `<div class="card" style="border-color:#ff8a1f"><h3><span class="em" style="font-size:24px">🎢</span>Second coaster</h3><span class="lv">Needs park level ${CO2_LVL}</span><p>A second station next door. Build one coaster while the other stays open and earns. Yours to keep, even after rebirth.</p><button class="btn o" data-act="co2" ${S.cash >= CO2_COST && S.lvl >= CO2_LVL ? '' : 'disabled'}>${S.lvl >= CO2_LVL ? money(CO2_COST) : '🔒 Level ' + CO2_LVL}</button></div>`;
+    return `<p style="margin:0 0 8px">Upgrades reset when you rebirth.</p><div class="grid">` + co2 + UPG.map(u => {
       const l = upl(u.id), max = l >= u.max, c = upgCost(u);
       return `<div class="card"><h3><span class="em" style="font-size:24px">${u.em}</span>${u.n}</h3><span class="lv">Level ${l}/${u.max}</span><p>${u.d(l)}</p>${max ? '<b style="color:#138a3a">MAX</b>' : `<p>Next: <b>${u.nx(l)}</b></p><button class="btn" data-act="upg" data-arg="${u.id}" ${S.cash >= c ? '' : 'disabled'}>${money(c)}</button>`}</div>`;
     }).join('') + '</div>';
@@ -2126,7 +2211,7 @@ const ACTS = {
   },
   carBuy(i) { i = +i; const c = CARS[i]; if (S.cash < c.cost || S.owned.includes(i)) return; S.cash -= c.cost; S.owned.push(i); S.tier = i; SFX.buy(); carsChanged(); toast(`${c.em} ${c.n} unlocked!`); save(); },
   carUse(i) { S.tier = +i; carsChanged(); save(); },
-  paint(arg) { const [k, c] = arg.split('|'); S[k] = c; if (k === 'paint') buildTrain(S.tier, 2 + upl('train'), S.paint); else refreshTrackLook(); save(); },
+  paint(arg) { const [k, c] = arg.split('|'); S[k] = c; for (const o of coOn()) withCo(o.i, () => { if (k === 'paint') buildTrain(S.tier, 2 + upl('train'), S.paint); else refreshTrackLook(); }); save(); },
   equip(id) { startEquip(findById(+id)); },
   unequip(id) { unequip(findById(+id)); },
   sell(id) { const f = findById(+id); if (!f || isOn(f)) return; earn(sellValue(f)); S.finds.splice(S.finds.indexOf(f), 1); S.seenFinds = S.finds.length; SFX.cash(); save(); },
@@ -2152,7 +2237,35 @@ const ACTS = {
     crateAnim(CRATES[0], f);
   },
   resetTut() { S.tut = 0; closeModal(); },
+  co2() { unlockCo2(); },
 };
+// ---- the second coaster
+function unlockCo2() {
+  if (S.co2) return;
+  if (S.lvl < CO2_LVL) { toast(`🔒 The second coaster comes at park level ${CO2_LVL}`); return; }
+  if (S.cash < CO2_COST) { toast(`The second coaster costs ${money(CO2_COST)}`); return; }
+  const gz = co2Site();
+  if (gz === null) { toast('🚧 Coaster 1 is in the way of the new station (south of the first one). Move some of its track and try again.', '', 6000); return; }
+  S.cash -= CO2_COST; S.co2 = true; S.co2gz = gz;
+  closeModal();
+  makeCo(1, gz); withCo(1, rebuild); buildPlot(landL());
+  selectCo(1); SFX.level(); bigMsg('🎢 COASTER 2!', 'Build it while coaster 1 keeps earning');
+  save();
+}
+function selectCo(i, fly = true) {
+  if (!CO[i] || B.on || B.anim) return;
+  SEL = i; use(i); updateHUD();
+  if (fly) { CAM.mode = 'orbit'; CAM.fly = { to: V3(12, 2, CO[i].dz + 4), dist: Math.min(Math.max(CAM.dist, 50), 90) }; }
+}
+function updateCoTabs() {
+  const box = $('#coTabs');
+  let h = '';
+  if (S.co2) for (const c of coOn()) { const o = S.co[c.i].open && c.rate; h += `<button data-co="${c.i}" class="${c.i === SEL ? 'on' : ''}">🎢 ${c.i + 1}<i style="background:${o ? '#2fb84f' : '#ff3b4d'}"></i></button>`; }
+  else if (S.lvl >= CO2_LVL && S.co[0].open) h = `<button data-co="add">➕ Coaster 2 · ${money(CO2_COST)}</button>`;
+  if (box.innerHTML !== h) box.innerHTML = h;
+  box.classList.toggle('hidden', !h || B.on || GM.riding);
+}
+$('#coTabs').addEventListener('click', e => { const b = e.target.closest('[data-co]'); if (!b) return; if (b.dataset.co === 'add') openModal('upg'); else { selectCo(+b.dataset.co); SFX.click(); } });
 
 function openRide() {
   if (!GM.rate) return;
@@ -2204,8 +2317,8 @@ function startEquip(f) {
   if (!GM.tb) return;
   const list = famPieces(f.fam);
   if (!list.length) { toast(`You need a ${FAMS[f.fam].n} on your track first.${FAMS[f.fam].lvl > S.lvl ? ` (Unlocks at park level ${FAMS[f.fam].lvl})` : ''}`); return; }
-  if (list.length === 1) { equipOn(f, list[0].i); SFX.place(); toast(`✨ ${findName(f)} fitted!`); return; }
-  GM.equip = f; showHighlight(list);
+  if (list.length === 1) { equipOn(f, list[0].c, list[0].ps.i); SFX.place(); toast(`✨ ${findName(f)} fitted!`); return; }
+  GM.equip = f; showHighlight(list.map(o => o.ps));
   if (CAM.mode === 'ride') exitRide();
   tutShow(`Tap a glowing ${FAMS[f.fam].n} to fit <b>${esc(findName(f))}</b> <button id="eqCancel">Cancel</button>`, true);
   $('#eqCancel').onclick = endEquip;
@@ -2241,9 +2354,10 @@ function refreshPieces() {
 function enterBuild() {
   if (GM.riding) exitRide();
   closeModal(); endEquip();
-  if (S.open) { closeRideNow(); toast('🚧 Ride closed while you build'); }
+  if (S.open) { closeRideNow(); toast(`🚧 Coaster ${SEL + 1} closed while you build${S.co2 ? '. The other one keeps running!' : ''}`); }
   GM.testRun = false;
   B.on = true; B.sel = null;
+  GM.occ = buildOcc(GM.tb);
   $('#buildBar').classList.remove('hidden'); $('#rideCard').classList.add('hidden'); $('#dock').classList.add('hidden');
   resetTrain(); focusEnd(); refreshBuild();
   if (S.tut === 0) S.tut = 1;
@@ -2306,7 +2420,7 @@ function refreshBuild() {
   fb.innerHTML = B.anim ? '🔗 Clicking…' : near ? `🔗 CLICK IT TOGETHER <small>${route.length} piece${route.length > 1 ? 's' : ''} · ${money(cost)}</small>` : route ? `🧭 Finish <small>${route.length} · ${money(cost)}</small>` : '🧭 No way back';
   if (!B.sel) {
     showGhost(null);
-    msg.innerHTML = `${near ? '🔗 <b>So close!</b> The gold track shows the join.' : 'Tap a piece to try it on the end.'} <span style="opacity:.85">${stationHint()}</span>`;
+    msg.innerHTML = `${S.co2 ? `<b>Coaster ${SEL + 1}</b> · ` : ''}${near ? '🔗 <b>So close!</b> The gold track shows the join.' : 'Tap a piece to try it on the end.'} <span style="opacity:.85">${stationHint()}</span>`;
     return;
   }
   const P = PIECES[B.sel], ns = nextState(tb.end, B.sel);
@@ -2342,7 +2456,7 @@ function placePiece(k) {
 // the track meets the station: sparks, a ring, a shake, a fanfare and a big banner
 function connected() {
   if (S.tut <= 3) S.tut = 4;
-  const at = V3(0, H + 0.3, 0);
+  const at = V3(0, H + 0.3, ST_DZ);
   burst(at, 0xffd34d, 70, 12, 0.9); burst(at, 0xffffff, 40, 8, 0.6); ringBurst(at, 0xffd34d, 'x'); ringBurst(at.clone().add(V3(0, -1.5, 0)), 0xff4fb0, 'y');
   CAM.shake = 0.6; SFX.connect();
   const ok = GM.test && GM.test.ok;
@@ -2409,7 +2523,7 @@ function startRide(n) {
   if (!GM.path || !GM.test || !GM.test.ok) { toast(GM.path ? 'The train can\'t get round yet. Fix it in Build.' : 'Build a coaster and join it up first!'); return; }
   if (B.on) exitBuild();
   closeModal(); endEquip();
-  GM.riding = true; GM.rideN = null; if (!S.open) GM.testRun = true;
+  GM.riding = true; GM.rideN = null; GM.rideC = SEL; if (!S.open) GM.testRun = true;
   CAM.mode = 'ride'; CAM.look.y = CAM.look.p = 0;
   $('#rideHud').classList.remove('hidden'); $('#rideCard').classList.add('hidden'); $('#dock').classList.add('hidden');
   if (S.tut === 6) S.tut = 7;
@@ -2417,7 +2531,7 @@ function startRide(n) {
 function exitRide() {
   const n = GM.rideN;
   GM.riding = false; GM.rideN = null; CAM.mode = 'orbit';
-  if (n && n.g) { CAM.tgt.copy(n.g.position).add(V3(12, 2, 0)); }
+  if (n && n.g) { CAM.tgt.copy(n.g.position).add(V3(12, 2, (n.gz || 0) * T)); }
   $('#rideHud').classList.add('hidden'); $('#rideCard').classList.remove('hidden'); $('#dock').classList.remove('hidden');
   $('#speedLines').style.opacity = 0;
 }
@@ -2472,14 +2586,14 @@ function auInit() {
 }
 function setSound(on) { AU.on = on; try { localStorage.setItem('loopwright-sound', on ? 'on' : 'off'); } catch (e) { /* ignore */ } if (AU.master) AU.master.gain.value = on ? 0.7 : 0; $('#bSound').textContent = on ? '🔊' : '🔇'; }
 function tone(f, d, type = 'sine', v = 0.2, f2 = 0, when = 0) {
-  const C = AU.ctx; if (!C || !AU.on) return;
+  const C = AU.ctx; if (!C || !AU.on || !(v > 0.0005)) return;
   const t = C.currentTime + when, o = C.createOscillator(), g = C.createGain();
   o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
   o.connect(g).connect(AU.master); o.start(t); o.stop(t + d + 0.05);
 }
 function noiseHit(d, f, v = 0.2, type = 'bandpass', when = 0) {
-  const C = AU.ctx; if (!C || !AU.on) return;
+  const C = AU.ctx; if (!C || !AU.on || !(v > 0.0005)) return;
   const t = C.currentTime + when, s = C.createBufferSource(), fl = C.createBiquadFilter(), g = C.createGain();
   s.buffer = AU.noise; fl.type = type; fl.frequency.value = f; fl.Q.value = 1.2;
   g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
@@ -2555,9 +2669,11 @@ async function apost(cmd, body) {
 }
 // what everyone else sees of my park
 function myPark() {
-  return { v: 1, n: netName(), t: S.track.map(e => e.k).join(','), f: S.track.map(e => { const f = e.f && findById(e.f); return f ? f.r[0] : '-'; }).join(''),
+  const tk = t => t.map(e => e.k).join(','), fk = t => t.map(e => { const f = e.f && findById(e.f); return f ? f.r[0] : '-'; }).join('');
+  let E = 0; for (const c of coOn()) if (S.co[c.i].open && c.rate) E = Math.max(E, c.rate.E);
+  return { v: 1, n: netName(), t: tk(S.co[0].track), f: fk(S.co[0].track), t2: S.co2 ? tk(S.co[1].track) : '', f2: S.co2 ? fk(S.co[1].track) : '', gz2: S.co2gz,
     tc: S.trackCol, sc: S.supCol, pc: S.paint, ti: S.tier, land: landL(), tp: trainP(),
-    open: !!S.open && !!GM.rate, E: GM.rate ? +GM.rate.E.toFixed(2) : 0, best: +S.best.E.toFixed(2), cash: Math.floor(S.cash), life: Math.floor(S.life),
+    open: E > 0, E: +E.toFixed(2), best: +S.best.E.toFixed(2), cash: Math.floor(S.cash), life: Math.floor(S.life),
     reb: S.reb, lvl: S.lvl, riders: S.riders };
 }
 async function netJoin(mode = 'quick', code = '', loop = true) {
@@ -2620,8 +2736,8 @@ function netMembers(list) {
   for (const uid of [...NET.others.keys()]) if (!here.has(uid)) { const n = NET.others.get(uid); toast(`🚪 ${n.d.n || n.name || 'A neighbour'} has gone home`); dropNeighbour(uid); placeNeighbours(); }
 }
 function newNeighbour(uid, name) {
-  const g = new THREE.Group(), n = { uid, name, g, trackG: new THREE.Group(), trainG: new THREE.Group(), tr: new Train(), path: null, d: {}, key: '', carKey: '', cars: [], slot: -1, signKey: '' };
-  g.add(n.trackG, n.trainG);
+  const g = new THREE.Group(), n = { uid, name, g, d: {}, slot: -1, signKey: '', cs: [] };
+  n.cs[0] = coSlot(n, 0);
   n.lawn = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), toon(0xffffff, { map: R.tex.lawn }));
   n.lawn.rotation.x = -Math.PI / 2; n.lawn.position.y = 0.03; n.lawn.receiveShadow = true; g.add(n.lawn);
   n.hedge = new THREE.Group(); g.add(n.hedge);
@@ -2634,10 +2750,34 @@ function newNeighbour(uid, name) {
   R.scene.add(g);
   return n;
 }
+// one of a neighbour's coasters: its track, train and (for coaster 2) its own station
+function coSlot(n, gz) {
+  const c = { uid: n.uid, g: n.g, gz, trackG: new THREE.Group(), trainG: new THREE.Group(), tr: new Train(), path: null, tp: null, cars: [], key: '', carKey: '', d: n.d };
+  n.g.add(c.trackG, c.trainG);
+  if (gz) { c.st = R.station.clone(); c.st.position.z = gz * T; n.g.add(c.st); }
+  return c;
+}
+function setSlot(n, i, keys, fstr, tc, sc, pc, ti, tp, gz) {
+  const c = n.cs[i];
+  const key = keys.join(',') + '|' + fstr + '|' + tc + sc + '|' + JSON.stringify(tp);
+  if (key !== c.key) {
+    c.key = key;
+    const old = START; START = { gx: 0, gz, lv: 1, h: 0 };
+    const tb = buildTrack(['station', ...keys]), RC = { c: 'common', r: 'rare', e: 'epic', l: 'legendary' };
+    START = old;
+    buildTrackMeshes(tb, j => RC[fstr[j - 1]] ? { r: RC[fstr[j - 1]] } : null, { track: tc, sup: sc }, c.trackG);
+    c.path = null; c.tp = tp;
+    if (tb.closed) { const path = makePath(tb), t = testLap(path, tp); if (t.ok) c.path = path; }
+    c.tr = new Train(); c.tr.s = c.path ? c.path.stationLen - 0.6 : 0; c.tr.wait = 2 + Math.random() * 3;
+  }
+  const carKey = ti + '|' + tp.cars + '|' + pc;
+  if (carKey !== c.carKey) { c.carKey = carKey; c.cars = makeCars(c.trainG, ti, tp.cars, pc); }
+}
 function dropNeighbour(uid) {
   const n = NET.others.get(uid); if (!n) return;
-  if (GM.rideN === n) exitRide();
-  clearGroup(n.trackG); clearGroup(n.trainG); R.scene.remove(n.g); n.signT.dispose();
+  if (GM.rideN && GM.rideN.uid === uid) exitRide();
+  for (const c of n.cs) if (c) { clearGroup(c.trackG); clearGroup(c.trainG); }
+  R.scene.remove(n.g); n.signT.dispose();
   NET.others.delete(uid);
 }
 // put the neighbours' plots east, west and north of yours, and keep the trees off them
@@ -2674,17 +2814,13 @@ function netPark(uid, d) {
     for (const [x, z, w, dpt] of [[0, -E, E * 2, 1.6], [0, E, E * 2, 1.6], [-E, 0, 1.6, E * 2], [E, 0, 1.6, E * 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, dpt), hm); b.position.set(x, 0.7, z); n.hedge.add(b); }
     placeNeighbours();
   }
-  const key = keys.join(',') + '|' + fstr + '|' + tc + sc + '|' + JSON.stringify(tp);
-  if (key !== n.key) {
-    n.key = key;
-    const tb = buildTrack(['station', ...keys]), RC = { c: 'common', r: 'rare', e: 'epic', l: 'legendary' };
-    buildTrackMeshes(tb, i => RC[fstr[i - 1]] ? { r: RC[fstr[i - 1]] } : null, { track: tc, sup: sc }, n.trackG);
-    n.path = null; n.tp = tp;
-    if (tb.closed) { const path = makePath(tb), t = testLap(path, tp); if (t.ok) n.path = path; }
-    n.tr = new Train(); n.tr.s = n.path ? n.path.stationLen - 0.6 : 0; n.tr.wait = 2 + Math.random() * 3;
+  const t2 = String(d.t2 || ''), gz2 = clamp(d.gz2 | 0, -8, -3);
+  setSlot(n, 0, keys, fstr, tc, sc, pc, ti, tp, 0);
+  if (t2) {
+    if (!n.cs[1] || n.cs[1].gz !== gz2) { if (n.cs[1]) { clearGroup(n.cs[1].trackG); clearGroup(n.cs[1].trainG); n.g.remove(n.cs[1].st); } n.cs[1] = coSlot(n, gz2); }
+    setSlot(n, 1, t2.split(',').filter(k => PIECES[k] && !PIECES[k].station).slice(0, 300), String(d.f2 || ''), tc, sc, pc, ti, tp, gz2);
   }
-  const carKey = ti + '|' + tp.cars + '|' + pc;
-  if (carKey !== n.carKey) { n.carKey = carKey; n.cars = makeCars(n.trainG, ti, tp.cars, pc); }
+  for (const c of n.cs) if (c) c.d = n.d;
   if (!old.n || old.n !== d.n || old.cash !== d.cash || old.E !== d.E) drawSign(n);
 }
 function drawSign(n) {
@@ -2700,16 +2836,17 @@ function drawSign(n) {
 }
 // every frame: run their trains, place their cars
 function stepNeighbours(dt) {
-  for (const n of NET.others.values()) {
-    if (!n.path || !n.cars.length) { n.trainG.visible = false; continue; }
-    n.trainG.visible = true;
-    const tr = n.tr;
+  for (const n of NET.others.values()) for (const c of n.cs) {
+    if (!c) continue;
+    if (!c.path || !c.cars.length) { c.trainG.visible = false; continue; }
+    c.trainG.visible = true;
+    const tr = c.tr;
     if (tr.state === 'load') { tr.wait -= dt; if (tr.wait <= 0) { tr.state = 'run'; tr.lapT = 0; } }
     else {
       const k = Math.max(1, Math.ceil(dt * 120));
-      for (let i = 0; i < k; i++) { const r = stepTrain(tr, n.path, n.tp, dt / k); if (r) { tr.wait = 5; break; } }
+      for (let i = 0; i < k; i++) { const r = stepTrain(tr, c.path, c.tp, dt / k); if (r) { tr.wait = 5; break; } }
     }
-    placeCars(n.cars, tr, n.path, n.tp.gap);
+    placeCars(c.cars, tr, c.path, c.tp.gap);
   }
 }
 // ---- the live board (top right) and the Online panel
@@ -2725,11 +2862,12 @@ function updateNetBoard() {
   box.classList.remove('hidden');
 }
 $('#netBoard').addEventListener('click', e => { const b = e.target.closest('[data-ride]'); if (b) rideNeighbour(b.dataset.ride); });
-function rideNeighbour(uid) {
+function rideNeighbour(uid, k) {
   const n = NET.others.get(uid);
   if (!n) return;
-  if (!n.path) { toast(`${n.d.n || 'Their'} coaster isn't finished yet`); return; }
-  closeModal(); startRide(n);
+  const c = k !== undefined ? n.cs[k] : n.cs.find(x => x && x.path);
+  if (!c || !c.path) { toast(`${n.d.n || 'Their'} coaster isn't finished yet`); return; }
+  closeModal(); startRide(c);
 }
 function visitNeighbour(uid) {
   const n = NET.others.get(uid); if (!n) return;
@@ -2742,7 +2880,7 @@ PANELS.online = { title: '🌐 Online parks', col: '#19a3c3', render() {
   const card = r => `<div class="card"><h3>${r.me ? '⭐ You: ' : '🎢 '}${esc(String(r.d.n || (r.o && r.o.name) || 'Neighbour'))}</h3>
     <div class="statgrid" style="margin:2px 0"><div class="stat"><small>Cash</small><b>${money(r.d.cash || 0)}</b></div><div class="stat"><small>Excitement</small><b>⭐ ${(r.d.E || 0).toFixed(2)}</b></div>
     <div class="stat"><small>Best ever</small><b>⭐ ${(r.d.best || 0).toFixed(2)}</b></div><div class="stat"><small>Rebirths</small><b>🔁 ${r.d.reb || 0}</b></div><div class="stat"><small>Park level</small><b>${r.d.lvl || 1}</b></div><div class="stat"><small>Riders</small><b>${fmt(r.d.riders || 0)}</b></div></div>
-    ${r.me ? '' : `<div class="row"><button class="btn b" data-act="netVisit" data-arg="${r.o.uid}">👀 Visit</button><button class="btn o" data-act="netRide" data-arg="${r.o.uid}" ${r.o.path ? '' : 'disabled'}>🎢 Ride it</button>${r.o.path ? '' : '<span class="lv">Coaster not finished</span>'}</div>`}</div>`;
+    ${r.me ? '' : `<div class="row"><button class="btn b" data-act="netVisit" data-arg="${r.o.uid}">👀 Visit</button>${r.o.cs.map((c, k) => c ? `<button class="btn o" data-act="netRide" data-arg="${r.o.uid}|${k}" ${c.path ? '' : 'disabled'}>🎢 Ride${r.o.cs[1] ? ' ' + (k + 1) : ''}</button>` : '').join('')}${r.o.cs.some(c => c && c.path) ? '' : '<span class="lv">Not finished yet</span>'}</div>`}</div>`;
   return `<p style="margin:0 0 8px">Up to 4 parks share a room. Their parks appear next door: visit them, ride their coasters and see how rich they are. Everyone keeps their own money.</p>
     ${NET.on ? `<div class="row" style="margin-bottom:8px"><b>${NET.room ? (NET.private ? '🔒 Private room' : '🌍 Public room') + ' · code <span style="font-family:var(--big);font-size:20px;letter-spacing:2px">' + NET.code + '</span>' : 'Connecting…'}</b><span class="sp"></span><button class="btn k" data-act="netOff">Go offline</button></div>
     <div class="grid">${rows.map(card).join('')}</div>
@@ -2754,7 +2892,7 @@ PANELS.online = { title: '🌐 Online parks', col: '#19a3c3', render() {
 } };
 Object.assign(ACTS, {
   netVisit(uid) { visitNeighbour(uid); },
-  netRide(uid) { rideNeighbour(uid); },
+  netRide(arg) { const [uid, k] = arg.split('|'); rideNeighbour(uid, +k); },
   netOff() { setOnline(false); },
   netOn() { setOnline(true); },
   netQuick() { netJoin('quick'); },
@@ -2764,10 +2902,12 @@ Object.assign(ACTS, {
 });
 // ==== MAIN: boot, input, loop, test hook
 initRender();
-S = loadSave() || newSave();
+S = loadSave() || newSave(); bindSave();
+makeCo(0, 0); if (S.co2) makeCo(1, S.co2gz);
+use(0);
 makePieceRow();
 buildPlot(landL());
-rebuild();
+for (const c of coOn()) withCo(c.i, rebuild);
 setSound(AU.on);
 updateHUD();
 
@@ -2799,7 +2939,7 @@ $('#bUndo').onclick = undoPiece; $('#bFinish').onclick = finishTrack; $('#bClear
 $('#bPlay').onclick = () => {
   auInit(); $('#title').classList.add('hidden'); GM.started = true; SFX.level();
   const away = (Date.now() - S.t) / 1000, g = offlineGain(away, 0.5);
-  if (g > 0) toast(`🌙 While you were away your coaster earned ${money(g)}!`, 'lvl', 6000);
+  if (g > 0) toast(`🌙 While you were away your coaster${S.co2 && S.co[1].open ? "s" : ""} earned ${money(g)}!`, 'lvl', 6000);
   if (dailyReady() && S.tut >= 5) setTimeout(() => openModal('daily'), 600);
   setTimeout(camTip, 1500);
   if (NET.on) setTimeout(() => netJoin('quick'), 800);
@@ -2923,11 +3063,14 @@ function tapAt(x, y) {
   if (best && best.g) { openGift(best.g); return; }
   if (GM.equip) {
     let bp = null, bd2 = 70;
-    for (const ps of famPieces(GM.equip.fam)) for (let i = 0; i < ps.pos.length; i += 4) { const s = project(ps.pos[i]); if (s) { const d = Math.hypot(s[0] - x, s[1] - y); if (d < bd2) { bd2 = d; bp = ps; } } }
-    if (bp) { const f = GM.equip; equipOn(f, bp.i); endEquip(); SFX.place(); toast(`✨ ${findName(f)} fitted!`); fxText(bp.pos[bp.pos.length >> 1], '✨', 't', 1.2); }
+    for (const o of famPieces(GM.equip.fam)) for (let i = 0; i < o.ps.pos.length; i += 4) { const s = project(o.ps.pos[i]); if (s) { const d = Math.hypot(s[0] - x, s[1] - y); if (d < bd2) { bd2 = d; bp = o; } } }
+    if (bp) { const f = GM.equip; equipOn(f, bp.c, bp.ps.i); endEquip(); SFX.place(); toast(`✨ ${findName(f)} fitted!`); fxText(bp.ps.pos[bp.ps.pos.length >> 1], '✨', 't', 1.2); }
     return;
   }
-  if (!B.on && CAM.mode !== 'ride') { const s = project(V3(12, 3, 1)); if (s && Math.hypot(s[0] - x, s[1] - y) < 90) { if (GM.tb.closed) openModal('ride'); else enterBuild(); } }
+  if (!B.on && CAM.mode !== 'ride') for (const c of coOn()) {   // tap a station: that coaster's panel
+    const s = project(V3(12, 3, c.dz + 1));
+    if (s && Math.hypot(s[0] - x, s[1] - y) < 90) { selectCo(c.i, false); if (GM.tb.closed) openModal('ride'); else enterBuild(); break; }
+  }
 }
 // ---- keys
 const KEYS = new Set();
@@ -2957,12 +3100,14 @@ function keyCam(dt) {
 
 // ---- simulation step
 function simulate(dt) {
-  if (S.open && GM.rate) {
-    GM.guestAcc += guestRate() / 60 * dt;
-    while (GM.guestAcc >= 1) { GM.guestAcc -= 1; guestArrives(); }
-  }
-  simRide(dt);
-  stepGuests(dt);
+  for (const c of coOn()) withCo(c.i, () => {
+    if (S.open && GM.rate) {
+      GM.guestAcc += guestRate() / 60 * dt;
+      while (GM.guestAcc >= 1) { GM.guestAcc -= 1; guestArrives(); }
+    }
+    simRide(dt);
+    stepGuests(dt);
+  });
   for (let i = GM.coins.length - 1; i >= 0; i--) {
     const c = GM.coins[i]; c.t += dt;
     if (c.fly) { c.fly += dt * 2.2; if (c.fly >= 1) GM.coins.splice(i, 1); continue; }
@@ -2980,25 +3125,28 @@ function frame(now) {
   if (GM.started) simulate(dt);
   keyCam(dt);
   const tp = trainP(), tr = GM.tr;
-  placeTrain(tr, GM.path, tp.gap);
+  for (const c of coOn()) withCo(c.i, () => placeTrain(GM.tr, GM.path, tp.gap));
   if (GM.started) stepNeighbours(dt);
   // the train the camera rides: yours, or a neighbour's
   const RN = GM.riding && GM.rideN && NET.others.has(GM.rideN.uid) ? GM.rideN : null;
   if (GM.riding && GM.rideN && !RN) exitRide();
-  const rt = RN ? { tr: RN.tr, path: RN.path, gap: RN.tp.gap, cars: RN.cars, off: RN.g.position } : { tr, path: GM.path, gap: tp.gap, cars: R.cars, off: null };
+  const RC = CO[GM.riding && !RN ? GM.rideC : SEL] || CO[0];
+  const rt = RN ? { tr: RN.tr, path: RN.path, gap: RN.tp.gap, cars: RN.cars, off: RN.g.position } : { tr: RC.tr, path: RC.path, gap: tp.gap, cars: RC.cars, off: null };
   if (R.povCars && R.povCars !== rt.cars) povHide(R.povCars, false);
   R.povCars = CAM.mode === 'ride' ? rt.cars : null; if (R.povCars) povHide(R.povCars, true);
   updateCamera(dt, rt.tr, rt.path, rt.gap, rt.cars, rt.off);
   drawGuests(GM.guests);
-  let cheer = 0;
-  if (GM.path && tr.state === 'run') { const g = gAt(GM.path, tr.s, tr.v); cheer = clamp((Math.abs(tr.v) - 10) / 10, 0, 1) + (g[0] < 0.4 ? 0.8 : 0); }
-  drawRiders(tr, clamp(cheer, 0, 1));
+  drawRiders(coOn().map(c => {
+    let cheer = 0;
+    if (c.path && c.tr.state === 'run') { const g = gAt(c.path, c.tr.s, c.tr.v); cheer = clamp((Math.abs(c.tr.v) - 10) / 10, 0, 1) + (g[0] < 0.4 ? 0.8 : 0); }
+    return [c.tr, c.cars, clamp(cheer, 0, 1)];
+  }));
   drawCoins(GM.coins);
   for (const g of GM.gifts) { g.m.rotation.y += dt; g.m.position.y = 0.05 + Math.abs(Math.sin(R.t * 3 + g.t)) * 0.4; }
   if (R.arrow && R.arrow.visible) { R.arrow.position.copy(R.arrow.userData.base); R.arrow.position.y += Math.sin(R.t * 4) * 0.5; }
   if (R.ghost) R.ghost.material.opacity = 0.62 + Math.sin(R.t * 6) * 0.18;
   if (R.hl) R.hl.material.opacity = 0.3 + Math.sin(R.t * 7) * 0.25;
-  for (const s of R.sparks || []) s.material.opacity = 0.55 + Math.sin(R.t * 5 + s.id) * 0.4;
+  for (const c of coOn()) for (const s of c.trackG.userData.sparks || []) s.material.opacity = 0.55 + Math.sin(R.t * 5 + s.id) * 0.4;
   R.tex.chain.offset.y -= dt * tp.chainV / 0.7;
   updateFX(dt); updateBursts(dt);
   const pad = $('#camPad'), bb = $('#buildBar');
@@ -3029,7 +3177,7 @@ updateTut(0);
 
 // ---- test hook (a game that used it doesn't send high scores)
 const LW_HOOK = {
-  get S() { return S; }, GM, R, CAM, PIECES, START, NET, netPark, netMembers, rideNeighbour,
+  get S() { return S; }, GM, R, CAM, PIECES, get START() { return START; }, NET, netPark, netMembers, rideNeighbour, CO, selectCo, unlockCo2, use, withCo,
   build(k) { selectPiece(k); if (B.sel === k) selectPiece(k); return GM.tb.closed; },
   place(k) { placePiece(k); return GM.tb.end; },
   finish() { const r = autoRoute(trackList(), landL()); if (r) { for (const k of r) S.track.push({ k }); rebuild(); } return r; },

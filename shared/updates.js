@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-11 10:56', kind: 'update', title: 'A second coaster', notes: [
+    'Unlock a second coaster from park level 3 for $25,000 (Upgrades, or the \u2795 tab above the ride card). It gets its own station next to the first.',
+    'Build or rebuild one while the other stays open and earning. Tap 1 or 2 above the ride card (or tap a station) to switch.',
+    'Each coaster has its own price, queue and train; your cars, paint, finds and upgrades work on both. Fit finds on either coaster.',
+    'Friends online see both your coasters and can ride either one.',
+  ] },
   { game: 'loopwright', when: '2026-12-11 10:29', kind: 'update', title: 'Online parks, click-together track, free camera', notes: [
     'Online parks: up to 4 players share a room. Their parks appear next door, you can ride their coasters, and a board shows everyone\u2019s cash and excitement. Private rooms with a 4-letter code for family and friends.',
     'Joining up is easy now: when you\u2019re close to the station the way back glows gold, and one tap clicks it all together.',
