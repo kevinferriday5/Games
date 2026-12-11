@@ -418,7 +418,15 @@ const Fig = (() => {
     rise: { dur: .9, f(j, t, k) { ANIMS.down.f(j, t); const a = ease(k); ['knL', 'knR', 'lgL', 'lgR', 'spine', 'chest', 'head', 'shL', 'shR'].forEach(n => { j[n].rotation.x *= 1 - a; j[n].rotation.z *= 1 - a; }); j.hips.position.y = lerp(j.hips.userData.y0 * .22, j.hips.userData.y0, a); } },
   };
   const JOINTS = ['hips', 'spine', 'chest', 'neck', 'head', 'shL', 'elL', 'haL', 'shR', 'elR', 'haR', 'lgL', 'knL', 'ftL', 'lgR', 'knR', 'ftR'];
-  function rest(j) { JOINTS.forEach(n => { if (!j[n]) return; j[n].rotation.x = 0; j[n].rotation.y = 0; if (n !== 'shL' && n !== 'shR') j[n].rotation.z = 0; }); j.shL.rotation.z = .08; j.shR.rotation.z = -.08; j.hips.position.x = 0; if (j.hips.userData.y0 == null) j.hips.userData.y0 = j.hips.position.y; j.hips.position.y = j.hips.userData.y0; }
+  // every joint goes back to the pose it was built in, then the animation bends it
+  function rest(j) {
+    for (const k in j) {
+      const o = j[k]; if (!o || !o.isObject3D) continue;
+      const b = o.userData.b0 || (o.userData.b0 = { r: o.rotation.clone(), p: o.position.clone(), s: o.scale.clone() });
+      o.rotation.copy(b.r); o.position.copy(b.p); o.scale.copy(b.s);
+      if (k === 'hips' && o.userData.y0 == null) o.userData.y0 = b.p.y;
+    }
+  }
   // play a one-shot (resolves at the 'hit' moment and again at the end) or switch the looping pose
   // hold a different weapon for a moment (the bow from the back for a shot); returns a function that puts it back
   function swapTo(rig, id) {
@@ -430,7 +438,7 @@ const Fig = (() => {
     return () => { w.parent && w.parent.remove(w); hidden.forEach(c => c.visible = true); if (j.stowedBow) j.stowedBow.visible = true; };
   }
   function play(rig, name, o = {}) {
-    const A = rig.userData.anim, def = ANIMS[name] || ANIMS.idle;
+    const AN = rig.userData.anims || ANIMS, A = rig.userData.anim, def = AN[name] || AN.idle || ANIMS.idle;
     if (A.restore) { A.restore(); A.restore = null; }
     const g = rig.userData.gear || {};
     const want = o.weapon || (name === 'shoot' && g.bow && !(g.main && /bow/.test(g.main)) ? g.bow : null);
@@ -442,15 +450,15 @@ const Fig = (() => {
     return o.waitEnd ? end : hit;
   }
   function update(rig, dt) {
-    const A = rig.userData.anim, j = rig.userData.j;
+    const A = rig.userData.anim, j = rig.userData.j, AN = rig.userData.anims || ANIMS;
     rest(j);
     A.t += dt;
     if (A.once) {
       const O = A.once; O.t += dt; const k = clamp(O.t / O.dur, 0, 1);
-      ANIMS[O.name].f(j, O.t, k);
+      (AN[O.name] || ANIMS.hit).f(j, O.t, k);
       if (!O.hitDone && k >= O.hitAt) { O.hitDone = true; O.hitRes(); }
       if (k >= 1) { if (!O.hitDone) O.hitRes(); O.endRes(); A.once = null; A.name = O.then; A.t = 0; if (A.restore) { A.restore(); A.restore = null; } }
-    } else (ANIMS[A.name] || ANIMS.idle).f(j, A.t);
+    } else (AN[A.name] || AN.idle).f(j, A.t);
   }
 
   async function hero(c, look) {

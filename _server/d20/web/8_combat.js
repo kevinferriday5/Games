@@ -1,7 +1,8 @@
 
 // =====================================================================================================  COMBAT UI
 const Combat = (() => {
-  let on = false, st = null, C = null, cv = null, vis = {}, mode = null, sel = null, hover = null, faces = {}, busy = false, lastTurn = null;
+  let on = false, st = null, C = null, cv = null, vis = {}, mode = null, sel = null, hover = null, faces = {}, busy = false, lastTurn = null, use3d = false;
+  const want3d = () => { try { return localStorage.getItem('d20-view') !== '2d'; } catch (e) { return true; } };
   const TERR = { forest: ['#3d5a2c', '#33502a'], interior: ['#6b4a2c', '#5e4026'], camp: ['#6b5a3a', '#5e4f32'], river: ['#4f6a3a', '#45603a'], ruin: ['#7a7468', '#6e685c'], marsh: ['#3f4f3a', '#364633'], chapel: ['#6e6a60', '#625e55'], road: ['#7a6a4a', '#6e5f42'], cave: ['#3a332c', '#322c26'], village: ['#5f7f3f', '#577537'], open: ['#5f7f3f', '#577537'] };
   function enter(state, instant) {
     st = state; C = state.combat;
@@ -9,7 +10,7 @@ const Combat = (() => {
       on = true;
       $('#art').classList.add('hidden'); $('#story').classList.add('hidden');
       const box = document.createElement('div'); box.className = 'battle'; box.id = 'battle';
-      box.innerHTML = `<div class="initbar" id="initbar"></div><div class="gridwrap" id="gridwrap"><canvas id="gridcv"></canvas></div><div class="cmsg" id="cmsg"></div><div class="actbar" id="actbar"></div>`;
+      box.innerHTML = `<div class="initbar" id="initbar"></div><div class="gridwrap" id="gridwrap"><canvas id="gridcv"></canvas><div class="camtools" id="camtools"><button data-cam="l" title="Turn left">⟲</button><button data-cam="r" title="Turn right">⟳</button><button data-cam="in" title="Closer">＋</button><button data-cam="out" title="Further">－</button><button data-cam="c" title="Back to the whole field">⌖</button><button data-cam="v" title="Switch between 3D and flat">${want3d() ? '2D' : '3D'}</button></div></div><div class="cmsg" id="cmsg"></div><div class="actbar" id="actbar"></div>`;
       $('#center').insertBefore(box, $('#bottom'));
       cv = $('#gridcv');
       cv.addEventListener('pointerdown', onTap);
@@ -18,7 +19,9 @@ const Combat = (() => {
       vis = {};
       document.body.classList.add('incombat');
       sfx('hit');
-    }
+      $$('#camtools [data-cam]').forEach(b => b.onclick = () => camTool(b.dataset.cam));
+      if (want3d()) mount3d();
+    } else if (use3d) Battle3D.sync(C, st);
     for (const u of C.units) {
       if (!vis[u.id] || !vis[u.id].moving) vis[u.id] = Object.assign(vis[u.id] || {}, { x: u.x, y: u.y });
       if (!faces[u.id]) { const c = canvas(96); if (u.pc) { const p = st.party.find(x => x.id === u.pc); heroFace(c, p || u); } else monsterIcon(c.getContext('2d'), 96, u.mid, u.type); faces[u.id] = c; }
@@ -27,9 +30,29 @@ const Combat = (() => {
     renderBars(); draw();
     if (!instant) autoPrompts();
   }
+  async function mount3d() {
+    const ok = await Battle3D.mount($('#gridwrap'), C, st).catch(e => { console.error(e); return false; });
+    if (!ok || !on) { if (ok) Battle3D.unmount(); return; }
+    use3d = true; cv.style.display = 'none';
+    Battle3D.onTap = (p, e) => tapCell(p, e);
+    Battle3D.onHover = p => { if (!p && !hover) return; if (p && hover && p[0] === hover[0] && p[1] === hover[1]) return; hover = p; draw(); };
+    Battle3D.setTurn(C.turn); draw();
+  }
+  function camTool(k) {
+    if (k === 'v') {
+      const to3 = !use3d; try { localStorage.setItem('d20-view', to3 ? '3d' : '2d'); } catch (e) { }
+      $('#camtools [data-cam="v"]').textContent = to3 ? '2D' : '3D';
+      if (to3) mount3d(); else { use3d = false; Battle3D.unmount(); cv.style.display = ''; draw(); }
+      return;
+    }
+    if (!use3d) return;
+    if (k === 'l') Battle3D.turnBy(-Math.PI / 4); if (k === 'r') Battle3D.turnBy(Math.PI / 4);
+    if (k === 'in') Battle3D.zoomBy(.85); if (k === 'out') Battle3D.zoomBy(1.18); if (k === 'c') Battle3D.recenter();
+  }
   function leave() {
     if (!on) return;
-    on = false; st = null; C = null; mode = null; faces = {}; vis = {};
+    if (use3d) { Battle3D.unmount(); use3d = false; }
+    on = false; st = null; C = null; mode = null; faces = {}; vis = {}; initDone = {}; initWait = {};
     document.body.classList.remove('incombat');
     const b = $('#battle'); if (b) b.remove();
     $('#art').classList.remove('hidden'); $('#story').classList.remove('hidden');
@@ -73,6 +96,18 @@ const Combat = (() => {
   // ---- drawing
   function draw() {
     if (!on || !cv) return;
+    if (use3d) {
+      const me = cur(), H = { reach: [], targets: [], area: [], point: null, hover: null };
+      if (myTurn() && !busy && me) {
+        if (!mode || mode.k === 'move') H.reach = reach(me);
+        if (mode && mode.targets) H.targets = mode.targets.map(t => ({ id: t.id, ally: !!mode.ally }));
+        if (mode && mode.area && hover) H.area = area(me, mode.area.shape, mode.area.size, hover);
+        else if (mode && mode.point && hover) H.point = hover;
+        H.hover = hover;
+      }
+      Battle3D.highlights(H);
+      return;
+    }
     L = layout(); if (!L) return;
     const x = cv.getContext('2d'), { cs, ox, oy } = L, g = C.grid, col = TERR[g.terrain] || TERR.open;
     x.fillStyle = '#1a120a'; x.fillRect(0, 0, cv.width, cv.height);
@@ -127,7 +162,8 @@ const Combat = (() => {
     }
   }
   let flash = null;
-  function pop(u, text, color) {
+  function pop(u, text, color, big) {
+    if (use3d) return Battle3D.pop(u, text, color, big);
     if (!L) return;
     const v = vis[u] || unit(u); if (!v) return;
     const r = cv.getBoundingClientRect(), wr = $('#gridwrap').getBoundingClientRect();
@@ -145,7 +181,7 @@ const Combat = (() => {
     const bar = $('#actbar');
     const me = cur();
     if (C.phase === 'init') {
-      const need = C.units.filter(u => mine(u) && u.init == null);
+      const need = C.units.filter(u => mine(u) && u.init == null && !initDone[u.pc]);
       bar.innerHTML = `<span class="eco">Round 0: roll initiative!</span>${need.map(u => `<button class="btn gold" data-init="${u.pc}">🎲 ${esc(u.name)}</button>`).join('')}${C.trivial ? '<button class="btn ghost" id="autores" title="An easy fight: play it out at once">⚡ Auto-resolve</button>' : ''}${need.length ? '' : '<span class="eco">Waiting for the others…</span>'}`;
       $$('[data-init]', bar).forEach(b => b.onclick = () => rollInit(b.dataset.init));
       if ($('#autores')) $('#autores').onclick = () => act('auto-resolve', {});
@@ -268,8 +304,9 @@ const Combat = (() => {
     'lesser-restoration': { range: 5, ally: true }, 'spiritual-weapon': { range: 60 }, 'scorching-ray': { range: 120, n: 3 }, shatter: { area: { shape: 'sphere', size: 10 } }, 'acid-arrow': { range: 90 },
     'misty-step': { point: true }, blur: { self: true }, invisibility: { range: 5, ally: true }, 'blindness-deafness': { range: 120 }, web: { area: { shape: 'sphere', size: 10 } },
   };
-  async function onTap(e) {
-    const p = cell(e); if (!p || !myTurn() || busy) return;
+  async function onTap(e) { return tapCell(cell(e), e); }
+  async function tapCell(p, e) {
+    if (!p || !myTurn() || busy) return;
     const me = cur();
     const u = occ(p[0], p[1]);
     if (mode && mode.targets && u && mode.targets.some(t => t.id === u.id)) {
@@ -307,7 +344,8 @@ const Combat = (() => {
     else sfx('spell');
     act('cast', { spell: m.spell, slot: m.slot, targets, point }, x.fx === 'attack');
   }
-  async function rollInit(cid) { await Dice.prompt('Roll initiative!', [20]); act('init', { cid }, true); }
+  let initWait = {}, initDone = {};
+  async function rollInit(cid) { const iu = C && C.units.find(x => x.pc === cid); if (initWait[cid] || initDone[cid] || !iu || iu.init != null) return; initWait[cid] = true; $$('[data-init="' + cid + '"]').forEach(b => b.disabled = true); try { await Dice.prompt('Roll initiative!', [20], diceFor(cid)); initDone[cid] = true; await act('init', { cid }, true); } finally { initWait[cid] = false; } }
   async function needRoll() { const n = C.need; await Dice.prompt(n.kind === 'death' ? 'Death saving throw' : `${n.label}: ${S.srd.abil_name[n.abil]} save`, [20]); act('roll', {}, true); }
   async function act(a, data, tapped) {
     busy = true; draw();
@@ -317,9 +355,11 @@ const Combat = (() => {
     renderBars(); draw();
   }
   function autoPrompts() { }
+  function flyBonus(u, v, label) { if (u && u.pc && window.SheetDock) SheetDock.fly(u.pc, 'atk', sgn(v), label); }
   // ---- events from the server, animated in order
   async function move(id, path, tele) {
     const v = vis[id] || (vis[id] = {}); v.moving = true;
+    if (use3d) { await Battle3D.walk(id, path, tele); const end = path[path.length - 1]; v.x = end[0]; v.y = end[1]; v.moving = false; draw(); return; }
     if (tele) { sfx('spell'); v.x = path[path.length - 1][0]; v.y = path[path.length - 1][1]; draw(); await sleep(250); v.moving = false; return; }
     for (let i = 1; i < path.length; i++) {
       const [x0, y0] = path[i - 1], [x1, y1] = path[i];
@@ -333,36 +373,64 @@ const Combat = (() => {
     const u = e.u ? unit(e.u) : null, nm = u ? u.name : '';
     switch (e.t) {
       case 'c_init_foes': msg(e.rolls.map(r => `${esc(r.name)} ${r.total}`).join(' · ')); return;
-      case 'c_init': { await Dice.d20(e, `${e.name}: initiative`, `${e.d20.v} ${sgn(e.mod)} = <b>${e.total}</b>`, { quick: true, small: true }); msg(`🎲 ${esc(e.name)} initiative ${e.total}`); return; }
+      case 'c_init': { const iu = C.units.find(x => x.name === e.name && x.pc); await Dice.d20(e, `${e.name}: initiative`, `🎲 ${e.d20.v} ${sgn(e.mod)} DEX = <b>${e.total}</b>`, { quick: true, small: true, color: iu ? diceFor(iu.pc) : 'd20' }); msg(`🎲 ${esc(e.name)} initiative ${e.total}`); return; }
       case 'c_order': banner('Round 1'); return;
       case 'c_round': msg(`<b>— Round ${e.round} —</b>`); return;
-      case 'c_turn': { if (u) { const was = C.turn; C.turn = e.u; renderBars(); draw(); if (mine(u)) { sfx('turn'); banner('Your turn: ' + u.name.split(' ')[0]); await sleep(Q.fast ? 200 : 700); } else await sleep(Q.fast ? 60 : 220); } return; }
+      case 'c_turn': { if (u) { const was = C.turn; C.turn = e.u; renderBars(); draw(); if (use3d) Battle3D.setTurn(e.u); if (mine(u)) { sfx('turn'); banner('Your turn: ' + u.name.split(' ')[0]); await sleep(Q.fast ? 200 : 700); } else await sleep(Q.fast ? 60 : 220); } return; }
       case 'c_move': await move(e.u, e.path, e.teleport); if (e.push) pop(e.u, 'pushed!', '#fff'); return;
       case 'c_attack': {
-        const t = unit(e.target), self = mine(u);
-        const res = `${e.d20.v} ${sgn(e.mod)}${(e.extra || []).map(x => ' ' + sgn(x.roll.total)).join('')} = <b>${e.total}</b> vs AC ${e.ac}: <span class="${e.hit ? 'ok' : 'no'}">${e.crit ? 'CRITICAL HIT!' : e.hit ? 'HIT' : 'MISS'}</span>`;
-        await Dice.d20(e, `${nm} → ${t ? t.name : ''}: ${e.weapon}${e.adv > 0 ? ' (adv)' : e.adv < 0 ? ' (dis)' : ''}`, res, { quick: !self, color: u && u.side === 'foe' ? 'mon' : 'd20', small: true, quiet: !self && !e.crit, hold: 700 });
-        if (e.hit) { sfx('hit'); if (e.dmg && e.dmg.length) await Dice.damage({ dice: e.dmg.flatMap(r => r.roll.dice || []) }, `${e.weapon} damage${e.dmg.length > 1 ? ' (' + e.dmg.map(r => r.name).join(' + ') + ')' : ''}`, '', 'dmg', { quick: true, quiet: true, hold: 500 }); }
-        else { sfx('miss'); pop(e.target, 'miss', '#ddd'); }
-        msg(`${e.spell ? '✨' : '⚔'} ${esc(nm)} → ${esc(t ? t.name : '')}: ${e.weapon} ${e.total} vs AC ${e.ac} ${e.crit ? '<b class="ok">CRIT!</b>' : e.hit ? '<span class="ok">hit</span>' : '<span class="no">miss</span>'}${e.why && e.why.length ? ' <i class="tiny">(' + esc(e.why.join(', ')) + ')</i>' : ''}`);
+        const t = unit(e.target), self = mine(u), hero = u && u.pc;
+        const kind = e.spell ? 'spell' : e.ranged ? (e.thrown ? 'thrown' : 'ranged') : 'melee';
+        const col = use3d ? Battle3D.elementOf(e.dtype, (e.spell && C.lastSpell) || '') : '';
+        const anim = use3d ? Battle3D.attack(e.u, e.target, kind, { wid: e.wid, col }) : null;
+        const parts = (e.parts || [{ n: hero ? 'bonus' : 'attack', v: e.mod }]).filter(p => p.v);
+        const extra = (e.extra || []).map(x => ` <span class="rb">${sgn(x.roll.total)} ${esc(x.name)}</span>`).join('');
+        const verdict = e.crit ? '<span class="ok big">CRITICAL HIT!</span>' : e.d20.v === 1 ? '<span class="no big">FUMBLE!</span>' : e.hit ? '<span class="ok big">HIT</span>' : '<span class="no big">MISS</span>';
+        const res = `<span class="rd">🎲 ${e.d20.v}</span> ${parts.map(p => `<span class="rb">${sgn(p.v)} ${esc(p.n)}</span>`).join('')}${extra} = <b class="rt">${e.total}</b> vs AC ${e.ac} ${verdict}`;
+        flyBonus(u, parts.reduce((a, p) => a + p.v, 0), e.weapon);
+        await Promise.all([Dice.d20(e, `${esc(nm)} → ${esc(t ? t.name : '')}: ${esc(e.weapon)}${e.adv > 0 ? ' <span class="ok">▲ adv</span>' : e.adv < 0 ? ' <span class="no">▼ dis</span>' : ''}`, res, { quick: !self, color: hero ? diceFor(u.pc) : 'mon', small: true, quiet: !self && !e.crit, hold: 900 }), anim]);
+        if (e.hit) {
+          sfx('hit');
+          if (use3d) { Battle3D.react(e.target, 'hit', { crit: e.crit, col: col || '#ffe8a0' }); C.lastHit = { id: e.target, at: performance.now() }; }
+          if (e.crit) { use3d ? Battle3D.banner('CRITICAL HIT!', 'crit') : banner('CRITICAL HIT!'); }
+          if (e.dmg && e.dmg.length) {
+            const total = e.dmg.reduce((a, r) => a + r.roll.total + (r.mod || 0), 0);
+            const txt = e.dmg.map(r => `<span class="rb">${esc(r.name)}: ${(r.roll.dice || []).map(d => `<span class="rd small">${d.v}</span>`).join('')}${r.mod ? ' ' + sgn(r.mod) : ''}</span>`).join(' + ') + ` = <b class="rt">${Math.max(1, total)}</b> ${esc(e.dtype || '')}${e.crit ? ' <span class="ok">(dice doubled)</span>' : ''}`;
+            await Dice.damage({ dice: e.dmg.flatMap(r => r.roll.dice || []) }, `💥 ${esc(e.weapon)} damage`, txt, hero ? diceFor(u.pc) : 'dmg', { quick: true, quiet: true, hold: 900 });
+          }
+        } else {
+          sfx('miss'); pop(e.target, e.d20.v === 1 ? 'fumble!' : 'miss', '#ddd');
+          if (use3d) Battle3D.react(e.target, 'miss');
+        }
+        msg(`${e.spell ? '✨' : '⚔'} ${esc(nm)} → ${esc(t ? t.name : '')}: ${esc(e.weapon)} <b>${e.total}</b> <span class="tiny">(🎲${e.d20.v} ${parts.map(p => sgn(p.v) + ' ' + esc(p.n)).join(' ')})</span> vs AC ${e.ac} ${e.crit ? '<b class="ok">CRIT!</b>' : e.hit ? '<span class="ok">hit</span>' : '<span class="no">miss</span>'}${e.why && e.why.length ? ' <i class="tiny">(' + esc(e.why.join(', ')) + ')</i>' : ''}`);
         return; }
       case 'c_dmg': { const t = unit(e.u); if (t) { if (t.pc) { t.hp = e.hp; } else { t.bar = e.status === 'unhurt' ? 1 : e.status === 'hurt' ? .7 : e.status === 'bloodied' ? .4 : e.status === 'near death' ? .15 : 0; } }
-        pop(e.u, e.amount ? '-' + e.amount : '0', e.crit ? '#ffd77a' : '#ff6a5a'); draw();
+        pop(e.u, e.amount ? '-' + e.amount : '0', e.crit ? '#ffd77a' : '#ff6a5a', e.crit || e.amount >= 10); draw();
+        if (use3d && e.amount && !(C.lastHit && C.lastHit.id === e.u && performance.now() - C.lastHit.at < 2500)) Battle3D.react(e.u, 'hit', { col: '#ffb070' });
         msg(`💥 ${esc(t ? t.name : '')} takes ${e.amount}${e.status ? ' (' + e.status + ')' : e.hp != null ? ' (HP ' + e.hp + '/' + e.max + ')' : ''}${e.down ? ' <b>DOWN!</b>' : ''}`);
         await sleep(Q.fast ? 80 : 350); return; }
-      case 'c_heal': { const t = unit(e.u); if (t && e.hp != null) t.hp = e.hp; sfx('heal'); if (e.roll && e.roll.dice && e.roll.dice.length) await Dice.damage(e.roll, e.label || 'Healing', `+${e.amount}`, 'heal', { quick: true, quiet: true, hold: 500 }); pop(e.u, '+' + e.amount + (e.temp ? ' temp' : ''), '#7fe07a'); draw(); msg(`💚 ${esc(t ? t.name : '')} ${e.label ? '(' + esc(e.label) + ') ' : ''}+${e.amount}`); return; }
-      case 'c_save': case 'c_check': { const t = unit(e.u); const self = mine(t); await Dice.d20(e, `${t ? t.name : ''}: ${e.label}`, `${e.total} vs DC ${e.dc}: <span class="${e.success ? 'ok' : 'no'}">${e.success ? 'SUCCESS' : 'FAIL'}</span>`, { quick: true, color: t && t.side === 'foe' ? 'mon' : 'd20b', small: true, quiet: !self, hold: 500 }); msg(`🎲 ${esc(t ? t.name : '')} ${esc(e.label)}: ${e.total} vs ${e.dc} ${e.success ? '<span class="ok">✓</span>' : '<span class="no">✗</span>'}`); return; }
+      case 'c_heal': { const t = unit(e.u); if (t && e.hp != null) t.hp = e.hp; sfx('heal'); if (use3d) Battle3D.react(e.u, 'heal'); if (e.roll && e.roll.dice && e.roll.dice.length) await Dice.damage(e.roll, e.label || 'Healing', `+${e.amount}`, 'heal', { quick: true, quiet: true, hold: 500 }); pop(e.u, '+' + e.amount + (e.temp ? ' temp' : ''), '#7fe07a'); draw(); msg(`💚 ${esc(t ? t.name : '')} ${e.label ? '(' + esc(e.label) + ') ' : ''}+${e.amount}`); return; }
+      case 'c_save': case 'c_check': { const t = unit(e.u); const self = mine(t); await Dice.d20(e, `${t ? t.name : ''}: ${e.label}`, `${e.total} vs DC ${e.dc}: <span class="${e.success ? 'ok' : 'no'}">${e.success ? 'SUCCESS' : 'FAIL'}</span>`, { quick: true, color: t && t.side === 'foe' ? 'mon' : t && t.pc ? diceFor(t.pc) : 'd20b', small: true, quiet: !self, hold: 500 }); msg(`🎲 ${esc(t ? t.name : '')} ${esc(e.label)}: ${e.total} vs ${e.dc} ${e.success ? '<span class="ok">✓</span>' : '<span class="no">✗</span>'}`); return; }
       case 'c_roll': { await Dice.damage(e.roll, `${nm ? nm + ': ' : ''}${e.label}`, `<b>${e.roll.total}</b>`, 'dmg', { quick: true, quiet: true, hold: 500 }); msg(`🎲 ${esc(e.label)}: ${e.roll.total}`); return; }
-      case 'c_spell': { sfx('spell'); msg(`✨ ${esc(nm)} casts <b>${esc(e.name)}</b>${e.slot ? ' (level ' + e.slot + ' slot)' : ''}`); const t = e.targets && e.targets[0]; if (t) pop(t, '✨', '#c9a0ff'); await sleep(250); return; }
-      case 'c_area': flash = { sq: e.squares, col: 'rgba(255,140,40,.45)' }; draw(); await sleep(Q.fast ? 150 : 600); flash = null; draw(); return;
+      case 'c_spell': {
+        C.lastSpell = e.spell;
+        const sp = S.srd.spells[e.spell] || {};
+        if (use3d && sp.fx !== 'attack' && u) {
+          const col = Battle3D.elementOf('', e.spell);
+          const tg = (e.targets || []).filter(id => id !== e.u);
+          if (sp.fx === 'darts' || (tg.length && ['save', 'mark'].includes(sp.fx))) await Promise.all(tg.slice(0, 4).map((id, i) => sleep(i * 120).then(() => Battle3D.attack(e.u, id, 'spell', { col }))));
+          else { await Battle3D.attack(e.u, (e.targets || [e.u])[0] || e.u, 'spell', { col }).catch(() => { }); (e.targets || []).forEach(id => Battle3D.react(id, sp.fx === 'heal' ? 'heal' : 'buff', { col })); }
+        }
+        sfx('spell'); msg(`✨ ${esc(nm)} casts <b>${esc(e.name)}</b>${e.slot ? ' (level ' + e.slot + ' slot)' : ''}`); const t = e.targets && e.targets[0]; if (t) pop(t, '✨', '#c9a0ff'); await sleep(250); return; }
+      case 'c_area': if (use3d) { Battle3D.blast(e.squares, Battle3D.elementOf(e.dtype || '', C.lastSpell || '')); await sleep(Q.fast ? 150 : 600); return; } flash = { sq: e.squares, col: 'rgba(255,140,40,.45)' }; draw(); await sleep(Q.fast ? 150 : 600); flash = null; draw(); return;
       case 'c_cond': { const t = unit(e.u); if (t) { if (e.on && !t.conds.includes(e.cond)) t.conds.push(e.cond); if (!e.on) t.conds = t.conds.filter(c => c !== e.cond); } pop(e.u, (e.on ? '' : 'no longer ') + e.cond, '#9fd0ff'); draw(); msg(`${esc(t ? t.name : '')} ${e.on ? 'is' : 'is no longer'} <b>${esc(e.cond)}</b>`); await sleep(150); return; }
-      case 'c_down': { const t = unit(e.u); if (t) { t.alive = t.pc ? t.alive : false; t.up = false; } sfx('down'); draw(); msg(`☠ <b>${esc(e.name)}</b> is defeated!`); await sleep(300); return; }
-      case 'c_flee': case 'c_yield': { const t = unit(e.u); if (t) t.fled = true; draw(); msg(`🏃 ${esc(e.name)} ${e.t === 'c_yield' ? 'surrenders!' : 'runs away!'}`); return; }
+      case 'c_down': { const t = unit(e.u); if (t) { t.alive = t.pc ? t.alive : false; t.up = false; } sfx('down'); if (use3d) { Battle3D.react(e.u, t && t.pc ? 'down' : 'death'); if (t && !t.pc) Battle3D.banner('☠ ' + esc(e.name) + ' defeated!', 'ko'); } draw(); msg(`☠ <b>${esc(e.name)}</b> is defeated!`); await sleep(300); return; }
+      case 'c_flee': case 'c_yield': { const t = unit(e.u); if (use3d) Battle3D.react(e.u, e.t === 'c_yield' ? 'yield' : 'flee'); if (t) t.fled = true; draw(); msg(`🏃 ${esc(e.name)} ${e.t === 'c_yield' ? 'surrenders!' : 'runs away!'}`); return; }
       case 'c_death': { const t = unit(e.u); const self = mine(t); await Dice.d20(e, `${t ? t.name : ''}: death save`, `${e.d20.v}: ${{ success: 'success', fail: 'failure', crit: 'NATURAL 20, back on your feet!', fumble: 'natural 1: two failures' }[e.result]} (✓${e.s} ✗${e.f})`, { quick: !self, small: true }); msg(`💀 ${esc(t ? t.name : '')} death save: ${e.result}${e.stable ? ', stable' : ''}${e.dead ? ', <b>dead</b>' : ''}`); return; }
       case 'c_text': msg(esc(e.text)); await sleep(Q.fast ? 30 : 150); return;
-      case 'c_end': msg(`<b>${{ won: 'Victory!', lost: 'Defeat', peace: 'Peace', fled: 'Escaped' }[e.result] || ''}</b> ${e.xp ? '+' + e.xp + ' XP' : ''}`); return;
+      case 'c_end': if (use3d && e.result === 'won') C.units.filter(x => x.pc && x.up).forEach(x => Battle3D.react(x.id, 'cheer')); if (use3d) Battle3D.banner({ won: '⚔ Victory!', lost: '☠ Defeat…', peace: '🕊 Peace', fled: '🏃 Escaped!' }[e.result] || '', 'end'); msg(`<b>${{ won: 'Victory!', lost: 'Defeat', peace: 'Peace', fled: 'Escaped' }[e.result] || ''}</b> ${e.xp ? '+' + e.xp + ' XP' : ''}`); return;
       case 'c_start': logEvent(e, true); banner('Battle!'); return;
     }
   }
-  return { enter, leave, event, active: () => on };
+  return { enter, leave, event, active: () => on, tap: (x, y) => tapCell([x, y], {}), get is3d() { return use3d; } };
 })();

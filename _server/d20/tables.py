@@ -302,6 +302,122 @@ def advance_spot(t):
         t["spot"] = t.get("spot", 0) + 1
 
 
+# ---- party answers: in a party game everyone who's here answers before the DM moves on
+GATHER_AUTO_MS = 120000    # go anyway this long after the first answer
+GATHER_GO_MS = 20000       # anyone who has answered may press "Go now" after this
+
+
+def present_seats(t):
+    return [s for s in t["seats"] if not away(t, s["uid"]) and any(not t["chars"].get(c, {}).get("dead")
+                                                                   for c in s["chars"])]
+
+
+def gathering(t):
+    return t["mode"] == "party" and len(present_seats(t)) >= 2
+
+
+def _answer(t, uid, a):
+    """Record one player's answer (a later answer replaces an earlier one); send them all once everyone's in."""
+    g = t.setdefault("gather", {"answers": {}, "first": store.now_ms()})
+    if not g["answers"]:
+        g["first"] = store.now_ms()
+    g["answers"][uid] = a
+    waiting = [s for s in present_seats(t) if s["uid"] not in g["answers"]]
+    return not waiting
+
+
+def _send_gather(t, why=""):
+    """Turn the collected answers into one message for the DM (call with the table locked)."""
+    g = t.get("gather") or {}
+    ans = g.get("answers") or {}
+    if not ans:
+        return False
+    lines = []
+    for s in t["seats"]:
+        a = ans.get(s["uid"])
+        if not a:
+            continue
+        who = t["chars"][a["cid"]]["name"]
+        if a["kind"] == "agree":
+            other = ans.get(a.get("with"), {})
+            lines.append("- %s (player %s) goes along with %s." % (who, s["name"], t["chars"].get(other.get("cid"), {}).get("name", "the others")))
+        elif a["kind"] == "pass":
+            lines.append("- %s (player %s) does nothing special and follows the others." % (who, s["name"]))
+        else:
+            lines.append("- %s (player %s): \"%s\"%s" % (who, s["name"], a["text"], a.get("hint", "")))
+    quiet = [s["name"] for s in present_seats(t) if s["uid"] not in ans]
+    msg = "The party answers together:\n" + "\n".join(lines)
+    if quiet:
+        msg += "\n(%s didn't answer%s; their heroes go along with the group.)" % (", ".join(quiet), why)
+    msg += "\nAnswer every hero's action in one turn; where they agree, treat it as one plan."
+    t["inbox"].append(msg)
+    t["gather"] = None
+    t["pending"]["choices"] = None
+    push(t, [{"t": "gathered", "n": len(ans), "quiet": quiet}])
+    return True
+
+
+def _gather_public(t, uid):
+    g = t.get("gather") or {}
+    ans = g.get("answers") or {}
+    out = []
+    for s_ in t["seats"]:
+        a = ans.get(s_["uid"])
+        if a:
+            text = a["text"] if a["kind"] in ("say", "choice") else "goes along with " + (
+                t["chars"].get((ans.get(a.get("with")) or {}).get("cid"), {}).get("name", "the others") if a["kind"] == "agree" else "the others")
+            out.append({"uid": s_["uid"], "me": s_["uid"] == uid, "player": s_["name"], "who": t["chars"][a["cid"]]["name"],
+                        "cid": a["cid"], "kind": a["kind"], "text": text})
+    left = max(0, GATHER_GO_MS - (store.now_ms() - g["first"])) if ans else None
+    return {"answers": out, "waiting": [x["name"] for x in present_seats(t) if x["uid"] not in ans],
+            "go_in": left, "auto_in": max(0, GATHER_AUTO_MS - (store.now_ms() - g["first"])) if ans else None}
+
+
+def agree(t, uid, with_uid, cid=None):
+    with locked(t):
+        s = _seat_ok(t, uid)
+        g = t.get("gather") or {}
+        if with_uid not in (g.get("answers") or {}) or with_uid == uid:
+            raise ValueError("There's nothing to agree with yet.")
+        cid = cid if cid in s["chars"] else s["chars"][0]
+        done = _answer(t, uid, {"kind": "agree", "with": with_uid, "cid": cid, "text": ""})
+        other = t["chars"][g["answers"][with_uid]["cid"]]["name"]
+        push(t, [{"t": "answer", "uid": uid, "player": s["name"], "who": t["chars"][cid]["name"], "kind": "agree", "text": "goes along with " + other}])
+        if done:
+            _send_gather(t)
+    if done:
+        kick(t)
+
+
+def go_now(t, uid):
+    with locked(t):
+        _seat_ok(t, uid)
+        g = t.get("gather") or {}
+        if not g.get("answers"):
+            raise ValueError("Nobody has answered yet.")
+        if store.now_ms() - g["first"] < GATHER_GO_MS and uid not in g["answers"]:
+            raise ValueError("Give the others a moment to answer.")
+        _send_gather(t, " before the party moved on")
+    kick(t)
+
+
+def _seat_ok(t, uid):
+    s = seat_of(t, uid)
+    if not s:
+        raise ValueError("You're not at this table.")
+    if t["status"] != "playing":
+        raise ValueError("The session hasn't started.")
+    if t.get("combat"):
+        raise ValueError("You're in a battle: use the battle buttons (or Improvise).")
+    if t.get("paused"):
+        raise ValueError(t["paused"]["msg"])
+    if t["pending"]["rolls"]:
+        raise ValueError("Roll the dice first!")
+    if t.get("busy"):
+        raise ValueError("The DM is still speaking. Wait a moment.")
+    return s
+
+
 def act(t, uid, text, cid=None, choice=False, hint=""):
     """A player says what their hero does (free text or a tapped choice)."""
     text = DM.T.clean(text, 400)
@@ -319,6 +435,24 @@ def act(t, uid, text, cid=None, choice=False, hint=""):
             raise ValueError(t["paused"]["msg"])
         cid = cid if cid in s["chars"] else s["chars"][0]
         c = t["chars"][cid]
+        if gathering(t):
+            if t["pending"]["rolls"]:
+                raise ValueError("Roll the dice first!")
+            if t.get("busy"):
+                raise ValueError("The DM is still speaking. Wait a moment.")
+            done = _answer(t, uid, {"kind": "choice" if choice else "say", "cid": cid, "text": text, "hint": hint})
+            push(t, [{"t": "answer", "uid": uid, "player": s["name"], "who": c["name"], "cid": cid, "kind": "choice" if choice else "say", "text": text}])
+            if done:
+                _send_gather(t)
+            go = done
+        else:
+            go = None
+    if go is not None:
+        if go:
+            kick(t)
+        return
+    with locked(t):
+        s = seat_of(t, uid)
         spot = spotlight_uid(t)
         main = t["mode"] == "solo" or spot in (None, uid)
         if t["pending"]["rolls"]:
@@ -335,6 +469,16 @@ def act(t, uid, text, cid=None, choice=False, hint=""):
 
 
 def pass_spot(t, uid):
+    if gathering(t):    # in a party round, passing means "I'll go along with the others"
+        with locked(t):
+            s = _seat_ok(t, uid)
+            done = _answer(t, uid, {"kind": "pass", "cid": s["chars"][0], "text": ""})
+            push(t, [{"t": "answer", "uid": uid, "player": s["name"], "who": t["chars"][s["chars"][0]]["name"], "kind": "pass", "text": "goes along with the others"}])
+            if done:
+                _send_gather(t)
+        if done:
+            kick(t)
+        return
     with locked(t):
         if spotlight_uid(t) != uid:
             raise ValueError("It isn't your turn in the spotlight.")
@@ -805,7 +949,8 @@ def public_state(t, uid):
                                                    (r.get("on_fail") or {}).get("condition"))}
                               for r in t["pending"]["rolls"]],
                     "choices": t["pending"].get("choices")},
-        "spot_me": t["mode"] == "solo" or spot in (None, uid), "busy": bool(t.get("busy")),
+        "spot_me": t["mode"] == "solo" or spot in (None, uid) or gathering(t), "busy": bool(t.get("busy")),
+        "gather": _gather_public(t, uid) if gathering(t) else None,
         "dm_kind": t.get("dm_kind"), "paused": t.get("paused"), "combat": K.public(t),
         "met": t.get("met", {}), "ending": t.get("ending"), "memory": t.get("memory", "") if t["status"] in
         ("between", "finished") else "", "recap": t.get("recap", ""),
@@ -881,6 +1026,11 @@ def ticker():
                             wrap_combat(t, ev)
                         elif ev:
                             push(t, ev)
+                    g = t.get("gather")
+                    if g and g.get("answers") and not t.get("busy") and (now - g["first"] > GATHER_AUTO_MS or not [
+                            x for x in present_seats(t) if x["uid"] not in g["answers"]]):
+                        if _send_gather(t, " in time"):
+                            t["roll_done"] = True
                 if t.get("inbox") and not t.get("busy") and not t["pending"]["rolls"] and not t.get("combat") \
                         and not t.get("paused") and t.get("roll_done"):
                     t["roll_done"] = None

@@ -118,7 +118,7 @@ function sheetHTML(c, o = {}) {
   const hpPct = Math.max(0, Math.min(100, 100 * c.hp / d.hp_max)), tmpPct = Math.min(100, 100 * (c.temp_hp || 0) / d.hp_max);
   const skills = Object.keys(D.skills).map(k => `<div class="sk" data-roll="skill:${k}"><span><span class="dot ${c.skills[k] === 2 ? 'e' : c.skills[k] ? 'p' : ''}"></span>${esc(D.skill_name[k])} <span class="tiny muted">(${D.skills[k]})</span></span><span class="v">${pv(c.id, 'sk' + k, sgn(d.skills[k]))}</span></div>`).join('');
   const saves = D.abil.map(a => `<div class="sk" data-roll="save:${a}"><span><span class="dot ${cl.saves.includes(a) ? 'p' : ''}"></span>${esc(D.abil_name[a])}</span><span class="v">${pv(c.id, 'sv' + a, sgn(d.saves[a]))}</span></div>`).join('');
-  const atks = d.attacks.map(a => `<span>${esc(a.name)}${a.mastery ? ` <span class="tiny muted" title="Weapon mastery">✦${esc(a.mastery)}</span>` : ''}</span><span class="v">${sgn(a.bonus)}</span><span class="v" style="font-size:19px">${esc(a.dmg)} ${esc(a.dtype)}</span>`).join('');
+  const atks = d.attacks.map(a => `<span data-atk="${esc(a.name)}">${esc(a.name)}${a.mastery ? ` <span class="tiny muted" title="Weapon mastery">✦${esc(a.mastery)}</span>` : ''}</span><span class="v">${sgn(a.bonus)}</span><span class="v" style="font-size:19px">${esc(a.dmg)} ${esc(a.dtype)}</span>`).join('');
   const slots = Object.entries(c.slots || {}).map(([l, [mx, left]]) => `<div class="slots"><span class="tiny" style="width:52px">Level ${l}</span>${Array.from({ length: mx }, (_, i) => `<span class="slot ${i < left ? 'f' : ''}"></span>`).join('')}</div>`).join('');
   const known = Object.entries(c.known || {}).sort((a, b) => (D.spells[a[0]]?.lv ?? 0) - (D.spells[b[0]]?.lv ?? 0));
   const spells = known.map(([s, src]) => { const x = D.spells[s] || { name: s, lv: 0 }; return `<div class="spl" data-spell="${s}"><span class="pill">${x.lv ? 'L' + x.lv : 'C'}</span><span class="grow">${esc(x.name)}</span>${src === 'mi' || src === 'species' ? '<span class="tiny muted">free 1/day</span>' : ''}${o.cast && (x.fx || x.lv === 0) ? '' : ''}</div>`; }).join('');
@@ -149,7 +149,7 @@ function sheetHTML(c, o = {}) {
    </div>
    <div>
     <div class="sh-box"><h4>Skills</h4>${skills}</div>
-    <div class="sh-box" style="margin-top:8px"><h4>Pack · <span class="hand" style="font-size:22px">${pv(c.id, 'gp', c.gold)} gp</span></h4>${inv}</div>
+    <div class="sh-box" data-pack style="margin-top:8px"><h4>Pack · <span class="hand" data-gold style="font-size:22px">🪙 ${pv(c.id, 'gp', c.gold)} gp</span></h4>${inv}</div>
     <div class="sh-box" style="margin-top:8px"><h4>Features & traits</h4>${feats.map(([n, t]) => `<div class="spl" data-feat="${esc(n)}" title="${esc(t)}"><span class="grow">${esc(n)}</span></div>`).join('')}</div>
    </div>
   </div>

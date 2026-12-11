@@ -79,6 +79,7 @@ def start(table, foes, terrain="open", rng=None, surprise=None, enc_id=None, rea
                                       "x": x, "y": y, "size": d["size"], "init": None}
     spots = free_squares(C, [w - 2, w - 3, w - 1], rnd)
     count = {}
+    hp_mult = table.pop("_hp_mult", 1)
     for mid, n in foes:
         M = R.MONSTERS[mid]
         for i in range(n):
@@ -88,7 +89,7 @@ def start(table, foes, terrain="open", rng=None, surprise=None, enc_id=None, rea
                 spots = free_squares(C, range(w // 2, w), rnd)
             x, y = spots.pop(0)
             hp = dice.roll(M["hp_dice"], rng)["total"] if M.get("hp_dice") and dice.valid(M["hp_dice"]) else M["hp"]
-            hp = max(1, hp)
+            hp = max(1, int(round(hp * hp_mult)))
             label = M["name"] + (" %d" % count[mid] if n > 1 or count[mid] > 1 else "")
             sp = M["speed"]
             C["units"][uid] = {"id": uid, "side": "foe", "mid": mid, "name": label, "x": x, "y": y,
@@ -708,7 +709,8 @@ def pc_attack(table, a, t, atk, rng, ev, opportunity=False, opts=None):
         rm_eff(table, a, "sapped")
     out = {"t": "c_attack", "u": a["id"], "target": t["id"], "weapon": atk["name"], "d20": roll, "mod": atk["bonus"],
            "extra": extra, "total": total, "ac": ac_of(table, t), "hit": hit, "crit": crit, "adv": net, "why": why,
-           "ranged": bool(ranged), "opp": opportunity}
+           "ranged": bool(ranged), "opp": opportunity, "wid": atk["id"], "dtype": atk["dtype"],
+           "parts": atk.get("parts"), "thrown": bool(atk.get("thrown") and not atk.get("ranged") and ranged)}
     st = c.setdefault("stats", {})
     if roll["v"] == 20:
         st["nat20"] = st.get("nat20", 0) + 1
@@ -869,7 +871,8 @@ def monster_attack(table, m, t, act, rng, ev):
     if has(table, m, "invisible"):
         rm_cond(table, m, "invisible", ev)
     out = {"t": "c_attack", "u": m["id"], "target": t["id"], "weapon": act["name"], "d20": roll, "mod": at["bonus"],
-           "total": total, "ac": ac, "hit": hit, "crit": crit, "adv": net, "why": why, "ranged": ranged}
+           "total": total, "ac": ac, "hit": hit, "crit": crit, "adv": net, "why": why, "ranged": ranged,
+           "dtype": (at.get("dmg") or [{}])[0].get("type")}
     if not hit:
         ev.append(out)
         return out
@@ -1253,7 +1256,7 @@ def spell_attack(table, u, t, name, bonus, expr, dtype, melee, rng, ev, f, add=0
     rm_eff(table, t, "guided")
     out = {"t": "c_attack", "u": u["id"], "target": t["id"], "weapon": name, "d20": roll, "mod": bonus,
            "extra": extra, "total": total, "ac": ac_of(table, t), "hit": hit, "crit": crit, "adv": net, "why": why,
-           "ranged": not melee, "spell": True}
+           "ranged": not melee, "spell": True, "dtype": dtype}
     if not hit:
         ev.append(out)
         if f.get("miss_half"):

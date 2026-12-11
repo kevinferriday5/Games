@@ -751,7 +751,8 @@ def derive(c):
         if w.get("kind") != "weapon":
             continue
         attacks.append(weapon_attack(c, it["id"], A, M, pb, rage, magic))
-    unarmed = {"id": "unarmed", "name": "Unarmed Strike", "bonus": M["str"] + pb, "dmg": str(max(1, 1 + M["str"] + rage)),
+    unarmed = {"id": "unarmed", "name": "Unarmed Strike", "bonus": M["str"] + pb,
+               "parts": [{"n": "STR", "v": M["str"]}, {"n": "Proficient", "v": pb}], "dmg": str(max(1, 1 + M["str"] + rage)),
                "die": "1", "dmg_mod": M["str"] + rage, "dtype": "bludgeoning", "reach": 5, "abil": "str", "props": [],
                "mastery": None, "ranged": False, "thrown": False, "two": False, "ammo": None, "prof": True,
                "range": None}
@@ -795,7 +796,10 @@ def weapon_attack(c, wid, A=None, M=None, pb=None, rage=0, magic=()):
         die = w["versatile"]
         two = True
     base = wid.replace("-plus-1", "")
-    return {"id": wid, "name": w["name"], "bonus": bonus, "dmg": dice.add_mod(die, dmg_mod) if die[0].isdigit() and "d" in die
+    parts = [{"n": ab.upper(), "v": M[ab]}] + ([{"n": "Proficient", "v": pb}] if prof else []) + \
+        ([{"n": "Magic", "v": w["magic"]}] if w.get("magic") else []) + \
+        ([{"n": "Archery", "v": 2}] if ranged and c.get("style") == "archery" else [])
+    return {"id": wid, "name": w["name"], "bonus": bonus, "parts": parts, "dmg": dice.add_mod(die, dmg_mod) if die[0].isdigit() and "d" in die
             else str(max(1, int(die) + dmg_mod)), "die": die, "dmg_mod": dmg_mod, "dtype": w["dtype"],
             "reach": 10 if "reach" in w["props"] else 5, "range": w.get("range"), "abil": ab, "props": w["props"],
             "mastery": w["mastery"] if base in c.get("masteries", []) else None, "ranged": ranged, "prof": prof,

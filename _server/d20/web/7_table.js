@@ -50,7 +50,7 @@ function openTable(tid) {
    <div class="tmain" id="tmain"><div class="side-l" id="party"></div><div class="center" id="center"><div class="art" id="art"><canvas id="artcv"></canvas><div class="cap" id="artcap"></div><div class="portrait" id="npcp" style="opacity:0"><canvas width="192" height="192"></canvas><span></span></div></div><div class="parch story" id="story"></div><div class="bottom" id="bottom"></div></div><div class="side-r" id="sider"><div class="parch mapbox"><canvas id="mapcv" width="560" height="392"></canvas></div><div class="parch info" id="info"></div></div></div>`;
   $('#tparty').onclick = () => $('#party').classList.toggle('show');
   $('#tmap').onclick = () => $('#sider').classList.toggle('show');
-  $('#tsheet').onclick = () => { const st = TB.st; if (!st) return; const mine = st.party.filter(c => st.mine.includes(c.id)); if (mine.length) tableSheet(mine[0]); };
+  $('#tsheet').onclick = () => { const st = TB.st; if (!st) return; const mine = st.party.filter(c => st.mine.includes(c.id)); if (!mine.length) return; if (SheetDock.docked()) return SheetDock.close(); if (!SheetDock.open(mine[0].id)) tableSheet(mine[0]); };
   $('#tmenu').onclick = tableMenu;
   syncLoop(TB.gen);
 }
@@ -118,7 +118,73 @@ function applyState(st) {
   const mine = st.party.filter(c => st.mine.includes(c.id) && c.level_up);
   if (mine.length && !(prev && prev.party.some(c => c.id === mine[0].id && c.level_up))) { toast('⭐ ' + mine[0].name + ' can level up! Tap their card.'); sfx('level'); }
 }
+// ---- the docked sheet: your hero's sheet stays open on the left while you play (wide screens)
+const SheetDock = window.SheetDock = (() => {
+  let cid = null;
+  const docked = () => !!cid && document.body.classList.contains('docked');
+  const canDock = () => innerWidth >= 900;
+  function open(id) { if (!canDock()) return false; cid = id; document.body.classList.add('docked'); try { localStorage.setItem('d20-dock', id); } catch (e) { } if (TB && TB.st) renderParty(TB.st); return true; }
+  function close() { cid = null; document.body.classList.remove('docked'); try { localStorage.removeItem('d20-dock'); } catch (e) { } if (TB && TB.st) renderParty(TB.st); }
+  function html(st) {
+    const c = st.party.find(x => x.id === cid); if (!c) return '';
+    const others = st.party.filter(x => x.id !== c.id);
+    return `<div class="dockbar">${others.map(x => `<button class="dkf" data-dk="${x.id}" title="${esc(x.name)}"><canvas width="36" height="36" data-face="${x.id}"></canvas></button>`).join('')}<span class="grow"></span><button class="btn ghost small" id="dkx" title="Close the sheet">✕</button></div><div class="parch dock" id="dock">${sheetHTML(c, { table: true, combat: !!st.combat, dock: true, mine: st.mine.includes(c.id) })}</div>`;
+  }
+  function bind(st, el) {
+    const c = st.party.find(x => x.id === cid); if (!c) return;
+    const box = $('#dock', el);
+    const mine = st.mine.includes(c.id);
+    const o = { table: true, combat: !!st.combat };
+    if (mine) { o.onUse = async (ch, item) => { if (st.combat) return toast('In a fight, use potions from the battle bar.', true); const r = await tryApi('table/use', { table: TB.id, cid: ch.id, item }); if (r) sfx('heal'); }; o.onCast = (ch, sid) => castOutside(ch, sid); }
+    bindSheet(box, c, o, null);
+    drawFaces(el, st.party);
+    $$('[data-dk]', el).forEach(b => b.onclick = () => open(b.dataset.dk));
+    $('#dkx', el).onclick = close;
+  }
+  // a chip that flies from one element to another (or from a point)
+  function fly(from, to, content, o = {}) {
+    if (!from || !to) return;
+    const a = from.getBoundingClientRect ? from.getBoundingClientRect() : from, b = to.getBoundingClientRect();
+    if (!a.width && !a.x) return;
+    const d = document.createElement('div'); d.className = 'flychip ' + (o.cls || ''); d.innerHTML = content; document.body.appendChild(d);
+    const x0 = a.left + a.width / 2, y0 = a.top + a.height / 2, x1 = b.left + b.width / 2, y1 = b.top + b.height / 2, lift = o.lift ?? 80;
+    const anim = d.animate([{ transform: `translate(${x0}px,${y0}px) translate(-50%,-50%) scale(.6)`, opacity: 0 },
+      { transform: `translate(${(x0 + x1) / 2}px,${Math.min(y0, y1) - lift}px) translate(-50%,-50%) scale(1.15)`, opacity: 1, offset: .45 },
+      { transform: `translate(${x1}px,${y1}px) translate(-50%,-50%) scale(.8)`, opacity: .95 }], { duration: o.dur || 900, delay: o.delay || 0, easing: 'cubic-bezier(.4,.1,.3,1)', fill: 'both' });
+    anim.onfinish = () => { d.remove(); to.classList.remove('bump'); void to.offsetWidth; to.classList.add('bump'); };
+  }
+  const target = (id, sel) => { const el = docked() && id === cid ? $(sel, $('#dock')) : null; if (el) show(el); return el; };
+  function show(el) { const box = $('#dock'); if (!box) return; const r = el.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top + 10 || r.bottom > b.bottom - 10) box.scrollTop += (r.top - b.top) - b.height / 3; }
+  const card = id => $(`#party [data-pc="${id}"]`) || $('#party');
+  const storyEnd = () => { const s = $('#story'); const last = s && s.lastElementChild; return last || s || document.body; };
+  return {
+    open, close, html, bind, docked, get cid() { return cid; }, canDock,
+    // gold coming in (or going out)
+    gold(id, amount) {
+      const to = target(id, '[data-gold]') || card(id), from = storyEnd();
+      const n = Math.min(8, 1 + Math.floor(Math.abs(amount) / 4));
+      for (let i = 0; i < n; i++) amount > 0 ? fly(from, to, '🪙', { delay: 250 + i * 90, cls: 'coin' }) : fly(to, from, '🪙', { delay: 250 + i * 90, cls: 'coin' });
+      if (n) setTimeout(() => sfx('coin'), 500);
+    },
+    item(id, name, lost) { const to = target(id, '[data-pack]') || card(id), from = storyEnd(); lost ? fly(to, from, '✧ ' + esc(name), { cls: 'item' }) : fly(from, to, '✦ ' + esc(name), { cls: 'item', dur: 1100 }); },
+    // a bonus chip from the sheet row into the dice tray
+    fly(id, kind, text, label) {
+      if (!docked() || id !== cid) return;
+      const D = $('#dock');
+      let from = null;
+      if (kind === 'atk') from = $$('[data-atk]', D).find(x => x.dataset.atk === label) || $('.atk', D);
+      else from = $(`[data-roll="${kind}"]`, D);
+      if (!from) return;
+      show(from);
+      from.classList.remove('glowrow'); void from.offsetWidth; from.classList.add('glowrow');
+      setTimeout(() => fly(from, $('#tray .lab') || $('#tray'), esc(text), { cls: 'bonus', dur: 800, lift: 40 }), 380);
+    },
+  };
+})();
 function renderParty(st) {
+  if (SheetDock.cid && !SheetDock.canDock()) SheetDock.close();
+  if (!SheetDock.cid) { let saved = null; try { saved = localStorage.getItem('d20-dock'); } catch (e) { } if (saved && st.party.some(c => c.id === saved) && SheetDock.canDock() && !TB.dockTried) { TB.dockTried = true; SheetDock.open(saved); return; } }
+  if (SheetDock.docked() && st.party.some(c => c.id === SheetDock.cid)) { const el = $('#party'); const sc = $('#dock', el) ? $('#dock', el).scrollTop : 0; el.innerHTML = SheetDock.html(st); SheetDock.bind(st, el); pencil(el); if ($('#dock', el)) $('#dock', el).scrollTop = sc; return; }
   const el = $('#party');
   el.innerHTML = st.party.map(c => {
     const seat = st.seats.find(s => s.chars.includes(c.id)) || {};
@@ -126,7 +192,7 @@ function renderParty(st) {
     return `<div class="parch pcard ${st.mine.includes(c.id) ? 'me' : ''} ${c.hp <= 0 ? 'down' : ''}" data-pc="${c.id}"><canvas width="52" height="52" data-face="${c.id}"></canvas><div class="nm">${seat.spot ? '⭐ ' : ''}${esc(c.name)}</div><div class="sub">${esc(S.srd.classes[c.cls].name)} ${c.level} · ${esc(seat.name || '')}${seat.here === false ? ' <span class="away">(away)</span>' : ''}</div><div class="hpbar"><i style="width:${pct}%"></i></div><div class="meta"><span>HP ${c.hp}/${c.d.hp_max}${c.temp_hp ? ' +' + c.temp_hp : ''}</span><span>AC ${c.d.ac}</span>${(c.conditions || []).map(x => `<span class="stamp" style="font-size:10px">${esc(x.id)}</span>`).join('')}${c.level_up && st.mine.includes(c.id) ? '<span class="lvup" style="padding:0 6px;font-size:11px">Level up!</span>' : ''}${c.dead ? '<span class="stamp">fallen</span>' : ''}</div></div>`;
   }).join('');
   drawFaces(el, st.party);
-  $$('[data-pc]', el).forEach(b => b.onclick = () => tableSheet(st.party.find(c => c.id === b.dataset.pc)));
+  $$('[data-pc]', el).forEach(b => b.onclick = () => { if (!SheetDock.open(b.dataset.pc)) tableSheet(st.party.find(c => c.id === b.dataset.pc)); });
 }
 function tableSheet(c) {
   const st = TB.st;
@@ -244,7 +310,15 @@ function renderBottom(st) {
   if (ch && !st.busy && !st.pending.rolls.length) html += `${ch.prompt ? `<div class="status">${esc(ch.prompt)}</div>` : ''}<div class="choices">${ch.list.map((c, i) => { const sk = (ch.skills || [])[i] || []; return `<button class="btn ghost${sk.length ? ' chb' : ''}" data-ch="${i}" ${st.spot_me ? '' : 'disabled'}><span class="ct">${esc(c)}</span>${sk.length ? `<span class="cks">${sk.map(k => `<span class="ck" data-ck="${esc(k)}"></span>`).join('')}</span>` : ''}</button>`; }).join('')}</div>`;
   const mine = st.party.filter(c => st.mine.includes(c.id) && !c.dead);
   const spotName = (st.seats.find(s => s.spot) || {}).name;
-  html += `<div class="say">${mine.length > 1 ? `<select id="saywho">${mine.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<textarea id="saytxt" maxlength="400" placeholder="${st.spot_me ? 'What do you do?' : 'Chip in… (' + esc(spotName || 'someone') + ' has the spotlight)'}"></textarea><button class="btn" id="saygo">${st.spot_me ? 'Do it' : 'Chip in'}</button>${st.mode === 'party' && st.spot_me ? '<button class="btn ghost small" id="pass" title="Pass the spotlight">Pass</button>' : ''}</div>`;
+  const G = st.gather;
+  if (G && !st.busy && !st.pending.rolls.length) {
+    const myA = G.answers.find(a => a.me);
+    html += `<div class="parch gath"><div class="gh">🎭 Party round <span class="tiny">everyone answers, then the DM goes on</span>${G.auto_in != null ? `<span class="gt" data-auto="${Date.now() + G.auto_in}"></span>` : ''}</div>
+      ${G.answers.map(a => `<div class="ga ${a.me ? 'me' : ''}"><span class="gk">${a.kind === 'pass' || a.kind === 'agree' ? '🤝' : '✓'}</span><b>${esc(a.who)}</b><span class="tiny">(${esc(a.player)})</span> <span class="gtx">${esc(a.text)}</span>${!a.me && (a.kind === 'say' || a.kind === 'choice') ? `<button class="btn ghost small" data-agree="${esc(a.uid)}">👍 Me too</button>` : ''}${a.me ? '<span class="tiny muted">tap another choice or type to change</span>' : ''}</div>`).join('')}
+      ${G.waiting.length ? `<div class="gw">⏳ Waiting for ${G.waiting.map(esc).join(', ')}</div>` : ''}
+      <div class="row" style="gap:6px;margin-top:6px">${!myA ? '<button class="btn ghost small" id="gpass">🤝 Go along with the others</button>' : ''}${G.answers.length ? `<button class="btn small" id="ggo" data-go="${Date.now() + (G.go_in || 0)}" data-mine="${myA ? 1 : 0}" ${myA && !G.go_in ? '' : 'disabled'} title="Send the answers so far">▶ Go now</button>` : ''}</div></div>`;
+  }
+  html += `<div class="say">${mine.length > 1 ? `<select id="saywho">${mine.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>` : ''}<textarea id="saytxt" maxlength="400" placeholder="${G ? 'What does your hero do? Everyone answers…' : st.spot_me ? 'What do you do?' : 'Chip in… (' + esc(spotName || 'someone') + ' has the spotlight)'}"></textarea><button class="btn" id="saygo">${st.spot_me ? 'Do it' : 'Chip in'}</button>${st.mode === 'party' && st.spot_me && !G ? '<button class="btn ghost small" id="pass" title="Pass the spotlight">Pass</button>' : ''}</div>`;
   b.innerHTML = html;
   $$('[data-roll]', b).forEach(x => x.onclick = () => tapRoll(st.pending.rolls.find(r => r.id === x.dataset.roll)));
   $$('[data-ch]', b).forEach(x => x.onclick = () => { $$('[data-ch]', b).forEach(y => y.disabled = true); tryApi('table/choose', { table: TB.id, i: +x.dataset.ch, cid: $('#saywho') ? $('#saywho').value : null }); sfx('page'); });
@@ -254,6 +328,11 @@ function renderBottom(st) {
   $('#saygo').onclick = send;
   $('#saytxt').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
   if ($('#pass')) $('#pass').onclick = () => tryApi('table/pass', { table: TB.id });
+  if ($('#gpass')) $('#gpass').onclick = () => tryApi('table/pass', { table: TB.id });
+  if ($('#ggo')) $('#ggo').onclick = () => tryApi('table/go', { table: TB.id });
+  $$('[data-agree]', b).forEach(x => x.onclick = () => tryApi('table/agree', { table: TB.id, with: x.dataset.agree, cid: $('#saywho') ? $('#saywho').value : null }));
+  clearInterval(TB.gtick);
+  if (G && $('[data-auto]', b)) TB.gtick = setInterval(() => { const el = $('[data-auto]'); if (!el) return clearInterval(TB.gtick); const left = Math.max(0, +el.dataset.auto - Date.now()); el.textContent = `moving on in ${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`; const go = $('#ggo'); if (go && go.dataset.mine === '1' && Date.now() >= +go.dataset.go) go.disabled = false; }, 500);
   if (myRolls.length && TB.pendingTap !== myRolls[0].id) tapRoll(myRolls[0], true);
 }
 async function tapRoll(r, auto) {
@@ -261,7 +340,9 @@ async function tapRoll(r, auto) {
   if (auto) {
     if (TB.prompted === r.id) return;
     TB.prompted = r.id;
-    await Dice.prompt(rollTray(r), r.adv ? [20, 20] : [20], diceFor(r.cid));
+    const pr = Dice.prompt(rollTray(r), r.adv ? [20, 20] : [20], diceFor(r.cid));
+    if (r.pv) setTimeout(() => SheetDock.fly(r.cid, r.pv.kind + ':' + r.pv.key, sgn(r.pv.mod) + ' ' + r.pv.label), 450);
+    await pr;
   }
   if (!TB || TB.pendingTap === r.id) return;
   TB.pendingTap = r.id;
@@ -281,6 +362,8 @@ function logEvent(e, anim) {
     case 'scene': el.className = 'ev scene'; el.innerHTML = `<h3>📍 ${esc(e.title || e.loc_name)}</h3>${e.text ? `<div>${esc(e.text)}</div>` : ''}`; break;
     case 'travel': el.className = 'ev sys'; el.innerHTML = `🧭 The party travels to <b>${esc(e.name)}</b>.${e.text ? ' ' + esc(e.text) : ''}`; break;
     case 'npc': { el.className = 'ev npc'; const cv = canvas(56); face(cv.getContext('2d'), 56, Object.assign({ mood: e.mood }, e.portrait)); el.appendChild(cv); const d = document.createElement('div'); d.className = 'bub'; d.innerHTML = `<div class="who">${esc(e.name)}</div>${esc(e.line)}`; el.appendChild(d); break; }
+    case 'answer': el.className = 'ev player'; el.innerHTML = `${e.kind === 'say' || e.kind === 'choice' ? esc(e.text) : '<i>' + esc(e.text) + '</i>'}<small>${esc(e.who)} (${esc(e.player)}) answers</small>`; break;
+    case 'gathered': el.className = 'ev sys'; el.textContent = `🎭 All answers in${e.quiet && e.quiet.length ? ' (' + e.quiet.join(', ') + ' stayed quiet)' : ''}. The DM considers…`; break;
     case 'player': case 'choice': el.className = 'ev player' + (e.chip ? ' chip' : ''); el.innerHTML = `${esc(e.text)}<small>${esc(e.who)} (${esc(e.player)})${e.t === 'choice' ? ' chose' : ''}${e.chip ? ' chips in' : ''}</small>`; break;
     case 'roll': el.className = 'ev roll'; el.innerHTML = `<span class="d ${e.d20.v === 20 ? 'crit' : e.d20.v === 1 ? 'fumble' : ''}">${e.d20.v}</span><span><b>${esc(e.who)}</b> ${esc(e.label)}: ${e.total} <span class="tiny muted">(${e.d20.v} ${sgn(e.mod)}${(e.extra || []).map(x => ' ' + sgn(x.roll.total)).join('')})</span>${e.dc ? ' vs DC ' + e.dc : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? '✓ success' : '✗ fail'}</span>${e.auto ? ' <i class="tiny">(rolled for them)</i>' : ''}</span>`; break;
     case 'roll_req': el.className = 'ev sys'; el.textContent = `🎲 ${e.who}: roll ${e.label} (${e.reason})`; break;
@@ -340,7 +423,7 @@ async function playEvent(e) {
     }
     case 'dmg': { if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'ouch'}`, `${e.amount} ${e.type || ''} damage`, 'dmg', { quick: true }); sfx('hit'); logEvent(e, true); return; }
     case 'heal': { if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'healing'}`, `+${e.amount} HP`, 'heal', { quick: true }); sfx('heal'); logEvent(e, true); return; }
-    case 'item': case 'gold': case 'item_lost': sfx('coin'); logEvent(e, true); await sleep(200); return;
+    case 'item': case 'gold': case 'item_lost': { sfx('coin'); logEvent(e, true); const cidOf = e.cid || (TB.st.party.find(c => c.name === e.who) || {}).id; if (e.t === 'gold') SheetDock.gold(cidOf, e.amount); else SheetDock.item(cidOf, e.name, e.t === 'item_lost'); await sleep(Q.fast ? 200 : 700); return; }
     case 'xp': sfx('coin'); logEvent(e, true); if (e.levelup) { await sleep(300); } return;
     case 'cast': sfx('spell'); for (const r of e.rolls || []) await Dice.damage(r.roll, `${e.name}: ${r.who}`, `+${r.gain}`, 'heal', { quick: true }); logEvent(e, true); return;
     case 'session': sfx('level'); banner('Session ' + e.n); logEvent(e, true); await sleep(900); return;

@@ -227,12 +227,36 @@ class Play(unittest.TestCase):
         a.sync(); b.sync()
         self.assertEqual(len(a.state["seats"]), 2)
         self.assertEqual(a.post("table/start", table=a.table), {"ok": True})
-        # spotlight: only one of them leads at a time
-        for _ in range(60):
-            a.sync(wait=100); b.sync(wait=100)
-            if not a.state["busy"] and a.state["status"] == "playing" and not a.state["pending"]["rolls"]:
+        # party round: both answer before the DM goes on
+        def settle():
+            for _ in range(80):
+                a.sync(wait=100); b.sync(wait=100)
+                for p in (a, b):
+                    mine = [r for r in p.state["pending"]["rolls"] if r["mine"]]
+                    if mine:
+                        p.post("table/roll", table=p.table, id=mine[0]["id"])
+                if not a.state["busy"] and a.state["status"] == "playing" and not a.state["pending"]["rolls"] \
+                        and not a.state.get("combat"):
+                    return
+        settle()
+        self.assertTrue(a.state["spot_me"] and b.state["spot_me"])
+        self.assertIsNotNone(a.state["gather"])
+        turns0 = sum(1 for e in a.events if e["t"] == "narrate")
+        r = a.post("table/act", table=a.table, text="I look around the square")
+        self.assertNotIn("_status", r, r)
+        a.sync(wait=100); b.sync(wait=100)
+        self.assertEqual([x["who"] for x in b.state["gather"]["answers"]], ["Ann's Pip"])
+        self.assertEqual(b.state["gather"]["waiting"], ["Ben"])
+        self.assertFalse(a.state["busy"])                     # the DM waits for Ben
+        r = b.post("table/agree", table=b.table, **{"with": a.uid})
+        self.assertNotIn("_status", r, r)
+        for _ in range(40):
+            a.sync(wait=200)
+            if sum(1 for e in a.events if e["t"] == "narrate") > turns0:
                 break
-        self.assertNotEqual(a.state["spot_me"], b.state["spot_me"])
+        self.assertTrue(any(e["t"] == "gathered" for e in a.events))
+        self.assertGreater(sum(1 for e in a.events if e["t"] == "narrate"), turns0)
+        settle()
         # Ben walks away: his hero follows along on autopilot (rolls happen for him)
         b.gone = True
         time.sleep(26)

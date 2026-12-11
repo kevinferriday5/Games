@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'd20', when: '2026-12-11 00:07', kind: 'update', title: '3D battles, a sheet you can keep open, and party rounds', notes: [
+    'Battles are now little 3D dioramas: hand-painted ground for each place (taverns, forests, caves, chapels, camps, rivers, ruins…), props, scenery and torchlight, with your heroes and 3D monsters that walk, swing, shoot, cast and fall. Turn and zoom the camera with the buttons, drag or pinch. A 2D button switches back to the flat board.',
+    'Attack rolls show exactly what made the total (die + ability + proficiency…) against the target\'s armour, then the damage dice and modifiers. Critical hits shake the screen and land in slow motion.',
+    'Tap 📜 (or a hero card) on a wide screen and the sheet stays open on the left while you play. Gold and items fly into your pack, and your bonus flies off the sheet into the dice tray when you roll.',
+    'Party games: when the DM asks what you do, everyone at the table gets to answer before the story moves on (tap "Me too" to agree, or "Go along with the others"). The DM answers everyone together.',
+    'Fights are balanced for your party: stronger heroes meet tougher foes, weaker ones meet fewer.',
+  ] },
   { game: 'thingummy', when: '2026-12-11 00:30', kind: 'update', title: 'New daily puzzle: Thingummy', notes: [
     'A brand new mystery thing every day, the same for everyone. Ask Hoot the owl up to 20 yes-or-no questions in your own words, then guess it in 3.',
     'Hoot answers from a fact sheet about the thing, and the game checks every answer, so he can\'t fib or give it away.',

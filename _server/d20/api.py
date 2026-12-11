@@ -311,6 +311,13 @@ def p_look(h, d):
     c = my_char(uid, d.get("id"))
     c["look"] = R.clean_look(d.get("look") or {}, c["species"])
     store.save_char(c)
+    from . import tables
+    t = tables.table_of_char(c)
+    if t:   # the table keeps its own copy of the hero: show the new look and dice there too
+        with tables.locked(t):
+            t["chars"][c["id"]]["look"] = dict(c["look"])
+            tables.push(t, [])     # saves the table's copy too
+        return {"char": E.sheet(t["chars"][c["id"]])}
     return {"char": E.sheet(c)}
 
 
@@ -494,6 +501,10 @@ def _tact(name):
             _wrap(lambda: tables.start_session(t, uid))
         elif name == "act":
             _wrap(lambda: tables.act(t, uid, d.get("text", ""), d.get("cid")))
+        elif name == "agree":
+            _wrap(lambda: tables.agree(t, uid, str(d.get("with", "")), d.get("cid")))
+        elif name == "go":
+            _wrap(lambda: tables.go_now(t, uid))
         elif name == "choose":
             _wrap(lambda: tables.choose(t, uid, int(d.get("i", -1)), d.get("cid")))
         elif name == "roll":
@@ -584,7 +595,7 @@ POST = {"name": p_name, "roll-stats": p_roll_stats, "char/create": p_create, "ch
         "char/retire": p_retire, "char/look": p_look, "char/practice": p_practice, "char/levelup": p_levelup,
         "char/prepare": p_prepare, "char/equip": p_equip, "table/new": p_table_new, "table/join": p_table_join,
         "admin/settings": p_admin_settings}
-for _n in ("start", "act", "choose", "roll", "pass", "cast", "use", "combat", "resume", "leave", "tone"):
+for _n in ("start", "act", "choose", "roll", "pass", "cast", "use", "combat", "resume", "leave", "tone", "agree", "go"):
     POST["table/" + _n] = _tact(_n)
 
 

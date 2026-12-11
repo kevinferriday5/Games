@@ -361,6 +361,29 @@ def h_choices(t, a, ctx):
     return True, "Choices shown. End your turn now.", True
 
 
+def scale_for_level(t, camp, foes, party):
+    """Encounters are written for the session's level. A stronger party meets tougher, more numerous foes; a weaker
+    one meets fewer and softer ones. Sets t['_hp_mult'] for combat.start to use."""
+    try:
+        want = int(camp["sessions"][t["session"] - 1].get("level", 1))
+    except (IndexError, KeyError, TypeError, ValueError):
+        want = 1
+    if not party or not foes:
+        return foes
+    avg = sum(c["level"] for c in party) / len(party)
+    gap = int(round(avg - want))
+    foes = [list(f) for f in foes]
+    main = max(range(len(foes)), key=lambda i: foes[i][1])
+    if gap >= 1:
+        t["_hp_mult"] = 1 + .25 * gap
+        foes[main][1] += min(2, gap)
+    elif gap <= -1:
+        t["_hp_mult"] = max(.7, 1 + .2 * gap)
+        if sum(n for _, n in foes) > 1 and foes[main][1] > 1:
+            foes[main][1] -= 1
+    return [tuple(f) for f in foes]
+
+
 def h_combat(t, a, ctx):
     camp = ctx["camp"]
     if t.get("combat"):
@@ -375,6 +398,7 @@ def h_combat(t, a, ctx):
         if enc in t.get("fought", []):
             return False, "The heroes already dealt with '%s'." % enc, False
         foes = CP.encounter_monsters(camp, enc, size)
+        foes = scale_for_level(t, camp, foes, party)
         E_ = camp["encounters"][enc]
         objective = E_.get("objective")
         surrender = CP.encounter_surrender(camp, enc)
