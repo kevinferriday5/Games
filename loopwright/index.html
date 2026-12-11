@@ -443,7 +443,6 @@ const UPG = [
   { id: 'wheels',  n: 'Slick wheels',    em: '🛞', base: 900,  mul: 2.1,  max: 8,  d: l => `−${Math.round((1 - Math.pow(0.9, l)) * 100)}% friction`, nx: l => `−${Math.round((1 - Math.pow(0.9, l + 1)) * 100)}%` },
   { id: 'land',    n: 'More land',       em: '🗺️', base: 4000, mul: 5,    max: 4,  d: l => `${LAND[l].w * 2}×${LAND[l].w * 2} tiles, ${LAND[l].lv * H} m high`, nx: l => `${LAND[l + 1].w * 2}×${LAND[l + 1].w * 2}, ${LAND[l + 1].lv * H} m` },
   { id: 'luck',    n: 'Lucky finds',     em: '🍀', base: 1500, mul: 2.2,  max: 10, d: l => `+${15 * l}% find chance`, nx: l => `+${15 * (l + 1)}%` },
-  { id: 'offline', n: 'Night shift',     em: '🌙', base: 2000, mul: 2.6,  max: 7,  d: l => `Earn while away for ${1 + l} h`, nx: l => `${2 + l} h` },
 ];
 const qCapOf = l => 8 + 5 * l;
 const loadOf = l => 4 * Math.pow(0.85, l);
@@ -1695,6 +1694,9 @@ function loadSave() {
       if (!j.co) { j.co = [{ track: j.track || [], open: !!j.open, price: j.price || 5, priced: !!j.priced }, newCoSave()]; delete j.track; delete j.open; delete j.price; delete j.priced; }
       const o = Object.assign(newSave(), j);
       // saves from before paint mode: one set of colours for the park becomes each coaster's own
+      // the Night shift upgrade went with earnings while away: give back what it cost
+      const ns = (o.upg || {}).offline | 0;
+      if (ns > 0) { let back = 0; for (let l = 0; l < ns; l++) back += Math.round(2000 * Math.pow(2.6, l)); o.cash += back; delete o.upg.offline; o.nsBack = back; }
       for (const c of o.co) { if (!c.look) c.look = { car: o.paint || '#e8413c', trim: '', seat: '', track: o.trackCol || '#2f7bff', sup: o.supCol || '#f4efe6' }; c.hist = c.hist || []; c.vn = c.vn || 0; }
       return o;
     }
@@ -2117,21 +2119,6 @@ function doRebirth() {
   return tok;
 }
 
-// ---- offline earnings
-function offlineGain(secs, factor) {
-  let g = 0;
-  for (const c of coOn()) g += withCo(c.i, () => offlineGain1(secs, factor));
-  return g;
-}
-function offlineGain1(secs, factor) {
-  if (!S.open || !GM.rate || secs < 30) return 0;
-  const cap = (1 + upl('offline')) * 3600;
-  const t = Math.min(secs, cap), per = estPerMin(S.price);
-  const gain = per[1] / 60 * t * factor;
-  const riders = Math.floor(per[0] / 60 * t * factor);
-  earn(gain); S.riders += riders; addXP(riders);
-  return gain;
-}
 
 // ---- daily gift
 const dayKey = (d = new Date()) => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
@@ -3372,8 +3359,7 @@ $('#pieceRow').addEventListener('click', e => { const b = e.target.closest('.pc'
 $('#bUndo').onclick = undoPiece; $('#bFinish').onclick = finishTrack; $('#bClear').onclick = clearTrack; $('#bDone').onclick = exitBuild;
 $('#bPlay').onclick = () => {
   auInit(); $('#title').classList.add('hidden'); GM.started = true; SFX.level();
-  const away = (Date.now() - S.t) / 1000, g = offlineGain(away, 0.5);
-  if (g > 0) toast(`🌙 While you were away your coaster${S.co2 && S.co[1].open ? "s" : ""} earned ${money(g)}!`, 'lvl', 6000);
+  if (S.nsBack) { toast(`🌙 Coasters only earn while you play now, so the Night shift upgrade is gone: ${money(S.nsBack)} back`, 'lvl', 7000); delete S.nsBack; }
   if (dailyReady() && S.tut >= 5) setTimeout(() => openModal('daily'), 600);
   setTimeout(camTip, 1500);
   if (NET.on) setTimeout(() => netJoin('quick'), 800);
@@ -3382,7 +3368,7 @@ $('#bPlay').onclick = () => {
 document.addEventListener('pointerdown', () => auInit(), { once: true });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { GM.hiddenAt = Date.now(); save(); }
-  else if (GM.hiddenAt && GM.started) { const s = (Date.now() - GM.hiddenAt) / 1000; if (s > 20) { const g = offlineGain(s, 1); if (g > 0) toast(`💵 Your coaster earned ${money(g)} while you were gone`); } GM.hiddenAt = 0; }
+  else GM.hiddenAt = 0;
 });
 window.addEventListener('pagehide', save);
 

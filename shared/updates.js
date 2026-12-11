@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-11 12:40', kind: 'update', title: 'Coasters earn while you play', notes: [
+    'No more earnings while you\u2019re away: your park makes money while you\u2019re playing, not while the game is shut.',
+    'The Night shift upgrade has gone with it, and anyone who bought it gets back what they paid.',
+  ] },
   { game: 'loopwright', when: '2026-12-11 12:27', kind: 'update', title: 'Paint mode, live ride stats and up to 4 trains', notes: [
     'Paint mode (the new 🎨 Paint button, or P): pick a colour and tap or drag along your track to paint it piece by piece. Paint the supports too, and the cars\u2019 body, trim and seats. Fill all, Rainbow and Stripes do the whole coaster at once, with Undo. Each coaster has its own colours.',
     'A live card floats over each train with riders: how many are on, their total weight, their average fun, the speed and the height, plus a little height map and what\u2019s happening right now. Tap it to make it smaller.',

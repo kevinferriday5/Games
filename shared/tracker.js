@@ -20,7 +20,7 @@
       seen = +localStorage.getItem('kg-upd-seen-' + game) || 0;
     } catch (e) { }
     if (!lastPlayed) return;                       // first visit: nothing to compare with
-    const sc = document.createElement('script'); sc.src = '/shared/updates.js?v=52';
+    const sc = document.createElement('script'); sc.src = '/shared/updates.js?v=53';
     sc.onload = () => {
       const list = window.KGUpdates ? KGUpdates.forGame(game) : [], since = Math.max(lastPlayed, seen);
       const fresh = list.filter(u => KGUpdates.time(u.when) > since && Date.now() - KGUpdates.time(u.when) < 30 * 864e5).slice(0, 3);
