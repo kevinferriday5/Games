@@ -446,6 +446,8 @@ const Fig = (() => {
   }
   function play(rig, name, o = {}) {
     const AN = rig.userData.anims || ANIMS, A = rig.userData.anim, def = AN[name] || AN.idle || ANIMS.idle;
+    // a new animation cuts off the one playing: let whoever was waiting for that one carry on
+    if (A.once) { const P = A.once; A.once = null; if (!P.hitDone) { P.hitDone = true; P.hitRes(); } P.endRes(); }
     if (A.restore) { A.restore(); A.restore = null; }
     const g = rig.userData.gear || {};
     const want = o.weapon || (name === 'shoot' && g.bow && !(g.main && /bow/.test(g.main)) ? g.bow : null);
@@ -454,7 +456,10 @@ const Fig = (() => {
     let hitRes, endRes;
     const hit = new Promise(r => hitRes = r), end = new Promise(r => endRes = r);
     A.once = { name, t: 0, dur: (def.dur || 1) / (o.speed || 1), hitAt: def.hit || .5, hitDone: false, hitRes, endRes, then: o.then || (def.hold ? 'down' : A.name) };
-    return o.waitEnd ? end : hit;
+    // never wait forever (a figure that was removed, or a paused tab)
+    const cap = ms => p => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+    const ms = ((def.dur || 1) / (o.speed || 1)) * 1000 + 2500;
+    return cap(ms)(o.waitEnd ? end : hit);
   }
   function update(rig, dt) {
     const A = rig.userData.anim, j = rig.userData.j, AN = rig.userData.anims || ANIMS;

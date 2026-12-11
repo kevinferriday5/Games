@@ -8,6 +8,9 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'd20', when: '2026-12-11 01:40', kind: 'fix', title: 'Fixed battles freezing after Magic Missile', notes: [
+    'Casting Magic Missile (or anything that plays several animations at once) could freeze the battle, so End turn seemed to do nothing. Overlapping animations now always finish, and the table can never get stuck on one animation again.',
+  ] },
   { game: 'd20', when: '2026-12-11 01:45', kind: 'update', title: 'New open-world campaign: Tides of Gullhaven', notes: [
     'A new kind of campaign with no fixed plot: a misty fishing town full of trouble (smugglers, a crooked harbourmaster, a bell that rings in a ruined abbey, missing cattle, half a treasure map). Pick a thread and pull it.',
     'Your choices shape the story: the DM grows, twists and invents story threads from what you do, and each chapter is named after what you chase.',

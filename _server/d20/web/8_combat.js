@@ -420,7 +420,7 @@ const Combat = (() => {
         if (use3d && sp.fx !== 'attack' && u) {
           const col = Battle3D.elementOf('', e.spell);
           const tg = (e.targets || []).filter(id => id !== e.u);
-          if (sp.fx === 'darts' || (tg.length && ['save', 'mark'].includes(sp.fx))) await Promise.all(tg.slice(0, 4).map((id, i) => sleep(i * 120).then(() => Battle3D.attack(e.u, id, 'spell', { col }))));
+          if (sp.fx === 'darts' || (tg.length && ['save', 'mark'].includes(sp.fx))) await Promise.all(tg.slice(0, 4).map((id, i) => sleep(i * 120).then(() => Battle3D.attack(e.u, id, 'spell', { col })).catch(() => { })));
           else { await Battle3D.attack(e.u, (e.targets || [e.u])[0] || e.u, 'spell', { col }).catch(() => { }); (e.targets || []).forEach(id => Battle3D.react(id, sp.fx === 'heal' ? 'heal' : 'buff', { col })); }
         }
         sfx('spell'); msg(`✨ ${esc(nm)} casts <b>${esc(e.name)}</b>${e.slot ? ' (level ' + e.slot + ' slot)' : ''}`); const t = e.targets && e.targets[0]; if (t) pop(t, '✨', '#c9a0ff'); await sleep(250); return; }

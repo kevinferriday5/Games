@@ -119,7 +119,8 @@ const Q = { list: [], busy: false, fast: false };
 function enqueue(fn) { Q.list.push(fn); if (!Q.busy) runQ(); }
 async function runQ() {
   Q.busy = true;
-  while (Q.list.length) { const f = Q.list.shift(); try { await f(); } catch (e) { console.error(e); } }
+  // one stuck animation must never freeze the table: give up on an event after 30 s and carry on
+  while (Q.list.length) { const f = Q.list.shift(); try { await Promise.race([f(), new Promise(r => setTimeout(() => { console.warn('event timed out'); r(); }, 30000))]); } catch (e) { console.error(e); } }
   Q.busy = false;
 }
 function rnd(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
