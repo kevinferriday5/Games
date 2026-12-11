@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'pulsegrid', when: '2026-12-11 09:40', kind: 'update', title: 'Controllers, slicker sound, easier controls', notes: [
+    'Full controller support: play and work every menu with a pad. RT keeps firing the way you last aimed, LB/RB/B bomb, and rumble on big hits.',
+    'Sounds now pan left and right, and kills ring out a chime that climbs higher while the kills keep coming.',
+    'The music dips under bombs and deaths, and sinkholes hum louder the closer you get.',
+    'New options: Aim help (nudges shots onto enemies), Left-handed sticks, and Rumble on/off.',
+    'Arrow keys and Enter work in the menus too.',
+  ] },
   { game: 'pulsegrid', when: '2026-12-11 08:55', kind: 'update', title: 'Better on phones', notes: [
     'Chasers are blue now, so they don\u2019t look like your ship.',
     'Score, lives and buttons stay clear of phone notches and rounded corners.',
