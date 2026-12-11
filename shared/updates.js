@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'pulsegrid', when: '2026-12-11 08:55', kind: 'update', title: 'Better on phones', notes: [
+    'Chasers are blue now, so they don\u2019t look like your ship.',
+    'Score, lives and buttons stay clear of phone notches and rounded corners.',
+    'On Android phones, Play goes full screen and turns sideways.',
+  ] },
   { game: 'd20', when: '2026-12-11 01:40', kind: 'fix', title: 'Fixed battles freezing after Magic Missile', notes: [
     'Casting Magic Missile (or anything that plays several animations at once) could freeze the battle, so End turn seemed to do nothing. Overlapping animations now always finish, and the table can never get stuck on one animation again.',
   ] },
