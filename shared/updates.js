@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-11 13:04', kind: 'update', title: 'See the G-forces as you build, and guests pick their ride', notes: [
+    'A test train now runs down your track while you build. The build bar shows how fast it is going at the end, and too-strong spots light up on the track as you go: orange for strong, red for too much, purple where the train would stop.',
+    'Pick a piece and, before you buy it, you see what it does to riders: speed, G-force, airtime and sideways push, with a green, orange or red preview.',
+    'One road into the park: guests walk up to a "Pick a ride!" signpost at the fork and choose the coaster that suits them. Thrill seekers go for the scary one, gentle riders for the calm one, bargain hunters for the cheaper one, and everyone avoids long queues. They tell you why.',
+    'The ticket booth has moved out of the way of the path to coaster 2.',
+  ] },
   { game: 'loopwright', when: '2026-12-11 12:40', kind: 'update', title: 'Coasters earn while you play', notes: [
     'No more earnings while you\u2019re away: your park makes money while you\u2019re playing, not while the game is shut.',
     'The Night shift upgrade has gone with it, and anyone who bought it gets back what they paid.',
