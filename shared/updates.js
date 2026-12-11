@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-11 18:50', kind: 'update', title: 'Two motorbikes, hills and ramps, eight engines and a garage', notes: [
+    'Two bikes: the Razorline 1000 superbike and the Mudlark 450 dirt bike. You steer by leaning; push past the grip (or brake hard while leaned over) and you lowside. Wheelies, stoppies, and the rider gets thrown off when it goes wrong.',
+    'Real suspension now: hills in the rally park, a hill climb with 10%, 20% and 35% slopes (west side), a jump strip with a kicker, a tabletop, a big gap and whoops (east side), and a kicker in the car park. Rolls, bad landings and scraping the underside all happen.',
+    'Engines that feel and sound different: inline-4, turbo 4, V8, flat-6, rotary, V12 and diesel for the cars; single, V-twin, triple and inline-4 for the bikes.',
+    'The garage (yellow pad, or the menu): swap engines, buy upgrades (intake, exhaust, ECU, turbo kit, weight, brakes, suspension, gearbox, armour) and tyres (street, sport, slicks, rally, knobblies), and tune final drive, springs, ride height, brake balance, diff and more. The numbers are measured live.',
+    'Earn cash with drifts, jumps, wheelies and smashing things. Chain them for a bigger multiplier; crash and you lose what you haven\u2019t banked.',
+  ] },
   { game: 'loopwright', when: '2026-12-11 18:22', kind: 'update', title: 'Start a new park', notes: [
     'Want a fresh start? Open \u2753 How to play and tap \ud83d\udd04 Start a new park at the bottom. It asks you to confirm first, then begins a brand new park from scratch. Your high scores stay on the tables.',
   ] },
