@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-11 11:30', kind: 'update', title: 'A proper way in and out of the depot', notes: [
+    'The gate is now a short two-lane road: in on one side, out on the other, with a line down the middle, so vehicles coming and going no longer meet nose to nose.',
+    'Vehicles plan their moves round the yard: if the way to a bay is blocked by someone backing in or coming the other way, they wait in their bay (or at the top of the in-lane) until it is clear, instead of pushing through each other.',
+    'Vehicles coming home pull up in their own lane facing the gate, from either side, and queue there one behind the other instead of stopping across the entrance.',
+    'Called back just after leaving? They turn round and go straight back in instead of driving off to queue on the road.',
+    'Fixed vehicles sometimes thinking they had reached the gate when they hadn\u2019t, which left them stuck in front of it.',
+    'Choosing a bay for a vehicle still works the same: tap a bay and pick a vehicle under Park here (📌 keeps it there).',
+  ] },
   { game: 'loopwright', when: '2026-12-11 10:56', kind: 'update', title: 'A second coaster', notes: [
     'Unlock a second coaster from park level 3 for $25,000 (Upgrades, or the \u2795 tab above the ride card). It gets its own station next to the first.',
     'Build or rebuild one while the other stays open and earning. Tap 1 or 2 above the ride card (or tap a station) to switch.',

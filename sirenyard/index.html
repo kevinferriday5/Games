@@ -884,8 +884,8 @@ function planRoute(from, to, opt = {}) {
   const et = to.e, T = edgeAt(et, to.t), back = to.back || 0;
   const sideOK = (dx, dz) => !to.side || SIDE * ((dz) * (to.side.x - T.x) + (-dx) * (to.side.z - T.z)) > 0;
   const opts = [];
-  opts.push({ via: et.a, cost: D[et.a] + to.t + (sideOK(T.dx, T.dz) ? 0 : 60), fwd: true });
-  opts.push({ via: et.b, cost: D[et.b] + (et.len - to.t) + (sideOK(-T.dx, -T.dz) ? 0 : 60), fwd: false });
+  opts.push({ via: et.a, cost: D[et.a] + to.t + (sideOK(T.dx, T.dz) ? 0 : to.strict ? 400 : 60), fwd: true });
+  opts.push({ via: et.b, cost: D[et.b] + (et.len - to.t) + (sideOK(-T.dx, -T.dz) ? 0 : to.strict ? 400 : 60), fwd: false });
   if (e0.id === et.id) {
     const ahead = al >= 0 ? to.t > s.t + 6 : to.t < s.t - 6;
     if (ahead) opts.push({ direct: true, cost: Math.abs(to.t - s.t) + (sideOK(al >= 0 ? T.dx : -T.dx, al >= 0 ? T.dz : -T.dz) ? 0 : 60), fwd: al >= 0 });
@@ -1977,10 +1977,10 @@ function bayInfo(b) { // front cell(s), facing, parked pose
 // cheapest path over free cells (Dijkstra with buckets): cells along the fence cost a lot more and cells
 // next to buildings a little more, so vehicles keep to the middle of the yard instead of scraping walls and fences
 function cellCost(c, r) {
-  const s = stage();
-  if (!isGate(c, r) && (c === s.c[0] || c === s.c[1] || r === s.r[0] || r === s.r[1])) return 9;
-  for (const [dc, dr] of DIRS) { const nc = c + dc, nr = r + dr; if (unlocked(nc, nr) && LOT.occ[nr * LOT.N + nc] !== 0) return 3; }
-  return 2;
+  const s = stage(), tc = YARD && YARD.tc ? YARD.tc[r * 24 + c] : 0;
+  if (!isGate(c, r) && (c === s.c[0] || c === s.c[1] || r === s.r[0] || r === s.r[1])) return 9 + tc;
+  for (const [dc, dr] of DIRS) { const nc = c + dc, nr = r + dr; if (unlocked(nc, nr) && LOT.occ[nr * LOT.N + nc] !== 0) return 3 + tc; }
+  return 2 + tc;
 }
 function bfs(fromCells, goalFn, ignore = 0) {
   const N = LOT.N, prev = new Int32Array(N * N).fill(-2), D = new Int32Array(N * N).fill(1 << 29), B = [];
@@ -1997,6 +1997,15 @@ function bfs(fromCells, goalFn, ignore = 0) {
   return null;
 }
 const isGate = (c, r) => r === 23 && GATE_C.includes(c);
+// two lanes through a wide gate: in on the driving side, out on the other, up to 3 rows into the yard
+const twoLane = () => GATE_C.length === 4;
+const laneX = dir => SITE.x + (twoLane() ? (dir === 'in' ? -3 : 3) * SIDE : 0);
+function laneCells(dir) { // cells of that lane from the gate up into the yard, while they are free: [[c, r], ...] by row, gate first
+  if (!twoLane()) return [GATE_C.map(c => [c, 23])];
+  const cs = (dir === 'in') === (SIDE > 0) ? [10, 11] : [12, 13], out = [];
+  for (let r = 23; r >= 21; r--) { if (!cs.every(c => freeCell(c, r))) break; out.push(cs.map(c => [c, r])); }
+  return out.length ? out : [cs.map(c => [c, 23])];
+}
 function bayReachable(b) {
   const bi = bayInfo(b);
   for (const [c, r] of bi.cells) if (!freeCell(c, r)) return false;
@@ -2066,7 +2075,7 @@ function drawLotBase() {
   g.beginPath(); g.moveTo(SITE.x - GATE_HW - 0.6, z1 - m); g.lineTo(x0 + m, z1 - m); g.lineTo(x0 + m, z0 + m); g.lineTo(x1 - m, z0 + m); g.lineTo(x1 - m, z1 - m); g.lineTo(SITE.x + GATE_HW + 0.6, z1 - m); g.stroke();
   // gate: in and out arrows, a SLOW sign on the ground
   const arrow = (ax, az, dir) => { g.save(); g.translate(ax, az); g.rotate(dir); g.fillStyle = 'rgba(250,250,245,.82)'; g.beginPath(); g.moveTo(0, -1.6); g.lineTo(0.9, -0.4); g.lineTo(0.3, -0.4); g.lineTo(0.3, 1.4); g.lineTo(-0.3, 1.4); g.lineTo(-0.3, -0.4); g.lineTo(-0.9, -0.4); g.closePath(); g.fill(); g.restore(); };
-  arrow(SITE.x - (GATE_HW - 3.2) * SIDE, z1 - 9.5, 0); arrow(SITE.x + (GATE_HW - 3.2) * SIDE, z1 - 9.5, Math.PI);
+  if (twoLane()) { arrow(laneX('in'), z1 - 5, 0); arrow(laneX('out'), z1 - 5, Math.PI); } else { arrow(SITE.x - (GATE_HW - 3.2) * SIDE, z1 - 9.5, 0); arrow(SITE.x + (GATE_HW - 3.2) * SIDE, z1 - 9.5, Math.PI); }
   g.save(); g.translate(SITE.x, z1 - 13.2); g.fillStyle = 'rgba(250,250,245,.8)'; g.font = '800 1.8px Barlow Condensed, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SLOW', 0, 0); g.restore();
   const nx = LOT_STAGES[S.lot + 1];
   if (nx) { g.setLineDash([0.8, 0.6]); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 0.15; g.strokeRect(LOT.X0 + nx.c[0] * 3, LOT.Z0 + nx.r[0] * 3, (nx.c[1] - nx.c[0] + 1) * 3, (nx.r[1] - nx.r[0] + 1) * 3); g.setLineDash([]); }
@@ -2093,7 +2102,14 @@ function composeLot() {
   const g = lotComp.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(lotBase, 0, 0); g.globalAlpha = 0.85; g.drawImage(lotWear, 0, 0); g.globalAlpha = 1;
   const m = lctx(lotComp);
   // gate box
-  m.strokeStyle = '#f2cf1d'; m.lineWidth = 0.18; m.strokeRect(SITE.x - GATE_HW + 1, SITE.z + 30.2, GATE_HW * 2 - 2, 5.6); m.fillStyle = 'rgba(255,255,255,.85)'; m.font = '800 1.1px Barlow Condensed, sans-serif'; m.textAlign = 'center'; m.textBaseline = 'alphabetic'; m.fillText('KEEP CLEAR', SITE.x, SITE.z + 33.4);
+  if (twoLane()) { // the entrance road: in and out lanes up from the gate, a line down the middle and a give-way line where you wait
+    const li = laneCells('in'), lo = laneCells('out'), zi = cellZ(li[li.length - 1][0][1]) - 1.5, zo = cellZ(lo[lo.length - 1][0][1]) - 1.5, ze = SITE.z + 36;
+    m.strokeStyle = 'rgba(250,250,245,.8)'; m.lineWidth = 0.16; m.setLineDash([1.2, 0.9]); m.beginPath(); m.moveTo(SITE.x, ze); m.lineTo(SITE.x, Math.max(zi, zo)); m.stroke();
+    m.setLineDash([0.5, 0.35]); const xi = laneX('in'); for (const d of [0, 0.4]) { m.beginPath(); m.moveTo(xi - 2.8, zi + d); m.lineTo(xi + 2.8, zi + d); m.stroke(); } m.setLineDash([]);
+    m.strokeStyle = '#f2cf1d'; m.lineWidth = 0.18; for (const sx of [-1, 1]) { m.beginPath(); m.moveTo(SITE.x + sx * (GATE_HW - 0.2), ze); m.lineTo(SITE.x + sx * (GATE_HW - 0.2), Math.min(zi, zo)); m.stroke(); }
+    m.fillStyle = 'rgba(255,255,255,.85)'; m.font = '800 1.2px Barlow Condensed, sans-serif'; m.textAlign = 'center'; m.textBaseline = 'alphabetic';
+    m.save(); m.translate(laneX('in'), ze - 2.2); m.fillText('IN', 0, 0); m.restore(); m.save(); m.translate(laneX('out'), ze - 2.2); m.rotate(Math.PI); m.fillText('OUT', 0, 0); m.restore();
+  } else { m.strokeStyle = '#f2cf1d'; m.lineWidth = 0.18; m.strokeRect(SITE.x - GATE_HW + 1, SITE.z + 30.2, GATE_HW * 2 - 2, 5.6); m.fillStyle = 'rgba(255,255,255,.85)'; m.font = '800 1.1px Barlow Condensed, sans-serif'; m.textAlign = 'center'; m.textBaseline = 'alphabetic'; m.fillText('KEEP CLEAR', SITE.x, SITE.z + 33.4); }
   for (const mk of (S && S.marks) || []) { if (!BLD[mk.t]) continue; m.save(); m.globalAlpha = clamp(mk.a, 0, 1) * 0.75; drawBayMarks(m, Object.assign({}, mk), 1, '#d8d3c2'); m.restore(); }
   for (const b of LOT.blds.values()) if (BLD[b.t].bay) { bayStain(m, b); drawBayMarks(m, b, b.rec.paint === undefined ? 1 : b.rec.paint); }
   lotTex.needsUpdate = true;
@@ -2323,10 +2339,13 @@ function simplifyCells(cells) { // drop cells in a straight run
 function leavePath(v) {
   if (v.rec.post) return postLeavePath(v);
   const b = LOT.blds.get(v.rec.bay); if (!b) return null;
-  const bi = bayInfo(b), cells = bfs(bi.cells, isGate) || [];
+  const bi = bayInfo(b), L = laneCells('out'), top = L[L.length - 1];
+  const cells = bfs(bi.cells, (c, r) => top.some(([cc, rr]) => cc === c && rr === r)) || [];
   const pts = [{ x: bi.park.x, z: bi.park.z }, { x: bi.front.x, z: bi.front.z }];
   for (const [c, r] of simplifyCells(cells)) pts.push({ x: cellX(c), z: cellZ(r) });
-  pts.push({ x: SITE.x, z: SITE.z + 36.5 }, { x: SITE.x, z: SITE.z + 39.5 });
+  const lx = laneX('out');
+  if (twoLane()) { pts.pop(); pts.push({ x: lx, z: cellZ(top[0][1]) }); }
+  pts.push({ x: lx, z: SITE.z + 36.5 }, { x: lx, z: SITE.z + 39.5 });
   // a gentle exit: a centre-line point then a turn
   return [{ pts: catmull(dedupe(pts), 5), rev: false }];
 }
@@ -2338,7 +2357,7 @@ function enterPath(v, st) {
   st = st || fromGate(v);
   let cells = bfs(st.cells, (c, r) => bi.cells.some(([cc, rr]) => cc === c && rr === r)) || [];
   const P = st.pts.slice();
-  for (const [c, r] of simplifyCells(cells)) P.push({ x: cellX(c), z: cellZ(r) });
+  for (const [c, r] of simplifyCells(cells)) if (!(st.skip || []).some(([a, b]) => a === c && b === r)) P.push({ x: cellX(c), z: cellZ(r) });
   // last step direction
   const s = [b.rot % 2 ? 0 : 1, b.rot % 2 ? 1 : 0];
   const F = bi.front; let m = P.length > 2 ? { x: F.x - P[P.length - 2].x, z: F.z - P[P.length - 2].z } : { x: 0, z: -1 };
@@ -2493,7 +2512,7 @@ class Veh {
       acc += s; px = p.x; pz = p.z; lx = p.x; lz = p.z;
     }
     // remaining distance
-    let rem = 0; px = this.x; pz = this.z; for (let i = this.ri + 1; i < pts.length; i++) { rem += dist(px, pz, pts[i].x, pts[i].z); px = pts[i].x; pz = pts[i].z; } dEnd = rem;
+    let rem = 0; px = this.x; pz = this.z; for (let i = this.ri + 1; i < pts.length; i++) { rem += dist(px, pz, pts[i].x, pts[i].z); px = pts[i].x; pz = pts[i].z; } dEnd = this.ri >= pts.length - 1 ? dist(this.x, this.z, last.x, last.z) : rem; // (past the last bend but not there yet: still the distance to go)
     // overtaking / following
     const rx = -fz, rz = fx; let blockD = 99, wantOff = 0;
     const others = [...VEHS, ...TRAFFIC, ...(STOLEN ? [STOLEN] : [])];
@@ -2570,9 +2589,10 @@ class Veh {
     this.setPose(p.x, p.z, h); this.stuckN = 0; this.ri = i;
   }
   // ---- kinematic (inside the yard) ----
-  kin(segs, onDone) {
+  kin(segs, onDone, cleared) {
+    if (!cleared && yardHold(this, segs, onDone)) return;
     const first = segs[0], v0 = first && !first.rev && this.mode !== 'park' ? Math.min(Math.abs(this.vx) || 0, 5) : 0;
-    this.kp = { segs, si: 0, s: 0, v: v0, done: onDone }; this.prep(segs[0]); this.kinInit(segs[0]);
+    this.kp = { segs, si: 0, s: 0, v: v0, done: onDone, cells: this._cells || null, ci: 0 }; this._cells = null; this.prep(segs[0]); this.kinInit(segs[0]);
     this.mode = 'kin'; this.vx = this.vy = this.w = 0;
   }
   prep(seg) {
@@ -2611,7 +2631,8 @@ class Veh {
     const vb = Math.sqrt(1.5 / Math.max(bend, 0.02));
     // give way to anything moving in front (a few seconds at most, so nobody waits for ever)
     const blk = yardBlocker(this, seg); K.waitFor = blk;
-    if (blk === GATE_BLK) { K.waitT = 0; } else if (blk) { K.waitT = (K.waitT || 0) + dt; if (K.waitT > 2.2 && !K.honked) { K.honked = 1; yardHorn(this); } } else { K.waitT = Math.max(0, (K.waitT || 0) - dt * 2); if (!K.waitT) K.honked = 0; }
+    YSTAT.kin += dt; if (blk) YSTAT.wait += dt; if (!blk) K.sq = 0;
+    if (blk === GATE_BLK) { K.waitT = 0; YSTAT.gateWait += dt; } else if (blk) { K.waitT = (K.waitT || 0) + dt; if (K.waitT > 2.2 && !K.honked) { K.honked = 1; yardHorn(this); } } else { K.waitT = Math.max(0, (K.waitT || 0) - dt * 2); if (!K.waitT) K.honked = 0; }
     const vt = blk ? 0 : Math.min(vmax, vb, Math.sqrt(2 * 1.8 * Math.max(0, stopAt)) + 0.15);
     const v0 = K.v;
     K.v += clamp(vt - K.v, blk ? -4.5 * dt : -3 * dt, 1.8 * dt); K.s += K.v * dt;
@@ -2622,6 +2643,7 @@ class Veh {
       K.s -= seg.len; K.si++; const nx = K.segs[K.si]; this.prep(nx); if (nextRev) { K.v = 0; K.s = 0; } this.kinInit(nx);
     }
     this.placeKin(K.segs[K.si], K.s, dt);
+    if (K.cells) { const [c, r] = toCell(this.x, this.z), k = r * 24 + c; for (let i = K.ci || 0; i < Math.min(K.cells.length, (K.ci || 0) + 8); i++) if (K.cells[i] === k) { K.ci = i; break; } }
     this.vx = (K.segs[K.si].rev ? -1 : 1) * K.v;
     this.lonA = dt > 0 ? (K.v - v0) / dt * (K.segs[K.si].rev ? -1 : 1) : 0;
   }
@@ -2700,7 +2722,7 @@ class Veh {
   }
   destroy() { scene.remove(this.m.root); }
 }
-// ---- the gate: one vehicle through at a time ----
+// ---- the gate: one vehicle through at a time each way (a narrow old gate: one at a time in all) ----
 // Whoever is crossing holds the gate until they are 16 m past it. Vehicles heading out on a job go first;
 // vehicles coming home wait their turn out on the road (first come, first in) instead of piling into the entrance.
 const GATEL = { v: null, t: 0 }, GATE_BLK = { gate: 1 };
@@ -2710,27 +2732,30 @@ function gateTake(v) { if (GATEL.v !== v) { GATEL.v = v; GATEL.t = 0; } }
 function outgoing(o) { return o.mode === 'kin' && o.state === 'leaving'; }
 function gateReady(v) { // a vehicle home from a job, stopped on the road: may it come in now?
   if (v.rec.post) return true;
-  if (!v.gw) v.gw = TIME;
-  if (!gateFree(v)) return false;
+  if (!v.gw) v.gw = TIME; v.gwT = TIME;
+  if (!gateFree(v)) { YSTAT.gLock = (YSTAT.gLock || 0) + 1; return false; }
   const g = gateCtr();
-  if (VEHS.some(o => o !== v && outgoing(o) && dist(o.x, o.z, g.x, g.z) < 34)) return false; // let them out first
-  if (VEHS.some(o => o !== v && o.gw && o.gw < v.gw && o.state === 'return' && dist(o.x, o.z, g.x, g.z) < 60)) return false; // they were here first
+  if (!twoLane() && VEHS.some(o => o !== v && outgoing(o) && dist(o.x, o.z, g.x, g.z) < 34)) return false; // one lane: let them out first
+  if (twoLane() && !v.rec.post) { const L = laneCells('in').flat(); if (VEHS.some(o => o !== v && L.some(([c, r]) => { const [oc, or] = toCell(o.x, o.z); return Math.abs(oc - c) + Math.abs(or - r) <= 0 || dist(o.x, o.z, cellX(c), cellZ(r)) < 2.6; }))) { YSTAT.gLane = (YSTAT.gLane || 0) + 1; return false; } } // the in-lane must be clear
+  if (VEHS.some(o => o !== v && o.gw && o.gw < v.gw && o.state === 'return' && TIME - (o.gwT || 0) < 1 && dist(o.x, o.z, g.x, g.z) < 60)) { YSTAT.gFifo = (YSTAT.gFifo || 0) + 1; return false; } // they were here first
   gateTake(v); v.gw = 0; return true;
 }
 function updateGate(dt) {
   const v = GATEL.v; if (!v) return; GATEL.t += dt; const g = gateCtr();
+  if (twoLane() && !v.rec.post) { if (!VEHS.includes(v) || GATEL.t > 40 || v.inLane || (GATEL.t > 1 && v.state !== 'entering') || (v.gateRun && v.z < cellZ(laneCells('in').slice(-1)[0][0][1]) + 1)) GATEL.v = null; return; } // two lanes: until they are up the in-lane
   if (!VEHS.includes(v) || GATEL.t > 40 || (GATEL.t > 1 && dist(v.x, v.z, g.x, g.z) > 16) || (v.mode !== 'kin' && GATEL.t > 1)) GATEL.v = null;
 }
 // ---- yard manners ----
 // the first moving vehicle in the way within a short look-ahead (or null). Two that block each other: the lower id goes first.
 function yardBlocker(v, seg) {
   const K = v.kp;
-  if (outgoing(v) && !v.rec.post) { // heading out: wait inside for the gate, never squeeze past it
+  if (outgoing(v) && !v.rec.post && !twoLane()) { // one-lane gate, heading out: wait inside for the gate, never squeeze past it
     const g = gateCtr(), dg = dist(v.x, v.z, g.x, g.z);
     if (dg < 22 && dg > 3 && !gateFree(v) && (g.z - v.z) > 2) return GATE_BLK;
     if (dg < 22 && gateFree(v)) gateTake(v);
   }
-  if ((K.waitT || 0) > 6) { if (K.waitT > 8.5) K.waitT = 0; return null; } // waited long enough: squeeze past
+  if (TIME < (K.sqU || 0)) return null;
+  if ((K.waitT || 0) > 12) { YSTAT.squeeze++; K.sqU = TIME + 2.5; K.waitT = 0; return null; } // waited long enough: squeeze past for a moment
   const d = seg.rev ? -1 : 1, fx = Math.cos(v.h) * d, fz = Math.sin(v.h) * d, look = v.L / 2 + 1.6 + Math.max(K.v, 1.2) * 1.2, hw = (v.T.wid || 2) / 2 + 0.35;
   for (const o of VEHS) {
     if (o === v || !(o.mode === 'kin' || o.mode === 'ai' || o.mode === 'player') || o.ghost) continue;
@@ -2742,6 +2767,8 @@ function yardBlocker(v, seg) {
     const lat = Math.abs(-dx * fz + dz * fx); if (lat > hw + oR) continue;
     if (o.mode === 'kin' && o.kp && o.kp.waitFor === v && (v.rec.id || 0) < (o.rec.id || 0)) continue;
     if (o.mode === 'kin' && o.kp && o.kp.v < 0.05 && !o.kp.waitFor && o.kp.si === o.kp.segs.length - 1 && o.kp.segs[o.kp.si].len - o.kp.s < 0.3) continue; // already parked up
+    // nosing out onto the road with a stopped car in front that is waiting for us: just pull out (the road driving takes over)
+    if (o.mode === 'ai' && o.spd < 0.5 && (K.waitT || 0) > 2.5 && K.si === K.segs.length - 1 && K.segs[K.si].len - K.s < 8 && !inYard(v.x, v.z)) continue;
     return o;
   }
   return null;
@@ -2771,6 +2798,7 @@ function stepVehicles(dt) {
 }
 function circles(v) { const fx = Math.cos(v.h), fz = Math.sin(v.h), L = v.T ? v.T.len : 4.4; return [-0.3, 0, 0.3].map(k => [v.x + fx * L * k, v.z + fz * L * k]); }
 let CC_HITS = 0, CC_LOG = null;
+const YSTAT = { squeeze: 0, wait: 0, kin: 0, gateWait: 0, gLock: 0, gLane: 0, gFifo: 0 };
 function carCar(A, B) {
   if (dist2(A.x, A.z, B.x, B.z) > 100) return;
   const rA = A.T.wid * 0.5, rB = B.T.wid * 0.5;
@@ -3463,20 +3491,47 @@ function departUnit(v, I) {
   if (!v.prisoners.length && v.rec.duty === 'patrol' && crewOf(v).length && crewOf(v).every(p => p.rec.en > 30 && !p.rec.inj)) { patrolNext(v); return; }
   goHome(v);
 }
+function queuedBehind(v) {
+  if (v.mode !== 'ai' || v.rec.post || v.spd > 1.2 || !v.route) return false;
+  const E = v.route.pts[v.route.pts.length - 1], dv = dist(v.x, v.z, E.x, E.z); if (dv > 22) return false;
+  return VEHS.some(o => o !== v && o.state === 'return' && o.route && o.mode === 'ai' && dist(o.x, o.z, v.x, v.z) < 12 && dist(o.x, o.z, E.x, E.z) < dv && (() => { const F = o.route.pts[o.route.pts.length - 1]; return dist(F.x, F.z, E.x, E.z) < 4; })());
+}
 function returnRoute(v) {
   const gt = v.rec.post ? SITES[v.rec.post].gate : GATE, hs = v.rec.post ? SITES[v.rec.post] : SITE;
   const e1 = G.edges[gt.split[0]], e2 = G.edges[gt.split[1]];
   const from = { x: v.x, z: v.z, h: v.h }, bk = v.rec.post ? 8 : 16; // pull up a little short of the gate for a wide, easy turn in
-  const r1 = planRoute(from, { e: e1, t: e1.len - bk, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 }), r2 = planRoute(from, { e: e2, t: bk, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 });
+  // pull up in your own lane facing the gate, on either side of it (never drive past it and loop back)
+  const sideFor = (e, t, toward) => { const T = edgeAt(e, t), dx = toward ? T.dx : -T.dx, dz = toward ? T.dz : -T.dz, onL = SIDE * (dz * (hs.x - T.x) - dx * (hs.z - T.z)) > 0; return onL ? { x: hs.x, z: hs.z } : { x: 2 * T.x - hs.x, z: 2 * T.z - hs.z }; };
+  const e1ToGate = dist(edgeAt(e1, e1.len).x, edgeAt(e1, e1.len).z, gt.x, gt.z) < dist(edgeAt(e1, 0).x, edgeAt(e1, 0).z, gt.x, gt.z);
+  const e2ToGate = dist(edgeAt(e2, 0).x, edgeAt(e2, 0).z, gt.x, gt.z) < dist(edgeAt(e2, e2.len).x, edgeAt(e2, e2.len).z, gt.x, gt.z);
+  const t1 = e1ToGate ? e1.len - bk : bk, t2 = e2ToGate ? bk : e2.len - bk;
+  const r1 = planRoute(from, { e: e1, t: t1, side: sideFor(e1, t1, e1ToGate), strict: !v.rec.post }, { kerb: 3.4 }), r2 = planRoute(from, { e: e2, t: t2, side: sideFor(e2, t2, !e2ToGate), strict: !v.rec.post }, { kerb: 3.4 });
   return (!r2 || (r1 && r1.cost <= r2.cost)) ? r1 : r2;
 }
+// a vehicle called back while still nosing out of the gate does a three-point turn and goes back in,
+// instead of driving off to queue on the road
+function turnBackSt(v) {
+  const g = gateCtr(), fx = Math.cos(v.h), fz = Math.sin(v.h);
+  if (v.mode === 'park' && inYard(v.x, v.z)) { const b = LOT.blds.get(v.rec.bay), bi = b && bayInfo(b); if (bi && dist(v.x, v.z, bi.park.x, bi.park.z) < 1.5) return 'here'; } // never got going (waiting for the yard)
+  if ((v.mode === 'kin' || v.mode === 'park') && inYard(v.x, v.z) && v.z < g.z - 10) { const c = toCell(v.x, v.z); if (freeCell(...c)) return { pre: [], pts: [{ x: v.x, z: v.z }], cells: [c] }; } // still inside: straight back to the bay
+  if (fz < 0.5 || Math.abs(v.x - g.x) > 8 || v.z < g.z - 10 || v.z > g.z + 6 || !(v.mode === 'kin' || v.mode === 'ai')) return null;
+  for (const sx of [Math.sign(v.x - g.x) || 1, -(Math.sign(v.x - g.x) || 1)]) {
+    const Q = { x: v.x + sx * 3.5, z: Math.min(v.z - 5, g.z - 4) }, R = { x: Q.x - sx * 3, z: Q.z };
+    const qc = toCell(Q.x, Q.z), rc = toCell(R.x, R.z);
+    if (!freeCell(...qc) || !freeCell(...rc)) continue;
+    const back = { pts: hermite({ x: v.x, z: v.z }, { x: -fx * 6, z: -fz * 6 }, Q, { x: sx * 6, z: 0 }, 16), rev: true };
+    return { pre: [back], pts: [Q, R], cells: [rc] };
+  }
+  return null;
+}
 function goHome(v, fromStation) {
-  v.state = 'return'; v.lights = false; v.inc = null;
+  v.state = 'return'; v.lights = false; v.inc = null; v.inLane = false; v.gw = 0;
   if (v.mode === 'player') { v.route = returnRoute(v); return; }
+  if (!v.rec.post && !v.prisoners.length && !v.patient) { const tb = turnBackSt(v); if (tb === 'here') { parkHome(v, true); return; } if (tb) { parkHome(v, false, tb); return; } } // only just out of the gate: turn round and go back in
   if (!fromStation && !v.prisoners.length && !v.patient) { const tn = townNeeds(v); if (tn.length && goStation(v, tn)) return; }
   const r = returnRoute(v); if (!r) { parkHome(v, true); return; } v.drive(r, {});
 }
-function parkHome(v, instant) {
+function parkHome(v, instant, st0) {
   if (!instant) { const nb = betterBay(v); if (nb) v.rec.bay = nb.id; }
   const b = LOT.blds.get(v.rec.bay);
   const finish = () => { v.state = 'home'; v.mode = 'park'; v.lights = false; crewWeather(v); unloadAtDepot(v); if (v.rec.post) postArrived(v); };
@@ -3484,9 +3539,16 @@ function parkHome(v, instant) {
   if (!b) { finish(); return; }
   if (instant) { const bi = bayInfo(b); v.setPose(bi.park.x, bi.park.z, bi.park.h); finish(); return; }
   v.state = 'entering';
+  // a wide gate: first pull off the road up the in-lane and wait at the top of it if the yard is busy
+  if (st0) { v.inLane = false; const sg = enterPath(v, st0); if (sg) v.kin(sg, finish); else finish(); return; }
+  if (twoLane() && !v.inLane) {
+    // the way to the bay is clear right now: straight in without stopping. Otherwise up the in-lane and wait at the top.
+    if (!v.prisoners.length && !depotPlan(v).length && !YARD.wait.length) { const sg = enterPath(v, fromGate(v)); if (sg && !clashes(lotCellsOf(sg, v.T.wid), v)) { v.gateRun = true; v.kin(sg, () => { v.gateRun = false; finish(); }); return; } }
+    const g = fromGate(v); v.kin([...g.pre, { pts: lerpPts(g.pts[0], g.pts[1], 6), rev: false }], () => { v.inLane = true; v.state = 'entering'; if (GATEL.v === v) GATEL.v = null; parkHome(v); }); return; }
+  const st = v.inLane ? fromLane(v) : fromGate(v); v.inLane = false;
   const plan = v.prisoners.length ? [] : depotPlan(v);
-  if (plan.length) { runDepotService(v, fromGate(v), plan, finish); return; }
-  v.kin(enterPath(v), finish);
+  if (plan.length) { runDepotService(v, st, plan, finish); return; }
+  v.kin(enterPath(v, st), finish);
 }
 function unloadAtDepot(v) {
   const pris = v.prisoners.splice(0), crew = crewOf(v);
@@ -3560,7 +3622,7 @@ function updateUnits(dt) {
         if (I.T.tpl === 'pursuit' && STOLEN && !I.stopped) chaseLogic(v, I, dt);
         else if (v === PLAYER) { /* you choose when to get out: the Deploy callout */ }
         else if (arrived) { if (I.T.tpl === 'pursuit' || dist(v.x, v.z, I.x, I.z) < 45) arriveScene(v, I); else if (v.mode === 'ai') goRoute(v, I); }
-      } else if (v.state === 'return' && (arrived || (v.mode === 'ai' && !v.rec.post && v.spd < 1.2 && VEHS.some(o => o !== v && o.gw && o.state === 'return' && dist(o.x, o.z, v.x, v.z) < 12)))) { /* at the gate, or queued behind someone who is */ if (v === PLAYER) endDrive(true); if (gateReady(v)) parkHome(v); else if (v.mode !== 'ai' || v.spd < 0.5) { v.in.thr = 0; } }
+      } else if (v.state === 'return' && (arrived || queuedBehind(v))) { /* pulled up by the gate, or in the queue behind someone who has */ if (v === PLAYER) endDrive(true); if (gateReady(v)) parkHome(v); else if (v.mode !== 'ai' || v.spd < 0.5) { v.in.thr = 0; } }
       else if (v.state === 'hospital' && arrived) { if (v === PLAYER) endDrive(true); atHospital(v); }
       else if (v.state === 'patrol' && arrived && v.mode === 'ai') patrolNext(v);
       else if (v.state === 'service' && arrived && v.mode === 'ai') atStation(v);
@@ -4125,14 +4187,17 @@ function updateStall(v, dt) {
 const svcBlds = k => [...LOT.blds.values()].filter(b => BLD[b.t].svc === k);
 function depotPlan(v) { if (v.rec.post) return []; const n = needs(v); return ['wash', 'fix', 'fuel'].filter(k => n.includes(k) && svcBlds(k).some(b => !b.busyV)); }
 function fromGate(v) {
-  const fh = { x: Math.cos(v.h), z: Math.sin(v.h) }, g0 = { x: SITE.x, z: SITE.z + 36.5 };
-  return { pre: [{ pts: hermite({ x: v.x, z: v.z }, { x: fh.x * 14, z: fh.z * 14 }, g0, { x: 0, z: -13 }, 20), rev: false }], pts: [g0, { x: SITE.x, z: SITE.z + 34.5 }], cells: GATE_CELLS.slice() };
+  const fh = { x: Math.cos(v.h), z: Math.sin(v.h) }, lx = laneX('in'), g0 = { x: lx, z: SITE.z + 36.5 }, L = laneCells('in'), top = L[L.length - 1];
+  // come in along the in-lane and only turn off it at the top of the entrance
+  return { pre: [{ pts: hermite({ x: v.x, z: v.z }, { x: fh.x * 14, z: fh.z * 14 }, g0, { x: 0, z: -13 }, 20), rev: false }], pts: [g0, { x: lx, z: cellZ(top[0][1]) }], cells: top.slice(), skip: top };
 }
+function fromLane(v) { const L = laneCells('in'), top = L[L.length - 1]; return { pre: [], pts: [{ x: v.x, z: v.z }], cells: top.slice(), skip: top }; }
+const lerpPts = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => ({ x: a.x + (b.x - a.x) * i / n, z: a.z + (b.z - a.z) * i / n }));
 function fromBay(v) { const b = LOT.blds.get(v.rec.bay); if (!b) return null; const bi = bayInfo(b); return { pre: [], pts: [{ x: bi.park.x, z: bi.park.z }, { x: bi.front.x, z: bi.front.z }], cells: bi.cells }; }
 function legTo(st, b, nextT) {
   const bi = bayInfo(b), T = BLD[b.t], s = [b.rot % 2 ? 0 : 1, b.rot % 2 ? 1 : 0], F = bi.front;
   const cells = bfs(st.cells, (c, r) => bi.cells.some(([cc, rr]) => cc === c && rr === r)) || [];
-  const P = st.pts.slice(); for (const [c, r] of simplifyCells(cells)) P.push({ x: cellX(c), z: cellZ(r) });
+  const P = st.pts.slice(); for (const [c, r] of simplifyCells(cells)) if (!(st.skip || []).some(([a, b]) => a === c && b === r)) P.push({ x: cellX(c), z: cellZ(r) });
   const segs = (st.pre || []).slice();
   if (T.svc === 'fuel') { // pull up alongside the pumps
     const last = P[P.length - 1], side = Math.sign((last.x - F.x) * s[0] + (last.z - F.z) * s[1]) || 1;
@@ -4306,6 +4371,7 @@ function updateUpkeep(dt) {
     yardT = 2;
     for (const v of VEHS) {
       if (v.state !== 'home' || v.mode !== 'park' || v.hand || v.svc || v.crew.length) continue;
+      if (YARD.wait.length || VEHS.filter(o => o.mode === 'kin' && !o.rec.post).length > 2) break; // wait for a quieter moment
       const st = fromBay(v); if (!st) continue;
       const plan = depotPlan(v); if (!plan.length) continue;
       v.state = 'yard'; runDepotService(v, st, plan, () => { v.state = 'home'; v.mode = 'park'; });
@@ -5009,7 +5075,11 @@ function updateBayTidy(dt) {
     if (v.state !== 'home' || v.mode !== 'park' || v.crew.length || v.lifeBy || v.rec.post) continue;
     if (v.rec.pin && !LOT.blds.get(v.rec.pin)) v.rec.pin = null;
     const nb = betterBay(v); if (!nb) continue;
-    const old = LOT.blds.get(v.rec.bay); v.rec.bay = nb.id; driveToBay(v, old); return;
+    if (YARD.wait.length || VEHS.some(o => o.mode === 'kin' && !o.rec.post)) return; // only shuffle round when the yard is quiet
+    const old = LOT.blds.get(v.rec.bay), ob = v.rec.bay; if (!old) continue; v.rec.bay = nb.id;
+    const oi = bayInfo(old), segs = enterPath(v, { pre: [], pts: [{ x: v.x, z: v.z }, { x: oi.front.x, z: oi.front.z }], cells: oi.cells });
+    if (!segs || clashes(lotCellsOf(segs, v.T.wid), v)) { v.rec.bay = ob; continue; }
+    driveToBay(v, old); return;
   }
 }
 // you choose: put vehicle v in bay b. Whoever is there swaps into v's old bay if they fit, or the best free bay they fit.
@@ -6166,6 +6236,109 @@ function upgDeco(b, fresh) {
 }
 const sellValue = b => Math.round(BLD[b.t].cost / 2 * (1 + (b.rec.up >= 1 ? 0.6 : 0) + (b.rec.up >= 2 ? 1 : 0)));
 const upgUpkeep = () => [...LOT.blds.values()].reduce((a, b) => a + (UPG[b.t] ? (b.rec.up || 0) * 20 : 0), 0);
+// ==== YARD TRAFFIC: who may move where, and when ====
+// Every drive inside the yard (out of a bay to the gate, gate to a bay, to the pump/wash/workshop, bay to bay)
+// is a "movement" with the list of yard cells it will pass through (kp.cells, in order). A movement may only start
+// when it doesn't clash with one already under way: going the opposite way along the same cells, or through the
+// spot where another vehicle is backing into its bay, or through a vehicle standing at the pump. Clashing ones wait
+// where they are (in their bay, at the pump, or on the road by the gate), so vehicles never meet nose to nose.
+// Following the same way and crossing at a single cell are allowed (yardBlocker spaces them out).
+// Waiting order: out on a job with lights first, then out, then in, then tidy-ups; first come first served within each.
+var YARD = { wait: [], tc: null, tcT: -1 };
+function lotCellsOf(segs, wid) {
+  const out = [], seen = new Set(), hw = Math.max(0.5, (wid || 2) / 2 - 0.25);
+  for (const seg of segs) {
+    const P = seg.pts;
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i], q = P[Math.min(P.length - 1, i + 1)], p0 = P[Math.max(0, i - 1)], dx = q.x - p0.x, dz = q.z - p0.z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l;
+      for (const o of [0, hw, -hw]) {
+        const [c, r] = toCell(p.x + nx * o, p.z + nz * o); if (c < 0 || r < 0 || c > 23 || r > 23 || !unlocked(c, r)) continue;
+        const k = r * 24 + c; if (seen.has(k)) continue; seen.add(k); out.push(k);
+      }
+    }
+  }
+  return out;
+}
+const inOpen = v => { const [c, r] = toCell(v.x, v.z); return c >= 0 && r >= 0 && c < 24 && r < 24 && freeCell(c, r); };
+const yardRemain = o => o.kp && o.kp.cells ? o.kp.cells.slice(Math.max(0, (o.kp.ci || 0) - 1)) : [];
+function staticCells(except) { // vehicles standing in the yard outside a bay (at the pump, waiting mid-yard)
+  const s = new Map();
+  for (const o of VEHS) {
+    if (o === except || o.rec.post || o.mode === 'kin' || !(o.svc || o.mode === 'park')) continue;
+    const [c, r] = toCell(o.x, o.z); if (c < 0 || r < 0 || c > 23 || r > 23 || !unlocked(c, r) || !freeCell(c, r)) continue;
+    const fx = Math.cos(o.h), fz = Math.sin(o.h);
+    for (const d of [-o.L / 3, 0, o.L / 3]) { const [cc, rr] = toCell(o.x + fx * d, o.z + fz * d); if (cc >= 0 && rr >= 0 && cc < 24 && rr < 24) s.set(rr * 24 + cc, o.rec.id); }
+  }
+  return s;
+}
+// do two planned drives get in each other's way? (rem = what is left of the other one, end = its last few cells,
+// where it turns and backs into its bay)
+function opposed(cells, idx, rem, endOth) {
+  // turning-and-backing spots only count when that end is near (they'll be long gone from a far one)
+  const endNew = new Set(cells.length < 14 ? cells.slice(-5) : []); if (rem.length >= 14) endOth = new Set();
+  let last = -1, shared = 0;
+  for (let j = 0; j < rem.length; j++) {
+    const i = idx.get(rem[j]); if (i === undefined) continue; shared++;
+    if (endOth.has(rem[j]) || endNew.has(rem[j])) return true; // one of us is turning or backing in right here
+    if (last >= 0 && i < last - 1) return true;                // the same cells the other way round: nose to nose
+    last = Math.max(last, i);
+  }
+  return false;
+}
+const idxOf = cells => { const m = new Map(); cells.forEach((k, i) => { if (!m.has(k)) m.set(k, i); }); return m; };
+function clashes(cells, v, upTo) {
+  if (!cells.length) return null;
+  const idx = idxOf(cells);
+  for (const o of VEHS) {
+    if (o === v || o.mode !== 'kin' || !o.kp || !o.kp.cells || o.rec.post) continue;
+    if (o.kp.waitFor === v) continue; // it is stuck waiting for us to get out of its way: we'd better go
+    const rem = yardRemain(o); if (rem.length && opposed(cells, idx, rem, new Set(o.kp.cells.slice(-5)))) return o;
+  }
+  // anyone who has been waiting longer and wants the same bit of yard the other way goes first
+  // (only once they've waited a few seconds, so a short hold doesn't stack up everyone behind it)
+  // (only the one that has waited longest, once it has waited a while; a vehicle stood in the open yard never waits for
+  // this, because it is in everyone's way and the sooner it moves the better)
+  const old = YARD.wait.reduce((a, w) => !a || w.t < a.t ? w : a, null);
+  if (old && old !== upTo && old.v !== v && (old.h || 0) > 12 && !inOpen(v) && yardPri(v) > 0 && opposed(cells, idx, old.cells, new Set(old.cells.slice(-5)))) return old.v;
+  const st = staticCells(v), me = upTo ? upTo.t : TIME;
+  for (const k of cells) if (st.has(k)) {
+    const id = st.get(k), hw = YARD.wait.find(w => w.v.rec.id === id);
+    if (hw && hw.t > me) continue; // it stopped there and is waiting itself, after us: we go first rather than lock up
+    return 'static' + id;
+  }
+  return null;
+}
+function yardPri(v) { return v.state === 'leaving' && v.lights ? 0 : v.state === 'yard' ? 2 : 1; }
+// Veh.kin calls this first. true = the movement was put on hold and will start by itself later.
+function yardHold(v, segs, done) {
+  if (v.rec.post || !segs || !segs.length) return false;
+  const cells = lotCellsOf(segs, v.T.wid);
+  if (!cells.length) return false; // not in the yard (the town service station)
+  const was = YARD.wait.find(w => w.v === v);
+  if (!was && !clashes(cells, v)) { v._cells = cells; return false; }
+  if (was) { was.segs = segs; was.done = done; was.cells = cells; was.st = v.state; }
+  else YARD.wait.push({ v, segs, done, cells, t: TIME, st: v.state });
+  if (v.mode === 'kin') { v.mode = 'park'; v.kp = null; v.vx = 0; }
+  return true;
+}
+function updateYardTraffic(dt) {
+  // a small extra cost on cells others are about to use, so new routes go round them when there is room
+  YARD.tc = YARD.tc || new Int16Array(576); YARD.tc.fill(0);
+  for (const o of VEHS) if (o.mode === 'kin' && o.kp && o.kp.cells) for (const k of yardRemain(o)) YARD.tc[k] = Math.min(YARD.tc[k] + 4, 20);
+  for (const k of staticCells(null).keys()) YARD.tc[k] = 30;
+  if (!YARD.wait.length) return;
+  YARD.wait = YARD.wait.filter(w => VEHS.includes(w.v) && w.v.state === w.st && w.v.mode !== 'player' && w.v.mode !== 'kin'); // sent off on a job meanwhile, or being driven
+  YARD.wait.sort((a, b) => yardPri(a.v) - yardPri(b.v) || a.t - b.t);
+  // (released ones drop out of the list as we go, so later ones only give way to those still waiting)
+  for (const w of YARD.wait.slice()) {
+    w.h = (w.h || 0) + dt;
+    const cl = clashes(w.cells, w.v, w); w.why = cl && cl.rec ? cl.rec.id : cl;
+    if (cl) continue;
+    YARD.wait = YARD.wait.filter(q => q !== w);
+    w.v._cells = w.cells; w.v.kin(w.segs, w.done, true);
+  }
+}
+const yardWaiting = v => YARD.wait.some(w => w.v === v);
 // ==== STATE / SAVE ====
 let S = null;
 let NIGHT = 0, SPEED = 1, PAUSED = false, TIME = 0, MODAL = false, STARTED = false;
@@ -6687,7 +6860,8 @@ function buyVehicle(t) {
   S.money -= T.cost; const rec = { id: nid(), t, bay: bay.id, lvl: 0, dmg: 0, duty: 'base', call: callsign(t) }; S.vehs.push(rec);
   const v = addVehicle(rec);
   // delivered: drives in from the edge of town
-  v.setPose(SITE.x - 40, SITE.gz - 3.2 * SIDE, 0); v.state = 'return'; const r = returnRoute(v); if (r) v.drive(r, {}); else parkHome(v, true);
+  let dx = 40; while (VEHS.some(o => o !== v && dist(o.x, o.z, SITE.x - dx, SITE.gz - 3.2 * SIDE) < 7) && dx < 120) dx += 9; // several bought at once: one behind the other
+  v.setPose(SITE.x - dx, SITE.gz - 3.2 * SIDE, 0); v.state = 'return'; const r = returnRoute(v); if (r) v.drive(r, {}); else parkHome(v, true);
   closeModal(); flyTo(SITE.x - 30, SITE.z + 40, 70); banner('NEW ' + T.name.toUpperCase(), unitName(v) + ' is on its way to the yard'); AU.sfx.fanfare(); saveGame();
   const need = T.role, have = [...STAFF.values()].filter(p => p.rec.role === need).length;
   if (have < T.crew[0]) after(3, () => toast(`It needs ${T.crew[0]} ${ROLES[need].name.toLowerCase()}${T.crew[0] > 1 ? 's' : ''} to go out. Hire them in STAFF.`, 'r'));
@@ -7119,7 +7293,7 @@ function simStep(dt) {
   runTimers(dt);
   if (STARTED) tickClock(dt);
   for (const t of TRAFFIC) t.update(dt);
-  stepVehicles(dt); updateGate(dt);
+  stepVehicles(dt); updateGate(dt); updateYardTraffic(dt);
   if (STARTED) { updateUnits(dt); updateIncidents(dt); updateStaff(dt); updateAuto(dt); updateUpkeep(dt); updateChores(dt); updateGarages(dt); updateLife(dt); updatePatrols(dt); updateDepotLife(dt); updateBayTidy(dt); updateInjuries(dt); updateTraining(dt); for (const I of INCIDENTS) if (I.status === 'active' || I.status === 'assigned') riskTick(I, dt); }
   for (const a of ACTORS) a.update(dt);
   for (const p of PEDS) p.update(dt);
@@ -7193,7 +7367,7 @@ requestAnimationFrame(frame);
 addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 addEventListener('pagehide', saveGame);
 // test hook
-Object.defineProperty(window, 'SY', { get() { if (S) S.flags.tested = 1; return { get S() { return S; }, VEHS, INCIDENTS, STAFF, TRAFFIC, spawn: spawnIncident, send: sendUnit, step: n => { for (let i = 0; i < n; i++) simStep(1 / 30); }, start: (site, mode = 1) => { const s = newState(mode); if (site) s.site = site; startGame(s, true); }, seasonEnd, seasonScore, endDay, CTRY, setWeather, WXS, startMove, finishMove, get MOVING() { return MOVING; }, COOP, coopHost, coopJoin, coopLeave, TV, tvShots, get MODAL() { return MODAL; }, buyPost, moveVehicle, SITES, modePicker, startDrive, endDrive, CAM, LOT, buy: buyVehicle, placeAny: t => { for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) for (let rot = 0; rot < 4; rot++) if (!canPlace(t, c, r, rot) && freeCell(c, r)) { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot; ghost.update(); placeBuilding(); ghost.set(null); return [c, r, rot]; } return null; }, place: (t, c, r, rot) => { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot || 0; ghost.update(); placeBuilding(); ghost.set(null); }, addRep, setSpeed, select, hire: (role, n = 1) => { for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.id = nid(); S.staff.push(c); spawnStaff(c); } }, startPatrol, goHome, get CC_HITS() { return CC_HITS; }, ccLog(on) { const o = CC_LOG; CC_LOG = on ? {} : null; return o; }, get GATEL() { return GATEL; }, spawnStaff, colNear, pointBlocked, nearestEdge, CITY, PARKED, get STOLEN() { return STOLEN; }, renderer, camera }; } });
+Object.defineProperty(window, 'SY', { get() { if (S) S.flags.tested = 1; return { get S() { return S; }, VEHS, INCIDENTS, STAFF, TRAFFIC, spawn: spawnIncident, send: sendUnit, step: n => { for (let i = 0; i < n; i++) simStep(1 / 30); }, start: (site, mode = 1) => { const s = newState(mode); if (site) s.site = site; startGame(s, true); }, seasonEnd, seasonScore, endDay, CTRY, setWeather, WXS, startMove, finishMove, get MOVING() { return MOVING; }, COOP, coopHost, coopJoin, coopLeave, TV, tvShots, get MODAL() { return MODAL; }, buyPost, moveVehicle, SITES, modePicker, startDrive, endDrive, CAM, LOT, buy: buyVehicle, placeAny: t => { for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) for (let rot = 0; rot < 4; rot++) if (!canPlace(t, c, r, rot) && freeCell(c, r)) { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot; ghost.update(); placeBuilding(); ghost.set(null); return [c, r, rot]; } return null; }, place: (t, c, r, rot) => { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot || 0; ghost.update(); placeBuilding(); ghost.set(null); }, addRep, setSpeed, select, hire: (role, n = 1) => { for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.id = nid(); S.staff.push(c); spawnStaff(c); } }, startPatrol, goHome, get CC_HITS() { return CC_HITS; }, ccLog(on) { const o = CC_LOG; CC_LOG = on ? {} : null; return o; }, get GATEL() { return GATEL; }, YSTAT, YARD, spawnStaff, colNear, pointBlocked, nearestEdge, CITY, PARKED, get STOLEN() { return STOLEN; }, renderer, camera }; } });
 </script>
 </body>
 </html>
