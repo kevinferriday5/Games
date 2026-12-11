@@ -81,6 +81,10 @@ player's browser runs the game (the host) and the others send it their moves:
   POST arena/leave {"uid","room"}
   POST arena/info  {"uid","game"}                 how many rooms and players are on now
 
+Also loaded here, each in its own package with its own docs: d20 Tales (/api/d20/..., _server/d20/), the
+storyteller, the shared Claude client, caps, cost log and daily jobs (/api/storyteller/admin/..., _server/storyteller/),
+and Thingummy, the daily reversed twenty questions (/api/thingummy/..., _server/thingummy/).
+
 The service restarts itself when this file changes, so updates pushed to
 GitHub go live within about a minute (systemd starts it again).
 """
@@ -551,10 +555,32 @@ def server_submit_score(game, board, uid, name, score, meta=None):
     return best
 
 
+# ---------------------------------------------------------------- the storyteller (shared Claude client, caps, cost
+# log, schema checks and daily jobs: _server/storyteller/) and the games that use it. Each loads on its own; if one
+# fails, everything else carries on.
+import sys as _sys
+_sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+storyapi = None
+try:
+    import storyteller
+    storyteller.init(DATA_DIR, ADMIN_KEY)
+    from storyteller import api as storyapi
+except Exception:
+    traceback.print_exc()
+    print("storyteller failed to load; everything else is running", flush=True)
+    storyapi = None
+
+thingapi = None
+try:
+    from thingummy import api as thingapi
+    thingapi.init(DATA_DIR, ADMIN_KEY, submit_score=server_submit_score, clean_name=clean_name)
+except Exception:
+    traceback.print_exc()
+    print("thingummy failed to load; everything else is running", flush=True)
+    thingapi = None
+
 d20api = None
 try:
-    import sys as _sys
-    _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from d20 import api as d20api
     d20api.init(DATA_DIR, ADMIN_KEY, submit_score=server_submit_score, clean_name=clean_name)
 except Exception:
@@ -693,6 +719,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if d20api and self.path.startswith("/api/d20/") and d20api.handle(self):
             return
+        if thingapi and self.path.startswith("/api/thingummy/") and thingapi.handle(self):
+            return
+        if storyapi and self.path.startswith("/api/storyteller/") and storyapi.handle(self):
+            return
         if self.live():
             return
         p, q = self.parts()
@@ -736,6 +766,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if d20api and self.path.startswith("/api/d20/") and d20api.handle(self):
+            return
+        if thingapi and self.path.startswith("/api/thingummy/") and thingapi.handle(self):
+            return
+        if storyapi and self.path.startswith("/api/storyteller/") and storyapi.handle(self):
             return
         if self.live():
             return
@@ -1364,14 +1398,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def watched_files():
-    """This file plus the d20 package's code (not its tests, tools, data or campaigns)."""
+    """This file plus the code of the packages it loads (d20, storyteller, thingummy; not their tests or data)."""
     here = os.path.dirname(os.path.abspath(__file__))
     out = [os.path.abspath(__file__)]
-    d20dir = os.path.join(here, "d20")
-    if os.path.isdir(d20dir):
-        for f in sorted(os.listdir(d20dir)):
-            if f.endswith(".py"):
-                out.append(os.path.join(d20dir, f))
+    for pkg in ("d20", "storyteller", "thingummy"):
+        d = os.path.join(here, pkg)
+        if os.path.isdir(d):
+            for f in sorted(os.listdir(d)):
+                if f.endswith(".py"):
+                    out.append(os.path.join(d, f))
     return out
 
 
@@ -1388,7 +1423,7 @@ def code_stamp():
 def restart_when_changed():
     # When a new version is pulled, exit so systemd starts it. Exit code 3 (not 0) so the service comes back
     # even if the unit only has Restart=on-failure. A new file that doesn't compile is skipped (the old code
-    # keeps running) instead of taking the scores down. Watches this file and the d20 package.
+    # keeps running) instead of taking the scores down. Watches this file and the packages it loads.
     import py_compile
     here = os.path.dirname(os.path.abspath(__file__))
     start = code_stamp()

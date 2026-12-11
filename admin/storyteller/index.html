@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Storyteller – Kevarcade admin</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png">
+<style>
+  :root { --card:#1d2230; --line:#33394d; --text:#eef1f8; --muted:#9aa3b8; --gold:#ffcf3d; --green:#7fe7a6; --red:#ff8a8a; --pink:#ff7aa1; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background: radial-gradient(130% 60% at 50% 0%, #2c3450 0%, #141826 60%, #0b0d14 100%) fixed; color: var(--text);
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 20px 16px 60px; }
+  .wrap { max-width: 1150px; margin: 0 auto; }
+  h1 { margin: 0 0 4px; font-size: 26px; } h2 { margin: 0 0 10px; font-size: 19px; } h3 { margin: 14px 0 6px; font-size: 15px; color: var(--gold); }
+  p { color: var(--muted); line-height: 1.45; margin: 6px 0; }
+  a { color: var(--gold); }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-top: 16px; }
+  .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { background:#151926; border:1px solid var(--line); border-radius:14px; padding:14px; }
+  .tile b { display:block; font-size: 24px; color: var(--gold); font-variant-numeric: tabular-nums; }
+  .tile span { color: var(--muted); font-size: 13px; }
+  .meter { height: 9px; background:#0e1119; border-radius: 6px; overflow:hidden; margin-top: 8px; }
+  .meter i { display:block; height:100%; background: linear-gradient(90deg, var(--green), var(--gold), #ff6a5a); }
+  table { width:100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align:left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; white-space: nowrap; } td.n, th.n { text-align: right; }
+  .scroll { overflow-x: auto; }
+  label { display:flex; flex-direction:column; gap:4px; font-size: 13px; color: var(--muted); }
+  input, select { font:inherit; font-size:15px; padding:8px 10px; border-radius:10px; border:1px solid #4a526c; background:#0e1119; color:#fff; width: 140px; }
+  input[type=checkbox] { width: 22px; height: 22px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+  button { font:inherit; font-weight:700; cursor:pointer; border:0; border-radius:10px; padding:8px 14px; background: var(--gold); color:#2a1c05; }
+  button.g { background:#2b3247; color: var(--text); } button.r { background:#5a2430; color:#ffd2d8; }
+  .msg { min-height:1.4em; margin-top:8px; font-weight:600; } .ok { color: var(--green); } .bad { color: var(--red); }
+  .pill { display:inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; }
+  .on { background:#1f4a2e; color: var(--green); } .off { background:#4a1f24; color: var(--red); } .warn { background:#4a3a1a; color: var(--gold); }
+  .ans { font-weight:700; } .ans.Yes { color: var(--green); } .ans.No { color: var(--red); } .ans.Sometimes, .ans.Doesn { color: var(--gold); }
+  .cite { color: var(--muted); font-size: 12.5px; }
+  .flagged td { opacity: .55; text-decoration: line-through; }
+  .two { display:grid; grid-template-columns: 1fr 1fr; gap: 16px; } @media (max-width: 800px) { .two { grid-template-columns: 1fr; } }
+  .big { font-size: 40px; }
+  ul { margin: 6px 0; padding-left: 20px; color: var(--muted); } li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>📖 The storyteller</h1>
+  <p>Everything on Kevarcade that talks to Claude goes through the storyteller: one Claude client, one cost log, spending caps and the daily jobs. Uses the admin key saved on the <a href="/admin/">admin page</a>. d20 Tales has more detail on its <a href="/d20/admin/">own page</a>.</p>
+
+  <div class="box" id="nokey" style="display:none"><h2>No admin key on this browser</h2><p>Open the <a href="/admin/">admin page</a> and enter your key there first, then come back.</p></div>
+
+  <div id="main" style="display:none">
+    <div class="box"><div class="tiles" id="tiles"></div></div>
+
+    <div class="box">
+      <h2>Caps and models</h2>
+      <p>Caps are dollars per UK day. When a cap is reached, that game pauses politely (Thingummy's Hoot "needs a cup of tea" but still serves answers it already worked out). The site cap covers every game together.</p>
+      <div class="row"><label>Site-wide daily cap ($)<input id="site" type="number" min="0" max="500" step="0.5"></label><button id="siteSave">Save</button></div>
+      <div id="apps"></div>
+      <div class="msg" id="capMsg"></div>
+    </div>
+
+    <div class="box">
+      <h2>Daily jobs</h2>
+      <div class="scroll"><table id="jobs"></table></div>
+      <div class="msg" id="jobMsg"></div>
+    </div>
+
+    <div class="box" id="thingummy">
+      <h2>🦉 Thingummy</h2>
+      <div class="two">
+        <div id="tToday"></div>
+        <div id="tTomorrow"></div>
+      </div>
+      <div class="msg" id="tMsg"></div>
+      <h3>Questions and answers</h3>
+      <div class="row"><label>Day<input id="qDay" type="date"></label><button class="g" id="qLoad">Show</button></div>
+      <p>Every distinct question asked that day (repeats are served from the cache: see "asked"). "Backed" means the code checked the answer against the facts Claude cited. Flag a bad answer: it leaves the cache, so the next player to ask gets a fresh answer.</p>
+      <div class="scroll"><table id="qs"></table></div>
+      <h3>Guesses</h3>
+      <div class="scroll"><table id="gs"></table></div>
+      <h3>Fact sheet</h3>
+      <div class="scroll" id="sheet"></div>
+    </div>
+
+    <div class="box">
+      <h2>Recent Claude calls</h2>
+      <div class="scroll"><table id="recent"></table></div>
+    </div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const key = (() => { try { return localStorage.getItem('kg-admin') || ''; } catch (e) { return ''; } })();
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = v => '$' + Number(v || 0).toFixed(v >= 10 ? 2 : 4).replace(/0+$/, '').replace(/\.$/, '.00');
+const when = ts => ts ? new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+async function call(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', cache: 'no-store', headers: Object.assign({ 'X-Admin-Key': key }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+  return d;
+}
+function msg(id, t, ok) { $(id).textContent = t; $(id).className = 'msg ' + (ok ? 'ok' : 'bad'); }
+
+let SUM = null, OV = null;
+async function loadSummary() {
+  SUM = await call('/api/storyteller/admin/summary');
+  const s = SUM;
+  const pct = Math.min(100, 100 * s.site.spent / Math.max(.0001, s.site.cap));
+  $('tiles').innerHTML = `
+    <div class="tile"><b>${money(s.site.spent)}</b><span>spent today (${esc(s.today)}) of ${money(s.site.cap)} site cap</span><div class="meter"><i style="width:${pct}%"></i></div></div>
+    ${s.apps.map(a => `<div class="tile"><b>${money(a.spent_today)}</b><span>${esc(a.title)}: ${a.calls_today} calls today, cap ${money(a.caps.daily)}</span></div>`).join('')}
+    <div class="tile"><b>${s.key ? '<span class="pill on">key set</span>' : '<span class="pill off">no key</span>'}</b><span>${s.fake.length ? 'stand-in Claude for: ' + esc(s.fake.join(', ')) : 'Anthropic API key on the server'}</span></div>`;
+  $('site').value = s.site.cap;
+  $('apps').innerHTML = s.apps.map(a => `<h3>${esc(a.title)} ${a.admin ? `<a href="${esc(a.admin)}" style="font-size:13px;font-weight:400">more</a>` : ''}</h3>
+    <div class="row" data-app="${esc(a.app)}">
+      <label>Daily cap ($)<input name="daily_cap" type="number" min="0" max="500" step="0.25" value="${a.caps.daily}"></label>
+      <label>Per player per day ($)<input name="player_cap" type="number" min="0" max="100" step="0.01" value="${a.caps.player}"></label>
+      <label>Model<input name="model" style="width:200px" value="${esc(a.model)}"></label>
+      ${a.app === 'thingummy' ? `<label>Pack model<input name="pack_model" style="width:200px" value="${esc(a.pack_model || 'claude-sonnet-5-5')}"></label>
+      <label>Claude calls per player per day<input name="player_calls" type="number" min="0" max="1000" value="${a.player_calls == null ? 40 : a.player_calls}"></label>` : ''}
+      <label>On<input name="enabled" type="checkbox" ${a.caps.enabled ? 'checked' : ''}></label>
+      <button class="save">Save</button>
+    </div>`).join('');
+  $('apps').querySelectorAll('.save').forEach(b => b.onclick = async () => {
+    const row = b.closest('[data-app]'), body = { app: row.dataset.app };
+    row.querySelectorAll('input').forEach(i => { body[i.name] = i.type === 'checkbox' ? i.checked : i.type === 'number' ? Number(i.value) : i.value.trim(); });
+    try { await call('/api/storyteller/admin/settings', body); msg('capMsg', 'Saved.', true); loadSummary(); } catch (e) { msg('capMsg', e.message); }
+  });
+  $('jobs').innerHTML = '<tr><th>Job</th><th>Runs at</th><th>Today</th><th>Last run</th><th></th></tr>' + s.jobs.map(j => `<tr>
+    <td>${esc(j.title)}</td><td>${String(j.hour).padStart(2, '0')}:00 UK</td>
+    <td>${j.today ? `<span class="pill ${j.today.ok ? 'on' : 'warn'}">${j.today.ok ? 'done' : 'fell back'}</span> ${esc(j.today.note)}` : '<span class="pill warn">not yet</span>'}</td>
+    <td>${j.last ? esc(j.last.day) + ' ' + when(j.last.ts) : '-'}</td>
+    <td><button class="g" data-job="${esc(j.name)}">Run now</button></td></tr>`).join('');
+  $('jobs').querySelectorAll('[data-job]').forEach(b => b.onclick = async () => {
+    b.disabled = true; msg('jobMsg', 'Running…', true);
+    try { const d = await call('/api/storyteller/admin/job', { name: b.dataset.job }); msg('jobMsg', (d.ok ? 'Done: ' : 'Fell back: ') + d.note, d.ok); loadSummary(); loadThing(); } catch (e) { msg('jobMsg', e.message); }
+    b.disabled = false;
+  });
+  $('recent').innerHTML = '<tr><th>When</th><th>Game</th><th>Kind</th><th>Model</th><th>Who</th><th class="n">In</th><th class="n">Out</th><th class="n">Cache</th><th class="n">Cost</th><th class="n">ms</th><th>Note</th></tr>' +
+    s.recent.map(r => `<tr><td>${when(r.ts)}</td><td>${esc(r.app)}</td><td>${esc(r.kind)}</td><td>${esc(r.model)}</td><td>${esc(r.uid)}</td><td class="n">${r.inp}</td><td class="n">${r.out}</td><td class="n">${r.cr}</td><td class="n">${money(r.cost)}</td><td class="n">${r.ms}</td><td>${r.ok ? '' : '<span class="pill off">failed</span> '}${esc(r.note)}</td></tr>`).join('');
+}
+$('siteSave').onclick = async () => { try { await call('/api/storyteller/admin/settings', { site_cap: Number($('site').value) }); msg('capMsg', 'Saved.', true); loadSummary(); } catch (e) { msg('capMsg', e.message); } };
+
+// ------------------------------------------------------------- Thingummy
+async function loadThing() {
+  let o; try { o = OV = await call('/api/thingummy/admin/overview'); } catch (e) { $('tToday').innerHTML = '<p>Thingummy is not running: ' + esc(e.message) + '</p>'; return; }
+  const t = o.today, p = t.pack;
+  $('tToday').innerHTML = `<h3>Today · #${t.num} · ${esc(t.day)}</h3>
+    <div class="big">${esc(t.emoji)}</div><p style="font-size:18px;color:var(--text)"><b>${esc(t.name)}</b> <span class="cite">${esc(t.kind)}</span></p>
+    <p>${t.players} players · ${t.won} solved · ${t.lost} not · ${t.questions} questions counted · ${money(o.spent_today)} on ${o.calls_today} Claude calls</p>
+    ${p ? `<p>Pack v${p.ver}: <span class="pill ${p.source === 'claude' ? 'on' : 'warn'}">${esc(p.source)}</span> ${p.facts} facts (${p.ai_facts} from Claude) · ${esc(p.note)} · ${when(p.ts)}</p>
+      <ul>${p.clues.map(c => '<li>' + esc(c) + '</li>').join('')}</ul><p><i>${esc(p.reveal)}</i></p>
+      ${p.dropped && p.dropped.length ? `<details><summary class="cite">${p.dropped.length} of Claude's facts dropped by the checks</summary><ul>${p.dropped.map(x => '<li>' + esc(x) + '</li>').join('')}</ul></details>` : ''}` : '<p>No pack yet today.</p>'}
+    <button class="g" id="repack">Ask Claude for today's pack again</button>`;
+  const m = o.tomorrow;
+  $('tTomorrow').innerHTML = `<h3>Tomorrow · #${m.num} · ${esc(m.day)}</h3>
+    <div class="big">${esc(m.emoji)}</div><p style="font-size:18px;color:var(--text)"><b>${esc(m.name)}</b> <span class="cite">${esc(m.kind)}</span> ${m.how === 'swap' ? '<span class="pill warn">swapped</span>' : ''}</p>
+    <p>Picked by date seed from ${o.count} things, never repeating within a year. Swap it for something else:</p>
+    <div class="row"><label>Search<input id="swapQ" placeholder="type to filter" style="width:150px"></label>
+      <label>Thing<select id="swapSel" style="width:220px"></select></label>
+      <button id="swapGo">Swap</button>${m.how === 'swap' ? '<button class="g" id="swapUndo">Undo swap</button>' : ''}</div>`;
+  const fill = () => {
+    const f = $('swapQ').value.trim().toLowerCase();
+    $('swapSel').innerHTML = o.catalogue.filter(c => !f || c.name.includes(f)).map(c => `<option value="${esc(c.id)}">${esc(c.emoji + ' ' + c.name)}${c.recent ? ' (used in the last year)' : ''}</option>`).join('');
+  };
+  fill(); $('swapQ').oninput = fill;
+  $('swapGo').onclick = async () => { try { await call('/api/thingummy/admin/swap', { day: m.day, id: $('swapSel').value }); msg('tMsg', 'Tomorrow swapped.', true); loadThing(); } catch (e) { msg('tMsg', e.message); } };
+  if ($('swapUndo')) $('swapUndo').onclick = async () => { try { await call('/api/thingummy/admin/swap', { day: m.day, id: '' }); msg('tMsg', 'Back to the seeded pick.', true); loadThing(); } catch (e) { msg('tMsg', e.message); } };
+  $('repack').onclick = async () => { $('repack').disabled = true; msg('tMsg', 'Asking Claude…', true); try { const d = await call('/api/thingummy/admin/repack', {}); msg('tMsg', 'New pack: ' + d.pack.source + ' · ' + d.pack.note, d.pack.source === 'claude'); loadThing(); loadSummary(); } catch (e) { msg('tMsg', e.message); } };
+  if (!$('qDay').value) $('qDay').value = t.day;
+  loadQs();
+}
+async function loadQs() {
+  const day = $('qDay').value;
+  let d; try { d = await call('/api/thingummy/admin/questions?day=' + day); } catch (e) { $('qs').innerHTML = '<tr><td>' + esc(e.message) + '</td></tr>'; return; }
+  $('qs').innerHTML = '<tr><th>Question</th><th>Answer</th><th>Hoot said</th><th>Facts cited</th><th class="n">Asked</th><th>Checked</th><th></th></tr>' + (d.answers.length ? d.answers.map(a => `<tr class="${a.flagged ? 'flagged' : ''}">
+    <td>${esc(a.question)}</td><td><span class="ans ${esc((a.answer || '').split("'")[0])}">${esc(a.answer || a.kind)}</span></td><td>${esc(a.line)}</td>
+    <td class="cite">${a.cited.map(esc).join('<br>')}${a.note ? '<br><i>' + esc(a.note) + '</i>' : ''}</td><td class="n">${a.hits}</td>
+    <td>${a.kind === 'answer' ? (a.backed ? '<span class="pill on">backed</span>' : '<span class="pill off">refused</span>') : '<span class="pill warn">' + esc(a.kind) + '</span>'}</td>
+    <td>${a.flagged ? `<span class="cite">${esc(a.flag_note)}</span> <button class="g" data-unflag="${a.id}">Unflag</button>` : `<button class="r" data-flag="${a.id}">Flag</button>`}</td></tr>`).join('') : '<tr><td colspan="7">No questions yet.</td></tr>');
+  $('qs').querySelectorAll('[data-flag]').forEach(b => b.onclick = async () => {
+    const note = prompt('What was wrong with this answer? (for your notes)', '');
+    if (note === null) return;
+    try { await call('/api/thingummy/admin/flag', { id: Number(b.dataset.flag), note, on: true }); loadQs(); } catch (e) { alert(e.message); }
+  });
+  $('qs').querySelectorAll('[data-unflag]').forEach(b => b.onclick = async () => { try { await call('/api/thingummy/admin/flag', { id: Number(b.dataset.unflag), note: '', on: false }); loadQs(); } catch (e) { alert(e.message); } });
+  $('gs').innerHTML = '<tr><th>Who</th><th>Guess</th><th>Result</th><th>Hint</th></tr>' + (d.guesses.length ? d.guesses.map(g => `<tr><td>${esc(g.who)}</td><td>${esc(g.g)}</td><td>${g.ok ? '<span class="pill on">right (' + esc(g.how) + ')</span>' : '<span class="pill off">wrong</span>'}</td><td>${esc(g.hint)}</td></tr>`).join('') : '<tr><td colspan="4">No guesses yet.</td></tr>');
+  const pk = (await call('/api/thingummy/admin/pack?day=' + day)).pack;
+  $('sheet').innerHTML = pk ? `<details><summary class="cite">${pk.sheet.length} facts (catalogue facts first, they always win)</summary><table>${pk.sheet.map(f => `<tr><td class="cite">${esc(f.id)}</td><td>${esc(f.text)}</td><td><span class="ans ${f.v === 'yes' ? 'Yes' : f.v === 'no' ? 'No' : 'Sometimes'}">${esc(f.v)}</span></td><td class="cite">${f.src === 'cat' ? 'catalogue' : 'Claude'}</td></tr>`).join('')}</table></details>` : '<p>No pack for that day.</p>';
+}
+$('qLoad').onclick = loadQs;
+
+(async () => {
+  if (!key) { $('nokey').style.display = ''; return; }
+  try { await loadSummary(); $('main').style.display = ''; loadThing(); if (location.hash) setTimeout(() => { const el = document.querySelector(location.hash); if (el) el.scrollIntoView(); }, 400); }
+  catch (e) { $('nokey').style.display = ''; $('nokey').querySelector('p').textContent = 'The server said: ' + e.message + '. Check the key on the admin page.'; }
+})();
+</script>
+</body>
+</html>

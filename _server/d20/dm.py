@@ -10,19 +10,20 @@ D20_FAKE_DM=1 swaps Claude for a scripted stand-in (for tests and trying the gam
 import json
 import os
 import time
-import urllib.error
-import urllib.request
 
 from . import campaign as CP, dmtools as T, engine as E, rules as R, store
+from storyteller import claude as SC, ledger
 
-API_URL = "https://api.anthropic.com/v1/messages"
-DEFAULT_MODEL = "claude-sonnet-5-5"
-# $ per million tokens: input, output, cache write (5 min), cache read
-PRICES = {"claude-sonnet-5-5": (2.0, 10.0, 2.5, 0.10), "claude-sonnet-5": (2.0, 10.0, 2.5, 0.20),
-          "claude-haiku-5-5": (1.0, 5.0, 1.25, 0.10)}
-FALLBACK_PRICE = (3.0, 15.0, 3.75, 0.30)
+# The Claude client, prices, cost log and caps are the shared storyteller's (_server/storyteller/). The DM's
+# own settings live there as 'd20.daily_cap', 'd20.player_cap', 'd20.enabled' and 'd20.model'.
+APP = "d20"
+DEFAULT_MODEL = SC.SONNET
+PRICES = SC.PRICES
+FALLBACK_PRICE = SC.FALLBACK_PRICE
 MAX_STEPS = 5
 EST_CALL = 0.03            # a typical turn, used to check the caps before calling
+ledger.register(APP, "d20 Tales", daily=5.0, player=2.0, model=DEFAULT_MODEL, admin="/d20/admin/",
+                names=lambda uids: {u: store.get_name(u) for u in uids})
 
 
 class Paused(Exception):
@@ -34,7 +35,7 @@ class Paused(Exception):
 
 
 def model():
-    return store.get_setting("model") or os.environ.get("D20_MODEL") or DEFAULT_MODEL
+    return ledger.model(APP, os.environ.get("D20_MODEL"))
 
 
 def fake():
@@ -42,88 +43,49 @@ def fake():
 
 
 def caps():
-    return {"daily": float(store.get_setting("daily_cap", 5.0)), "player": float(store.get_setting("player_cap", 2.0)),
-            "enabled": bool(store.get_setting("enabled", True))}
+    c = ledger.caps(APP)
+    return {"daily": c["daily"], "player": c["player"], "enabled": c["enabled"]}
 
 
-def today():
-    try:
-        from zoneinfo import ZoneInfo
-        import datetime
-        return datetime.datetime.now(ZoneInfo("Europe/London")).strftime("%Y-%m-%d")
-    except Exception:
-        return time.strftime("%Y-%m-%d")
-
-
-def cost_of(mdl, u):
-    p = PRICES.get(mdl, FALLBACK_PRICE)
-    return (u.get("input_tokens", 0) * p[0] + u.get("output_tokens", 0) * p[1] +
-            u.get("cache_creation_input_tokens", 0) * p[2] + u.get("cache_read_input_tokens", 0) * p[3]) / 1e6
+today = SC.today
+cost_of = SC.cost_of
 
 
 def check_caps(payers):
     cp = caps()
     if not cp["enabled"]:
         raise Paused("off", "The DM is taking a break (switched off by the site admin). Your game is saved.")
-    if not fake() and not os.environ.get("ANTHROPIC_API_KEY"):
+    if not fake() and not SC.has_key():
         raise Paused("nokey", "The DM hasn't arrived yet (the server has no API key set up). Your game is saved.")
-    day = today()
-    if store.spent(day) + EST_CALL > cp["daily"]:
+    why = ledger.check(APP, payers, EST_CALL, need_key=not fake())
+    if why in ("daily", "site", "off"):
         raise Paused("daily", "The DM has used up today's magic budget for the whole arcade. Your game is saved: "
                               "come back tomorrow and carry on!")
-    share = EST_CALL / max(1, len(payers))
-    for uid in payers:
-        if store.spent(day, uid) + share > cp["player"]:
-            raise Paused("player", "That's today's DM budget for %s used up. Your game is saved: come back tomorrow!"
-                         % (store.get_name(uid) or "one of the players"))
+    if why == "player":
+        day = today()
+        share = EST_CALL / max(1, len(payers))
+        who = next((u for u in payers if ledger.spent(day, APP, u) + share > cp["player"]), None)
+        raise Paused("player", "That's today's DM budget for %s used up. Your game is saved: come back tomorrow!"
+                     % (store.get_name(who) or "one of the players"))
+    if why == "nokey":
+        raise Paused("nokey", "The DM hasn't arrived yet (the server has no API key set up). Your game is saved.")
 
 
 def log(table_id, payers, kind, mdl, usage, ms, ok=True, note=""):
-    day = today()
-    cost = cost_of(mdl, usage) if usage else 0.0
-    payers = payers or [None]
-    for uid in payers:   # the cost is shared by the players at the table
-        store.log_usage({"ts": store.now_ms(), "day": day, "table_id": table_id, "uid": uid, "kind": kind,
-                         "model": mdl, "inp": usage.get("input_tokens", 0) // len(payers),
-                         "out": usage.get("output_tokens", 0) // len(payers),
-                         "cw": usage.get("cache_creation_input_tokens", 0) // len(payers),
-                         "cr": usage.get("cache_read_input_tokens", 0) // len(payers),
-                         "cost": cost / len(payers), "ms": ms, "ok": ok, "note": note[:200]})
+    ledger.log(APP, kind, mdl, usage, ms, payers=payers, ref=table_id, ok=ok, note=note)
 
 
 def call_api(body):
-    """POST to the Messages API. Retries once on overload or rate limits. Returns (json, ms)."""
-    key = os.environ.get("ANTHROPIC_API_KEY", "")
-    data = json.dumps(body).encode()
-    last = None
-    for attempt in range(2):
-        req = urllib.request.Request(API_URL, data=data, method="POST", headers={
-            "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-        t0 = time.time()
-        try:
-            with urllib.request.urlopen(req, timeout=90) as r:
-                return json.loads(r.read()), int((time.time() - t0) * 1000)
-        except urllib.error.HTTPError as e:
-            txt = e.read().decode("utf-8", "replace")[:500]
-            last = (e.code, txt)
-            if e.code == 400 and "thinking" in txt and "thinking" in body:
-                body = dict(body)
-                body.pop("thinking")
-                data = json.dumps(body).encode()
-                continue
-            if e.code in (429, 500, 502, 503, 529) and attempt == 0:
-                time.sleep(3)
-                continue
+    """POST to the Messages API through the storyteller. Returns (json, ms). Raises Paused."""
+    try:
+        return SC.call(body)
+    except SC.Unavailable as e:
+        if e.reason == "api":
             raise Paused("api", "The DM's crystal ball has gone cloudy (the AI service said %s). Your game is "
                                 "saved: try again in a minute." % e.code) from None
-        except (urllib.error.URLError, TimeoutError, OSError) as e:
-            last = ("net", str(e))
-            if attempt == 0:
-                time.sleep(2)
-                continue
-            raise Paused("api", "The DM can't be reached right now. Your game is saved: try again in a minute.") \
-                from None
-    raise Paused("api", "The DM can't be reached right now (%s). Your game is saved." % (last,))
+        if e.reason == "nokey":
+            raise Paused("nokey", "The DM hasn't arrived yet (the server has no API key set up). Your game is saved.")
+        raise Paused("api", "The DM can't be reached right now. Your game is saved: try again in a minute.") from None
 
 
 # ------------------------------------------------------------------------------------------------ prompts

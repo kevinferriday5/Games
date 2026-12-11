@@ -31,6 +31,11 @@ class Bad(Exception):
 def init(data_dir, admin_key, submit_score=None, clean_name=None):
     CFG.update(data_dir=data_dir, admin_key=admin_key, submit_score=submit_score, clean_name=clean_name)
     store.open_db(os.path.join(data_dir, "d20.db"))
+    import storyteller
+    from storyteller import ledger
+    storyteller.init(data_dir)
+    # The DM's cost log and caps moved into the shared storyteller (storyteller.db); copy the old ones over once.
+    ledger.migrate("d20", store.con, store.lock, ("daily_cap", "player_cap", "enabled", "model"))
     from . import tables
     tables.init(CFG)
 
@@ -555,19 +560,20 @@ def g_admin_usage(h, q):
 def p_admin_settings(h, d):
     if not is_admin(h):
         raise Bad("admin only", 403)
+    from storyteller import ledger
     for k, lo, hi in (("daily_cap", 0, 500), ("player_cap", 0, 100)):
         if k in d:
             v = float(d[k])
             if not lo <= v <= hi:
                 raise Bad("%s must be %s to %s" % (k, lo, hi))
-            store.set_setting(k, v)
+            ledger.set_setting("d20." + k, v)
     if "enabled" in d:
-        store.set_setting("enabled", bool(d["enabled"]))
+        ledger.set_setting("d20.enabled", bool(d["enabled"]))
     if d.get("model"):
         m = str(d["model"])
         if not re.match(r"^claude-[a-z0-9.-]{3,40}$", m):
             raise Bad("model")
-        store.set_setting("model", m)
+        ledger.set_setting("d20.model", m)
     from . import dm
     return {"caps": dm.caps(), "model": dm.model()}
 

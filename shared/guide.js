@@ -36,6 +36,7 @@
     godspan:         { mood: ['conquer', 'build'], len: 'long', depth: 3 },
     kindlecinder:    { mood: ['build'], len: 'long', depth: 2 },
     fannoncodder:    { mood: ['action', 'conquer'], len: 'medium', depth: 2 },
+    thingummy:       { mood: ['puzzle'], len: 'quick', depth: 1 },
     dopewars:        { mood: ['trade'], len: 'quick', depth: 1 },
     bullsbears:      { mood: ['trade'], len: 'medium', depth: 2 },
     tattoriches:     { mood: ['trade'], len: 'quick', depth: 1 },

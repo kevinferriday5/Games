@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'thingummy', when: '2026-12-11 00:30', kind: 'update', title: 'New daily puzzle: Thingummy', notes: [
+    'A brand new mystery thing every day, the same for everyone. Ask Hoot the owl up to 20 yes-or-no questions in your own words, then guess it in 3.',
+    'Hoot answers from a fact sheet about the thing, and the game checks every answer, so he can\'t fib or give it away.',
+    'Daily score board, a streak board for days solved in a row, a calendar of your past days and a "Copy for family chat" button.',
+  ] },
   { game: 'sirenyard', when: '2026-12-11 00:40', kind: 'update', title: 'Steadier driving, wider gate, easier sending', notes: [
     'Driving: stability control catches the back end before it spins. You still get a bit of slide, and the handbrake still swings the car round when you want it to.',
     'The depot gate is twice as wide (12 m) with a double barrier, and vehicles pull up further back for a wide, easy turn in. Yards with something built right beside the old gate keep the narrow one.',

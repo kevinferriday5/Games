@@ -158,45 +158,26 @@ def tables_of(uid):
 
 # ------------------------------------------------------------------ usage and caps
 def log_usage(row):
-    with lock:
-        con.execute("INSERT INTO usage(ts, day, table_id, uid, kind, model, inp, out, cw, cr, cost, ms, ok, note) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (row["ts"], row["day"], row.get("table_id"), row.get("uid"), row.get("kind"), row.get("model"),
-                     row.get("inp", 0), row.get("out", 0), row.get("cw", 0), row.get("cr", 0), row.get("cost", 0.0),
-                     row.get("ms", 0), int(row.get("ok", 1)), row.get("note", "")))
-        con.commit()
+    """Kept for older callers: the cost log now lives in the shared storyteller ledger (app 'd20')."""
+    from storyteller import ledger
+    ledger.log("d20", row.get("kind"), row.get("model"), {}, row.get("ms", 0), payers=[row.get("uid")],
+               ref=row.get("table_id"), ok=row.get("ok", True), note=row.get("note", ""), cost=row.get("cost", 0.0))
 
 
 def spent(day, uid=None):
-    with lock:
-        if uid:
-            r = con.execute("SELECT COALESCE(SUM(cost),0) FROM usage WHERE day=? AND uid=?", (day, uid)).fetchone()
-        else:
-            r = con.execute("SELECT COALESCE(SUM(cost),0) FROM usage WHERE day=?", (day,)).fetchone()
-    return float(r[0])
+    from storyteller import ledger
+    return ledger.spent(day, "d20", uid)
 
 
 def usage_summary(days=14):
+    from storyteller import ledger
+    s = ledger.summary(days, "d20")
     with lock:
-        daily = con.execute("SELECT day, COUNT(*), SUM(inp), SUM(out), SUM(cw), SUM(cr), SUM(cost), SUM(1-ok) "
-                            "FROM usage GROUP BY day ORDER BY day DESC LIMIT ?", (days,)).fetchall()
-        players = con.execute("SELECT u.uid, COALESCE(p.name,''), COUNT(*), SUM(u.cost), MAX(u.ts) FROM usage u "
-                              "LEFT JOIN players p ON p.uid=u.uid WHERE u.ts > ? GROUP BY u.uid "
-                              "ORDER BY SUM(u.cost) DESC LIMIT 40",
-                              (now_ms() - days * 86400000,)).fetchall()
-        recent = con.execute("SELECT ts, table_id, uid, kind, model, inp, out, cw, cr, cost, ms, ok, note "
-                             "FROM usage ORDER BY id DESC LIMIT 60").fetchall()
         tables = con.execute("SELECT COUNT(*), SUM(status='playing'), SUM(status='finished') FROM tables").fetchone()
-    return {
-        "daily": [{"day": r[0], "calls": r[1], "inp": r[2] or 0, "out": r[3] or 0, "cw": r[4] or 0,
-                   "cr": r[5] or 0, "cost": round(r[6] or 0, 4), "errors": r[7] or 0} for r in daily],
-        "players": [{"uid": r[0][:6], "name": r[1], "calls": r[2], "cost": round(r[3] or 0, 4), "last": r[4]}
-                    for r in players],
-        "recent": [{"ts": r[0], "table": r[1], "uid": (r[2] or "")[:6], "kind": r[3], "model": r[4], "inp": r[5],
-                    "out": r[6], "cw": r[7], "cr": r[8], "cost": round(r[9] or 0, 5), "ms": r[10], "ok": r[11],
-                    "note": r[12]} for r in recent],
-        "tables": {"all": tables[0] or 0, "playing": tables[1] or 0, "finished": tables[2] or 0},
-    }
+    for r in s["recent"]:
+        r["table"] = r.pop("ref", None)
+    return {"daily": s["daily"], "players": s["players"], "recent": s["recent"],
+            "tables": {"all": tables[0] or 0, "playing": tables[1] or 0, "finished": tables[2] or 0}}
 
 
 def get_setting(k, default=None):
