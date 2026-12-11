@@ -1779,7 +1779,7 @@ function loadSave() {
   } catch (e) { /* no save */ }
   return null;
 }
-function save() { if (!S) return; S.t = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ } }
+function save() { if (!S || GM.wiped) return; S.t = Date.now(); try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) { /* storage full */ } }
 
 // ---- derived numbers
 const upl = id => S.upg[id] || 0;
@@ -2315,6 +2315,7 @@ const upgCost = u => Math.round(u.base * Math.pow(u.mul, upl(u.id)));
 // ---- modal sheets
 const MODAL = { name: null, tab: null };
 function openModal(name, tab) {
+  if (name === 'help') RESET.ask = false;
   MODAL.name = name; MODAL.tab = tab || MODAL.tab;
   const P = PANELS[name]; if (!P) return;
   if (tab === undefined && P.tabs) MODAL.tab = P.tabs[0][0];
@@ -2461,7 +2462,11 @@ const PANELS = {
       <p><b>6. Finds.</b> Crates and lost-property gifts hold Common, Rare, Epic and Legendary pieces. Fit them on a matching piece for cash, thrills, coin showers, comfort or luck. Tap the coins that pop out!</p>
       <p><b>7. Rebirth.</b> Earn enough and rebirth: start again with a permanent cash multiplier and tokens for perks.</p>
       <p style="color:#56607a"><b>Mouse:</b> left-drag moves about, right-drag (or middle) spins and tilts, scroll zooms, double-click flies to a spot. <b>Touch:</b> one finger spins and tilts, two fingers move, pinch zooms, twist turns. <b>Keys:</b> WASD move, Q/E spin, T/G tilt, R ride, B build, Esc back.</p>
-      <button class="btn k" data-act="resetTut">Show the tips again</button>`;
+      <button class="btn k" data-act="resetTut">Show the tips again</button>
+      <h4 style="margin-top:16px">Start again</h4>
+      ${RESET.ask ? `<div class="warn" style="background:#ffe9e9;border-color:#ffb3b3;color:#7a1010">This wipes your whole park: both coasters, cash, upgrades, cars, finds, tickets, rebirths and park level. Your high scores stay on the tables. It can't be undone.</div>
+      <div class="row" style="gap:8px"><button class="btn" style="background:#e8413c;color:#fff" data-act="newParkYes">🗑️ Yes, wipe it and start again</button><button class="btn k" data-act="newParkNo">Keep my park</button></div>`
+      : `<p style="color:#56607a;margin:4px 0 8px">Want a fresh start? Begin a brand new park from scratch.</p><button class="btn k" data-act="newPark">🔄 Start a new park</button>`}`;
   } },
 };
 
@@ -2486,6 +2491,9 @@ const ACTS = {
   carBuy(i) { i = +i; const c = CARS[i]; if (S.cash < c.cost || S.owned.includes(i)) return; S.cash -= c.cost; S.owned.push(i); S.tier = i; SFX.buy(); carsChanged(); toast(`${c.em} ${c.n} unlocked!`); save(); },
   carUse(i) { S.tier = +i; carsChanged(); save(); },
   paintMode() { enterPaint(); },
+  newPark() { RESET.ask = true; SFX.bad(); renderModal(); },
+  newParkNo() { RESET.ask = false; renderModal(); },
+  newParkYes() { startNewPark(); },
   buyTrain() {
     const k = trainsOwned(), b = TRAIN_BUY[k]; if (!b || S.cash < b.cost || S.lvl < b.lvl || !GM.path || GM.path.L < b.len) return;
     S.cash -= b.cost; S.co[CUR].tOwn = k + 1; resetTrain(); SFX.buy();
@@ -3157,6 +3165,18 @@ function updatePlazaSign() {
     x.fillStyle = '#56607a'; x.font = '600 23px Fredoka, system-ui, sans-serif'; x.fillText(r[3], W - 22, y + 70); x.textAlign = 'left';
   });
   R.psTex.needsUpdate = true;
+}
+
+// ==== START AGAIN: a brand new park, keeping only the "seen the tips" flags and settings
+const RESET = { ask: false };
+function startNewPark() {
+  const fresh = newSave();
+  for (const k of ['tut', 'camTip', 'paintTip', 'cards', 'cardsS']) if (S[k] !== undefined) fresh[k] = S[k];
+  fresh.t = Date.now();
+  GM.wiped = true;   // nothing may save the old park on the way out
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(fresh)); } catch (e) {}
+  closeModal(); toast('🔄 Starting a new park…');
+  setTimeout(() => location.reload(), 400);
 }
 // ==== AUDIO: all Web Audio, no files
 const AU = { ctx: null, on: true, chainT: 0, screamT: 0, clackT: 0 };

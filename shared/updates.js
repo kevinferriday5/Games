@@ -8,6 +8,9 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-11 18:22', kind: 'update', title: 'Start a new park', notes: [
+    'Want a fresh start? Open \u2753 How to play and tap \ud83d\udd04 Start a new park at the bottom. It asks you to confirm first, then begins a brand new park from scratch. Your high scores stay on the tables.',
+  ] },
   { game: 'loopwright', when: '2026-12-11 13:04', kind: 'update', title: 'See the G-forces as you build, and guests pick their ride', notes: [
     'A test train now runs down your track while you build. The build bar shows how fast it is going at the end, and too-strong spots light up on the track as you go: orange for strong, red for too much, purple where the train would stop.',
     'Pick a piece and, before you buy it, you see what it does to riders: speed, G-force, airtime and sideways push, with a green, orange or red preview.',
