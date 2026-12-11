@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-11 19:14', kind: 'fix', title: 'Easier moving on phones and tablets, and no more vanishing guests', notes: [
+    'Phones and tablets now move like a map: drag one finger to move about, pinch to zoom, twist two fingers to turn, and slide two fingers up or down to tilt.',
+    'The camera buttons have blue arrows to move forwards, backwards, left and right. On a phone held upright they sit above the ride card.',
+    'Fixed guests disappearing when the park got busy: everyone shows now, however big the crowd.',
+  ] },
   { game: 'drivingworld', when: '2026-12-11 18:50', kind: 'update', title: 'Two motorbikes, hills and ramps, eight engines and a garage', notes: [
     'Two bikes: the Razorline 1000 superbike and the Mudlark 450 dirt bike. You steer by leaning; push past the grip (or brake hard while leaned over) and you lowside. Wheelies, stoppies, and the rider gets thrown off when it goes wrong.',
     'Real suspension now: hills in the rally park, a hill climb with 10%, 20% and 35% slopes (west side), a jump strip with a kicker, a tabletop, a big gap and whoops (east side), and a kicker in the car park. Rolls, bad landings and scraping the underside all happen.',
