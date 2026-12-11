@@ -13,7 +13,7 @@ window.KG_UPDATES = [
     'Joining up is easy now: when you\u2019re close to the station the way back glows gold, and one tap clicks it all together.',
     'A gold gate marks the station entrance, and the build bar tells you how far away it is.',
     'Pieces are sized to fit: a Drop undoes a Lift hill exactly, and most pieces are 2 tiles long.',
-    'Camera: drag to spin round the spot you grab, tilt from ground level right up to overhead, zoom to the mouse, double-click to fly somewhere, plus camera buttons.',
+    'Camera on PC: left-drag moves about, right-drag (or middle button) spins and tilts from ground level right up to overhead, scroll zooms to the mouse, double-click flies somewhere. Plus camera buttons and WASD.',
     'Flat track has drive tyres, so a slow train creeps home instead of getting stuck. Your old coaster still works as it was.',
   ] },
   { game: 'sirenyard', when: '2026-12-11 10:45', kind: 'update', title: 'Every vehicle in the right bay, or the one you pick', notes: [

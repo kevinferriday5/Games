@@ -2101,7 +2101,7 @@ const PANELS = {
       <p><b>5. Grow.</b> ⬆️ Upgrades add cars, guests and speed. 🚃 Better cars hold more riders who pay more. Park levels unlock loops, corkscrews and mega drops.</p>
       <p><b>6. Finds.</b> Crates and lost-property gifts hold Common, Rare, Epic and Legendary pieces. Fit them on a matching piece for cash, thrills, coin showers, comfort or luck. Tap the coins that pop out!</p>
       <p><b>7. Rebirth.</b> Earn enough and rebirth: start again with a permanent cash multiplier and tokens for perks.</p>
-      <p style="color:#56607a"><b>Controls:</b> drag to look around, pinch or scroll to zoom, two fingers or right-drag to move. Keys: WASD move, Q/E turn, R ride, B build, Esc back.</p>
+      <p style="color:#56607a"><b>Mouse:</b> left-drag moves about, right-drag (or middle) spins and tilts, scroll zooms, double-click flies to a spot. <b>Touch:</b> one finger spins and tilts, two fingers move, pinch zooms, twist turns. <b>Keys:</b> WASD move, Q/E spin, T/G tilt, R ride, B build, Esc back.</p>
       <button class="btn k" data-act="resetTut">Show the tips again</button>`;
   } },
 };
@@ -2816,6 +2816,7 @@ window.addEventListener('pagehide', save);
 const canvas = $('#gl'), PTR = new Map();
 let pinch = null;
 canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });   // no auto-scroll on the middle button
 // the spot on the ground (or on the track's level) under a screen point
 const _ray = new THREE.Raycaster(), _pl = new THREE.Plane(), _hit = V3();
 function groundAt(x, y, h = 0) {
@@ -2834,10 +2835,15 @@ function setPivot(p) {
 }
 canvas.addEventListener('pointerdown', e => {
   canvas.setPointerCapture(e.pointerId);
-  PTR.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), b: e.button, moved: 0, pan: e.button === 2 || e.button === 1 || e.shiftKey || e.ctrlKey || e.altKey });
-  if (PTR.size === 1 && CAM.mode !== 'ride' && e.pointerType === 'mouse' && e.button === 0 && !e.shiftKey) {
+  // mouse: left-drag moves about (grabs the ground), right- or middle-drag (or Shift/Ctrl + left) spins and tilts
+  const mouse = e.pointerType === 'mouse', spin = mouse && (e.button === 2 || e.button === 1 || e.shiftKey || e.ctrlKey || e.altKey);
+  const p0 = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), b: e.button, moved: 0, pan: mouse && !spin, spin };
+  PTR.set(e.pointerId, p0);
+  if (PTR.size === 1 && CAM.mode !== 'ride' && mouse) {
     if (CAM.mode === 'follow') CAM.mode = 'orbit';
-    setPivot(groundAt(e.clientX, e.clientY, Math.min(CAM.tgt.y, 4)));
+    CAM.fly = null;
+    const h = Math.min(CAM.tgt.y, 4), hit = groundAt(e.clientX, e.clientY, h);
+    if (spin) setPivot(hit); else if (hit) { p0.grab = hit; p0.h = h; }
   }
   if (PTR.size === 2) { const [a, b] = [...PTR.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; }
 });
@@ -2856,7 +2862,10 @@ canvas.addEventListener('pointermove', e => {
     pinch.d = d; pinch.mx = mx; pinch.my = my; pinch.ax = a.x; pinch.ay = a.y; pinch.bx = b.x; pinch.by = b.y; return;
   }
   if (CAM.mode === 'ride') { CAM.look.y = clamp(CAM.look.y - dx * 0.006, -2.4, 2.4); CAM.look.p = clamp(CAM.look.p - dy * 0.006, -1.1, 1.1); return; }
-  if (p.pan) pan(dx, dy);
+  if (p.pan && p.grab) {   // keep the grabbed spot under the mouse
+    const cur = groundAt(e.clientX, e.clientY, p.h);
+    if (cur) { CAM.tgt.x += p.grab.x - cur.x; CAM.tgt.z += p.grab.z - cur.z; clampTgt(); updateCamera(0, GM.tr, null, 1); }
+  } else if (p.pan) pan(dx, dy);
   else { CAM.yaw -= dx * 0.0065; CAM.pitch += dy * 0.006; if (CAM.mode === 'follow' && p.moved > 30) CAM.mode = 'orbit'; }
 });
 const endPtr = e => {
@@ -2889,17 +2898,20 @@ for (const b of document.querySelectorAll('#camPad button')) {
   b.addEventListener('pointerdown', e => { e.preventDefault(); padHeld = PADK[b.dataset.cam]; if (CAM.mode === 'follow') CAM.mode = 'orbit'; camTipSeen(); });
 }
 addEventListener('pointerup', () => { padHeld = null; }); addEventListener('pointercancel', () => { padHeld = null; });
-function camTipSeen() { if (!S.camTip) { S.camTip = 1; $('#camTip').classList.add('hidden'); } }
+function camTipSeen() { if (S.camTip !== 2) { S.camTip = 2; $('#camTip').classList.add('hidden'); } }
 function camTip() {
-  if (S.camTip) return;
-  $('#camTip').innerHTML = TOUCH ? '👆 Drag to spin round · two fingers to move, pinch to zoom, twist to turn · double-tap to look at a spot <button>OK</button>' : '🖱️ Drag to spin round the spot you grab · right-drag to move · scroll to zoom · double-click a spot to fly there <button>OK</button>';
+  if (S.camTip === 2) return;
+  $('#camTip').innerHTML = TOUCH ? '👆 Drag to spin round · two fingers to move, pinch to zoom, twist to turn · double-tap to look at a spot <button>OK</button>' : '🖱️ Left-drag to move about · right-drag (or middle) to spin and tilt up/down · scroll to zoom · double-click to fly to a spot · WASD moves too <button>OK</button>';
   $('#camTip').classList.remove('hidden'); $('#camTip button').onclick = camTipSeen;
 }
 function pan(dx, dy) {
   if (CAM.mode === 'follow') CAM.mode = 'orbit';
   const k = CAM.dist * 0.0016, sy = Math.sin(CAM.yaw), cy = Math.cos(CAM.yaw);
   CAM.tgt.x -= (cy * dx + sy * dy) * k; CAM.tgt.z -= (-sy * dx + cy * dy) * k;
-  const lim = LAND[landL()].w * T + 30;
+  clampTgt();
+}
+function clampTgt() {
+  const lim = LAND[landL()].w * T + 30 + (NET.others.size ? 420 : 0);
   CAM.tgt.x = clamp(CAM.tgt.x, -lim, lim); CAM.tgt.z = clamp(CAM.tgt.z, -lim, lim + 20);
 }
 function tapAt(x, y) {
