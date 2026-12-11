@@ -84,6 +84,15 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .btn small{font:600 12px Barlow;opacity:.8}
 .muted{color:var(--mute);font-size:13px}
 .vlist{display:flex;flex-direction:column;gap:5px;max-height:190px;overflow:auto;margin-top:6px}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:5px;margin-top:6px;max-height:min(52dvh,460px);overflow:auto}
+.vt{background:var(--navy2);border:1px solid var(--line);border-radius:10px;padding:4px 7px 5px;min-width:0}
+.vt.can{cursor:pointer;border-color:#3d5a99}.vt.can:hover,.vt.can:focus{background:#1b3264;border-color:#ffd400;outline:none}
+.vt.on{border-color:#1c7a52;background:#0f2a26}.vt.off{opacity:.55}
+.vt1{display:flex;align-items:center;gap:5px;font:700 16px "Barlow Condensed";white-space:nowrap;min-width:0}
+.vt1 .em{font-size:18px}.vt1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:700}
+.vt1 .go{background:var(--hv);color:#000;border-radius:7px;padding:1px 8px;font:800 14px "Barlow Condensed"}
+.vt1 .btn{padding:2px 8px;font-size:13px}
+.vt2{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}.vt2 .tag{font-size:11px;padding:0 4px}
 .vopt{display:flex;align-items:center;gap:8px;background:var(--navy2);border:1px solid var(--line);border-radius:10px;padding:5px 8px}
 .vopt .nm{font:700 16px "Barlow Condensed"}
 .vopt .grow{flex:1}
@@ -1923,7 +1932,14 @@ function makeDepotBuilding(type, col) {
 // ==== DEPOT ====
 const LOT = { N: 24, C: 3, X0: -36, Z0: -36, occ: new Int32Array(24 * 24), blds: new Map() };
 const DIRS = [[0, 1], [1, 0], [0, -1], [-1, 0]];
-const GATE_CELLS = [[11, 23], [12, 23]];
+// the gate is 4 cells (12 m) wide; an old save with something built right beside the old 2-cell gate keeps the narrow one
+let GATE_C = [10, 11, 12, 13], GATE_HW = 6;
+const GATE_CELLS = [];
+function setGateWidth() {
+  const old = S && S.blds && S.blds.some(b => { const F = foot(b.t, b.c, b.r, b.rot); return F.r1 >= 22 && F.c0 <= 13 && F.c1 >= 10 && !(F.c1 < 10 || F.c0 > 13); });
+  GATE_C = old ? [11, 12] : [10, 11, 12, 13]; GATE_HW = old ? 4 : 6;
+  GATE_CELLS.length = 0; for (const c of GATE_C) GATE_CELLS.push([c, 23]);
+}
 const cellX = c => LOT.X0 + c * LOT.C + LOT.C / 2, cellZ = r => LOT.Z0 + r * LOT.C + LOT.C / 2;
 const toCell = (x, z) => [Math.floor((x - LOT.X0) / LOT.C), Math.floor((z - LOT.Z0) / LOT.C)];
 function stage() { return LOT_STAGES[S.lot]; }
@@ -1941,17 +1957,29 @@ function bayInfo(b) { // front cell(s), facing, parked pose
   if (b.rot === 3) for (let r = F.r0; r <= F.r1; r++) cells.push([F.c0 - 1, r]);
   return { f, F, front: { x: fx, z: fz }, cells, park: { x: F.x, z: F.z, h: Math.atan2(f[1], f[0]) } };
 }
+// cheapest path over free cells (Dijkstra with buckets): cells along the fence cost a lot more and cells
+// next to buildings a little more, so vehicles keep to the middle of the yard instead of scraping walls and fences
+function cellCost(c, r) {
+  const s = stage();
+  if (!isGate(c, r) && (c === s.c[0] || c === s.c[1] || r === s.r[0] || r === s.r[1])) return 9;
+  for (const [dc, dr] of DIRS) { const nc = c + dc, nr = r + dr; if (unlocked(nc, nr) && LOT.occ[nr * LOT.N + nc] !== 0) return 3; }
+  return 2;
+}
 function bfs(fromCells, goalFn, ignore = 0) {
-  const N = LOT.N, prev = new Int32Array(N * N).fill(-2), q = [];
-  for (const [c, r] of fromCells) { if (!freeCell(c, r, ignore)) continue; prev[r * N + c] = -1; q.push(r * N + c); }
-  while (q.length) {
-    const k = q.shift(), c = k % N, r = (k / N) | 0;
-    if (goalFn(c, r)) { const path = []; let p = k; while (p >= 0) { path.push([p % N, (p / N) | 0]); p = prev[p]; } return path.reverse(); }
-    for (const [dc, dr] of DIRS) { const nc = c + dc, nr = r + dr; if (nc < 0 || nr < 0 || nc >= N || nr >= N) continue; const nk = nr * N + nc; if (prev[nk] !== -2 || !freeCell(nc, nr, ignore)) continue; prev[nk] = k; q.push(nk); }
+  const N = LOT.N, prev = new Int32Array(N * N).fill(-2), D = new Int32Array(N * N).fill(1 << 29), B = [];
+  const push = (k, d) => (B[d] || (B[d] = [])).push(k);
+  for (const [c, r] of fromCells) { if (!freeCell(c, r, ignore)) continue; const k = r * N + c; prev[k] = -1; D[k] = 0; push(k, 0); }
+  for (let d = 0; d < B.length; d++) {
+    const L = B[d]; if (!L) continue;
+    for (let i = 0; i < L.length; i++) {
+      const k = L[i]; if (D[k] !== d) continue; const c = k % N, r = (k / N) | 0;
+      if (goalFn(c, r)) { const path = []; let p = k; while (p >= 0) { path.push([p % N, (p / N) | 0]); p = prev[p]; } return path.reverse(); }
+      for (const [dc, dr] of DIRS) { const nc = c + dc, nr = r + dr; if (nc < 0 || nr < 0 || nc >= N || nr >= N || !freeCell(nc, nr, ignore)) continue; const nk = nr * N + nc, nd = d + cellCost(nc, nr); if (nd < D[nk]) { D[nk] = nd; prev[nk] = k; push(nk, nd); } }
+    }
   }
   return null;
 }
-const isGate = (c, r) => r === 23 && (c === 11 || c === 12);
+const isGate = (c, r) => r === 23 && GATE_C.includes(c);
 function bayReachable(b) {
   const bi = bayInfo(b);
   for (const [c, r] of bi.cells) if (!freeCell(c, r)) return false;
@@ -1964,7 +1992,7 @@ function canPlace(t, c, r, rot, ignoreId = 0) {
   const F = foot(t, c, r, rot);
   for (let cc = F.c0; cc <= F.c1; cc++) for (let rr = F.r0; rr <= F.r1; rr++) {
     if (!freeCell(cc, rr, ignoreId)) return unlocked(cc, rr) ? 'Something is already there' : 'You don’t own that land yet';
-    if (isGate(cc, rr) || (rr === 22 && (cc === 11 || cc === 12))) return 'Keep the gate clear';
+    if (isGate(cc, rr) || (rr === 22 && GATE_C.includes(cc))) return 'Keep the gate clear';
   }
   // test: does it block any bay?
   for (let cc = F.c0; cc <= F.c1; cc++) for (let rr = F.r0; rr <= F.r1; rr++) LOT.occ[rr * LOT.N + cc] = -9;
@@ -1989,6 +2017,7 @@ function setSite(k) { SITE = SITES[k] || SITES[0]; GATE = SITE.gate; LOT.X0 = SI
 // seeded random so the yard looks the same every time it is drawn
 function lotRng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function drawLotBase() {
+  setGateWidth();
   const g = lctx(lotBase); const s = stage(), rnd = lotRng(1234 + (SITE.x | 0) * 7 + (SITE.z | 0) * 13);
   g.fillStyle = '#7da253'; g.fillRect(LOT.X0, LOT.Z0, 72, 72);
   for (let i = 0; i < 4000; i++) { g.fillStyle = ['#749a4c', '#86ab5a', '#6e9246', '#8fb462'][i & 3]; g.fillRect(LOT.X0 + rnd() * 72, LOT.Z0 + rnd() * 72, 0.5, 0.3); }
@@ -2017,10 +2046,10 @@ function drawLotBase() {
   }
   // pedestrian walkway: a yellow line just inside the fence (open at the gate)
   g.strokeStyle = 'rgba(242,207,29,.85)'; g.lineWidth = 0.14; const m = 1.1;
-  g.beginPath(); g.moveTo(SITE.x - 4.6, z1 - m); g.lineTo(x0 + m, z1 - m); g.lineTo(x0 + m, z0 + m); g.lineTo(x1 - m, z0 + m); g.lineTo(x1 - m, z1 - m); g.lineTo(SITE.x + 4.6, z1 - m); g.stroke();
+  g.beginPath(); g.moveTo(SITE.x - GATE_HW - 0.6, z1 - m); g.lineTo(x0 + m, z1 - m); g.lineTo(x0 + m, z0 + m); g.lineTo(x1 - m, z0 + m); g.lineTo(x1 - m, z1 - m); g.lineTo(SITE.x + GATE_HW + 0.6, z1 - m); g.stroke();
   // gate: in and out arrows, a SLOW sign on the ground
   const arrow = (ax, az, dir) => { g.save(); g.translate(ax, az); g.rotate(dir); g.fillStyle = 'rgba(250,250,245,.82)'; g.beginPath(); g.moveTo(0, -1.6); g.lineTo(0.9, -0.4); g.lineTo(0.3, -0.4); g.lineTo(0.3, 1.4); g.lineTo(-0.3, 1.4); g.lineTo(-0.3, -0.4); g.lineTo(-0.9, -0.4); g.closePath(); g.fill(); g.restore(); };
-  arrow(SITE.x - 1.6 * SIDE, z1 - 9.5, 0); arrow(SITE.x + 1.6 * SIDE, z1 - 9.5, Math.PI);
+  arrow(SITE.x - (GATE_HW - 3.2) * SIDE, z1 - 9.5, 0); arrow(SITE.x + (GATE_HW - 3.2) * SIDE, z1 - 9.5, Math.PI);
   g.save(); g.translate(SITE.x, z1 - 13.2); g.fillStyle = 'rgba(250,250,245,.8)'; g.font = '800 1.8px Barlow Condensed, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SLOW', 0, 0); g.restore();
   const nx = LOT_STAGES[S.lot + 1];
   if (nx) { g.setLineDash([0.8, 0.6]); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 0.15; g.strokeRect(LOT.X0 + nx.c[0] * 3, LOT.Z0 + nx.r[0] * 3, (nx.c[1] - nx.c[0] + 1) * 3, (nx.r[1] - nx.r[0] + 1) * 3); g.setLineDash([]); }
@@ -2047,7 +2076,7 @@ function composeLot() {
   const g = lotComp.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(lotBase, 0, 0); g.globalAlpha = 0.85; g.drawImage(lotWear, 0, 0); g.globalAlpha = 1;
   const m = lctx(lotComp);
   // gate box
-  m.strokeStyle = '#f2cf1d'; m.lineWidth = 0.18; m.strokeRect(SITE.x - 3, SITE.z + 30.2, 6, 5.6); m.fillStyle = 'rgba(255,255,255,.85)'; m.font = '800 1.1px Barlow Condensed, sans-serif'; m.textAlign = 'center'; m.textBaseline = 'alphabetic'; m.fillText('KEEP CLEAR', SITE.x, SITE.z + 33.4);
+  m.strokeStyle = '#f2cf1d'; m.lineWidth = 0.18; m.strokeRect(SITE.x - GATE_HW + 1, SITE.z + 30.2, GATE_HW * 2 - 2, 5.6); m.fillStyle = 'rgba(255,255,255,.85)'; m.font = '800 1.1px Barlow Condensed, sans-serif'; m.textAlign = 'center'; m.textBaseline = 'alphabetic'; m.fillText('KEEP CLEAR', SITE.x, SITE.z + 33.4);
   for (const mk of (S && S.marks) || []) { if (!BLD[mk.t]) continue; m.save(); m.globalAlpha = clamp(mk.a, 0, 1) * 0.75; drawBayMarks(m, Object.assign({}, mk), 1, '#d8d3c2'); m.restore(); }
   for (const b of LOT.blds.values()) if (BLD[b.t].bay) { bayStain(m, b); drawBayMarks(m, b, b.rec.paint === undefined ? 1 : b.rec.paint); }
   lotTex.needsUpdate = true;
@@ -2088,7 +2117,7 @@ const fenceMat = new THREE.MeshLambertMaterial({ color: 0x8b99a8, transparent: t
 const postMat = lam(0x4a5260);
 let fenceBoxes = [], barrier = null;
 function buildFence() {
-  fenceGroup.clear(); fenceBoxes.forEach(colRemove); fenceBoxes = [];
+  setGateWidth(); fenceGroup.clear(); fenceBoxes.forEach(colRemove); fenceBoxes = [];
   const s = stage(), x0 = LOT.X0 + s.c[0] * 3, x1 = LOT.X0 + (s.c[1] + 1) * 3, z0 = LOT.Z0 + s.r[0] * 3, z1 = LOT.Z0 + (s.r[1] + 1) * 3;
   const seg = (ax, az, bx, bz) => {
     const L = dist(ax, az, bx, bz); if (L < 0.5) return;
@@ -2097,13 +2126,18 @@ function buildFence() {
     for (let k = 0; k <= L; k += 3) { const t = k / L, p = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2, 0.1), postMat); p.position.set(lerp(ax, bx, t), 1, lerp(az, bz, t)); fenceGroup.add(p); }
     fenceBoxes.push(colAdd({ x0: Math.min(ax, bx) - 0.15, x1: Math.max(ax, bx) + 0.15, z0: Math.min(az, bz) - 0.15, z1: Math.max(az, bz) + 0.15, fence: true }));
   };
-  seg(x0, z0, x1, z0); seg(x0, z0, x0, z1); seg(x1, z0, x1, z1); seg(x0, z1, SITE.x - 4, z1); seg(SITE.x + 4, z1, x1, z1);
+  seg(x0, z0, x1, z0); seg(x0, z0, x0, z1); seg(x1, z0, x1, z1); seg(x0, z1, SITE.x - GATE_HW, z1); seg(SITE.x + GATE_HW, z1, x1, z1);
   buildYardLights(x0, x1, z0, z1);
   // gate posts + barrier
-  for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 0.4), lam(0xf2cf1d)); p.position.set(SITE.x + sd * 4, 0.7, z1); fenceGroup.add(p); }
-  barrier = new THREE.Group(); barrier.position.set(SITE.x - 3.8, 1.1, z1);
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(7.4, 0.14, 0.14), lam(0xffffff)); arm.position.x = 3.7; barrier.add(arm);
-  for (let k = 0; k < 7; k++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.15), lam(0xd81e2a)); r.position.x = 0.6 + k * 1; barrier.add(r); }
+  for (const sd of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 0.4), lam(0xf2cf1d)); p.position.set(SITE.x + sd * GATE_HW, 0.7, z1); fenceGroup.add(p); }
+  // two barrier arms that meet in the middle and lift outwards
+  barrier = new THREE.Group(); barrier.arms = []; const al = GATE_HW - 0.25;
+  for (const sd of [-1, 1]) {
+    const g = new THREE.Group(); g.position.set(SITE.x + sd * (GATE_HW - 0.2), 1.1, z1); g.sd = sd;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(al, 0.14, 0.14), lam(0xffffff)); arm.position.x = -sd * al / 2; g.add(arm);
+    for (let k = 0; k < Math.floor(al); k++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.15), lam(0xd81e2a)); r.position.x = -sd * (0.6 + k * 1); g.add(r); }
+    barrier.add(g); barrier.arms.push(g);
+  }
   barrier.open = 0; fenceGroup.add(barrier);
   // for sale sign
   const nx = LOT_STAGES[S.lot + 1];
@@ -2220,7 +2254,7 @@ function updateBuildingAnims(dt, time) {
   }
   if (barrier) {
     const near = VEHS.some(v => (v.mode === 'kin' || v.mode === 'ai' || v.mode === 'player') && dist(v.x, v.z, SITE.x, SITE.z + 37) < 11);
-    barrier.open = lerp(barrier.open, near ? 1 : 0, Math.min(1, dt * 4)); barrier.rotation.z = barrier.open * 1.45;
+    barrier.open = lerp(barrier.open, near ? 1 : 0, Math.min(1, dt * 4)); for (const a of barrier.arms) a.rotation.z = -a.sd * barrier.open * 1.45;
   }
 }
 // depot counts
@@ -2342,7 +2376,7 @@ class Veh {
     const Cs = 12 * m * g / 2;
     let Fyf = clamp(-Cs * af, -mu * Nf, mu * Nf);
     let rearLim = mu * Nr * (hb ? 0.42 : 1);
-    const fxr = Math.min(1, Math.abs(Fx) / (mu * Nr + 1)); const lowS = clamp(1 - (Math.abs(this.vx) - 4) / 10, 0, 1); rearLim *= Math.sqrt(Math.max(0.05, 1 - fxr * fxr * (this.mode === 'player' ? lerp(0.8, 0.3, lowS) : 0.5)));
+    const fxr = Math.min(1, Math.abs(Fx) / (mu * Nr + 1)); const lowS = clamp(1 - (Math.abs(this.vx) - 4) / 10, 0, 1); rearLim *= Math.sqrt(Math.max(0.05, 1 - fxr * fxr * (this.mode === 'player' ? lerp(0.42, 0.2, lowS) : 0.5)));
     let Fyr = clamp(-Cs * 1.35 * ar, -rearLim, rearLim);
     const cd = Math.cos(this.delta), sd = Math.sin(this.delta);
     this.ax = (Fx - Fyf * sd) / m + this.w * this.vy;
@@ -2354,6 +2388,15 @@ class Veh {
     if (k > 0) { const wk = this.vx * Math.tan(this.delta) / this.L; this.w = lerp(this.w, wk, k); this.vy = lerp(this.vy, 0, k * 0.6); }
     // low-speed stability for the player: no easy spins pulling away, handbrake turns still allowed
     if (this.mode === 'player' && !hb && sp < 10) { const wk = this.vx * Math.tan(this.delta) / this.L, ex = this.w - wk; if (Math.abs(ex) > 0.25) this.w -= (ex - Math.sign(ex) * 0.25) * Math.min(1, 3.5 * dt * (1 - sp / 10)); }
+    // stability control for the player at any speed: lets the tail slide a little (fun) but catches it before a spin.
+    // The handbrake switches it off, so handbrake turns and big slides still happen on purpose.
+    if (this.mode === 'player' && !hb && Math.abs(this.vx) > 3) {
+      const vxa2 = Math.abs(this.vx), wk = this.vx * Math.tan(this.delta) / this.L, wmax = mu * g / vxa2 * 1.15;
+      const ex = this.w - clamp(wk, -wmax, wmax), allow = 0.22;
+      if (Math.abs(ex) > allow) this.w -= (ex - Math.sign(ex) * allow) * Math.min(1, 6 * dt);
+      const bmax = 0.3, vyMax = Math.tan(bmax) * vxa2;
+      if (Math.abs(this.vy) > vyMax) this.vy -= (this.vy - Math.sign(this.vy) * vyMax) * Math.min(1, 5 * dt);
+    }
     if (sp < 0.25 && Math.abs(thr) < 0.05) { this.vx *= 0.85; this.vy *= 0.85; this.w *= 0.85; }
     this.h += this.w * dt;
     const fx = Math.cos(this.h), fz = Math.sin(this.h);
@@ -3364,8 +3407,8 @@ function departUnit(v, I) {
 function returnRoute(v) {
   const gt = v.rec.post ? SITES[v.rec.post].gate : GATE, hs = v.rec.post ? SITES[v.rec.post] : SITE;
   const e1 = G.edges[gt.split[0]], e2 = G.edges[gt.split[1]];
-  const from = { x: v.x, z: v.z, h: v.h };
-  const r1 = planRoute(from, { e: e1, t: e1.len - 8, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 }), r2 = planRoute(from, { e: e2, t: 8, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 });
+  const from = { x: v.x, z: v.z, h: v.h }, bk = v.rec.post ? 8 : 11; // pull up a little short of the gate for a wide, easy turn in
+  const r1 = planRoute(from, { e: e1, t: e1.len - bk, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 }), r2 = planRoute(from, { e: e2, t: bk, side: { x: hs.x, z: hs.z } }, { kerb: 3.4 });
   return (!r2 || (r1 && r1.cost <= r2.cost)) ? r1 : r2;
 }
 function goHome(v, fromStation) {
@@ -4023,7 +4066,7 @@ const svcBlds = k => [...LOT.blds.values()].filter(b => BLD[b.t].svc === k);
 function depotPlan(v) { if (v.rec.post) return []; const n = needs(v); return ['wash', 'fix', 'fuel'].filter(k => n.includes(k) && svcBlds(k).some(b => !b.busyV)); }
 function fromGate(v) {
   const fh = { x: Math.cos(v.h), z: Math.sin(v.h) }, g0 = { x: SITE.x, z: SITE.z + 36.5 };
-  return { pre: [{ pts: hermite({ x: v.x, z: v.z }, { x: fh.x * 9, z: fh.z * 9 }, g0, { x: 0, z: -9 }, 14), rev: false }], pts: [g0, { x: SITE.x, z: SITE.z + 34.5 }], cells: GATE_CELLS.slice() };
+  return { pre: [{ pts: hermite({ x: v.x, z: v.z }, { x: fh.x * 12, z: fh.z * 12 }, g0, { x: 0, z: -12 }, 18), rev: false }], pts: [g0, { x: SITE.x, z: SITE.z + 34.5 }], cells: GATE_CELLS.slice() };
 }
 function fromBay(v) { const b = LOT.blds.get(v.rec.bay); if (!b) return null; const bi = bayInfo(b); return { pre: [], pts: [{ x: bi.park.x, z: bi.park.z }, { x: bi.front.x, z: bi.front.z }], cells: bi.cells }; }
 function legTo(st, b, nextT) {
@@ -5333,9 +5376,9 @@ function riskWhy(crew, I) {
   if (dangerOf(I) > 0.6) w.push('a dangerous call');
   return w;
 }
-function riskTag(r, why) {
+function riskTag(r, why, short) {
   if (r == null) return '';
-  const [c, t] = r < 0.15 ? ['g', '🟢 Low risk'] : r < 0.32 ? ['y', '🟡 Some risk'] : ['r', '🔴 Risky'];
+  const [c, t] = r < 0.15 ? ['g', short ? '🟢 Low' : '🟢 Low risk'] : r < 0.32 ? ['y', short ? '🟡 Some' : '🟡 Some risk'] : ['r', '🔴 Risky'];
   return `<span class="tag ${c === 'y' ? '' : c}" style="${c === 'y' ? 'background:#5a4a0a;color:#ffe27a' : ''}" title="${why && why.length ? 'Why: ' + why.join(', ') : 'A solid crew for this call'}">${t}</span>`;
 }
 
@@ -6225,19 +6268,24 @@ function renderCtx(force) {
   if (SEL.kind === 'inc') {
     const I = SEL.ref;
     const cands = VEHS.filter(v => I.T.need[v.T.svc]);
-    const rows = cands.map(v => {
+    // compact tiles in a grid, ready-to-send first (nearest first), then units on the job, then the busy ones
+    const info = cands.map(v => {
       const assigned = I.units.includes(v), avail = vehAvailable(v) && !assigned;
       const crew = v.state === 'home' ? crewFor(v) : crewOf(v);
-      const d = Math.round(dist(v.x, v.z, I.x, I.z));
-      const st = assigned ? `<span class="tag g">${v.state === 'onscene' ? 'On scene' : 'En route' + (etaOf(v) ? ' · ~' + etaOf(v) + ' s' : '')}</span>` : `<span class="tag ${avail ? 'b' : ''}">${stateName(v)}</span>`;
-      const crewTag = v.state === 'home' ? (crew ? `<span class="tag">${crew.length} crew ready</span><span class="tag">${Math.round(d / 50) * 50} m</span>` : `<span class="tag r">No crew</span>`) : '';
-      const can = avail && canServe(v, I) && (v.state !== 'home' || crew);
+      const can = !!(avail && canServe(v, I) && (v.state !== 'home' || crew));
+      return { v, assigned, crew, can, d: dist(v.x, v.z, I.x, I.z) };
+    }).sort((p, q) => (q.can - p.can) || (q.assigned - p.assigned) || (p.d - q.d));
+    const rows = info.map(({ v, assigned, crew, can, d }) => {
+      const st = assigned ? `<span class="tag g">${v.state === 'onscene' ? 'On scene' : 'En route' + (etaOf(v) ? ' ~' + etaOf(v) + 's' : '')}</span>` : `<span class="tag ${can ? 'b' : ''}">${stateName(v)}</span>`;
+      const crewTag = v.state === 'home' && !assigned ? (crew ? `<span class="tag">👥 ${crew.length}</span>` : `<span class="tag r">No crew</span>`) : '';
+      const far = !assigned ? `<span class="tag">${d < 1000 ? Math.round(d / 50) * 50 + ' m' : (d / 1000).toFixed(1) + ' km'}</span>` : '';
       const rkC = !assigned && crew && crew.length ? crew.filter(p => p.rec.role === v.T.role) : null, rk = rkC && rkC.length ? crewRisk(rkC, I, v.T.svc) : null;
-      return `<div class="vopt"><span style="font-size:20px">${v.T.emoji}</span><div class="grow"><div class="nm">${unitName(v)}</div><div class="row">${st}${crewTag}${v.rec.dmg > 50 ? '<span class="tag r">Damaged</span>' : ''}${rk != null && can ? riskTag(rk, riskWhy(rkC, I)) : ''}</div></div>${assigned ? (v.mode === 'ai' && v.state === 'enroute' ? `<button class="btn" data-drive="${v.id}">🎮 Drive</button>` : '') : `<button class="btn hv" data-send="${v.id}" ${can ? '' : 'disabled'}>Send</button>`}</div>`;
+      const right = assigned ? (v.mode === 'ai' && v.state === 'enroute' ? `<button class="btn" data-drive="${v.id}">🎮 Drive</button>` : '') : can ? '<span class="go">Send ›</span>' : '';
+      return `<div class="vt ${assigned ? 'on' : can ? 'can' : 'off'}" ${can ? `data-send="${v.id}" role="button" tabindex="0"` : ''}><div class="vt1"><span class="em">${v.T.emoji}</span><b>${unitName(v)}</b>${right}</div><div class="vt2">${st}${crewTag}${far}${v.rec.dmg > 50 ? '<span class="tag r">Damaged</span>' : ''}${rk != null && can ? riskTag(rk, riskWhy(rkC, I), true) : ''}</div></div>`;
     }).join('') || `<div class="muted">You have no ${Object.keys(I.T.need).map(s => SVC[s].name.toLowerCase()).join(' or ')} vehicles yet. Buy one in FLEET.</div>`;
     const left = I.T.tpl === 'pursuit' ? 'Catch it before it gets away' : I.reached !== undefined ? 'Crew on scene' : `Get there within ${Math.round(I.T.limit / 10) * 10} s`;
     if (coopOthers(I)) { html = `<h4>${I.T.icon} ${I.T.name}<button class="btn" data-zoom style="padding:3px 9px;font-size:14px;margin-left:auto">📍 Show me</button><button class="x" data-x style="margin-left:0">✕</button></h4><div class="muted">🤝 <b>${esc(claimName(I.claim))}</b>\u2019s depot has taken this call. Their vehicles are on it.</div>`; } else
-    html = `<h4>${I.T.icon} ${I.T.name}<span class="tag">${needText(I.T.need)}</span><button class="btn" data-zoom style="padding:3px 9px;font-size:14px;margin-left:auto">📍 Show me</button><button class="x" data-x style="margin-left:0">✕</button></h4><div class="muted">${I.T.blurb} · ${left} · Pays about ${money(I.T.pay * (I.T.brawl ? I.sus.length : 1))}</div>${(I.log || []).length ? `<div class="ilog">${I.log.slice(-5).map(l => `<div><b>${l.at}</b> ${l.t}</div>`).join('')}</div>` : ''}<div class="vlist">${rows}</div>`;
+    html = `<h4>${I.T.icon} ${I.T.name}<span class="tag">${needText(I.T.need)}</span><button class="btn" data-zoom style="padding:3px 9px;font-size:14px;margin-left:auto">📍 Show me</button><button class="x" data-x style="margin-left:0">✕</button></h4><div class="muted">${I.T.blurb} · ${left} · Pays about ${money(I.T.pay * (I.T.brawl ? I.sus.length : 1))}</div>${(I.log || []).length ? `<div class="ilog">${I.log.slice(-3).map(l => `<div><b>${l.at}</b> ${l.t}</div>`).join('')}</div>` : ''}<div class="vgrid">${rows}</div>`;
   } else if (SEL.kind === 'veh') {
     const v = SEL.ref, crew = v.state === 'home' ? [] : crewOf(v);
     const hasWS = countB('workshop'), up = upgradeCost(v);
@@ -6955,7 +7003,7 @@ requestAnimationFrame(frame);
 addEventListener('visibilitychange', () => { if (document.hidden) saveGame(); });
 addEventListener('pagehide', saveGame);
 // test hook
-Object.defineProperty(window, 'SY', { get() { if (S) S.flags.tested = 1; return { get S() { return S; }, VEHS, INCIDENTS, STAFF, TRAFFIC, spawn: spawnIncident, send: sendUnit, step: n => { for (let i = 0; i < n; i++) simStep(1 / 30); }, start: (site, mode = 1) => { const s = newState(mode); if (site) s.site = site; startGame(s, true); }, seasonEnd, seasonScore, endDay, CTRY, setWeather, WXS, startMove, finishMove, get MOVING() { return MOVING; }, COOP, coopHost, coopJoin, coopLeave, TV, tvShots, get MODAL() { return MODAL; }, buyPost, moveVehicle, SITES, modePicker, startDrive, endDrive, CAM, LOT, buy: buyVehicle, placeAny: t => { for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) for (let rot = 0; rot < 4; rot++) if (!canPlace(t, c, r, rot) && freeCell(c, r)) { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot; ghost.update(); placeBuilding(); ghost.set(null); return [c, r, rot]; } return null; }, place: (t, c, r, rot) => { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot || 0; ghost.update(); placeBuilding(); ghost.set(null); }, addRep, setSpeed, select, hire: (role, n = 1) => { for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.id = nid(); S.staff.push(c); spawnStaff(c); } }, startPatrol, spawnStaff, colNear, pointBlocked, nearestEdge, CITY, PARKED, get STOLEN() { return STOLEN; }, renderer, camera }; } });
+Object.defineProperty(window, 'SY', { get() { if (S) S.flags.tested = 1; return { get S() { return S; }, VEHS, INCIDENTS, STAFF, TRAFFIC, spawn: spawnIncident, send: sendUnit, step: n => { for (let i = 0; i < n; i++) simStep(1 / 30); }, start: (site, mode = 1) => { const s = newState(mode); if (site) s.site = site; startGame(s, true); }, seasonEnd, seasonScore, endDay, CTRY, setWeather, WXS, startMove, finishMove, get MOVING() { return MOVING; }, COOP, coopHost, coopJoin, coopLeave, TV, tvShots, get MODAL() { return MODAL; }, buyPost, moveVehicle, SITES, modePicker, startDrive, endDrive, CAM, LOT, buy: buyVehicle, placeAny: t => { for (let r = 0; r < 24; r++) for (let c = 0; c < 24; c++) for (let rot = 0; rot < 4; rot++) if (!canPlace(t, c, r, rot) && freeCell(c, r)) { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot; ghost.update(); placeBuilding(); ghost.set(null); return [c, r, rot]; } return null; }, place: (t, c, r, rot) => { ghost.set(t); ghost.c = c; ghost.r = r; ghost.rot = rot || 0; ghost.update(); placeBuilding(); ghost.set(null); }, addRep, setSpeed, select, hire: (role, n = 1) => { for (let i = 0; i < n; i++) { const c = makeCandidate(); c.role = role; c.id = nid(); S.staff.push(c); spawnStaff(c); } }, startPatrol, goHome, spawnStaff, colNear, pointBlocked, nearestEdge, CITY, PARKED, get STOLEN() { return STOLEN; }, renderer, camera }; } });
 </script>
 </body>
 </html>

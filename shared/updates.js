@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-11 00:40', kind: 'update', title: 'Steadier driving, wider gate, easier sending', notes: [
+    'Driving: stability control catches the back end before it spins. You still get a bit of slide, and the handbrake still swings the car round when you want it to.',
+    'The depot gate is twice as wide (12 m) with a double barrier, and vehicles pull up further back for a wide, easy turn in. Yards with something built right beside the old gate keep the narrow one.',
+    'In the yard, vehicles keep to the middle instead of cutting along the fence and scraping walls.',
+    'Sending help: the call panel shows your vehicles as small tiles in a grid, ready ones first and nearest first, so you can see them all without scrolling. Tap a tile to send it.',
+  ] },
   { game: 'sirenyard', when: '2026-12-11 00:05', kind: 'update', title: 'Drive with a game controller', notes: [
     'Xbox, PlayStation and most USB or Bluetooth pads work: left stick steers, RT gas, LT brake and reverse, A handbrake.',
     'X deploys the crew at a call, Y lights and sirens, B horn, RB changes camera, the right stick looks around, View hands back.',
