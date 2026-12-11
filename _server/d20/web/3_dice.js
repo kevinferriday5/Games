@@ -358,6 +358,8 @@ const Dice = (() => {
       else if (!opts.stay) hide(opts.hold || (Q.fast ? 500 : 1500));
     },
     hide, init,
+    // forget a waiting prompt (the player rolled with a button instead of tapping the dice)
+    cancel() { if (!waiting) return; const w = waiting; waiting = null; tray.classList.remove('wait'); tap.classList.add('hidden'); idle = false; if (!fallback) clear(); hide(500); w.res(); },
     // A little turntable of dice in its own canvas, for the dice workshop. Returns { set(style), roll(), stop() }.
     async preview(canvas) {
       await init();

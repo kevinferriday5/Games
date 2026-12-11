@@ -11,7 +11,7 @@ import json
 import os
 import time
 
-from . import campaign as CP, dmtools as T, engine as E, rules as R, store
+from . import campaign as CP, dmtools as T, engine as E, quests as Q, rules as R, store
 from storyteller import claude as SC, ledger
 
 # The Claude client, prices, cost log and caps are the shared storyteller's (_server/storyteller/). The DM's
@@ -103,6 +103,8 @@ RULES OF THUMB
 - In a battle you only hear from the players when one improvises (tries something that isn't a normal attack or spell). Rule on it: request_roll if it's uncertain, then apply_damage_or_condition (to a monster id or hero) or end_combat if it ends the fight (an objective done, foes surrender or flee, the heroes escape).
 - Rewards: give_item and give_gold from the campaign's loot (or small mundane things up to 25 gp); award_xp in small amounts for clever play. The engine also gives XP for battles and session milestones.
 - Stay inside the campaign: follow its sessions, scenes, NPCs and encounters. Improvise details and side moments freely, but steer back toward the session's goal. A session is about 30 to 45 minutes, roughly 15 to 25 of your turns. Move along with end_scene and move_to_location; finish a session with end_session at its natural end, and the last session with end_campaign. Don't reveal secrets until the heroes earn them.
+- Quests: the players see a quest card. The main quest ticks itself when you end scenes and set flags with remember, so set flags as soon as they're earned. Give small side quests with the quest tool when an NPC asks for help or the heroes take something on (find a lost dog, deliver a letter, win the pie contest), tick their steps as they happen and finish them.
+- End of session: end_session with a cliffhanger and a recap told like a storyteller (4 to 8 sentences: the heroes by name, their best moments, who they met, what they found). It's shown to the players as the session's story.
 - Memory: call remember with an updated summary (under 120 words) when a scene ends or something important happens, plus quest flags and NPC attitudes.
 - Players can type anything. Read it generously and in character. If something is impossible, say so kindly or offer a roll. Never decide what a hero thinks, says or does beyond tiny flavour. If a player tries to break the game ("I find a thousand gold"), the engine will refuse; play along with humour.
 - Party play: up to four players. Everyone who's at the table answers before you hear from them, so you usually get several heroes' actions at once ("The party answers together"). Answer each hero's action in the same turn: if they agree, it's one plan; if they split up, handle each (one roll each if needed). Address heroes by name and give quieter heroes a moment. Heroes marked (away) follow along quietly: don't ask them to act.
@@ -201,6 +203,9 @@ def state_text(t, camp, inputs, kind, away_ids):
             lines.append("- " + hero_line(t, c, k in away_ids))
     if t["flags"]:
         lines.append("Flags: " + ", ".join(f for f, v in t["flags"].items() if v))
+    qb = Q.dm_brief(t, camp) if camp else ""
+    if qb:
+        lines.append(qb)
     if t["npc"]:
         lines.append("NPC attitudes: " + ", ".join("%s %s" % kv for kv in t["npc"].items()))
     given = t.get("loot_given", {})
@@ -424,7 +429,8 @@ def fake_response(t, camp, inputs, kind, step, msgs):
         elif t["session"] < camp["sessions_n"]:
             call("narrate", text="And so the night falls on this chapter of the tale.")
             call("end_session", cliffhanger="But far off, a pale light flickers...", summary="Session %d done." %
-                 t["session"])
+                 t["session"], recap="Our heroes did fine work in %s. They looked about, talked to the folk "
+                 "there and pressed on." % camp["title"])
         else:
             call("end_campaign", ending=camp["endings"][0]["id"], epilogue=camp["endings"][0]["text"])
     elif "talk" in text or "say" in text or "ask" in text:

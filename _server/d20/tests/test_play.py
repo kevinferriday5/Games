@@ -202,6 +202,12 @@ class Play(unittest.TestCase):
         for k in ("narrate", "scene", "npc", "choices", "roll_req", "roll", "c_start", "c_attack", "combat_over",
                   "session_end", "campaign_end", "travel", "xp"):
             self.assertIn(k, kinds, k)
+        # quests tick as scenes end, and each session ends with its story and run-down
+        self.assertIn("quest", kinds)
+        ends = [e for e in p.events if e["t"] == "session_end"]
+        self.assertTrue(ends and ends[0]["recap"] and ends[0]["rundown"]["heroes"], ends[:1])
+        self.assertEqual(st["quests"][0]["kind"], "main")
+        self.assertTrue(all(x["done"] for x in st["quests"][0]["steps"]))
         hero = next(x for x in st["party"] if x["id"] == c["id"])
         self.assertEqual(hero["level"], 3)
         self.assertTrue(hero["stats"]["campaigns"])

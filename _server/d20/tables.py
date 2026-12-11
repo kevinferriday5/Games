@@ -9,7 +9,7 @@ import threading
 import time
 import traceback
 
-from . import campaign as CP, combat as K, dice, dm as DM, engine as E, rules as R, store
+from . import campaign as CP, combat as K, dice, dm as DM, engine as E, quests as Q, rules as R, store
 
 CFG = {}
 LIVE = {}            # table id -> table dict
@@ -278,6 +278,7 @@ def start_session(t, uid):
             t["xp_dm"] = {}
         t["status"] = "playing"
         t["started_at"] = store.now_ms()
+        t["sess_xp0"] = {k: t["chars"][k].get("xp", 0) for k in t["party"] if k in t["chars"]}
         push(t, [{"t": "session", "n": t["session"], "title": s["title"], "goal": s["goal"]}])
         t["inbox"] = ["BEGIN SESSION %d: \"%s\". %s Open with a %sthen set the first scene (%s) and give the heroes "
                       "something to do." % (t["session"], s["title"],
@@ -801,7 +802,7 @@ def lose_all(t):
 
 
 # ------------------------------------------------------------------------------------------------ sessions
-def finish_session(t, cliff, summary, ev):
+def finish_session(t, cliff, summary, ev, recap=""):
     camp = CP.load(t["campaign"])
     ms = (camp.get("milestones") or {}).get(str(t["session"]))
     ups = []
@@ -817,8 +818,18 @@ def finish_session(t, cliff, summary, ev):
         c["_dirty"] = True
     if summary:
         t["memory"] = DM.T.clean((t.get("memory", "") + " " + summary).strip(), 1500)
+    run = Q.rundown(t, camp)
+    if not recap:   # the DM didn't tell it: stitch one from what happened
+        sc = [(CP.scene(camp, s) or {}).get("title", "") for s in (t.get("scenes_done") or [])
+              if (CP.scene(camp, s) or {}).get("session") == t["session"]]
+        recap = "The tale of %s: %s." % (run["title"], ", then ".join(x for x in sc if x) or "a quiet stretch of road")
+        if run["foes"]:
+            recap += " Foes beaten: %s." % ", ".join(run["foes"][:8])
+    run["recap"] = recap
+    run["cliffhanger"] = cliff
+    t["last_recap"] = run
     ev.append({"t": "session_end", "n": t["session"], "cliffhanger": cliff, "level_ups": ups,
-               "next": t["session"] + 1})
+               "next": t["session"] + 1, "recap": recap, "rundown": run})
     t["session"] += 1
     t["status"] = "between"
     t["pending"]["choices"] = None
@@ -954,6 +965,8 @@ def public_state(t, uid):
         "dm_kind": t.get("dm_kind"), "paused": t.get("paused"), "combat": K.public(t),
         "met": t.get("met", {}), "ending": t.get("ending"), "memory": t.get("memory", "") if t["status"] in
         ("between", "finished") else "", "recap": t.get("recap", ""),
+        "quests": Q.public(t, camp), "last_recap": t.get("last_recap") if t["status"] in ("between", "finished")
+        else None,
     }
 
 

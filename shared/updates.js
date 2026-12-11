@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'd20', when: '2026-12-11 00:46', kind: 'update', title: 'The story plays out in 3D, a quest card, and a story at the end of each session', notes: [
+    'The picture at the top of the table is now a live 3D stage: your party stands in the place you are in (lit for the time of day, with rain or snow), people the DM voices step in and talk in speech bubbles, and your heroes act out what you do: talking, searching, sneaking, climbing, picking things up. A 2D button switches back to the painted picture.',
+    'A quest card on the right: the session\'s quest with its steps ticking off as you go, clues you\'ve found, and side quests people give you along the way.',
+    'At the end of each session you get its story, plus a run-down: awards, each hero\'s damage, foes beaten, best roll, gold and loot.',
+    'Fixed: pressing the Roll! button instead of tapping the dice left the dice tray stuck on screen.',
+  ] },
   { game: 'sirenyard', when: '2026-12-11 01:40', kind: 'update', title: 'Upgrade your buildings', notes: [
     'Tap a building to upgrade it twice (★★★). Offices go from 4 to 6 to 8 staff; rest rooms, canteens, first aid, training, the training yard, pumps, wash bays and workshops all get faster (and the service ones cheaper); custody pays more per prisoner.',
     'Balanced against building new: the first upgrade costs 60% of the building and the second the full price, and each level adds £20 a day upkeep. A second office is still the cheaper way to add staff if you have the land.',

@@ -109,15 +109,99 @@ function applyState(st) {
   renderParty(st);
   const artKey = JSON.stringify(st.art) + st.loc.id;
   if (artKey !== TB.lastArt) { TB.lastArt = artKey; requestAnimationFrame(() => Scene.set($('#artcv'), st.art)); }
+  Stage.show(st);
   $('#artcap').textContent = st.scene && st.scene.title ? st.scene.title : st.loc.name;
   const mc = $('#mapcv'); if (mc) paintMap(mc, st.map);
-  $('#info').innerHTML = `<h4 style="font-family:var(--cin);color:var(--red);margin:0">Session ${st.session}: ${esc(st.session_title)}</h4><p style="margin:4px 0"><i>${esc(st.goal)}</i></p>${st.mode === 'party' ? `<p>Table code <b class="code" style="font-size:22px">${esc(st.code)}</b></p>` : ''}<div class="tiny">${st.seats.map(s => `${s.spot ? '⭐ ' : ''}${esc(s.name)}${s.me ? ' (you)' : ''}${s.here ? '' : ' <i>(away)</i>'}`).join(' · ')}</div>`;
+  $('#info').innerHTML = `<h4 style="font-family:var(--cin);color:var(--red);margin:0">Session ${st.session}: ${esc(st.session_title)}</h4>${questCard(st)}${st.mode === 'party' ? `<p>Table code <b class="code" style="font-size:22px">${esc(st.code)}</b></p>` : ''}<div class="tiny">${st.seats.map(s => `${s.spot ? '⭐ ' : ''}${esc(s.name)}${s.me ? ' (you)' : ''}${s.here ? '' : ' <i>(away)</i>'}`).join(' · ')}</div>`;
   if (st.combat) Combat.enter(st, false); else Combat.leave();
   renderBottom(st);
   // level-up nudge
   const mine = st.party.filter(c => st.mine.includes(c.id) && c.level_up);
   if (mine.length && !(prev && prev.party.some(c => c.id === mine[0].id && c.level_up))) { toast('⭐ ' + mine[0].name + ' can level up! Tap their card.'); sfx('level'); }
 }
+// ---- the quest card (right-hand side) and the end-of-session story
+function questCard(st) {
+  const qs = st.quests || [];
+  if (!qs.length) return `<p style="margin:4px 0"><i>${esc(st.goal)}</i></p>`;
+  const step = x => `<li class="${x.done ? 'qd' : x.now ? 'qn' : ''}"><span class="qb">${x.done ? '✔' : x.now ? '▶' : '◻'}</span>${esc(x.text)}${(x.subs && x.subs.length) || x.left ? `<ul class="qsub">${(x.subs || []).map(u => `<li class="qd"><span class="qb">✔</span>${esc(u.text)}</li>`).join('')}${x.left ? `<li class="qh"><span class="qb">·</span>${x.left} more thing${x.left > 1 ? 's' : ''} to find out</li>` : ''}</ul>` : ''}</li>`;
+  return `<div class="quests">${qs.map(q => `<div class="quest ${q.kind} ${q.status}" data-q="${q.id}">
+    <div class="qt"><span class="qi">${q.kind === 'main' ? '📜' : q.status === 'done' ? '✅' : q.status === 'failed' ? '✖' : '🔸'}</span><b>${esc(q.title)}</b>${q.giver ? `<small> · for ${esc(q.giver)}</small>` : ''}</div>
+    ${q.status === 'open' || q.kind === 'main' ? `<ul class="qsteps">${q.steps.map(step).join('')}${q.hidden ? `<li class="qh"><span class="qb">?</span>${q.hidden} more to discover…</li>` : ''}</ul>` : ''}</div>`).join('')}</div>`;
+}
+function questPop(e) {
+  const t = { new: '📜 New quest', step: '✔ Quest step done', sub: '✔ Done', done: '🏆 Quest complete', fail: '✖ Quest failed' }[e.kind] || 'Quest';
+  const b = document.createElement('div'); b.className = 'qpop ' + e.kind;
+  b.innerHTML = `<small>${t}</small><b>${esc(e.text)}</b>${e.title && e.kind === 'sub' ? `<i>${esc(e.title)}</i>` : ''}`;
+  document.body.appendChild(b); setTimeout(() => b.remove(), 3600);
+  sfx(e.kind === 'done' || e.kind === 'step' ? 'level' : 'coin');
+  setTimeout(() => { const card = $(`#info [data-q="${e.quest}"]`); if (card) { card.classList.remove('qflash'); void card.offsetWidth; card.classList.add('qflash'); } }, 400);
+}
+function recapHtml(r) {
+  if (!r) return '';
+  const hero = h => `<div class="rh"><b>${esc(h.name)}</b>${h.dead ? ' 💀' : ''}<span>${[h.xp ? `+${h.xp} XP` : '', h.dmg ? `${h.dmg} damage` : '', h.kills ? `${h.kills} beaten` : '', h.gold > 0 ? `${h.gold} gp` : '', h.rolls ? `${h.passed}/${h.rolls} checks` : '', h.nat20 ? `${h.nat20}× 20` : ''].filter(Boolean).join(' · ') || 'kept watch'}</span>${h.best ? `<em>Best roll: ${h.best.total} on ${esc(h.best.label)}${h.best.d20 === 20 ? ' (natural 20!)' : ''}</em>` : ''}${h.items && h.items.length ? `<em>Found: ${esc(h.items.slice(0, 5).join(', '))}</em>` : ''}</div>`;
+  const tile = (n, l) => `<div class="rt2"><b>${n}</b><small>${l}</small></div>`;
+  return `<div class="recap">
+    <div class="rhead"><small>The story of session ${r.session}</small><h2>${esc(r.title)}</h2></div>
+    <p class="rstory">${esc(r.recap || '')}</p>
+    ${r.cliffhanger ? `<p class="rcliff">…${esc(r.cliffhanger)}</p>` : ''}
+    <div class="rtiles">${tile(r.minutes, 'minutes')}${tile(r.foes.length, 'foes beaten')}${tile(r.npcs.length, 'folk met')}${tile(r.quests.filter(q => q.kind !== 'new').length, 'quest steps')}${tile(r.heroes.reduce((a, h) => a + h.gold, 0), 'gold found')}</div>
+    ${r.stars.length ? `<h4>🏅 Awards</h4><div class="rstars">${r.stars.map(s => `<div><b>${esc(s.award)}</b><span>${esc(s.name)}</span><small>${esc(s.why)}</small></div>`).join('')}</div>` : ''}
+    <h4>⚔️ The heroes</h4>${r.heroes.map(hero).join('')}
+    ${r.quests.length ? `<h4>📜 Quests</h4><ul class="rq">${r.quests.map(q => `<li>${q.kind === 'new' ? '📜 Took on' : '✔'} ${esc(q.text)}</li>`).join('')}</ul>` : ''}
+    ${r.places.length || r.npcs.length ? `<h4>🗺️ Places and people</h4><p class="tiny">${esc([...r.places, ...r.npcs].join(' · '))}</p>` : ''}
+    ${r.foes.length ? `<h4>💀 Foes beaten</h4><p class="tiny">${esc(r.foes.join(', '))}</p>` : ''}
+  </div>`;
+}
+function showRecap(r) { if (r) modal(recapHtml(r)); }
+
+// ---- the story stage: the scene picture becomes a live 3D place where the party acts things out
+const Stage = window.Stage = (() => {
+  let key = null, mounting = null, lastNpc = null;
+  const TERR = { village: 'village', town: 'village', farm: 'village', tavern: 'interior', interior: 'interior', inn: 'interior', house: 'interior', hall: 'interior', forest: 'forest', hollow: 'forest', woods: 'forest',
+    ford: 'river', river: 'river', lake: 'river', bridge: 'river', coast: 'river', camp: 'camp', tower: 'ruin', ruin: 'ruin', castle: 'ruin', marsh: 'marsh', swamp: 'marsh', fen: 'marsh',
+    chapel: 'chapel', temple: 'chapel', church: 'chapel', crypt: 'cave', cave: 'cave', dungeon: 'cave', mine: 'cave', road: 'road', hills: 'open', mountain: 'open', meadow: 'open' };
+  const want = () => { try { return localStorage.getItem('d20-view') !== '2d'; } catch (e) { return true; } };
+  const on = () => Battle3D.on && Battle3D.stage;
+  const hash = s => { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return h; };
+  async function show(st) {
+    if (!st || st.combat || !want() || st.status === 'lobby' || (Combat.active && Combat.active())) return;
+    const art = st.art || {}, terrain = TERR[art.scene] || TERR[(st.loc || {}).kind] || 'open';
+    const k = [st.loc && st.loc.id, terrain, art.time, art.weather, st.party.map(c => c.id + (c.dead ? 'x' : '') + JSON.stringify(c.look || {})).join(',')].join('|');
+    if (k === key && on()) return;
+    if (mounting) return;
+    key = k;
+    const el = $('#art'); if (!el) return;
+    mounting = Battle3D.mountStage(el, { terrain, time: art.time, weather: art.weather, seed: hash(st.loc && st.loc.id), heroes: st.party, st }).catch(e => { console.error(e); return false; });
+    const ok = await mounting; mounting = null;
+    if (ok) { el.classList.add('s3'); lastNpc = null; if (lastEv && lastEv.loc === (st.loc && st.loc.id)) Battle3D.npc(lastEv.e.name, lastEv.e.portrait || {}).then(() => { lastNpc = 'n:' + lastEv.e.name; }); if (!$('.s3tog', el)) { const b = document.createElement('button'); b.className = 's3tog'; b.textContent = '2D'; b.title = 'Switch between the 3D stage and the painted picture'; b.onclick = () => { try { localStorage.setItem('d20-view', '2d'); } catch (e) { } hide(); }; el.appendChild(b); } }
+    else key = null;
+  }
+  function hide() {
+    if (on()) Battle3D.unmount();
+    key = null; lastNpc = null;
+    const el = $('#art'); if (el) { el.classList.remove('s3'); const b = $('.s3tog', el); if (b) b.remove(); }
+    if (TB && TB.st) { TB.lastArt = ''; Scene.set($('#artcv'), TB.st.art); }
+  }
+  const hid = cid => 'p-' + cid;
+  const ACT = [[/attack|hit |strike|swing|fight|punch|stab|shoot/, 'melee'], [/cast|spell|magic|pray|chant|bless/, 'cast'], [/sneak|hide|creep|tiptoe/, 'crouch'], [/jump|climb|leap|vault/, 'jump'],
+    [/look|search|examine|inspect|investigate|scan|watch|listen/, 'look'], [/pick|take|grab|open|lift|loot|collect/, 'pickup'], [/rest|sit|sleep|camp|kneel|heal|bandage/, 'kneel'], [/cheer|dance|celebrat|sing/, 'cheer'],
+    [/talk|ask|say|tell|greet|persuade|chat|speak|thank|introduce|offer|explain|shout|call/, 'talk']];
+  async function heroDoes(cid, text) {
+    if (!on() || !Battle3D.hasUnit(hid(cid))) return;
+    const t = String(text || '').toLowerCase();
+    const anim = (ACT.find(([re]) => re.test(t)) || [0, 'nod'])[1];
+    if (anim === 'talk' && lastNpc && Battle3D.hasUnit(lastNpc)) await Battle3D.stepToward(hid(cid), lastNpc);
+    Battle3D.act(hid(cid), anim);
+  }
+  const ROLL = { stealth: 'crouch', athletics: 'jump', acrobatics: 'dodge', perception: 'look', investigation: 'look', survival: 'look', insight: 'look', persuasion: 'talk', deception: 'talk', intimidation: 'melee', performance: 'cheer',
+    arcana: 'cast', religion: 'cast', nature: 'look', history: 'look', medicine: 'kneel', 'animal handling': 'kneel', 'sleight of hand': 'pickup' };
+  function rollAnim(e) { if (!on()) return; const k = String(e.label || '').toLowerCase(); const a = ROLL[k] || (/save/.test(k) ? 'block' : /strength/.test(k) ? 'melee' : 'nod'); Battle3D.act(hid(e.cid), a); }
+  function rollResult(e) { if (!on()) return; setTimeout(() => Battle3D.act(hid(e.cid), e.success ? 'nod' : 'hit'), 200); }
+  let lastEv = null;
+  async function npc(e) { lastEv = { e, loc: TB && TB.st && TB.st.loc && TB.st.loc.id }; if (!on()) return false; await Battle3D.npc(e.name, e.portrait || {}); lastNpc = 'n:' + e.name; Battle3D.say(lastNpc, e.line); return true; }
+  return { show, hide, on, heroDoes, rollAnim, rollResult, npc, react: (cid, what) => on() && Battle3D.react(hid(cid), what), walkOff: () => on() ? Battle3D.walkOff() : Promise.resolve() };
+})();
+
 // ---- the docked sheet: your hero's sheet stays open on the left while you play (wide screens)
 const SheetDock = window.SheetDock = (() => {
   let cid = null;
@@ -290,7 +374,8 @@ function renderBottom(st) {
   }
   if (st.status === 'between') {
     const ups = st.party.filter(c => st.mine.includes(c.id) && c.level_up);
-    b.innerHTML = `<div class="parch card"><h3>Session ${st.session - 1} complete</h3>${st.memory ? `<p><i>${esc(st.memory)}</i></p>` : ''}${ups.length ? `<p>⭐ Level up first: ${ups.map(c => `<button class="btn gold small" data-lv="${c.id}">${esc(c.name)}</button>`).join(' ')}</p>` : ''}<p>Next: <b>Session ${st.session}: ${esc(st.session_title)}</b>. Take a break, or carry straight on.</p><button class="btn" id="nexts">▶ Begin session ${st.session}</button></div>`;
+    b.innerHTML = `<div class="parch card"><h3>Session ${st.session - 1} complete</h3>${st.memory ? `<p><i>${esc(st.memory)}</i></p>` : ''}${ups.length ? `<p>⭐ Level up first: ${ups.map(c => `<button class="btn gold small" data-lv="${c.id}">${esc(c.name)}</button>`).join(' ')}</p>` : ''}${st.last_recap ? `<p><button class="btn ghost" id="readrec">📖 The story of session ${st.session - 1}</button></p>` : ''}<p>Next: <b>Session ${st.session}: ${esc(st.session_title)}</b>. Take a break, or carry straight on.</p><button class="btn" id="nexts">▶ Begin session ${st.session}</button></div>`;
+    if ($('#readrec')) $('#readrec').onclick = () => showRecap(st.last_recap);
     $('#nexts').onclick = () => tryApi('table/start', { table: TB.id });
     $$('[data-lv]', b).forEach(x => x.onclick = () => { const c = st.party.find(p => p.id === x.dataset.lv); levelUp(c, { after: () => { } }); });
     return;
@@ -346,7 +431,7 @@ async function tapRoll(r, auto) {
   }
   if (!TB || TB.pendingTap === r.id) return;
   TB.pendingTap = r.id;
-  if (!auto) sfx('clack');
+  if (!auto) { sfx('clack'); Dice.cancel(); }
   const ok = await tryApi('table/roll', { table: TB.id, id: r.id });
   if (!ok && TB) TB.pendingTap = null;
 }
@@ -377,6 +462,7 @@ function logEvent(e, anim) {
     case 'cast': el.className = 'ev sys'; el.textContent = `✨ ${e.who} casts ${e.name}. ${e.msg || ''}`; break;
     case 'rest': el.className = 'ev sys'; el.textContent = `${e.kind === 'long' ? '🌙' : '☕'} ${e.who} ${e.kind === 'long' ? 'sleeps well' : 'rests a while'}: HP ${e.hp}/${e.max}`; break;
     case 'session': el.className = 'ev bigend'; el.innerHTML = `<div class="tiny">Session ${e.n}</div><h2>${esc(e.title)}</h2><i>${esc(e.goal)}</i>`; break;
+    case 'quest': el.className = 'ev loot'; el.textContent = `${{ new: '📜 New quest', step: '✔ Quest step', sub: '✔', done: '🏆 Quest complete', fail: '✖ Quest failed' }[e.kind] || '📜'}: ${e.text}`; break;
     case 'session_end': el.className = 'ev bigend'; el.innerHTML = `<h2>End of session ${e.n}</h2>${e.cliffhanger ? `<i>${esc(e.cliffhanger)}</i>` : ''}${e.level_ups && e.level_ups.length ? `<p>⭐ Level up: ${esc(e.level_ups.join(', '))}</p>` : ''}`; break;
     case 'campaign_end': el.className = 'ev bigend'; el.innerHTML = `<div class="tiny">The End</div><h2>${esc(e.title)}</h2><p>${esc(e.text)}</p>`; break;
     case 'combat_over': el.className = 'ev bigend'; el.innerHTML = `<h3>${{ won: '⚔ Victory!', lost: '☠ Defeat…', peace: '🕊 The fight ends peacefully', fled: '🏃 You got away!' }[e.result] || 'The fight is over'}</h3>${e.xp ? `<div>+${e.xp} XP each</div>` : ''}${e.fallen && e.fallen.length ? `<div>Fallen for ever: ${esc(e.fallen.join(', '))}</div>` : ''}`; break;
@@ -410,28 +496,32 @@ async function playEvent(e) {
   switch (e.t) {
     case 'narrate': { sfx('page'); const el = logEvent(e, true); await typeIn(el, e.text); return; }
     case 'scene': { if (e.art) { TB.lastArt = ''; Scene.set($('#artcv'), e.art); } $('#artcap').textContent = e.title || e.loc_name; logEvent(e, true); await sleep(300); return; }
-    case 'travel': { logEvent(e, true); await travelAnim(e); if (e.art) Scene.set($('#artcv'), e.art); return; }
-    case 'npc': { const p = $('#npcp'); face($('canvas', p).getContext('2d'), 192, Object.assign({ mood: e.mood }, e.portrait)); $('span', p).textContent = e.name; p.style.opacity = 1; clearTimeout(TB.npcT); TB.npcT = setTimeout(() => p.style.opacity = 0, 9000); logEvent(e, true); await sleep(250); return; }
+    case 'travel': { logEvent(e, true); await Stage.walkOff(); await travelAnim(e); if (e.art) Scene.set($('#artcv'), e.art); return; }
+    case 'npc': { if (await Stage.npc(e)) { logEvent(e, true); await sleep(Q.fast ? 100 : 600); return; } const p = $('#npcp'); face($('canvas', p).getContext('2d'), 192, Object.assign({ mood: e.mood }, e.portrait)); $('span', p).textContent = e.name; p.style.opacity = 1; clearTimeout(TB.npcT); TB.npcT = setTimeout(() => p.style.opacity = 0, 9000); logEvent(e, true); await sleep(250); return; }
     case 'roll': {
       const mineTap = TB.pendingTap === e.id;
       TB.pendingTap = null;
       const txt = `${e.d20.v}${e.mod ? ' ' + sgn(e.mod) : ''}${(e.extra || []).map(x => ' ' + sgn(x.roll.total) + ' ' + x.name).join('')} = <b>${e.total}</b>${e.dc ? ` vs DC ${e.dc}` : ''} <span class="${e.success ? 'ok' : 'no'}">${e.success ? 'SUCCESS' : 'FAIL'}</span>`;
+      Stage.rollAnim(e);
       await Dice.d20(e, `${e.who}: ${e.label}`, txt, { quiet: !mineTap && e.auto, color: diceFor(e.cid) });
+      Stage.rollResult(e);
       sfx(e.success ? 'good' : 'bad');
       logEvent(e, true);
       return;
     }
-    case 'dmg': { if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'ouch'}`, `${e.amount} ${e.type || ''} damage`, 'dmg', { quick: true }); sfx('hit'); logEvent(e, true); return; }
-    case 'heal': { if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'healing'}`, `+${e.amount} HP`, 'heal', { quick: true }); sfx('heal'); logEvent(e, true); return; }
-    case 'item': case 'gold': case 'item_lost': { sfx('coin'); logEvent(e, true); const cidOf = e.cid || (TB.st.party.find(c => c.name === e.who) || {}).id; if (e.t === 'gold') SheetDock.gold(cidOf, e.amount); else SheetDock.item(cidOf, e.name, e.t === 'item_lost'); await sleep(Q.fast ? 200 : 700); return; }
+    case 'dmg': { Stage.react(e.cid || (TB.st.party.find(c => c.name === e.who) || {}).id, e.down ? 'down' : 'hit'); if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'ouch'}`, `${e.amount} ${e.type || ''} damage`, 'dmg', { quick: true }); sfx('hit'); logEvent(e, true); return; }
+    case 'heal': { Stage.react(e.cid || (TB.st.party.find(c => c.name === e.who) || {}).id, 'heal'); if (e.roll) await Dice.damage(e.roll, `${e.who}: ${e.reason || 'healing'}`, `+${e.amount} HP`, 'heal', { quick: true }); sfx('heal'); logEvent(e, true); return; }
+    case 'item': case 'gold': case 'item_lost': { sfx('coin'); logEvent(e, true); const cidOf = e.cid || (TB.st.party.find(c => c.name === e.who) || {}).id; if (e.t !== 'item_lost') { Stage.react(cidOf, 'buff'); if (Stage.on()) Battle3D.act('p-' + cidOf, 'pickup'); } if (e.t === 'gold') SheetDock.gold(cidOf, e.amount); else SheetDock.item(cidOf, e.name, e.t === 'item_lost'); await sleep(Q.fast ? 200 : 700); return; }
     case 'xp': sfx('coin'); logEvent(e, true); if (e.levelup) { await sleep(300); } return;
     case 'cast': sfx('spell'); for (const r of e.rolls || []) await Dice.damage(r.roll, `${e.name}: ${r.who}`, `+${r.gain}`, 'heal', { quick: true }); logEvent(e, true); return;
     case 'session': sfx('level'); banner('Session ' + e.n); logEvent(e, true); await sleep(900); return;
-    case 'session_end': sfx('level'); banner('End of session'); logEvent(e, true); await sleep(900); return;
+    case 'session_end': sfx('level'); banner('End of session'); logEvent(e, true); await sleep(1400); showRecap(e.rundown); return;
+    case 'quest': logEvent(e, true); questPop(e); await sleep(Q.fast ? 100 : 700); return;
     case 'campaign_end': sfx('crit'); confetti(220); banner(e.title || 'The End'); logEvent(e, true); await sleep(1500); return;
     case 'combat_over': { banner({ won: 'Victory!', lost: 'Defeat', peace: 'Peace', fled: 'Escaped!' }[e.result] || 'Over'); if (e.result === 'won' || e.result === 'peace') { sfx('crit'); confetti(120); } else sfx('down'); logEvent(e, true); await sleep(1400); Combat.leave(); return; }
     case 'grave': sfx('down'); logEvent(e, true); await sleep(800); return;
     case 'paused': logEvent(e, true); sfx('bad'); return;
+    case 'player': case 'choice': case 'answer': { logEvent(e, true); if (e.cid && (e.t !== 'answer' || e.kind === 'say' || e.kind === 'choice')) Stage.heroDoes(e.cid, e.text); await sleep(150); return; }
     default: logEvent(e, true);
   }
 }

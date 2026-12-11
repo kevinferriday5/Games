@@ -31,6 +31,8 @@ const Combat = (() => {
     if (!instant) autoPrompts();
   }
   async function mount3d() {
+    if (window.Stage) Stage.hide();
+    if (Battle3D.on) Battle3D.unmount();
     const ok = await Battle3D.mount($('#gridwrap'), C, st).catch(e => { console.error(e); return false; });
     if (!ok || !on) { if (ok) Battle3D.unmount(); return; }
     use3d = true; cv.style.display = 'none';

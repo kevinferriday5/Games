@@ -6,6 +6,7 @@ const Battle3D = (() => {
   let T = null, R = null, scene = null, cam = null, wrap = null, cv = null, over = null, raf = 0, on = false, C = null, ST = null;
   let last = 0, time = 0, units = {}, groundY = 0, hlGroup = null, gridLines = null, waterMats = [], fires = [], flyers = [], parts = [], pops = [];
   let perf = { n: 0, sum: 0, low: false }, shake = 0, slow = 1, slowT = 0, sunL = null, OX = 0, OZ = 0, W = 0, H = 0, seed = 1, theme = null;
+  let stage = null, bubbles = {}, rainPts = null;
   const view = { yaw: 0, pitch: .92, dist: 14, tx: 0, tz: 0, want: { yaw: 0, pitch: .92, dist: 14, tx: 0, tz: 0 }, follow: true };
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rng = s => { let h = s | 0; return () => { h = Math.imul(h ^ h >>> 15, 2246822507) + 0x9e3779b9 | 0; h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
@@ -124,7 +125,12 @@ const Battle3D = (() => {
 
   // ---- build the whole scene
   function build() {
-    const terr = C.grid.terrain || 'open'; theme = THEMES[terr] || THEMES.open;
+    const terr = C.grid.terrain || 'open'; theme = Object.assign({}, THEMES[terr] || THEMES.open);
+    if (stage && theme.out) {   // the story stage: light it for the time of day and the weather
+      if (stage.time === 'night') Object.assign(theme, { sky: ['#070b22', '#26305a'], fog: '#1a2240', sun: ['#9ab8ff', 1.1, .9], amb: ['#8aa0d8', '#1a1a28', .75] });
+      if (stage.time === 'dusk' || stage.time === 'dawn') Object.assign(theme, { sky: stage.time === 'dusk' ? ['#33285e', '#f29a5c'] : ['#5a7ab8', '#ffc8a0'], fog: '#b88a78', sun: ['#ffb070', 2.1, .35], amb: ['#ffd0b0', '#3a2a2a', .95] });
+      if (/mist|fog/.test(stage.weather || '')) theme.fogN = Math.min(theme.fogN, 8);
+    }
     W = C.grid.w; H = C.grid.h; seed = (W * 131 + H * 17 + terr.length * 7 + Object.keys(C.grid.tiles).length * 3) | 0;
     const r = rng(seed);
     scene = new T.Scene();
@@ -151,7 +157,9 @@ const Battle3D = (() => {
     // grid lines
     const lp = []; for (let i = 0; i <= W; i++) lp.push(i - W / 2, .012, -H / 2, i - W / 2, .012, H / 2); for (let j = 0; j <= H; j++) lp.push(-W / 2, .012, j - H / 2, W / 2, .012, j - H / 2);
     const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(lp, 3));
-    gridLines = new T.LineSegments(lg, new T.LineBasicMaterial({ color: out ? '#1a1408' : '#000', transparent: true, opacity: out ? .16 : .22 })); scene.add(gridLines);
+    gridLines = new T.LineSegments(lg, new T.LineBasicMaterial({ color: out ? '#1a1408' : '#000', transparent: true, opacity: out ? .16 : .22 })); if (!stage) scene.add(gridLines);
+    if (stage && out && (stage.time === 'night' || stage.time === 'dusk')) { const r2 = rng(seed + 3); [[-W / 2 - .6, -H / 2 + .5], [W / 2 + .6, -H / 2 + .8], [-W / 2 + 1, H / 2 + .8]].forEach(([x, z]) => { const post = Fig.cyl(.05, .06, 1.6, tm('#3a2a1a'), .008); post.position.set(x, .8, z); scene.add(post); addFire(scene, x, 1.62, z, .4); }); }
+    if (stage && /rain|snow/.test(stage.weather || '')) weather(stage.weather);
     // tiles
     const wm = waterMat();
     for (const [key, t] of Object.entries(C.grid.tiles)) {
@@ -411,13 +419,14 @@ const Battle3D = (() => {
   async function figureFor(u) {
     let rig;
     if (u.pc) { const c = ST.party.find(p => p.id === u.pc); rig = c ? await Fig.hero(c) : null; }
-    if (!rig) rig = monster(u);
+    if (!rig) rig = u.npc ? npcFigure(u.portrait || {}) : monster(u);
     const holder = new T.Group(); holder.add(rig);
     const k = u.pc ? SC * (SIZE[u.size] || 1) * (u.size === 'small' ? 1.25 : 1) : SC * (SIZE[u.size] || 1) * (rig.userData.flyer ? 1 : 1.1);
     rig.scale.setScalar(k);
     // a coloured base so sides read at a glance
+    if (u.npc) rig = rig || null;
     const base = new T.Mesh(new T.CircleGeometry(.42 * Math.max(1, SIZE[u.size] || 1), 32), new T.MeshBasicMaterial({ color: u.side === 'party' ? '#3a7ad8' : '#c8342a', transparent: true, opacity: .55, depthWrite: false }));
-    base.rotation.x = -Math.PI / 2; base.position.y = .02; holder.add(base);
+    base.rotation.x = -Math.PI / 2; base.position.y = .02; holder.add(base); if (stage) base.visible = false;
     const ring = new T.Mesh(new T.RingGeometry(.44 * Math.max(1, SIZE[u.size] || 1), .5 * Math.max(1, SIZE[u.size] || 1), 40), new T.MeshBasicMaterial({ color: '#ffd77a', transparent: true, opacity: 0, depthWrite: false, side: T.DoubleSide }));
     ring.rotation.x = -Math.PI / 2; ring.position.y = .03; holder.add(ring);
     holder.traverse(m => { if (m.isMesh && m !== base && m !== ring) m.castShadow = true; });
@@ -426,6 +435,7 @@ const Battle3D = (() => {
     const [x, z] = cellPos(u.x + big, u.y + big);
     holder.position.set(x, 0, z);
     holder.rotation.y = u.side === 'party' ? Math.PI : 0;
+    if (stage) holder.rotation.y = u.side === 'party' ? -.15 : Math.PI;
     scene.add(holder);
     return { u, holder, rig, base, ring, lab, h: (rig.userData.height || 1.7) * k, dead: false, yaw: holder.rotation.y };
   }
@@ -576,13 +586,78 @@ const Battle3D = (() => {
   let fitDist = 14;
   function focusOn(list) {
     const ok = list.filter(F => F && !F.pending); if (!ok.length) return;
-    if (view.want.dist > fitDist * .85) { view.want.tx = 0; view.want.tz = .6; return; }   // the whole board is in view: stay put
+    if (!stage && view.want.dist > fitDist * .85) { view.want.tx = 0; view.want.tz = .6; return; }   // the whole board is in view: stay put
     const x = ok.reduce((a, F) => a + F.holder.position.x, 0) / ok.length, z = ok.reduce((a, F) => a + F.holder.position.z, 0) / ok.length;
     view.want.tx = clamp(x * .8, -W / 2, W / 2); view.want.tz = clamp(z * .8 + .4, -H / 2, H / 2);
+    if (stage) { const xs = ok.map(F => F.holder.position.x); view.want.dist = clamp((Math.max(...xs) - Math.min(...xs)) * .85 + 2.9, 4, 7); view.want.tx = x; view.want.tz = z + .3; }
+  }
+
+  // ---- the story stage: rain/snow, NPCs, speech
+  function weather(kind) {
+    const n = kind === 'snow' ? 500 : 900, pos = new Float32Array(n * 3), r = rng(seed + 11);
+    for (let i = 0; i < n; i++) { pos[i * 3] = (r() - .5) * 26; pos[i * 3 + 1] = r() * 8; pos[i * 3 + 2] = (r() - .5) * 20; }
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.BufferAttribute(pos, 3));
+    rainPts = new T.Points(geo, new T.PointsMaterial({ color: kind === 'snow' ? '#ffffff' : '#a8c0e0', size: kind === 'snow' ? .09 : .045, transparent: true, opacity: .7, depthWrite: false }));
+    rainPts.userData.snow = kind === 'snow'; rainPts.frustumCulled = false; scene.add(rainPts);
+  }
+  const NPC_HAT = { helm: 5, wizard: 4, circlet: 6, hood: 2, cap: 3, fur: 1, none: 1, crown: 6, hat: 3 };
+  function npcFigure(p) {
+    const k = p.kind || 'human';
+    if (k === 'goblin') return monster({ mid: 'goblin-warrior', size: 'small', name: '' });
+    const sp = { dwarf: 'dwarf', elf: 'elf', halfling: 'halfling', gnome: 'gnome', orc: 'orc', goliath: 'goliath', tiefling: 'tiefling', dragonborn: 'dragonborn' }[k] || 'human';
+    const pal = SKINS[k] || SKINS.human, old = p.age === 'old';
+    const rig = monsterHumanoid({ sp, skin: k === 'spirit' ? '#cfe8ff' : pal[(p.skin || 0) % pal.length], hair: old ? '#d8d8d8' : HAIRS[(p.hair || 0) % 10], eye: EYES[(p.eyes || 0) % 6], cloth: CLOTHS[(p.cloth || 0) % 12], cloth2: CLOTHS[((p.cloth || 0) + 5) % 12],
+      cls: /wizard|circlet/.test(p.hat || '') ? 'wizard' : 'fighter', look: { style: (p.style || 0) % 6, beard: (p.beard || 0) % 4, hat: NPC_HAT[p.hat] || 1, build: old ? 1 : 2, seed: p.seed || 3 } });
+    if (k === 'spirit') { rig.traverse(m => { if (m.isMesh && m.material && !m.material.isShaderMaterial) { m.material = m.material.clone(); m.material.transparent = true; m.material.opacity = .5; } }); rig.userData.float = .25; }
+    return rig;
+  }
+  function freeSpot(prefer) {
+    const taken = new Set(Object.values(units).filter(F => !F.pending).map(F => F.u.x + ',' + F.u.y));
+    for (const [x, y] of prefer) if (!taken.has(x + ',' + y) && C.grid.tiles[x + ',' + y] == null) return [x, y];
+    for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) if (!taken.has(x + ',' + y) && C.grid.tiles[x + ',' + y] == null) return [x, y];
+    return [W >> 1, 1];
+  }
+  async function npc(name, portrait) {
+    const id = 'n:' + name;
+    if (units[id] && !units[id].pending) return units[id];
+    const cx = W >> 1, [x, y] = freeSpot([[cx + 2, 4], [cx - 2, 4], [cx + 2, 3], [cx - 2, 3], [cx + 3, 5], [cx - 3, 5], [cx, 2]]);
+    const u = { id, npc: true, portrait, name, side: 'npc', x, y, size: 'medium', alive: true, up: true, conds: [], effects: [] };
+    units[id] = { pending: true }; units[id] = await figureFor(u);
+    const F = units[id], p = head(F); burst(p.x, .3, p.z, '#fff4d8', 18, 1.2, .25, .8, 1.5);
+    // NPCs and heroes face each other
+    const heroes = Object.values(units).filter(H_ => !H_.pending && H_.u.pc);
+    if (heroes.length) { const hx = heroes.reduce((a, H_) => a + H_.holder.position.x, 0) / heroes.length, hz = heroes.reduce((a, H_) => a + H_.holder.position.z, 0) / heroes.length; faceTo(F, hx, hz); F.holder.rotation.y = F.yaw; heroes.forEach(H_ => faceTo(H_, F.holder.position.x, F.holder.position.z)); }
+    return F;
+  }
+  function say(id, text, ms) {
+    const F = units[id]; if (!F || F.pending) return;
+    let b = bubbles[id];
+    if (!b) { const el = document.createElement('div'); el.className = 'bub3'; over.appendChild(el); b = bubbles[id] = { el }; }
+    clearTimeout(b.t); b.el.innerHTML = ''; const sp = document.createElement('span'); b.el.appendChild(sp);
+    let i = 0; const words = String(text).split(' ');
+    clearInterval(b.iv); b.iv = setInterval(() => { sp.textContent = words.slice(0, ++i).join(' '); if (i >= words.length) clearInterval(b.iv); }, Q.fast ? 15 : 70);
+    b.t = setTimeout(() => { b.el.remove(); delete bubbles[id]; }, ms || Math.min(12000, 2500 + words.length * 330));
+    Fig.play(F.rig, 'talk');
+    if (view.follow) focusOn([F, ...Object.values(units).filter(H_ => !H_.pending && H_.u.pc)]);
+  }
+  async function stepToward(id, tid, n = .8) {
+    const A = units[id], B = units[tid]; if (!A || A.pending || !B || B.pending) return;
+    const dx = B.holder.position.x - A.holder.position.x, dz = B.holder.position.z - A.holder.position.z, d = Math.hypot(dx, dz);
+    if (d < 1.4) { faceTo(A, B.holder.position.x, B.holder.position.z); return; }
+    const k = Math.min(n, d - 1.2) / d, x0 = A.holder.position.x, z0 = A.holder.position.z, x1 = x0 + dx * k, z1 = z0 + dz * k;
+    faceTo(A, x1, z1); Fig.play(A.rig, 'walk'); const t0 = time, dur = .7;
+    await new Promise(res => flyers.push({ step() { const q = Math.min(1, (time - t0) / dur); A.holder.position.x = lerp(x0, x1, q); A.holder.position.z = lerp(z0, z1, q); if (q >= 1) { res(); return true; } return false; } }));
+    Fig.play(A.rig, 'idle'); faceTo(A, B.holder.position.x, B.holder.position.z);
+  }
+  async function walkOff() {
+    const heroes = Object.values(units).filter(F => !F.pending && F.u.pc);
+    heroes.forEach((F, i) => { Fig.play(F.rig, 'walk'); faceTo(F, W, F.holder.position.z); const x0 = F.holder.position.x, t0 = time + i * .15; flyers.push({ step() { const q = Math.max(0, (time - t0) / 2.2); F.holder.position.x = x0 + q * (W + 2); return q >= 1; } }); });
+    await sleep(1600);
   }
 
   // ---- camera and input
-  function frame0() { const asp = cv && cv.clientHeight ? cv.clientWidth / cv.clientHeight : 1.4; const tv = Math.tan(19 * Math.PI / 180), d = Math.max((W / 2 + 1.2) / (tv * Math.max(.6, asp)) * 1.1, (H / 2 + 1.2) / tv * .9) + 1.5; fitDist = d; Object.assign(view, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); Object.assign(view.want, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); }
+  function frame0() {
+    if (stage) { const d = Math.max(4.6, W * .44); stage.yaw0 = -.3; Object.assign(view, { yaw: -.3, pitch: .36, dist: d, tx: 0, tz: .5 }); Object.assign(view.want, { yaw: -.3, pitch: .36, dist: d, tx: 0, tz: .5 }); fitDist = d * 1.6; return; } const asp = cv && cv.clientHeight ? cv.clientWidth / cv.clientHeight : 1.4; const tv = Math.tan(19 * Math.PI / 180), d = Math.max((W / 2 + 1.2) / (tv * Math.max(.6, asp)) * 1.1, (H / 2 + 1.2) / tv * .9) + 1.5; fitDist = d; Object.assign(view, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); Object.assign(view.want, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); }
   function placeCam() {
     const s = shake > 0 ? shake : 0;
     const tx = view.tx + (Math.random() - .5) * s * .3, tz = view.tz + (Math.random() - .5) * s * .3;
@@ -637,6 +712,8 @@ const Battle3D = (() => {
     for (const key in units) { const F = units[key]; if (F.pending) continue; Fig.update(F.rig, dt); let d = F.yaw - F.holder.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); F.holder.rotation.y += d * Math.min(1, dt * 10); if (F.rig.userData.zombie && !F.dead) { const j = F.rig.userData.j; j.shL.rotation.x = -1.45 + Math.sin(time * 2) * .08; j.shR.rotation.x = -1.35 - Math.sin(time * 2) * .08; j.head.rotation.z = .25; } if (F.rig.userData.float) F.rig.position.y = F.rig.userData.float + Math.sin(time * 2 + F.holder.position.x) * .06; F.ring.rotation.z += dt; }
     stepParts(dt); stepFires(dt); waterMats.forEach(m => m.uniforms.t.value = time);
     if (mistPts) mistPts.rotation.y += dt * .01;
+    if (rainPts) { const a = rainPts.geometry.attributes.position.array, sp = rainPts.userData.snow ? 1.2 : 11; for (let i = 0; i < a.length; i += 3) { a[i + 1] -= sp * dt; if (rainPts.userData.snow) a[i] += Math.sin(time + i) * dt * .3; if (a[i + 1] < 0) a[i + 1] = 8; } rainPts.geometry.attributes.position.needsUpdate = true; }
+    if (stage && view.follow) view.want.yaw = stage.yaw0 + Math.sin(time * .07) * .22;
     if (hlDirty) rebuildHL();
     hlGroup.children.forEach(m => { if (m.userData.pulse) m.scale.setScalar(1 + Math.sin(time * 6) * .06); });
     R.render(scene, cam);
@@ -654,10 +731,11 @@ const Battle3D = (() => {
       F.lab.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
       const f = u.pc ? Math.max(0, u.hp / u.max) : (u.bar != null ? u.bar : 1);
       const conds = (u.conds || []).slice(0, 3).map(c => ({ prone: '⤵', poisoned: '🤢', restrained: '🕸', frightened: '😨', blinded: '🙈', unconscious: '💤', paralyzed: '⛓', grappled: '✊', charmed: '💗', incapacitated: '💫', invisible: '👻', outlined: '✨' }[c] || '•')).join('') + ((u.effects || []).includes('rage') ? '💢' : '');
-      const html = `${conds ? `<i>${conds}</i>` : ''}<b>${esc(u.name.length > 14 ? u.name.slice(0, 13) + '…' : u.name)}</b><span class="hb"><span style="width:${(f * 100) | 0}%;background:${f > .5 ? '#6fd36a' : f > .25 ? '#f0c040' : '#ff5a4a'}"></span></span>`;
+      const html = stage ? `<b>${esc(u.name.length > 16 ? u.name.slice(0, 15) + '…' : u.name)}</b>` : `${conds ? `<i>${conds}</i>` : ''}<b>${esc(u.name.length > 14 ? u.name.slice(0, 13) + '…' : u.name)}</b><span class="hb"><span style="width:${(f * 100) | 0}%;background:${f > .5 ? '#6fd36a' : f > .25 ? '#f0c040' : '#ff5a4a'}"></span></span>`;
       if (F.lab._h !== html) { F.lab.innerHTML = html; F.lab._h = html; }
       F.lab.classList.toggle('cur', HL.turn === u.id); F.lab.classList.toggle('dead', F.dead);
     }
+    for (const id in bubbles) { const b = bubbles[id], F = units[id]; if (!F || F.pending) continue; const [x, y, z] = project(v3().set(F.holder.position.x, F.holder.position.y + F.h + .45, F.holder.position.z)); b.el.style.display = z > 1 ? 'none' : ''; const bw = b.el.offsetWidth / 2 + 6, cw = over.clientWidth; b.el.style.transform = `translate(${clamp(x, bw, cw - bw)}px,${Math.max(y, b.el.offsetHeight + 8)}px) translate(-50%,-100%)`; }
     for (const p of pops) { p.t += 1 / 60; const [x, y] = project(v3().set(p.F.holder.position.x, p.F.h + .4, p.F.holder.position.z)); p.el.style.transform = `translate(${x + p.dx}px,${y - p.t * 70}px) translate(-50%,-50%)`; }
   }
 
@@ -682,7 +760,27 @@ const Battle3D = (() => {
       await syncUnits();
       return true;
     },
-    unmount() { on = false; cancelAnimationFrame(raf); if (R) { R.dispose(); R.forceContextLoss && R.forceContextLoss(); } cv && cv.remove(); over && over.remove(); units = {}; scene = null; R = null; },
+    // the story stage: the current place with the party standing in it
+    async mountStage(el, spec) {
+      if (on) api_.unmount();
+      stage = { time: spec.time, weather: spec.weather, yaw0: -.35 };
+      const W_ = 11, H_ = 7, r = rng(spec.seed || 7), tiles = {};
+      for (let x = 0; x < W_; x++) for (let y = 0; y < H_; y++) {
+        const edge = y === 0 || x === 0 || x === W_ - 1, center = x > 2 && x < W_ - 3 && y > 0 && y < H_ - 1;
+        if (center) continue;
+        const v = r(); if (y === 0 && v < .45) tiles[x + ',' + y] = 'block'; else if (edge && v < .3) tiles[x + ',' + y] = 'rough'; else if (!edge && v < .08) tiles[x + ',' + y] = 'rough';
+      }
+      if (spec.terrain === 'river') for (let x = 0; x < W_; x++) { delete tiles[x + ',' + (H_ - 1)]; tiles[x + ',' + (H_ - 1)] = 'water'; }
+      const party = (spec.heroes || []).filter(c => !c.dead), n = party.length, cx = W_ >> 1;
+      const units_ = party.map((c, i) => ({ id: 'p-' + c.id, pc: c.id, side: 'party', name: c.name, x: cx - Math.floor(n / 2) + i, y: 3 + (i % 2), size: c.d.size, alive: true, up: c.hp > 0, hp: c.hp, max: c.d.hp_max, conds: [], effects: [] }));
+      const ok = await api_.mount(el, { grid: { w: W_, h: H_, terrain: spec.terrain, tiles }, units: units_, turn: null }, spec.st);
+      if (!ok) stage = null;
+      return ok;
+    },
+    get stage() { return !!stage; }, get _dbg() { return { view, units: Object.keys(units), W, H }; },
+    npc, say, stepToward, walkOff, act(id, anim, o) { const F = units[id]; if (!F || F.pending) return Promise.resolve(); return Fig.play(F.rig, anim, Object.assign({ waitEnd: true }, o || {})); },
+    hasUnit: id => !!(units[id] && !units[id].pending),
+    unmount() { stage = null; Object.values(bubbles).forEach(b => { clearInterval(b.iv); clearTimeout(b.t); b.el.remove(); }); bubbles = {}; rainPts = null; on = false; cancelAnimationFrame(raf); if (R) { R.dispose(); R.forceContextLoss && R.forceContextLoss(); } cv && cv.remove(); over && over.remove(); units = {}; scene = null; R = null; },
     async sync(C_, st_) { C = C_; ST = st_ || ST; if (on) await syncUnits(); },
     highlights, cellAt, walk, attack, react, blast, pop, banner, setTurn, projectile,
     elementOf: (dtype, spell) => ELEM[SPELL_EL[spell] || dtype] || '#c89aff',

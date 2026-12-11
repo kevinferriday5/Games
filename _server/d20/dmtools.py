@@ -6,7 +6,7 @@ execute(table, name, args, ctx) -> (ok, text_for_the_DM, blocking)
 """
 import re
 
-from . import campaign as CP, combat as K, dice, engine as E, rules as R
+from . import campaign as CP, combat as K, dice, engine as E, quests as Q, rules as R
 
 MAX_TEXT = 1200
 MODERATE = {1: 75, 2: 150, 3: 225, 4: 375, 5: 750}
@@ -122,9 +122,21 @@ TOOL_DEFS = [
     {"name": "end_scene", "description": "Close the current scene and move to the next one from the campaign.",
      "input_schema": {"type": "object", "properties": {
          "next_scene": {"type": "string"}, "summary": {"type": "string"}}, "required": ["next_scene"]}},
-    {"name": "end_session", "description": "End this session at its natural end. Give a cliffhanger line.",
+    {"name": "end_session", "description": "End this session at its natural end. Give a cliffhanger line and a "
+     "recap: the story of this session told to the players like a storyteller, 4 to 8 sentences, naming the heroes "
+     "and their best moments (what they did, who they met, what they found, how fights went).",
      "input_schema": {"type": "object", "properties": {
-         "cliffhanger": {"type": "string"}, "summary": {"type": "string"}}, "required": ["cliffhanger"]}},
+         "cliffhanger": {"type": "string"}, "recap": {"type": "string"}, "summary": {"type": "string"}},
+         "required": ["cliffhanger", "recap"]}},
+    {"name": "quest", "description": "Side quests on the players' quest card (the session's main quest and its steps "
+     "are tracked for you from scenes and flags). add: a new side quest someone gives the heroes or they take on "
+     "(title, giver, 1 to 4 short steps). step: tick a step (its text; a new step text adds and ticks it). done or "
+     "fail: finish it (id or title). Keep them small and fun; reward a finished one with award_xp or loot.",
+     "input_schema": {"type": "object", "properties": {
+         "action": {"type": "string", "enum": ["add", "step", "done", "fail"]}, "id": {"type": "string"},
+         "title": {"type": "string"}, "giver": {"type": "string"},
+         "steps": {"type": "array", "items": {"type": "string"}}, "step": {"type": "string"}},
+         "required": ["action"]}},
     {"name": "end_campaign", "description": "The campaign is over: pick the ending that fits and give an epilogue.",
      "input_schema": {"type": "object", "properties": {
          "ending": {"type": "string"}, "epilogue": {"type": "string"}}, "required": ["ending", "epilogue"]}},
@@ -704,6 +716,8 @@ def h_remember(t, a, ctx):
     for f, v in (a.get("flags") or {}).items():
         f = str(f)[:40]
         if f in camp.get("flags", {}) or (f.startswith("x-") and len(t["flags"]) < 60):
+            if v and not t["flags"].get(f):
+                Q.flag_set(t, camp, f, ctx["ev"])
             t["flags"][f] = bool(v)
             out.append("flag %s=%s" % (f, bool(v)))
     for n, v in (a.get("npc_attitudes") or {}).items():
@@ -726,6 +740,7 @@ def h_end_scene(t, a, ctx):
             False
     if a.get("summary"):
         t["memory"] = clean((t.get("memory", "") + " " + clean(a["summary"], 400)).strip(), 1500)
+    Q.scene_done(t, camp, t["scene"], ctx["ev"])
     t["scene"] = nxt
     t["gold_scene"] = {}
     for c in t["chars"].values():
@@ -741,7 +756,9 @@ def h_end_session(t, a, ctx):
     camp = ctx["camp"]
     if t["session"] >= camp["sessions_n"]:
         return False, "This is the last session: use end_campaign with an ending.", False
-    ctx["tb"].finish_session(t, clean(a.get("cliffhanger"), 400), clean(a.get("summary"), 800), ctx["ev"])
+    Q.scene_done(t, camp, t["scene"], ctx["ev"])
+    ctx["tb"].finish_session(t, clean(a.get("cliffhanger"), 400), clean(a.get("summary"), 800), ctx["ev"],
+                             clean(a.get("recap"), 1600))
     return True, "Session over.", True
 
 
@@ -773,4 +790,4 @@ HANDLERS = {"narrate": h_narrate, "describe_scene": h_scene, "voice_npc": h_npc,
             "remove_item": h_remove_item, "give_gold": h_give_gold, "take_gold": h_take_gold, "award_xp": h_xp,
             "apply_damage_or_condition": h_harm, "heal": h_heal, "rest": h_rest, "move_to_location": h_move,
             "remember": h_remember, "end_scene": h_end_scene, "end_session": h_end_session,
-            "end_campaign": h_end_campaign, "end_combat": h_end_combat}
+            "end_campaign": h_end_campaign, "end_combat": h_end_combat, "quest": lambda t, a, ctx: Q.tool(t, a, ctx)}
