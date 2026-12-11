@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'sirenyard', when: '2026-12-11 01:05', kind: 'update', title: 'Police bicycles, a calmer gate, cheaper kit', notes: [
+    'New: the police bicycle (£150) and a free bike bay to park it in. Slow, needs no fuel, one officer; it radios for a car when it has someone in cuffs.',
+    'The gate lets one vehicle through at a time. Units heading out on a job go first; units coming home queue on the road in the order they arrived instead of piling into the entrance.',
+    'Cheaper to grow: jobs pay 30% more, vehicles cost 25% less, depot buildings 30% less, more land is about a third cheaper and hiring fees are lower.',
+    'Quieter, softer sirens.',
+  ] },
   { game: 'd20', when: '2026-12-11 00:07', kind: 'update', title: '3D battles, a sheet you can keep open, and party rounds', notes: [
     'Battles are now little 3D dioramas: hand-painted ground for each place (taverns, forests, caves, chapels, camps, rivers, ruins…), props, scenery and torchlight, with your heroes and 3D monsters that walk, swing, shoot, cast and fall. Turn and zoom the camera with the buttons, drag or pinch. A 2D button switches back to the flat board.',
     'Attack rolls show exactly what made the total (die + ability + proficiency…) against the target\'s armour, then the damage dice and modifiers. Critical hits shake the screen and land in slow motion.',
