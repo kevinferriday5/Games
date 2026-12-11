@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'd20', when: '2026-12-11 01:20', kind: 'update', title: 'Walk around the places you visit', notes: [
+    'The 3D stage is now a little map you can walk about: tap the ground and your party walks there. Tap a person to talk to them, ask about the quest or size them up; tap a glowing spot to look closer or search; tap a signpost to set off down the road.',
+    'Caves, ruins, chapels and the fen are dark: your party carries a torch, and things to find only show up when you get close.',
+    'You can walk about while the DM is thinking. The DM only steps in when you do something.',
+  ] },
   { game: 'd20', when: '2026-12-11 00:46', kind: 'update', title: 'The story plays out in 3D, a quest card, and a story at the end of each session', notes: [
     'The picture at the top of the table is now a live 3D stage: your party stands in the place you are in (lit for the time of day, with rain or snow), people the DM voices step in and talk in speech bubbles, and your heroes act out what you do: talking, searching, sneaking, climbing, picking things up. A 2D button switches back to the painted picture.',
     'A quest card on the right: the session\'s quest with its steps ticking off as you go, clues you\'ve found, and side quests people give you along the way.',

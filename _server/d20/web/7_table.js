@@ -171,9 +171,10 @@ const Stage = window.Stage = (() => {
     if (mounting) return;
     key = k;
     const el = $('#art'); if (!el) return;
-    mounting = Battle3D.mountStage(el, { terrain, time: art.time, weather: art.weather, seed: hash(st.loc && st.loc.id), heroes: st.party, st }).catch(e => { console.error(e); return false; });
+    const lid = st.loc && st.loc.id, ex = !!st.here;
+    mounting = Battle3D.mountStage(el, { terrain, time: art.time, weather: art.weather, seed: hash(lid), heroes: st.party, st, explore: ex, start: pos[lid] }).catch(e => { console.error(e); return false; });
     const ok = await mounting; mounting = null;
-    if (ok) { el.classList.add('s3'); lastNpc = null; if (lastEv && lastEv.loc === (st.loc && st.loc.id)) Battle3D.npc(lastEv.e.name, lastEv.e.portrait || {}).then(() => { lastNpc = 'n:' + lastEv.e.name; }); if (!$('.s3tog', el)) { const b = document.createElement('button'); b.className = 's3tog'; b.textContent = '2D'; b.title = 'Switch between the 3D stage and the painted picture'; b.onclick = () => { try { localStorage.setItem('d20-view', '2d'); } catch (e) { } hide(); }; el.appendChild(b); } }
+    if (ok) { el.classList.add('s3'); el.classList.toggle('ex3', ex); lastNpc = null; if (ex) { await layout(st); Battle3D.focusLead(); } if (lastEv && lastEv.loc === (st.loc && st.loc.id)) { const k_ = lastEv.e.npc || lastEv.e.name; Battle3D.npc(k_, lastEv.e.portrait || {}, null, lastEv.e.name).then(() => { lastNpc = 'n:' + k_; }); } if (!$('.s3tog', el)) { const b = document.createElement('button'); b.className = 's3tog'; b.textContent = '2D'; b.title = 'Switch between the 3D stage and the painted picture'; b.onclick = () => { try { localStorage.setItem('d20-view', '2d'); } catch (e) { } hide(); }; el.appendChild(b); } }
     else key = null;
   }
   function hide() {
@@ -198,8 +199,88 @@ const Stage = window.Stage = (() => {
   function rollAnim(e) { if (!on()) return; const k = String(e.label || '').toLowerCase(); const a = ROLL[k] || (/save/.test(k) ? 'block' : /strength/.test(k) ? 'melee' : 'nod'); Battle3D.act(hid(e.cid), a); }
   function rollResult(e) { if (!on()) return; setTimeout(() => Battle3D.act(hid(e.cid), e.success ? 'nod' : 'hit'), 200); }
   let lastEv = null;
-  async function npc(e) { lastEv = { e, loc: TB && TB.st && TB.st.loc && TB.st.loc.id }; if (!on()) return false; await Battle3D.npc(e.name, e.portrait || {}); lastNpc = 'n:' + e.name; Battle3D.say(lastNpc, e.line); return true; }
-  return { show, hide, on, heroDoes, rollAnim, rollResult, npc, react: (cid, what) => on() && Battle3D.react(hid(cid), what), walkOff: () => on() ? Battle3D.walkOff() : Promise.resolve() };
+  async function npc(e) { lastEv = { e, loc: TB && TB.st && TB.st.loc && TB.st.loc.id }; if (!on()) return false; const k_ = e.npc || e.name; await Battle3D.npc(k_, e.portrait || {}, null, e.name); lastNpc = 'n:' + k_; Battle3D.say(lastNpc, e.line); return true; }
+
+  // ---- walking about: tap the ground to walk, tap a glowing spot to do something there
+  const pos = {}; let spotInfo = {}, walking = false, menuEl = null, hinted = false;
+  const BLOCK = new Set(['block', 'house', 'hx', 'water']);
+  const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+  function rngOf(n) { let a = n >>> 0 || 1; return () => (a = (a * 1664525 + 1013904223) >>> 0) / 4294967296; }
+  function free(g, x, y, taken) { return x >= 0 && y >= 0 && x < g.w && y < g.h && !BLOCK.has(g.tiles[x + ',' + y]) && !taken.has(x + ',' + y); }
+  function path(g, from, to, taken) {
+    const key = (x, y) => x + ',' + y, prev = { [key(...from)]: null }, q = [from];
+    while (q.length) { const [x, y] = q.shift(); if (x === to[0] && y === to[1]) { const out = []; let k = key(x, y); while (k) { out.unshift(k.split(',').map(Number)); k = prev[k]; } return out; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (k in prev || !free(g, nx, ny, taken)) continue; if (dx && dy && (!free(g, x + dx, y, taken) || !free(g, x, y + dy, taken))) continue; prev[k] = key(x, y); q.push([nx, ny]); } }
+    return null;
+  }
+  function leadId() { const st = TB && TB.st; if (!st) return null; const sel = $('#saywho'); const cid = (sel && sel.value) || (st.party.find(c => st.mine.includes(c.id) && !c.dead) || st.party.find(c => !c.dead) || {}).id; return cid ? 'p-' + cid : null; }
+  function blockedSet(g, lead) { const t = new Set(); g.units.forEach(u => { if (!u.pc) t.add(u.x + ',' + u.y); }); Object.values(spotInfo).forEach(sp => { if (sp.solid) t.add(sp.x + ',' + sp.y); }); return t; }
+  async function goTo(cell, near) {
+    const g = Battle3D.grid; if (!g || walking) return false;
+    const lid = leadId(); Battle3D.setLead(lid); const me = g.units.find(u => u.id === lid); if (!me) return false;
+    const taken = blockedSet(g, lid);
+    let targets = [cell];
+    if (near || !free(g, cell[0], cell[1], taken)) { targets = []; for (let r = 1; r <= 2 && !targets.length; r++) for (let dx = -r; dx <= r; dx++) for (let dy = -r; dy <= r; dy++) if (Math.max(Math.abs(dx), Math.abs(dy)) === r && free(g, cell[0] + dx, cell[1] + dy, taken)) targets.push([cell[0] + dx, cell[1] + dy]); targets.sort((a, b) => Math.hypot(a[0] - me.x, a[1] - me.y) - Math.hypot(b[0] - me.x, b[1] - me.y)); }
+    for (const tg of targets) { if (tg[0] === me.x && tg[1] === me.y) return true; const p_ = path(g, [me.x, me.y], tg, taken); if (p_) { walking = true; sfx('page'); try { await Battle3D.walkParty(p_); } finally { walking = false; } pos[TB.st.loc.id] = tg; reveal(); return true; } }
+    return false;
+  }
+  function reveal() {
+    const g = Battle3D.grid; if (!g) return; const me = g.units.find(u => u.id === leadId()); if (!me) return;
+    for (const id in spotInfo) { const sp = spotInfo[id]; if (sp.hidden && Math.hypot(sp.x - me.x, sp.y - me.y) < 3.3) { sp.hidden = false; Battle3D.spotOn(id, true); sfx('coin'); toast('✨ You found something: ' + sp.label); } }
+  }
+  function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+  async function pick(id) {
+    const sp = spotInfo[id]; if (!sp || walking) return;
+    closeMenu();
+    if (!(await goTo([sp.x, sp.y], true))) { toast("You can't get there from here.", true); return; }
+    Battle3D.lookAtCell(leadId(), sp.x, sp.y);
+    const st = TB.st, can = st.spot_me && !st.busy && !st.combat;
+    const art = $('#art'); menuEl = document.createElement('div'); menuEl.className = 'spm';
+    menuEl.innerHTML = `<b>${esc(sp.title || sp.label)}</b>${sp.acts.map((a, i) => `<button class="btn small" data-sa="${i}" ${can ? '' : 'disabled'}>${a[0]}</button>`).join('')}${can ? '' : `<small>${st.busy ? 'The DM is busy…' : 'Wait for your turn'}</small>`}<button class="btn ghost small" data-sa="x">Not now</button>`;
+    art.appendChild(menuEl);
+    menuEl.onclick = async e => { const b = e.target.closest('[data-sa]'); if (!b) return; closeMenu(); if (b.dataset.sa === 'x') return; const a = sp.acts[+b.dataset.sa]; await tryApi('table/act', { table: TB.id, text: a[1], cid: leadId().slice(2) }); };
+  }
+  async function layout(st) {
+    spotInfo = {}; closeMenu();
+    const g = Battle3D.grid, h = st.here; if (!g || !h) return;
+    const r = rngOf(hash(h.loc) + 99), taken = new Set(g.units.map(u => u.x + ',' + u.y)), list = [];
+    const dark = ['cave', 'ruin', 'chapel', 'marsh'].includes(TERR[(st.art || {}).scene] || TERR[h.kind]);
+    const used = [];
+    const place = (rows, cols) => { let best = null, bd = -1; for (let n = 0; n < 80; n++) { const x = cols[0] + Math.floor(r() * (cols[1] - cols[0])), y = rows[0] + Math.floor(r() * (rows[1] - rows[0])); if (!free(g, x, y, taken) || [[0, 1], [1, 0], [-1, 0], [0, -1]].every(([dx, dy]) => !free(g, x + dx, y + dy, taken))) continue; const d = used.length ? Math.min(...used.map(([a, b]) => Math.hypot(a - x, b - y))) : 9; if (d > bd) { bd = d; best = [x, y]; } if (d >= 4) break; } if (best) { used.push(best); taken.add(best.join(',')); } return best; };
+    const place0 = (rows, cols) => { for (let n = 0; n < 60; n++) { const x = cols[0] + Math.floor(r() * (cols[1] - cols[0])), y = rows[0] + Math.floor(r() * (rows[1] - rows[0])); if (free(g, x, y, taken) && ![[0, 1], [1, 0], [-1, 0], [0, -1]].every(([dx, dy]) => !free(g, x + dx, y + dy, taken))) { taken.add(x + ',' + y); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) taken.add((x + dx) + ',' + (y + dy)); return [x, y]; } } return null; };
+    // people
+    for (const p of h.npcs) {
+      const at = place([1, 6], [1, g.w - 1]); if (!at) continue;
+      const nm = p.met ? p.name : 'Stranger';
+      await Battle3D.npc(p.id, p.portrait || {}, at, nm);
+      const id = 'np-' + p.id; spotInfo[id] = { x: at[0], y: at[1], label: '', title: p.met ? p.name : (p.look ? cap(p.look) : 'A stranger'), solid: true,
+        acts: [['💬 Talk', p.met ? `I go over and talk to ${p.name}.` : `I go over and say hello to the ${p.look ? p.look.toLowerCase() : 'stranger'}.`], ['❓ Ask about the quest', `I ask ${p.met ? p.name : 'them'} what they know about ${st.goal ? st.goal.replace(/\.$/, '').toLowerCase() : 'all this'}.`], ['👀 Size them up', `I watch ${p.met ? p.name : 'them'} closely: are they hiding something?`]] };
+      list.push({ id, x: at[0], y: at[1], icon: '💬', label: '', beam: false, hy: 2.15, col: '#8fd3ff', kind: 'npc' });
+    }
+    // things to look at
+    h.sights.forEach((t, i) => {
+      const at = place([1, 7], [1, g.w - 1]); if (!at) return;
+      const id = 'si-' + i, label = cap(t.replace(/^(the|a|an) /i, ''));
+      spotInfo[id] = { x: at[0], y: at[1], label, title: cap(t), hidden: dark, solid: false,
+        acts: [['🔍 Take a closer look', `I take a closer look at ${t}.`], ['✋ Search around it', `I search carefully around ${t}.`]] };
+      list.push({ id, x: at[0], y: at[1], icon: dark ? '❔' : '✨', label: label.length > 22 ? label.slice(0, 21) + '…' : label, kind: 'sight', on: !dark, chest: dark && r() < .4 });
+    });
+    // ways out, on the edges
+    const edges = [[g.w - 1, 5], [0, 5], [g.w - 2, 1], [1, 1], [g.w >> 1, 0]];
+    h.exits.forEach((x_, i) => {
+      const e = edges[i % edges.length]; let at = null;
+      for (let d = 0; d < 4 && !at; d++) for (const [dx, dy] of [[0, d], [0, -d], [-d, 0], [d, 0]]) { const xx = e[0] + dx, yy = e[1] + dy; if (free(g, xx, yy, taken)) { at = [xx, yy]; break; } }
+      if (!at) return; taken.add(at.join(','));
+      const id = 'ex-' + x_.id; spotInfo[id] = { x: at[0], y: at[1], label: x_.name, title: 'The way to ' + x_.name, solid: true,
+        acts: [['🚶 Set off', `We set off for ${x_.name}.`], ['👂 Ask about the road', `Before going, I ask around about the road to ${x_.name}.`]] };
+      list.push({ id, x: at[0], y: at[1], icon: '🧭', label: x_.name, post: true, beam: false, col: '#a8ff9a', kind: 'exit' });
+    });
+    Battle3D.setSpots(list, pick);
+    Battle3D.onTap = (cell, ev) => { if (!cell || !on()) return; closeMenu(); const hit = Object.entries(spotInfo).find(([k, sp]) => sp.x === cell[0] && sp.y === cell[1] && !sp.hidden); if (hit) return pick(hit[0]); goTo(cell); };
+    if (!hinted) { hinted = true; const hn = document.createElement('div'); hn.className = 'xhint'; hn.textContent = dark ? '👆 Tap to walk · your torch shows what\'s near' : '👆 Tap the ground to walk · tap a glowing spot or a person'; $('#art').appendChild(hn); setTimeout(() => hn.remove(), 7000); }
+    reveal();
+  }
+  return { show, hide, on, closeMenu, heroDoes, rollAnim, rollResult, npc, react: (cid, what) => on() && Battle3D.react(hid(cid), what), walkOff: () => on() ? Battle3D.walkOff() : Promise.resolve() };
 })();
 
 // ---- the docked sheet: your hero's sheet stays open on the left while you play (wide screens)

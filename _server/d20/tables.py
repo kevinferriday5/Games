@@ -933,6 +933,26 @@ def resume(t, uid):
 
 
 # ------------------------------------------------------------------------------------------------ sync
+def here(t, camp, sc):
+    """What is at the party's location, for walking about on the 3D stage: people, things to look at, ways out."""
+    loc = camp["locations"].get(t["loc"], {})
+    met = t.get("met", {})
+    ids = [n for n in (sc.get("npcs") or []) if camp["npcs"].get(n, {}).get("where") in (t["loc"], None, "")]
+    ids += [n for n in met if n in camp["npcs"] and camp["npcs"][n].get("where") == t["loc"] and n not in ids]
+    npcs = []
+    for n in ids[:5]:
+        v = camp["npcs"].get(n)
+        if not v:
+            continue
+        m = n in met
+        npcs.append({"id": n, "name": v["name"] if m else "", "met": m, "portrait": v.get("portrait", {}),
+                     "look": "" if m else (v.get("look", "").split(",")[0].split(".")[0])[:60]})
+    exits = [{"id": x, "name": camp["locations"][x]["name"], "seen": x in t["visited"]}
+             for x in sorted(camp["_adj"].get(t["loc"], ())) if x in camp["locations"]]
+    return {"loc": t["loc"], "kind": loc.get("kind", ""), "sights": (loc.get("sights") or [])[:6], "npcs": npcs,
+            "exits": exits}
+
+
 def public_state(t, uid):
     camp = CP.load(t["campaign"])
     s = seat_of(t, uid)
@@ -965,6 +985,7 @@ def public_state(t, uid):
         "dm_kind": t.get("dm_kind"), "paused": t.get("paused"), "combat": K.public(t),
         "met": t.get("met", {}), "ending": t.get("ending"), "memory": t.get("memory", "") if t["status"] in
         ("between", "finished") else "", "recap": t.get("recap", ""),
+        "here": here(t, camp, sc),
         "quests": Q.public(t, camp), "last_recap": t.get("last_recap") if t["status"] in ("between", "finished")
         else None,
     }

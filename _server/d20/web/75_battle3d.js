@@ -6,7 +6,7 @@ const Battle3D = (() => {
   let T = null, R = null, scene = null, cam = null, wrap = null, cv = null, over = null, raf = 0, on = false, C = null, ST = null;
   let last = 0, time = 0, units = {}, groundY = 0, hlGroup = null, gridLines = null, waterMats = [], fires = [], flyers = [], parts = [], pops = [];
   let perf = { n: 0, sum: 0, low: false }, shake = 0, slow = 1, slowT = 0, sunL = null, OX = 0, OZ = 0, W = 0, H = 0, seed = 1, theme = null;
-  let stage = null, bubbles = {}, rainPts = null;
+  let stage = null, bubbles = {}, rainPts = null, spots = {}, spotGroup = null;
   const view = { yaw: 0, pitch: .92, dist: 14, tx: 0, tz: 0, want: { yaw: 0, pitch: .92, dist: 14, tx: 0, tz: 0 }, follow: true };
   const lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const rng = s => { let h = s | 0; return () => { h = Math.imul(h ^ h >>> 15, 2246822507) + 0x9e3779b9 | 0; h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
@@ -169,7 +169,9 @@ const Battle3D = (() => {
         // carry rivers on past the edge
         [[i === 0, -1, 0], [i === W - 1, 1, 0], [j === 0, 0, -1], [j === H - 1, 0, 1]].forEach(([edge, dx, dz]) => { if (!edge || !out) return; const L = M + 2; const s = new T.Mesh(new T.PlaneGeometry(dx ? L : 1.02, dz ? L : 1.02), wm); s.rotation.x = -Math.PI / 2; s.position.set(x + dx * (L / 2 + .5), .05, z + dz * (L / 2 + .5)); scene.add(s); });
         continue; }
-      if (t === 'block') {
+      if (t === 'hx') continue;
+      if (t === 'house') { p = house(rr); p.scale.setScalar(.72); p.position.x += .5; p.position.z -= .2; }
+      else if (t === 'block') {
         if (terr === 'interior') p = rr() < .5 ? (() => { const g = new T.Group(); [[0, 0], [.2, .05]].forEach(([a, b], n) => { const bb = barrel(); bb.position.set(a - .1, n * .7, b); g.add(bb); }); return g; })() : (() => { const g = new T.Group(); const s = Fig.box(.9, 1.6, .4, tm('#5a3a1e'), .015); s.position.y = .8; g.add(s); for (let k = 0; k < 3; k++) { const sh_ = Fig.box(.86, .04, .38, tm('#7a5028'), 0); sh_.position.set(0, .4 + k * .45, .02); g.add(sh_); for (let q = 0; q < 3; q++) { const bk = Fig.box(.07, .25, .2, tm(['#8a2a2a', '#2a4a8a', '#3a6a3a', '#7a6a2a'][q + k & 3]), 0); bk.position.set(-.3 + q * .12 + rr() * .1, .55 + k * .45, .05); g.add(bk); } } return g; })();
         else if (terr === 'chapel') p = pillar(rr, false);
         else if (terr === 'ruin') p = rr() < .6 ? pillar(rr, true) : rock(rr, true);
@@ -193,6 +195,8 @@ const Battle3D = (() => {
     if (theme.mist) mist(sz);
     // highlight layer
     hlGroup = new T.Group(); scene.add(hlGroup);
+    if (stage && stage.dark) { scene.traverse(o => { if (o.isLight && !o.isPointLight) o.intensity *= .6; }); stage.torch = new T.PointLight('#ffb060', 10, 9, 1.1); stage.torch.position.set(0, 1.8, 0); scene.add(stage.torch); }
+    spotGroup = new T.Group(); scene.add(spotGroup);
     frame0();
   }
   function scatterOutside(r, sz, n, make, min = 1.6) {
@@ -589,6 +593,7 @@ const Battle3D = (() => {
     if (!stage && view.want.dist > fitDist * .85) { view.want.tx = 0; view.want.tz = .6; return; }   // the whole board is in view: stay put
     const x = ok.reduce((a, F) => a + F.holder.position.x, 0) / ok.length, z = ok.reduce((a, F) => a + F.holder.position.z, 0) / ok.length;
     view.want.tx = clamp(x * .8, -W / 2, W / 2); view.want.tz = clamp(z * .8 + .4, -H / 2, H / 2);
+    if (stage && stage.explore) { view.want.tx = clamp(x, -W / 2 + 3, W / 2 - 3); view.want.tz = clamp(z - 1.2, -H / 2 + 1, H / 2 - 1); return; }
     if (stage) { const xs = ok.map(F => F.holder.position.x); view.want.dist = clamp((Math.max(...xs) - Math.min(...xs)) * .85 + 2.9, 4, 7); view.want.tx = x; view.want.tz = z + .3; }
   }
 
@@ -617,16 +622,17 @@ const Battle3D = (() => {
     for (let y = 1; y < H; y++) for (let x = 1; x < W - 1; x++) if (!taken.has(x + ',' + y) && C.grid.tiles[x + ',' + y] == null) return [x, y];
     return [W >> 1, 1];
   }
-  async function npc(name, portrait) {
+  async function npc(name, portrait, at, label) {
     const id = 'n:' + name;
-    if (units[id] && !units[id].pending) return units[id];
-    const cx = W >> 1, [x, y] = freeSpot([[cx + 2, 4], [cx - 2, 4], [cx + 2, 3], [cx - 2, 3], [cx + 3, 5], [cx - 3, 5], [cx, 2]]);
-    const u = { id, npc: true, portrait, name, side: 'npc', x, y, size: 'medium', alive: true, up: true, conds: [], effects: [] };
+    if (units[id] && !units[id].pending) { if (label !== undefined || units[id].u.name !== name) units[id].u.name = label || name; return units[id]; }
+    if (units[id]) return null;
+    const cx = W >> 1, [x, y] = at || freeSpot([[cx + 2, 4], [cx - 2, 4], [cx + 2, 3], [cx - 2, 3], [cx + 3, 5], [cx - 3, 5], [cx, 2]]);
+    const u = { id, npc: true, portrait, name: label || name, side: 'npc', x, y, size: 'medium', alive: true, up: true, conds: [], effects: [] };
     units[id] = { pending: true }; units[id] = await figureFor(u);
     const F = units[id], p = head(F); burst(p.x, .3, p.z, '#fff4d8', 18, 1.2, .25, .8, 1.5);
     // NPCs and heroes face each other
     const heroes = Object.values(units).filter(H_ => !H_.pending && H_.u.pc);
-    if (heroes.length) { const hx = heroes.reduce((a, H_) => a + H_.holder.position.x, 0) / heroes.length, hz = heroes.reduce((a, H_) => a + H_.holder.position.z, 0) / heroes.length; faceTo(F, hx, hz); F.holder.rotation.y = F.yaw; heroes.forEach(H_ => faceTo(H_, F.holder.position.x, F.holder.position.z)); }
+    if (heroes.length && !at) { const hx = heroes.reduce((a, H_) => a + H_.holder.position.x, 0) / heroes.length, hz = heroes.reduce((a, H_) => a + H_.holder.position.z, 0) / heroes.length; faceTo(F, hx, hz); F.holder.rotation.y = F.yaw; heroes.forEach(H_ => faceTo(H_, F.holder.position.x, F.holder.position.z)); }
     return F;
   }
   function say(id, text, ms) {
@@ -649,6 +655,38 @@ const Battle3D = (() => {
     await new Promise(res => flyers.push({ step() { const q = Math.min(1, (time - t0) / dur); A.holder.position.x = lerp(x0, x1, q); A.holder.position.z = lerp(z0, z1, q); if (q >= 1) { res(); return true; } return false; } }));
     Fig.play(A.rig, 'idle'); faceTo(A, B.holder.position.x, B.holder.position.z);
   }
+  // ---- exploring: hotspots you can tap, and the party walking about
+  function leader() { const L = stage && stage.lead && units[stage.lead]; if (L && !L.pending) return L; return Object.values(units).find(F => !F.pending && F.u.pc); }
+  function setSpots(list, onPick) {
+    for (const id in spots) { spots[id].el.remove(); spotGroup && spotGroup.remove(spots[id].g); }
+    spots = {};
+    for (const s_ of list || []) {
+      const [wx, wz] = cellPos(s_.x, s_.y), g = new T.Group(), col = s_.col || '#ffd36a';
+      const ring = new T.Mesh(new T.RingGeometry(.3, .42, 24), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .55, depthWrite: false, side: T.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = .04; g.add(ring);
+      let beam = null;
+      if (s_.beam !== false) { beam = new T.Mesh(new T.CylinderGeometry(.06, .3, 2.2, 12, 1, true), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .15, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide })); beam.position.y = 1.1; g.add(beam); }
+      if (s_.post) { const pst = Fig.cyl(.05, .06, 1.3, tm('#6a4a2a'), .008); pst.position.y = .65; g.add(pst); const bd = Fig.box(.7, .22, .05, tm('#9a7040'), .008); bd.position.set(.2, 1.15, 0); g.add(bd); }
+      if (s_.chest) { const c_ = crate(rng(s_.x * 7 + s_.y)); c_.scale.setScalar(.7); g.add(c_); }
+      g.position.set(wx, 0, wz); spotGroup.add(g);
+      const el = document.createElement('button'); el.className = 'spot3 ' + (s_.kind || ''); el.innerHTML = `<span class="si">${s_.icon || '✨'}</span><span class="sl">${esc(s_.label || '')}</span>`;
+      el.onclick = e => { e.stopPropagation(); onPick && onPick(s_.id); }; over.appendChild(el);
+      spots[s_.id] = { g, ring, beam, el, wx, wz, hy: s_.hy || (s_.post ? 1.6 : 1.1), ph: Math.random() * 6, on: s_.on !== false, s: s_ };
+    }
+  }
+  function spotOn(id, v) { if (spots[id]) { if (v && !spots[id].on) { const S_ = spots[id]; burst(S_.wx, .6, S_.wz, S_.s.col || '#ffd36a', 22, 1.6, .3, .9, 1.5); } spots[id].on = v; spots[id].g.visible = v; } }
+  async function walkParty(path) {
+    const L = leader(); if (!L || !path || path.length < 2) return;
+    const lid = Object.keys(units).find(k => units[k] === L);
+    const others = Object.entries(units).filter(([k, F]) => !F.pending && F.u.pc && F !== L);
+    const trail = [[L.u.x, L.u.y], ...path.slice(1)];
+    const go = walk(lid, path);
+    others.forEach(([k, F], i) => { const end = trail[Math.max(0, trail.length - 2 - i)]; const p2 = trail.slice(0, Math.max(1, trail.length - 1 - i)); setTimeout(() => walk(k, [[F.u.x, F.u.y], ...p2.slice(Math.max(1, p2.length - 5))]).then(() => { F.u.x = end[0]; F.u.y = end[1]; }), 250 * (i + 1)); });
+    await go; const last = path[path.length - 1]; L.u.x = last[0]; L.u.y = last[1];
+    if (view.follow) focusOn([L]);
+  }
+  function lookAtCell(id, x, y) { const F = units[id]; if (!F || F.pending) return; const [wx, wz] = cellPos(x, y); faceTo(F, wx, wz); }
+
   async function walkOff() {
     const heroes = Object.values(units).filter(F => !F.pending && F.u.pc);
     heroes.forEach((F, i) => { Fig.play(F.rig, 'walk'); faceTo(F, W, F.holder.position.z); const x0 = F.holder.position.x, t0 = time + i * .15; flyers.push({ step() { const q = Math.max(0, (time - t0) / 2.2); F.holder.position.x = x0 + q * (W + 2); return q >= 1; } }); });
@@ -657,7 +695,7 @@ const Battle3D = (() => {
 
   // ---- camera and input
   function frame0() {
-    if (stage) { const d = Math.max(4.6, W * .44); stage.yaw0 = -.3; Object.assign(view, { yaw: -.3, pitch: .36, dist: d, tx: 0, tz: .5 }); Object.assign(view.want, { yaw: -.3, pitch: .36, dist: d, tx: 0, tz: .5 }); fitDist = d * 1.6; return; } const asp = cv && cv.clientHeight ? cv.clientWidth / cv.clientHeight : 1.4; const tv = Math.tan(19 * Math.PI / 180), d = Math.max((W / 2 + 1.2) / (tv * Math.max(.6, asp)) * 1.1, (H / 2 + 1.2) / tv * .9) + 1.5; fitDist = d; Object.assign(view, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); Object.assign(view.want, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); }
+    if (stage) { const d = stage.explore ? 8.8 : Math.max(4.6, W * .44), pt = stage.explore ? .82 : .36, tz = stage.explore ? 1.2 : .5; stage.yaw0 = -.3; Object.assign(view, { yaw: -.3, pitch: pt, dist: d, tx: 0, tz }); Object.assign(view.want, { yaw: -.3, pitch: pt, dist: d, tx: 0, tz }); fitDist = d * 1.6; return; } const asp = cv && cv.clientHeight ? cv.clientWidth / cv.clientHeight : 1.4; const tv = Math.tan(19 * Math.PI / 180), d = Math.max((W / 2 + 1.2) / (tv * Math.max(.6, asp)) * 1.1, (H / 2 + 1.2) / tv * .9) + 1.5; fitDist = d; Object.assign(view, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); Object.assign(view.want, { yaw: 0, pitch: .9, dist: d, tx: 0, tz: .6 }); }
   function placeCam() {
     const s = shake > 0 ? shake : 0;
     const tx = view.tx + (Math.random() - .5) * s * .3, tz = view.tz + (Math.random() - .5) * s * .3;
@@ -735,6 +773,9 @@ const Battle3D = (() => {
       if (F.lab._h !== html) { F.lab.innerHTML = html; F.lab._h = html; }
       F.lab.classList.toggle('cur', HL.turn === u.id); F.lab.classList.toggle('dead', F.dead);
     }
+    if (stage && stage.torch) { const L = leader(); if (L) { stage.torch.position.x = L.holder.position.x; stage.torch.position.z = L.holder.position.z; stage.torch.intensity = 10 + Math.sin(time * 9) * .7 + Math.sin(time * 23) * .4; } }
+    for (const id in spots) { const sp = spots[id]; sp.ring.rotation.z += .013; sp.ring.material.opacity = .45 + Math.sin(time * 3 + sp.ph) * .2; if (sp.beam) sp.beam.material.opacity = .14 + Math.sin(time * 2 + sp.ph) * .06;
+      const [x, y, z] = project(v3().set(sp.wx, sp.hy, sp.wz)); const vis = z <= 1 && sp.on; sp.el.style.display = vis ? '' : 'none'; if (vis) sp.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`; }
     for (const id in bubbles) { const b = bubbles[id], F = units[id]; if (!F || F.pending) continue; const [x, y, z] = project(v3().set(F.holder.position.x, F.holder.position.y + F.h + .45, F.holder.position.z)); b.el.style.display = z > 1 ? 'none' : ''; const bw = b.el.offsetWidth / 2 + 6, cw = over.clientWidth; b.el.style.transform = `translate(${clamp(x, bw, cw - bw)}px,${Math.max(y, b.el.offsetHeight + 8)}px) translate(-50%,-100%)`; }
     for (const p of pops) { p.t += 1 / 60; const [x, y] = project(v3().set(p.F.holder.position.x, p.F.h + .4, p.F.holder.position.z)); p.el.style.transform = `translate(${x + p.dx}px,${y - p.t * 70}px) translate(-50%,-50%)`; }
   }
@@ -764,23 +805,41 @@ const Battle3D = (() => {
     async mountStage(el, spec) {
       if (on) api_.unmount();
       stage = { time: spec.time, weather: spec.weather, yaw0: -.35 };
-      const W_ = 11, H_ = 7, r = rng(spec.seed || 7), tiles = {};
-      for (let x = 0; x < W_; x++) for (let y = 0; y < H_; y++) {
+      const ex = !!spec.explore, W_ = ex ? 15 : 11, H_ = ex ? 10 : 7, r = rng(spec.seed || 7), tiles = {};
+      stage.explore = ex; stage.dark = ex && ['cave', 'ruin', 'chapel', 'marsh'].includes(spec.terrain);
+      if (ex) {
+        const village = spec.terrain === 'village', inside = spec.terrain === 'interior';
+        for (let x = 0; x < W_; x++) for (let y = 0; y < H_; y++) {
+          const k = x + ',' + y, edge = x === 0 || x === W_ - 1 || y === 0;
+          if (village && y === 0 && x % 4 === 1 && x < W_ - 2) { tiles[k] = 'house'; tiles[(x + 1) + ',' + y] = 'hx'; continue; }
+          if (tiles[k]) continue;
+          const v = r();
+          if (edge && v < (inside ? .7 : .5)) tiles[k] = 'block';
+          else if (!edge && y < H_ - 2 && v < .07) tiles[k] = r() < .5 ? 'rough' : 'block';
+        }
+        if (spec.terrain === 'river') for (let x = 0; x < W_; x++) { if (x === (W_ >> 1) || x === (W_ >> 1) + 1) continue; tiles[x + ',' + 2] = 'water'; }
+        for (let x = 5; x < 10; x++) for (let y = 6; y < H_; y++) delete tiles[x + ',' + y];   // room to start in
+      }
+      if (!ex) for (let x = 0; x < W_; x++) for (let y = 0; y < H_; y++) {
         const edge = y === 0 || x === 0 || x === W_ - 1, center = x > 2 && x < W_ - 3 && y > 0 && y < H_ - 1;
         if (center) continue;
         const v = r(); if (y === 0 && v < .45) tiles[x + ',' + y] = 'block'; else if (edge && v < .3) tiles[x + ',' + y] = 'rough'; else if (!edge && v < .08) tiles[x + ',' + y] = 'rough';
       }
       if (spec.terrain === 'river') for (let x = 0; x < W_; x++) { delete tiles[x + ',' + (H_ - 1)]; tiles[x + ',' + (H_ - 1)] = 'water'; }
       const party = (spec.heroes || []).filter(c => !c.dead), n = party.length, cx = W_ >> 1;
-      const units_ = party.map((c, i) => ({ id: 'p-' + c.id, pc: c.id, side: 'party', name: c.name, x: cx - Math.floor(n / 2) + i, y: 3 + (i % 2), size: c.d.size, alive: true, up: c.hp > 0, hp: c.hp, max: c.d.hp_max, conds: [], effects: [] }));
+      const start = spec.start || [cx, ex ? 7 : 3];
+      const units_ = party.map((c, i) => ({ id: 'p-' + c.id, pc: c.id, side: 'party', name: c.name, x: clamp(start[0] - Math.floor(n / 2) + i, 0, W_ - 1), y: clamp(start[1] + (i % 2), 0, H_ - 1), size: c.d.size, alive: true, up: c.hp > 0, hp: c.hp, max: c.d.hp_max, conds: [], effects: [] }));
       const ok = await api_.mount(el, { grid: { w: W_, h: H_, terrain: spec.terrain, tiles }, units: units_, turn: null }, spec.st);
       if (!ok) stage = null;
       return ok;
     },
     get stage() { return !!stage; }, get _dbg() { return { view, units: Object.keys(units), W, H }; },
-    npc, say, stepToward, walkOff, act(id, anim, o) { const F = units[id]; if (!F || F.pending) return Promise.resolve(); return Fig.play(F.rig, anim, Object.assign({ waitEnd: true }, o || {})); },
+    npc, say, stepToward, walkOff, setSpots, spotOn, walkParty, lookAtCell,
+    get grid() { return C && { w: W, h: H, tiles: C.grid.tiles, units: Object.values(units).filter(F => !F.pending).map(F => ({ id: F.u.id, pc: F.u.pc, x: F.u.x, y: F.u.y })) }; },
+    setLead(id) { if (stage) stage.lead = id; },
+    focusLead() { const L = leader(); if (L) focusOn([L]); }, act(id, anim, o) { const F = units[id]; if (!F || F.pending) return Promise.resolve(); return Fig.play(F.rig, anim, Object.assign({ waitEnd: true }, o || {})); },
     hasUnit: id => !!(units[id] && !units[id].pending),
-    unmount() { stage = null; Object.values(bubbles).forEach(b => { clearInterval(b.iv); clearTimeout(b.t); b.el.remove(); }); bubbles = {}; rainPts = null; on = false; cancelAnimationFrame(raf); if (R) { R.dispose(); R.forceContextLoss && R.forceContextLoss(); } cv && cv.remove(); over && over.remove(); units = {}; scene = null; R = null; },
+    unmount() { stage = null; for (const id in spots) spots[id].el.remove(); spots = {}; spotGroup = null; Object.values(bubbles).forEach(b => { clearInterval(b.iv); clearTimeout(b.t); b.el.remove(); }); bubbles = {}; rainPts = null; on = false; cancelAnimationFrame(raf); if (R) { R.dispose(); R.forceContextLoss && R.forceContextLoss(); } cv && cv.remove(); over && over.remove(); units = {}; scene = null; R = null; },
     async sync(C_, st_) { C = C_; ST = st_ || ST; if (on) await syncUnits(); },
     highlights, cellAt, walk, attack, react, blast, pop, banner, setTurn, projectile,
     elementOf: (dtype, spell) => ELEM[SPELL_EL[spell] || dtype] || '#c89aff',
