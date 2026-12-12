@@ -8,6 +8,15 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-12 08:40', kind: 'update', title: 'Start from nothing: an old banger, jobs, a car dealer and time trials', notes: [
+    'You start with the Dobbin 1.1, a rusty old hatchback with bald tyres and about fifty horsepower. Everything else has to be earned.',
+    'Jobs: coloured beacons round the map. Stop in one to pick up, follow the arrow, stop at the drop-off. Parcels to start; fragile loads, passengers (some in a hurry, some nervous, some want thrills) and rush jobs unlock as you go.',
+    'Motor Mart at the north end of the car park sells the Mudlark, the Bruiser, the Kestrel and the Razorline. Upgrades are cheaper on cheap cars.',
+    'Five time trials (ring road, town, rally park, hill climb, jump strip) with bronze, silver and gold medals. Each medal pays once.',
+    'A mini map, and the job card shows the clock, the pay and how your cargo or passenger is doing. J (or the 📋 button, or ↑ on a pad) lists every job and trial.',
+    'Bikes brake much better: the back wheel no longer locks and swings round, and the bike stays straight under hard braking.',
+    'Stunts now pay pocket money; repairs and tows cost a little. If you had already upgraded a car or bike, you keep it.',
+  ] },
   { game: 'loopwright', when: '2026-12-11 19:14', kind: 'fix', title: 'Easier moving on phones and tablets, and no more vanishing guests', notes: [
     'Phones and tablets now move like a map: drag one finger to move about, pinch to zoom, twist two fingers to turn, and slide two fingers up or down to tilt.',
     'The camera buttons have blue arrows to move forwards, backwards, left and right. On a phone held upright they sit above the ride card.',
