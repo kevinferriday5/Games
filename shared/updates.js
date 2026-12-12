@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-12 10:30', kind: 'update', title: 'Traffic, your own base and a proper workshop', notes: [
+    'Traffic: cars and vans now drive round town on the left, queue, give way at junctions and the roundabout, toot at you if you park in the road and then go round you. Hit one and it spins off with a dent. Light, normal, busy or off in the menu.',
+    'Your base: the garage in the yard is yours now, and it starts as a junk-filled lock-up. On the garage’s new 🏠 Base tab you can clear it out, then add parking bays (your other cars and bikes park out front; pull up next to one to swap), a tool wall, a paint booth, a lift (half-price repairs), a dyno cell, a trophy cabinet and floodlights.',
+    'Paint booth: pick body and stripe colours, liveries (stripes, two-tone, side flash, race number, chequers) and wheel colours, for cars and bikes.',
+    'Dyno: real power and torque curves from a run on the rollers, with your last runs overlaid, and a test sheet (0–60, 0–100, quarter mile, top speed, braking, slow and fast corner grip) that shows what each change really did.',
+    'New upgrades: an aero kit (splitter, rear wing, big wing) that adds grip in fast corners, a limited-slip diff and a light flywheel. With the tool wall you can also tune gear spacing, first gear, tyre pressures, wing angle and aero balance, and save 3 setups per vehicle.',
+  ] },
   { game: 'drivingworld', when: '2026-12-12 08:40', kind: 'update', title: 'Start from nothing: an old banger, jobs, a car dealer and time trials', notes: [
     'You start with the Dobbin 1.1, a rusty old hatchback with bald tyres and about fifty horsepower. Everything else has to be earned.',
     'Jobs: coloured beacons round the map. Stop in one to pick up, follow the arrow, stop at the drop-off. Parcels to start; fragile loads, passengers (some in a hurry, some nervous, some want thrills) and rush jobs unlock as you go.',
