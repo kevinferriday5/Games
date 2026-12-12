@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-12 13:30', kind: 'update', title: 'A pedal bike that’s always yours, and people to give lifts to', notes: [
+    'The Rattler 7 push bike: free, always yours, and you can hop on it anywhere with B (D-pad down on a controller, or from the pause menu). Seven gears, a bell on the horn button, a chain that clicks, and legs you can train up with the Fitness upgrade.',
+    'People now walk the pavements in town. They stop for a chat, jump out of the way if you mount the kerb, and shout at you if you nearly hit them.',
+    'Lifts: people wave from the kerb with a “🖐 LIFT?” sign. Pull up next to them in a car and they climb in, chat on the way, and pay when you drop them off, with a star rating. Some are in a hurry, some are nervous, some just want a party. They give up and walk off if nobody comes.',
+    'Waiting fares show on the mini map and in the jobs board, with a Show me button.',
+  ] },
   { game: 'drivingworld', when: '2026-12-12 10:30', kind: 'update', title: 'Traffic, your own base and a proper workshop', notes: [
     'Traffic: cars and vans now drive round town on the left, queue, give way at junctions and the roundabout, toot at you if you park in the road and then go round you. Hit one and it spins off with a dent. Light, normal, busy or off in the menu.',
     'Your base: the garage in the yard is yours now, and it starts as a junk-filled lock-up. On the garage’s new 🏠 Base tab you can clear it out, then add parking bays (your other cars and bikes park out front; pull up next to one to swap), a tool wall, a paint booth, a lift (half-price repairs), a dyno cell, a trophy cabinet and floodlights.',
