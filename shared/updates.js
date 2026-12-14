@@ -8,6 +8,15 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-14 23:20', kind: 'update', title: 'Share one park with a friend, 12 new track pieces, one road in', notes: [
+    'Share one park: in 🌐 Online, tap 🤝 Share one park on a friend. When they say yes your two parks join into one big one, with up to 2 coasters each. You keep your own money and upgrades, and can ride each other\'s coasters.',
+    '12 new track pieces: S-bends, U-turns, bunny hops, climbing and diving turns, a steep drop, a barrel roll and a giant loop.',
+    'Guests now come in on one road, stop at the fork to pick the coaster they like best, then take that coaster\'s own path. The paths go round your track.',
+    'Longer rides are worth more to guests, so you can charge more for them. Some guests go for the longest ride, others for the best value.',
+    'Guests only turn away when a queue is really full.',
+    'Fixed: a booster straight after a corner no longer makes the corner too fast. It waits for the back of the train to come out of the bend, then pushes harder.',
+    'When the test train can\'t make it, the warning now points at the piece it couldn\'t get over.',
+  ] },
   { game: 'rampartriot', when: '2026-12-14 21:35', kind: 'fix', title: 'Tells you when there\'s a new version',
     notes: ['Phones could keep showing an old copy of the game after an update. Now the game checks, and a ✨ button and an Update now note appear when a new version is ready. Your progress is kept'] },
   { game: 'rampartriot', when: '2026-12-14 20:45', kind: 'update', title: 'Zoom, a captain who shoots by himself, and pikemen',

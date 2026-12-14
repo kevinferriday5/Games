@@ -400,6 +400,19 @@ const PIECES = {
   megaDrop: { n: 'Mega drop',     f: 4, du: -10, path: 'hill', cost: 2200, lvl: 4, fam: 'drop' },
   loop:     { n: 'Loop',          f: 2, path: 'loop', R: 5.5, inv: 1, cost: 5000, lvl: 5, fam: 'loop' },
   cork:     { n: 'Corkscrew',     f: 4, path: 'cork', r: 2.0, inv: 1, cost: 8000, lvl: 7, fam: 'cork' },
+  // more shapes (Dec 2026)
+  sbendL:   { n: 'S-bend left',   f: 2, l: 1,  path: 'sbend', bank: 0.55, cost: 300, lvl: 2, fam: 'turn' },
+  sbendR:   { n: 'S-bend right',  f: 2, l: -1, path: 'sbend', bank: 0.55, cost: 300, lvl: 2, fam: 'turn' },
+  uturnL:   { n: 'U-turn left',   f: 0, span: 2.5, l: 2,  dh: 2,  path: 'uturn', bank: 1.0, cost: 700, lvl: 3, fam: 'wide' },
+  uturnR:   { n: 'U-turn right',  f: 0, span: 2.5, l: -2, dh: -2, path: 'uturn', bank: 1.0, cost: 700, lvl: 3, fam: 'wide' },
+  bunny:    { n: 'Bunny hops',    f: 4, path: 'hump', hh: 1.0, nb: 2, cost: 600, lvl: 3, fam: 'hump' },
+  climbL:   { n: 'Climbing left', f: 2, l: 2,  dh: 1,  du: 2,  path: 'arc', r: 2, bank: 0.9, cost: 700, lvl: 4, fam: 'wide' },
+  climbR:   { n: 'Climbing right', f: 2, l: -2, dh: -1, du: 2,  path: 'arc', r: 2, bank: 0.9, cost: 700, lvl: 4, fam: 'wide' },
+  diveL:    { n: 'Diving left',   f: 2, l: 2,  dh: 1,  du: -2, path: 'arc', r: 2, bank: 0.95, cost: 700, lvl: 4, fam: 'wide' },
+  diveR:    { n: 'Diving right',  f: 2, l: -2, dh: -1, du: -2, path: 'arc', r: 2, bank: 0.95, cost: 700, lvl: 4, fam: 'wide' },
+  cliff:    { n: 'Steep drop',    f: 3, du: -8, path: 'hill', cost: 1500, lvl: 5, fam: 'drop' },
+  roll:     { n: 'Barrel roll',   f: 3, path: 'cork', r: 0.4, inv: 1, cost: 6000, lvl: 6, fam: 'cork' },
+  bigLoop:  { n: 'Giant loop',    f: 3, path: 'loop', R: 8, inv: 1, cost: 12000, lvl: 8, fam: 'loop' },
 };
 // pieces from the first version (Dec 2026). Old saves are moved onto these on load (migrateTrack), so their coasters
 // still join up; they aren't in the build bar any more
@@ -407,7 +420,7 @@ const LEGACY = {
   lift: { f: 2, du: 5 }, drop: { f: 3, du: -5 }, hump: { f: 3, hh: 2 }, megaLift: { f: 3, du: 10 }, megaDrop: { f: 4, du: -10 }, loop: { f: 3, R: 7 },
 };
 for (const k in LEGACY) PIECES[k + '_v1'] = Object.assign({}, PIECES[k], LEGACY[k], { legacy: k });
-const BUILD_ORDER = ['straight', 'turnL', 'turnR', 'up', 'down', 'lift', 'drop', 'wideL', 'wideR', 'hump', 'brakes', 'booster', 'megaLift', 'megaDrop', 'loop', 'cork'];
+const BUILD_ORDER = ['straight', 'turnL', 'turnR', 'up', 'down', 'lift', 'drop', 'wideL', 'wideR', 'sbendL', 'sbendR', 'hump', 'brakes', 'booster', 'uturnL', 'uturnR', 'bunny', 'megaLift', 'megaDrop', 'climbL', 'climbR', 'diveL', 'diveR', 'loop', 'cliff', 'roll', 'cork', 'bigLoop'];
 const FAMS = {
   straight: { n: 'Straight', em: '➖', lvl: 1 }, turn: { n: 'Turn', em: '↪️', lvl: 1 }, slope: { n: 'Slope', em: '📐', lvl: 1 },
   lift: { n: 'Lift Hill', em: '⛓️', lvl: 1 }, drop: { n: 'Drop', em: '⬇️', lvl: 1 }, wide: { n: 'Banked Turn', em: '🌀', lvl: 2 },
@@ -507,17 +520,22 @@ function localFn(P) {
   switch (P.path) {
     case 'arc': {
       // a cubic curve rather than a circle: it eases into the turn, so the bank can catch up
-      const R = P.r * T, s = Math.sign(P.l), k = 0.7 * R;
+      const R = P.r * T, s = Math.sign(P.l), k = 0.7 * R, D = (P.du || 0) * H;
       return t => {
         const u = 1 - t, b1 = 3 * u * u * t, b2 = 3 * u * t * t, b3 = t * t * t;
-        return [b1 * k + b2 * R + b3 * R, 0, s * (b2 * (R - k) + b3 * R), -s * P.bank * Math.sin(Math.PI * t)];
+        return [b1 * k + b2 * R + b3 * R, D ? D * sm5(t) : 0, s * (b2 * (R - k) + b3 * R), -s * P.bank * Math.sin(Math.PI * t)];
       };
     }
     case 'hill': { // drops are steep at the top and pull out gently; climbs the other way round
       const D = P.du * H, sh = P.du < 0 ? (t => Math.pow(t, 0.72)) : (t => 1 - Math.pow(1 - t, 0.72));
       return t => [L * t, D * sm5(sh(t)), 0, 0];
     }
-    case 'hump': { const Hh = P.hh * H; return t => [L * t, Hh * (1 - Math.cos(TAU * t)) / 2, 0, 0]; }
+    case 'hump': { const Hh = P.hh * H, nb = P.nb || 1; return t => [L * t, Hh * (1 - Math.cos(TAU * nb * t)) / 2, 0, 0]; }
+    case 'sbend': { const W = P.l * T, s = Math.sign(P.l); return t => [L * t, 0, W * sm5(t), -s * P.bank * Math.sin(TAU * t)]; }
+    case 'uturn': { // half a circle, out and back: ends facing the other way, |l| tiles to the side
+      const W = P.l * T, s = Math.sign(P.l), k = Math.abs(W) * 2 / 3;
+      return t => { const u = 1 - t; return [3 * u * t * k, 0, W * t * t * (3 - 2 * t), -s * P.bank * Math.sin(Math.PI * t)]; };
+    }
     case 'loop': {
       const R = P.R, w = 3;
       return t => { const th = TAU * (t - 0.5 * Math.sin(TAU * t) / TAU); return [R * Math.sin(th) + L * t, R * (1 - Math.cos(th)), -w * (1 - Math.cos(th)) / 2, 0]; };
@@ -540,7 +558,7 @@ function nextState(st, k) {
 const _Y = V3(0, 1, 0);
 function samplePiece(k, st) {
   const P = PIECES[k], fn = localFn(P), mode = pieceMode(P);
-  const N = mode !== 'auto' ? 200 : Math.round(20 * P.f * (P.path === 'arc' ? 1.6 : 1)) + (P.path === 'hump' ? 24 : 0);
+  const N = mode !== 'auto' ? 200 : Math.round(20 * (P.f || P.span) * (P.path === 'arc' || P.path === 'uturn' ? 1.6 : 1)) + (P.path === 'hump' ? 24 * (P.nb || 1) : 0);
   const th = st.h * Math.PI / 2, dx = Math.cos(th), dz = -Math.sin(th), lx = -Math.sin(th), lz = -Math.cos(th);
   const ox = st.gx * T, oy = st.lv * H, oz = st.gz * T;
   const pos = [], roll = [];
@@ -710,7 +728,7 @@ function makePath(tb, open = false) {
     piece[m] = pi;
     const pk = PIECES[tb.pcs[pi].k];
     // flat pieces have drive tyres that keep a slow train creeping along, so only hills can stall it
-    const drive = (pk.path === 'line' || pk.path === 'arc') && !pk.brake && !pk.boost && !pk.station;
+    const drive = (pk.path === 'line' || (pk.path === 'arc' && !pk.du) || pk.path === 'sbend' || pk.path === 'uturn') && !pk.brake && !pk.boost && !pk.station;
     flags[m] = (pk.chain ? 1 : 0) | (pk.boost ? 2 : 0) | (pk.brake ? 4 : 0) | (pk.station ? 8 : 0) | (drive ? 16 : 0);
   }
   // curvature of the rails, smoothed over about a metre
@@ -734,15 +752,18 @@ function probeTrack(tb, tp) {
   const pc = tb.pcs.map(() => ({ pos: 1, neg: 1, lat: 0, v: 0, sev: 0, why: '' }));
   const tr = new Train(); tr.state = 'run'; tr.s = path.stationLen - 0.6;
   const dt = 1 / 120, end = tb.closed ? L + path.stationLen - 0.6 : L - 0.3;
-  let t = 0, slow = 0, stall = -1, endV = 0, vmax = 0;
+  let t = 0, slow = 0, stall = -1, endV = 0, vmax = 0, far = tr.s;
+  const stopAt = () => path.piece[pIdx(path, Math.min(L - 0.1, far + 1.5))];   // the piece it couldn't get over
   while (t < 240) {
     const r = stepTrain(tr, path, tp, dt); t += dt;
     if (r === 1) { endV = 0; break; }
-    if (r === -1 || (tr.v < 0 && tr.s < path.stationLen)) { stall = path.piece[pIdx(path, Math.max(0, tr.s + 1))]; break; }
+    if (r === -1 || (tr.v < 0 && tr.s < path.stationLen)) { stall = stopAt(); break; }
     if (tr.s >= end) { endV = tr.v; break; }
     const v = Math.abs(tr.v); vmax = Math.max(vmax, v);
     // a train that stops on a hill (it would roll back next) has stalled there
-    if (v < 0.4 && !(path.flags[pIdx(path, tr.s)] & 25)) { if ((slow += dt) > 1.2) { stall = path.piece[pIdx(path, tr.s)]; break; } } else slow = 0;
+    if (v < 0.4 && !(path.flags[pIdx(path, tr.s)] & 25)) { if ((slow += dt) > 1.2) { stall = stopAt(); break; } } else slow = 0;
+    if (tr.v < -0.5 && tr.s < far - 3) { stall = stopAt(); break; }   // rolling back
+    far = Math.max(far, tr.s);
     if (tr.s < path.stationLen) continue;
     for (const k of [0, tp.cars - 1]) {
       const s = tr.s - k * tp.gap; if (s < 0 || s > L) continue;
@@ -750,7 +771,7 @@ function probeTrack(tb, tp) {
       q.pos = Math.max(q.pos, g[0]); q.neg = Math.min(q.neg, g[0]); q.lat = Math.max(q.lat, Math.abs(g[1])); q.v = Math.max(q.v, v);
     }
   }
-  if (t >= 240 && stall < 0) stall = path.piece[pIdx(path, tr.s)];
+  if (t >= 240 && stall < 0) stall = stopAt();
   let worst = 0;
   pc.forEach((q, i) => {
     const s = (val, lim, low) => low ? (val < lim[1] ? 2 : val < lim[0] ? 1 : 0) : (val > lim[1] ? 2 : val > lim[0] ? 1 : 0);
@@ -805,7 +826,14 @@ function stepTrain(tr, path, tp, dt) {
   const rel = tr.s - tr.lapBase;
   if (rel >= 0 && rel < path.stationLen + (n - 1) * tp.gap && v < 3) a = Math.max(a, 0) + 4;
   if ((ff & 16) && v < 2.5 && v > -0.5) a = Math.max(a, 0) + 3;
-  if (boost && v < tp.boostV) a += 11;
+  if (boost && v < tp.boostV) {
+    // a booster waits for the back of the train to come out of a bend or over a crest before it fires (so it doesn't
+    // fling the last car round the corner behind it), then pushes harder to make up what it held back
+    const kb = pIdx(path, tr.s - (n - 1) * tp.gap), bend = Math.hypot(path.kx[kb], path.ky[kb], path.kz[kb]) > 0.02 && !(path.flags[kb] & 2);
+    if (bend && v > 9) tr.bdebt = (tr.bdebt || 0) + 11 * v * dt;
+    else if (tr.bdebt > 0) { a += 33; tr.bdebt -= 22 * Math.max(v, 1) * dt; }
+    else a += 11;
+  } else if (!boost) tr.bdebt = 0;
   if ((ff & 4) && v > tp.brakeV) a -= 14;
   const arr = tr.s - (tr.lapBase + path.L);
   if (arr >= -1) { if (v > 2.5) a = -18; else if (v < 1.2) a = 3; else a = 0; }
@@ -1092,27 +1120,15 @@ function buildPlot(landL) {
       const u = -E + (i + 0.5) * (E * 2 / n);
       let x, z; if (side === 0) { x = u; z = -E; } else if (side === 1) { x = u; z = E; } else if (side === 2) { x = -E; z = u; } else { x = E; z = u; }
       if (side === 1 && x > -2 && x < 30) continue;
+      if (side === 2 && R.shareE && Math.abs(z) < R.shareE) continue;   // open to a park mate's half
       segs.push([x, z, side < 2]);
     }
   }
   const hedges = new THREE.InstancedMesh(hg, hedgeM, segs.length);
   segs.forEach(([x, z, alongX], i) => { hedges.setMatrixAt(i, new THREE.Matrix4().compose(V3(x, 0.7, z), new THREE.Quaternion(), V3(alongX ? E * 2 / Math.ceil(E * 2 / 4) + 0.05 : 1.6, 1.4 + Math.sin(i * 1.7) * 0.12, alongX ? 1.6 : E * 2 / Math.ceil(E * 2 / 4) + 0.05))); });
   hedges.castShadow = true; hedges.receiveShadow = true; R.plot.add(hedges);
-  // paths: gate -> queue, platform exit -> gate
-  const pave = R.tex.pave.clone(); pave.needsUpdate = true;
-  const pathM = toon(0xffffff, { map: pave });
-  const strip = (x0, z0, x1, z1, wd) => {
-    const len = Math.hypot(x1 - x0, z1 - z0), m = new THREE.Mesh(new THREE.PlaneGeometry(wd, len), pathM.clone());
-    m.material.map = pave.clone(); m.material.map.needsUpdate = true; m.material.map.repeat.set(wd / 4, len / 4);
-    m.rotation.set(-Math.PI / 2, 0, Math.atan2(x1 - x0, z1 - z0) + Math.PI);
-    m.position.set((x0 + x1) / 2, 0.06, (z0 + z1) / 2); m.receiveShadow = true; R.plot.add(m);
-  };
-  strip(3, 12.8, 3, E + 30, 3.6);
-  strip(26.5, 3.5, 26.5, E + 30, 3.6);
-  strip(22, 3.4, 28.3, 3.4, 3.4);
-  strip(3, E + 6, 26.5, E + 6, 3.6);
-  if (S && S.co2) {   // the fork: a little plaza with a signpost, then paths to coaster 2's station round the west of coaster 1
-    strip(-1.5, 18.5, 9, 18.5, 5.6);
+  // paths are drawn by drawPaths(): they go round the coasters, so they're worked out again when a track changes
+  if (S && S.co2) {   // the fork: a signpost where everyone picks a ride
     const sg = new THREE.Group(), wood = toon(0x8a5a2b);
     for (const x of [6.4, 11.6]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 4.4, 8), wood); p.position.set(x, 2.2, 0); p.castShadow = true; sg.add(p); }
     R.psCv = document.createElement('canvas'); R.psCv.width = 512; R.psCv.height = 256;
@@ -1120,10 +1136,8 @@ function buildPlot(landL) {
     for (const back of [0, 1]) { const b = new THREE.Mesh(new THREE.PlaneGeometry(6, 3), new THREE.MeshBasicMaterial({ map: R.psTex })); b.position.set(9, 3.3, back ? -0.03 : 0.03); if (back) b.rotation.y = Math.PI; sg.add(b); }
     const board = new THREE.Mesh(new THREE.BoxGeometry(6.3, 3.3, 0.05), wood); board.position.set(9, 3.3, 0); sg.add(board);
     sg.position.set(0, 0, 21.3); R.plot.add(sg); R.psDrawn = '';
-    const dz = S.co2gz * T;
-    strip(3, 16, -7, 16, 3.2); strip(-7, 16, -7, dz + 13.2, 3.2); strip(-7, dz + 13.2, 3, dz + 13.2, 3.2);
-    strip(26.5, dz + 3.5, 26.5, 3.4, 3.6); strip(22, dz + 3.4, 28.3, dz + 3.4, 3.4);
   }
+  PATHS.dirty = true;
   // gate arch
   const gate = new THREE.Group(), gm = toon(0xff4fb0), gm2 = toon(0xffd34d);
   for (const x of [-1.2, 30.4]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.6, 7, 10), gm); p.position.set(x, 3.5, E + 1); p.castShadow = true; gate.add(p); const b = new THREE.Mesh(new THREE.SphereGeometry(0.9, 12, 8), gm2); b.position.set(x, 7.4, E + 1); gate.add(b); }
@@ -1161,6 +1175,56 @@ function stall(x, z, col) {
   const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 2.6, 1.4, 4, 1), toon(0xffffff, { map: st })); roof.position.y = 3; roof.rotation.y = Math.PI / 4; roof.castShadow = true; g.add(roof);
   const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.25, 0.6), toon(0xfff4e6)); counter.position.set(0, 1.2, 1.4); g.add(counter);
   g.position.set(x, 0, z); return g;
+}
+
+// ---- park paths: one paved mesh for every route (UVs from world x/z, so overlaps and corners join up seamlessly)
+function drawPaths(P, E) {
+  if (!R.pathG) { R.pathG = new THREE.Group(); R.scene.add(R.pathG); }
+  R.pathG.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map && o.material.map !== R.tex.pave) o.material.map.dispose(); o.material.dispose(); } });
+  R.pathG.clear();
+  const pos = [], uv = [], idx = [];
+  const vert = (x, z) => { pos.push(x, 0.06, z); uv.push(x / 4, -z / 4); return pos.length / 3 - 1; };
+  const disc = (x, z, r) => { const c = vert(x, z), n = 18; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; vert(x + Math.cos(a) * r, z + Math.sin(a) * r); } for (let i = 0; i < n; i++) idx.push(c, c + 1 + (i + 1) % n, c + 1 + i); };
+  const seg = (x0, z0, x1, z1, wd) => {
+    const l = Math.hypot(x1 - x0, z1 - z0); if (l < 0.01) return;
+    const nx = -(z1 - z0) / l * wd / 2, nz = (x1 - x0) / l * wd / 2;
+    const a = vert(x0 + nx, z0 + nz), b = vert(x0 - nx, z0 - nz), c = vert(x1 + nx, z1 + nz), d = vert(x1 - nx, z1 - nz);
+    idx.push(a, c, b, b, c, d);
+  };
+  const line = (pts, wd) => { for (let i = 0; i + 1 < pts.length; i++) seg(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], wd); for (const p of pts) disc(p[0], p[1], wd / 2); };
+  // outside the gate: the road in, the road out and the bit joining them
+  line([[3, E - 2], [3, E + 30]], 3.6); line([[26.5, E - 2], [26.5, E + 30]], 3.6); line([[3, E + 6], [26.5, E + 6]], 3.6);
+  line(P.road, 3.6);
+  if (R.shareE) { const zf = Math.min(E, R.shareE) - 5; line([[3, zf], [-E - 1, zf]], 3.4); }   // the way through to a park mate's half
+  P.br.forEach(r => r && line(r, 3));
+  P.ex.forEach(r => r && line(r, 3.2));
+  for (const c of coOn()) line([[22, c.dz + 3.4], [28.3, c.dz + 3.4]], 3.4);   // off the platform
+  if (S.co2) disc(PLAZA[0] + 1, PLAZA[1] + 1, 5.2);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, toon(0xffffff, { map: R.tex.pave })); m.receiveShadow = true; R.pathG.add(m);
+  // with two coasters, a numbered post where each path leaves the fork
+  if (S.co2) P.br.forEach((r, i) => {
+    if (!r || r.length < 2) return;
+    let a = r[0], b = r[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, along = Math.min(l, 5.5);
+    const x = a[0] + dx * along - dz * 2.4, z = a[1] + dz * along + dx * 2.4;   // on the right-hand side of the path
+    R.pathG.add(branchPost(i, x, z, Math.atan2(-dx, -dz)));
+  });
+}
+function branchPost(i, x, z, yaw) {
+  const g = new THREE.Group(), wood = toon(0x8a5a2b);
+  const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 2.6, 8), wood); p.position.y = 1.3; p.castShadow = true; g.add(p);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
+  const col = (S.co[i] && S.co[i].look && S.co[i].look.car) || '#e8413c';
+  c.fillStyle = '#fff6e0'; c.beginPath(); c.arc(64, 64, 62, 0, 7); c.fill();
+  c.fillStyle = col; c.beginPath(); c.arc(64, 64, 52, 0, 7); c.fill();
+  c.fillStyle = '#fff'; c.font = '800 70px Fredoka, system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(i + 1), 64, 70);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  for (const back of [0, 1]) { const b = new THREE.Mesh(new THREE.CircleGeometry(0.75, 24), new THREE.MeshBasicMaterial({ map: tex })); b.position.set(0, 2.7, back ? -0.03 : 0.03); if (back) b.rotation.y = Math.PI; g.add(b); }
+  g.position.set(x, 0, z); g.rotation.y = yaw; return g;
 }
 
 // ---- station, queue, ticket booth (fixed: the station never moves)
@@ -1821,7 +1885,10 @@ function guestRate() {
   if (!GM.rate) return 0;
   return 14 * (1 + 0.3 * upl('market')) * (1 + 0.2 * rpl('guests')) * (S.pass.vip ? 1.25 : 1) * (boostOn('rush') ? 2 : 1) * (0.5 + GM.rate.E * 0.13);
 }
-function rideValue() { return GM.rate ? Math.max(1, Math.round(Math.pow(GM.rate.E, 1.6) * 10 * car().value * (1 + 0.1 * upl('appeal')))) : 0; }
+// a longer ride is better value: 25 s is par, a 75 s ride is worth half as much again, a very short one a bit less
+const rideSecs = () => GM.test && GM.test.ok ? GM.test.time : 0;
+const lenFactor = () => clamp(0.75 + rideSecs() / 100, 0.85, 1.5);
+function rideValue() { return GM.rate ? Math.max(1, Math.round(Math.pow(GM.rate.E, 1.6) * 10 * car().value * (1 + 0.1 * upl('appeal')) * lenFactor())) : 0; }
 const tolerance = () => 7 + car().comfort;
 function willingParts(price) {
   const r = GM.rate; if (!r) return [0, 0, 0];
@@ -1853,7 +1920,7 @@ function rebuild() {
   CO[CUR].vox = [...buildOcc(GM.tb, false).keys()];
   GM.occ = buildOcc(GM.tb);
   refreshTrackLook();
-  GM.path = null; GM.test = null; GM.rate = null;
+  GM.path = null; GM.test = null; GM.rate = null; PATHS.dirty = true;
   if (GM.tb.closed) { GM.path = makePath(GM.tb); retest(); }
   if (S.open && !(GM.test && GM.test.ok)) S.open = false;
   resetTrain();
@@ -1867,7 +1934,7 @@ function retest() { if (!GM.path) return; GM.test = testLap(GM.path, trainP()); 
 function rerate() {
   if (!GM.test || !GM.test.ok) { GM.rate = null; return; }
   const inv = S.track.reduce((a, e) => a + (PIECES[e.k].inv || 0), 0);
-  const turns = S.track.filter(e => PIECES[e.k].path === 'arc').length;
+  const turns = S.track.filter(e => ['arc', 'sbend', 'uturn'].includes(PIECES[e.k].path)).length;
   const variety = new Set(S.track.map(e => PIECES[e.k].fam)).size;
   GM.rate = rateRide(GM.test, { inv, turns, variety, thrill: perkSum('thrill', true), comfort: perkSum('comfort', true) });
   verSync();
@@ -1934,27 +2001,190 @@ function levelUp() {
 let GUEST_ID = 1;
 function newGuest(state) {
   const W = LAND[landL()].w * T + 4;
-  const g = { id: GUEST_ID++, co: CUR, p: V3(rnd(2, 4), 0.05, rnd(20, W + 6)), yaw: Math.PI / 2, path: [], state, ph: Math.random() * 6, moving: true, vis: true,
-    sc: rnd(0.85, 1.08), fun: 0, shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN), brave: Math.random(), wild: Math.random() < 0.6, spd: rnd(2.4, 3.1) };
+  const g = { id: GUEST_ID++, co: CUR, p: V3(3 + rnd(-0.8, 0.8), 0.05, W + rnd(3, 6)), yaw: Math.PI / 2, path: [], state, ph: Math.random() * 6, moving: true, vis: true,
+    sc: rnd(0.85, 1.08), fun: 0, shirt: pick(SHIRT), pants: pick(PANTS), skin: pick(SKIN), brave: Math.random(), wild: Math.random() < 0.6, spd: rnd(2.4, 3.1), lane: rnd(-0.75, 0.75) };
   g.kg = Math.round(lerp(40, 100, (g.sc - 0.85) / 0.23) + rnd(-7, 10));   // bigger people weigh more
   GM.guests.push(g); return g;
 }
 function dropGuest(g) { const i = GM.guests.indexOf(g); if (i >= 0) GM.guests.splice(i, 1); }
-// ---- one road in: every guest walks up to the signpost at the fork, then picks the coaster that suits them.
-// Thrill seekers want intensity, gentle riders want it calm, bargain hunters watch the price, nobody likes a long queue.
+// ---- park paths: one road in from the gate to the fork, then each coaster's own path to its queue, and an exit path
+// from each platform back to the gate. Worked out on a 2 m grid round the stations, queues, booths and track (low track
+// and supports are in the way, walking under high track is fine), and again whenever a track or the land changes.
 const PLAZA = [3, 18.5];
-function parkGuestArrives() {
-  const W = LAND[landL()].w * T + 4, brave = Math.random(), thrift = Math.random(), opts = [];
+const PATHS = { road: [], br: [], ex: [], dirty: true, n: 0 };
+const BLOCK = 90;
+function pathGrid() {
+  const E = LAND[landL()].w * T + 4, lo = -E + 2.5, hi = E - 2.5;
+  const X0 = 3 - 2 * Math.floor((3 - lo) / 2), Z0 = 1 - 2 * Math.floor((1 - lo) / 2);
+  const nx = Math.floor((hi - X0) / 2) + 1, nz = Math.floor((hi - Z0) / 2) + 1, cost = new Float32Array(nx * nz).fill(1);
+  const G = { E, X0, Z0, nx, nz, cost };
+  const mark = (x, z, r, c) => {
+    const i0 = Math.max(0, Math.ceil((x - r - X0) / 2)), i1 = Math.min(nx - 1, Math.floor((x + r - X0) / 2));
+    const j0 = Math.max(0, Math.ceil((z - r - Z0) / 2)), j1 = Math.min(nz - 1, Math.floor((z + r - Z0) / 2));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * nx + i; if (Math.hypot(X0 + 2 * i - x, Z0 + 2 * j - z) <= r && cost[k] < c) cost[k] = c;
+    }
+  };
+  const rect = (x0, z0, x1, z1) => {
+    for (let j = Math.max(0, Math.ceil((z0 - 0.9 - Z0) / 2)); j < nz && Z0 + 2 * j <= z1 + 0.9; j++)
+      for (let i = Math.max(0, Math.ceil((x0 - 0.9 - X0) / 2)); i < nx && X0 + 2 * i <= x1 + 0.9; i++) cost[j * nx + i] = BLOCK;
+  };
+  for (const o of coOn()) {
+    const dz = o.dz;
+    rect(-1.5, dz - 3, 25.5, dz + 5);          // station
+    rect(3.6, dz + 4.6, 21.8, dz + 12.3);      // queue rails
+    rect(5.2, dz + 12.6, 8.2, dz + 16.2);      // ticket booth
+    if (!o.tb) continue;
+    for (const ps of o.tb.pcs) {
+      if (PIECES[ps.k].station) continue;
+      let nextSup = 2;
+      for (let i = 0; i < ps.pos.length; i++) {
+        const p = ps.pos[i], u = ps.up[i], s = ps.cum[i];
+        if (p.y < 2.9) mark(p.x, p.z, 2.3, BLOCK);         // low track: no walking under that
+        else if (p.y < 4) mark(p.x, p.z, 1.7, 5);          // ducking under: only if there's no other way
+        if (s >= nextSup && u.y > 0.55 && p.y > 1.6) { nextSup = s + 5.5; mark(p.x - u.x * 0.6, p.z - u.z * 0.6, 1.5, BLOCK); }   // a support
+      }
+    }
+  }
+  for (const [x, z] of [[-4, E - 8], [9.5, E - 16]]) mark(x, z, 2.6, BLOCK);   // food stalls
+  if (S.co2) rect(6, 20.8, 12, 21.8);                                         // the fork signpost
+  // keep a little room from anything solid
+  const near = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    if (cost[j * nx + i] >= BLOCK) continue;
+    for (let b = -1; b <= 1 && !near[j * nx + i]; b++) for (let a = -1; a <= 1; a++) {
+      const ii = i + a, jj = j + b; if (ii >= 0 && jj >= 0 && ii < nx && jj < nz && cost[jj * nx + ii] >= BLOCK) { near[j * nx + i] = 1; break; }
+    }
+  }
+  for (let k = 0; k < near.length; k++) if (near[k]) cost[k] += 1.5;
+  return G;
+}
+const DIR8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+// cheapest path from a to b over the grid (A*, 8 directions, turns cost a little so paths stay tidy), as corner points
+// b is a point, or a Uint8Array of goal cells (then it stops at the first one it reaches: joining a path that's there)
+function routeOn(G, a, b, extra) {
+  const { nx, nz, X0, Z0, cost } = G, many = !Array.isArray(b);
+  const ci = x => clamp(Math.round((x - X0) / 2), 0, nx - 1), cj = z => clamp(Math.round((z - Z0) / 2), 0, nz - 1);
+  const sk = cj(a[1]) * nx + ci(a[0]), gk = many ? -1 : cj(b[1]) * nx + ci(b[0]), gi = gk % nx, gj = (gk / nx) | 0;
+  const cst = k => (k === sk || k === gk ? 1 : cost[k]) * (extra ? extra[k] : 1);
+  const N = nx * nz * 8, dist = new Float32Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1);
+  const hp = [], hv = [];   // binary heap: priority, state
+  const push = (p, v) => { let i = hp.length; hp.push(p); hv.push(v); while (i) { const q = (i - 1) >> 1; if (hp[q] <= p) break; hp[i] = hp[q]; hv[i] = hv[q]; i = q; } hp[i] = p; hv[i] = v; };
+  const pop = () => { const v = hv[0], lp = hp.pop(), lv = hv.pop(); if (hp.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= hp.length) break; if (c + 1 < hp.length && hp[c + 1] < hp[c]) c++; if (hp[c] >= lp) break; hp[i] = hp[c]; hv[i] = hv[c]; i = c; } hp[i] = lp; hv[i] = lv; } return v; };
+  const hz = many ? () => 0 : k => Math.hypot(k % nx - gi, ((k / nx) | 0) - gj);
+  for (let d = 0; d < 8; d++) { dist[sk * 8 + d] = 0; push(hz(sk), sk * 8 + d); }
+  let end = -1;
+  while (hp.length) {
+    const st = pop(), k = st >> 3, d = st & 7, i = k % nx, j = (k / nx) | 0, d0 = dist[st];
+    if (many ? b[k] && k !== sk : k === gk) { end = st; break; }
+    for (let nd = 0; nd < 8; nd++) {
+      let turn = Math.abs(nd - d); turn = Math.min(turn, 8 - turn); if (turn > 2) continue;
+      const [dx, dy] = DIR8[nd], ii = i + dx, jj = j + dy;
+      if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue;
+      if (dx && dy && (cost[j * nx + ii] >= BLOCK || cost[jj * nx + i] >= BLOCK)) continue;   // no cutting corners
+      const nk = jj * nx + ii, ns = nk * 8 + nd;
+      const nd2 = d0 + (dx && dy ? 1.414 : 1) * (cst(k) + cst(nk)) / 2 + turn * 0.6;
+      if (nd2 < dist[ns]) { dist[ns] = nd2; prev[ns] = st; push(nd2 + hz(nk), ns); }
+    }
+  }
+  if (end < 0) return many ? null : [[a[0], a[1]], [b[0], b[1]]];
+  const cells = []; for (let s = end; s >= 0; s = prev[s]) cells.push(s);
+  cells.reverse();
+  const pts = [[a[0], a[1]]], cx = s => X0 + 2 * ((s >> 3) % nx), cz = s => Z0 + 2 * (((s >> 3) / nx) | 0);
+  for (let q = 1; q + 1 < cells.length; q++) if ((cells[q] & 7) !== (cells[q + 1] & 7)) pts.push([cx(cells[q]), cz(cells[q])]);
+  if (many) b = [cx(end), cz(end)];
+  pts.push([b[0], b[1]]);
+  // tidy: drop a corner that sits right next to the end points
+  return pts.filter((p, q) => q === 0 || q === pts.length - 1 || (Math.hypot(p[0] - a[0], p[1] - a[1]) > 1.2 && Math.hypot(p[0] - b[0], p[1] - b[1]) > 1.2));
+}
+function planPaths() {
+  const G = pathGrid(), E = G.E;
+  PATHS.road = routeOn(G, [3, E - 2], PLAZA);
+  PATHS.br = []; PATHS.ex = [];
+  const extra = new Float32Array(G.cost.length).fill(1), own = r => {   // each coaster gets a path of its own from the fork
+    for (let q = 0; q + 1 < r.length; q++) {
+      const n = Math.ceil(Math.hypot(r[q + 1][0] - r[q][0], r[q + 1][1] - r[q][1]) / 1);
+      for (let t = 0; t <= n; t++) {
+        const x = lerp(r[q][0], r[q + 1][0], t / n), z = lerp(r[q][1], r[q + 1][1], t / n);
+        if (Math.hypot(x - PLAZA[0], z - PLAZA[1]) < 2.5) continue;
+        const i = Math.round((x - G.X0) / 2), j = Math.round((z - G.Z0) / 2);
+        if (i >= 0 && j >= 0 && i < G.nx && j < G.nz) extra[j * G.nx + i] = 2.5;
+      }
+    }
+  };
+  own(PATHS.road);
+  for (const c of coOn()) { const r = routeOn(G, PLAZA, [3, c.dz + 13.2], extra); PATHS.br[c.i] = r; own(r); }
+  // exits: straight to the gate's way out, or onto a path that's already there if that's a shorter walk back
+  const net = [{ pts: PATHS.road, out: (q, p) => [p, ...rev(PATHS.road.slice(0, q + 1))] }];
+  for (const c of coOn()) { const r = PATHS.br[c.i]; net.push({ pts: r, out: (q, p) => [p, ...rev(r.slice(0, q + 1)), ...rev(PATHS.road)] }); }
+  for (const c of coOn()) {
+    const a = [26.5, c.dz + 3.4], direct = routeOn(G, a, [26.5, E - 2]);
+    const goal = new Uint8Array(G.cost.length);
+    for (const n of net) rasterise(G, n.pts, k => { goal[k] = 1; });
+    const j = routeOn(G, a, goal);
+    let best = direct;
+    if (j) {
+      const end = j[j.length - 1], hit = nearestOn(net, end);
+      const joined = [...j.slice(0, -1), ...hit.n.out(hit.q, hit.p)];
+      if (polyLen(joined) < polyLen(direct) * 0.8) best = joined;
+    }
+    PATHS.ex[c.i] = best;
+    net.push({ pts: best, out: (q, p) => [p, ...best.slice(q + 1)] });
+  }
+  PATHS.dirty = false; PATHS.n++;
+  drawPaths(PATHS, E);
+}
+const polyLen = r => { let l = 0; for (let q = 0; q + 1 < r.length; q++) l += Math.hypot(r[q + 1][0] - r[q][0], r[q + 1][1] - r[q][1]); return l; };
+function rasterise(G, r, fn) {
+  for (let q = 0; q + 1 < r.length; q++) {
+    const n = Math.ceil(Math.hypot(r[q + 1][0] - r[q][0], r[q + 1][1] - r[q][1]));
+    for (let t = 0; t <= n; t++) {
+      const i = Math.round((lerp(r[q][0], r[q + 1][0], t / Math.max(1, n)) - G.X0) / 2), j = Math.round((lerp(r[q][1], r[q + 1][1], t / Math.max(1, n)) - G.Z0) / 2);
+      if (i >= 0 && j >= 0 && i < G.nx && j < G.nz) fn(j * G.nx + i);
+    }
+  }
+}
+// the closest point to p on any of the paths: which path, which segment, where
+function nearestOn(net, p) {
+  let best = { d: Infinity };
+  for (const n of net) for (let q = 0; q + 1 < n.pts.length; q++) {
+    const a = n.pts[q], b = n.pts[q + 1], vx = b[0] - a[0], vz = b[1] - a[1], L2 = vx * vx + vz * vz || 1;
+    const t = clamp(((p[0] - a[0]) * vx + (p[1] - a[1]) * vz) / L2, 0, 1), x = a[0] + vx * t, z = a[1] + vz * t, d = Math.hypot(p[0] - x, p[1] - z);
+    if (d < best.d) best = { d, n, q, p: [x, z] };
+  }
+  return best;
+}
+const paths = () => { if (PATHS.dirty) planPaths(); return PATHS; };
+// a route for one guest: everyone walks a little to one side or the other, so the paths don't look like ant trails
+const walkPts = (pts, lane) => pts.map(p => [p[0] + lane, p[1] + lane]);
+const rev = r => r.slice().reverse();
+
+// ---- arriving: everyone comes in through the gate and walks the one road up to the signpost at the fork,
+// then picks the coaster that suits them. Thrill seekers want intensity, gentle riders want it calm,
+// bargain hunters watch the price, nobody likes a long queue.
+function parkGuestArrives(along = 0) {
+  const g = newGuest('walk'); g.co = 0; g.thrift = Math.random(); g.long = Math.random();
+  g.path = walkPts(paths().road, g.lane);
+  if (along > 0) {   // already part-way up the road (when the park has just opened)
+    const r = paths().road; let d = polyLen(r) * along, q = 0;
+    for (; q + 2 < r.length; q++) { const l = Math.hypot(r[q + 1][0] - r[q][0], r[q + 1][1] - r[q][1]); if (d <= l) break; d -= l; }
+    const l = Math.hypot(r[q + 1][0] - r[q][0], r[q + 1][1] - r[q][1]) || 1, t = Math.min(1, d / l);
+    g.p.set(lerp(r[q][0], r[q + 1][0], t) + g.lane, 0.05, lerp(r[q][1], r[q + 1][1], t) + g.lane); g.path.splice(0, q + 1);
+  }
+  g.path[g.path.length - 1][2] = S.co2 ? rnd(0.7, 1.6) : 0.15;   // stops at the fork to look at the sign
+}
+function chooseRide(g) {
+  const brave = g.brave, thrift = g.thrift, opts = [];
   for (const c of coOn()) withCo(c.i, () => {
     if (!S.open || !GM.rate) return;
     const wl = willingParts(S.price), tolG = tolerance() + (brave - 0.5) * 4;
     const scare = clamp(1 - Math.max(0, GM.rate.I - tolG) * 0.25, 0.03, 1);
-    const queued = GM.queue.length + GM.guests.filter(g => g.co === c.i && g.state === 'in').length;
-    const wait = queued / Math.max(1, capPerMin()), val = Math.max(1, rideValue());
-    const score = GM.rate.E * 0.5 - Math.abs(GM.rate.I - (2.5 + brave * 7)) * 0.35 - wait * 0.8 - S.price / val * (0.5 + thrift * 1.5) + Math.random() * 0.6;
-    opts.push({ i: c.i, w: wl[0] * scare * wl[2], wl, scare, full: queued >= qCap(), wait, score, I: GM.rate.I, E: GM.rate.E, price: S.price });
+    const onWay = GM.guests.filter(o => o.co === c.i && o.state === 'in').length;
+    const wait = (GM.queue.length + onWay) / Math.max(1, capPerMin()), val = Math.max(1, rideValue()), secs = rideSecs();
+    const score = GM.rate.E * 0.5 - Math.abs(GM.rate.I - (2.5 + brave * 7)) * 0.35 - wait * 0.8 - S.price / val * (0.5 + thrift * 1.5) + Math.min(secs, 90) / 60 * (0.15 + g.long * 0.75) + Math.random() * 0.6;
+    opts.push({ i: c.i, w: wl[0] * scare * wl[2], wl, scare, full: GM.queue.length >= qCap() || GM.queue.length + onWay - capPerMin() * polyLen(paths().br[c.i]) / 2.7 / 60 >= qCap() + 3, wait, score, I: GM.rate.I, E: GM.rate.E, price: S.price, secs, deal: S.price / val });   // only a queue that's really full (or will be by the time they've walked over) turns people away
   });
-  if (!opts.length) return;
+  if (!opts.length) { leavePark(g, '😢 It\'s closed'); return; }
   opts.sort((a, b) => b.score - a.score);
   const ok = opts.filter(o => !o.full && Math.random() < o.w);
   if (ok.length) {
@@ -1964,17 +2194,23 @@ function parkGuestArrives() {
       if (brave > 0.65 && o.I > other.I + 0.5) why = `😈 ${name}, the scary one!`;
       else if (brave < 0.35 && o.I < other.I - 0.5) why = `🌼 ${name} looks gentler`;
       else if (o.wait < other.wait - 0.4) why = `⏱️ ${name}, shorter queue`;
+      else if (g.long > 0.6 && o.secs > other.secs + 8) why = `⏳ ${name}, a nice long ride`;
+      else if (thrift > 0.6 && o.deal < other.deal - 0.1) why = `💰 ${name} is better value`;
       else if (thrift > 0.6 && o.price < other.price) why = `💸 ${name} is cheaper`;
       else if (o.E > other.E + 0.3) why = `⭐ ${name} looks best!`;
     }
-    withCo(o.i, () => { const g = newGuest('in'); g.brave = brave; g.path = [[PLAZA[0], PLAZA[1], rnd(0.6, 1.4), why], ...inRoute()]; });
+    g.co = o.i; g.state = 'in'; g.path = walkPts(paths().br[o.i], g.lane);
+    g.path[g.path.length - 1] = [3, CO[o.i].dz + 13.2];
+    if (Math.random() < (S.co2 ? 0.55 : 0.12)) bubble(g, why);
   } else {
     const o = opts.slice().sort((a, b) => b.w - a.w)[0];   // the ride they'd have liked best
-    withCo(o.i, () => {
-      const g = newGuest('no'); g.brave = brave; g.path = [[PLAZA[0] + rnd(-1, 1), PLAZA[1] + rnd(0, 2)]];
-      g.why = o.full ? (opts.length > 1 ? '😩 Queues too long!' : '😩 Queue\'s too long!') : o.wl[0] < 1 && o.wl[0] <= Math.min(o.scare, o.wl[2]) ? '💸 Too pricey!' : o.scare < o.wl[2] ? '😱 Too scary for me!' : '🤢 No thanks!';
-    });
+    leavePark(g, o.full ? (opts.length > 1 ? '😩 The queues are full!' : '😩 The queue\'s full!') : o.wl[0] < 1 && o.wl[0] <= Math.min(o.scare, o.wl[2]) ? '💸 Too pricey!' : o.scare < o.wl[2] ? '😱 Too scary for me!' : '🤢 No thanks!');
   }
+}
+function leavePark(g, why) {
+  const W = LAND[landL()].w * T + 4;
+  g.state = 'out'; g.path = [...walkPts(rev(paths().road), g.lane), [3 + g.lane, W + 14]];
+  if (why) bubble(g, why);
 }
 // route along the queue rails from the tail down to place i
 function queueRoute(i) {
@@ -1986,10 +2222,13 @@ function queueRoute(i) {
   r.push([sp[0], sp[1]]);
   return r;
 }
-// coaster 2's guests go round coaster 1's station on the path to the west
-const inRoute = () => ST_DZ ? [[3, 16], [-7, 16], [-7, ST_DZ + 13.2], [3, ST_DZ + 13.2]] : [[3, 13.2]];
-function outRoute(W) { return ST_DZ ? [[3, ST_DZ + 13.2], [-7, ST_DZ + 13.2], [-7, 16], [3, 16], [3, W + 14]] : [[3, 13.2], [3, W + 14]]; }
-const exitRoute = W => [[22.5, ST_DZ + 3.0], [26.5, ST_DZ + 3.4], [26.5, W + 6], [26.5, W + 14]];
+// back out: this coaster's path to the fork, then the road to the gate
+function outRoute(W, g) { const ln = g ? g.lane : 0; return [...walkPts(rev(paths().br[CUR]), ln), ...walkPts(rev(paths().road), ln), [3 + ln, W + 14]]; }
+// off the platform: this coaster's exit path to the gate
+const exitRoute = (W, g) => {
+  const ex = paths().ex[CUR], ln = g ? g.lane * 0.7 : 0, end = ex[ex.length - 1];
+  return [[22.5, ST_DZ + 3.0], ...walkPts(ex, ln), ...(end[0] < 15 ? [[3 + ln, W + 14]] : [[26.5 + ln, W + 6], [26.5 + ln, W + 14]])];
+};
 function stepGuests(dt) {
   const W = LAND[landL()].w * T + 4;
   for (let i = GM.guests.length - 1; i >= 0; i--) {
@@ -2000,14 +2239,14 @@ function stepGuests(dt) {
     g.moving = false;
     if (g.pause > 0) { g.pause -= dt; if (g.pause <= 0) { g.path.shift(); if (!g.path.length) arrived(g); } }
     else if (tgt) {
-      const dx = tgt[0] - g.p.x, dz = tgt[1] - g.p.z, d = Math.hypot(dx, dz), step = g.spd * dt * (g.state === 'board' ? 1.6 : g.state === 'q' && g.path.length > 1 ? 1.8 : 1);
+      const dx = tgt[0] - g.p.x, dz = tgt[1] - g.p.z, d = Math.hypot(dx, dz), step = g.spd * dt * (g.state === 'board' ? 1.6 : g.state === 'q' && g.path.length > 1 ? 1.8 : g.state === 'walk' ? 1.35 : 1);
       if (d > 0.05) {
         g.moving = d > 0.25 || g.path.length > 1;
         const m = Math.min(step, d); g.p.x += dx / d * m; g.p.z += dz / d * m;
         if (g.moving) { const ty = Math.atan2(-dz, dx); let dy = ty - g.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); g.yaw += dy * Math.min(1, dt * 10); }
       }
       if (d <= step + 0.02) {
-        if (tgt[2]) { g.pause = tgt[2]; if (tgt[3] && Math.random() < 0.55) bubble(g, tgt[3]); }   // stops to think at the signpost
+        if (tgt[2]) g.pause = tgt[2];   // stops to think at the signpost
         else { g.path.shift(); if (!g.path.length) arrived(g); }
       }
     }
@@ -2022,9 +2261,10 @@ function stepGuests(dt) {
 function arrived(g) {
   const W = LAND[landL()].w * T + 4;
   if (g.state === 'in') {
-    if (!S.open) { g.state = 'out'; g.path = outRoute(W); bubble(g, '😢 It\'s closed'); return; }
+    if (!S.open) { g.state = 'out'; g.path = outRoute(W, g); bubble(g, '😢 It\'s closed'); return; }
+    if (GM.queue.length >= qCap() + 4) { g.state = 'out'; g.path = outRoute(W, g); bubble(g, '😩 Queue\'s full!'); return; }   // filled up while they walked over
     g.state = 'q'; GM.queue.push(g); g.path = queueRoute(GM.queue.length - 1);
-  } else if (g.state === 'no') { bubble(g, g.why); g.state = 'out'; g.path = [[3, W + 14]]; }
+  } else if (g.state === 'walk') chooseRide(g);
   else if (g.state === 'board') { if (g.seat) g.seat.shown = true; g.gone = true; }
 }
 function boardOne(tr) {
@@ -2042,7 +2282,7 @@ function boardOne(tr) {
 function closeRideNow() {
   S.open = false;
   const W = LAND[landL()].w * T + 4;
-  for (const g of GM.queue) { g.state = 'out'; g.path = outRoute(W); }
+  for (const g of GM.queue) { g.state = 'out'; g.path = outRoute(W, g); }
   GM.queue.length = 0;
 }
 
@@ -2117,7 +2357,7 @@ function arrive(tr) {
     const g = st.g; if (!g) continue;
     const cx = GM.path.stationLen - 0.6 - car().len * (st.car + 0.5);
     g.p.set(clamp(cx, 1.5, 22.5), 1.55, ST_DZ + 2.4); g.gone = false; g.state = 'out'; g.seat = null; g.vis = true;
-    g.path = exitRoute(W);
+    g.path = exitRoute(W, g);
     GM.guests.push(g);
     const f = g.fun;
     if (Math.random() < 0.35) bubble(g, N > 6.5 && f < 50 && Math.random() < 0.5 ? '🤢 Urgh…' : f >= 85 ? pick(['🤩 WOW!', '😆 AGAIN!', '🎢 Best ride ever!', '🔥 INSANE!']) : f >= 62 ? pick(['😄 Fun!', '🙂 Nice!', '😆 Again!']) : f >= 40 ? pick(['🙂 OK', '😐 Meh']) : pick(['😐 Boring…', '😴 Zzz', '😣 Not for me']));
@@ -2162,7 +2402,7 @@ function funNow(tr) { let a = 0, n = 0; for (const st of tr.seats) if (st.g) { a
 function kgNow(tr) { let a = 0; for (const st of tr.seats) if (st.g) a += st.g.kg; return a; }
 function stalled(tr) {
   // a train rolled back into the station: everyone off every train, close the ride and line the trains up again
-  for (const t of CO[CUR].trains) { for (const st of t.seats) if (st.g) { st.g.state = 'out'; st.g.gone = false; st.g.p.set(12, 1.55, ST_DZ + 2.4); st.g.path = exitRoute(LAND[landL()].w * T + 4); GM.guests.push(st.g); } t.seats = []; }
+  for (const t of CO[CUR].trains) { for (const st of t.seats) if (st.g) { st.g.state = 'out'; st.g.gone = false; st.g.p.set(12, 1.55, ST_DZ + 2.4); st.g.path = exitRoute(LAND[landL()].w * T + 4, st.g); GM.guests.push(st.g); } t.seats = []; }
   void tr;
   if (S.open) { closeRideNow(); toast('🚧 The train rolled back! Ride closed. Fix it in Build.'); }
   GM.testRun = false; if (GM.riding && !GM.rideN && GM.rideC === CUR) exitRide();
@@ -2366,7 +2606,7 @@ function updatePriceText() {
   const el = $('#priceTxt'); if (!el) return;
   const mood = S.price <= v * 0.6 ? '🤑 A bargain! Guests love it' : S.price <= v ? '🙂 Fair price' : wl[0] > 0.5 ? '😬 A bit pricey' : wl[0] > 0 ? '😠 Most guests walk away' : '🚫 Nobody will pay that';
   el.innerHTML = `<div class="row"><span class="big">${money(S.price)}</span><span class="sp"></span><span>${mood}</span></div>
-    <div class="row" style="font-weight:600;color:#56607a"><span>Worth to guests: <b>${money(v)}</b></span><span class="sp"></span><span>≈ <b style="color:#138a3a">${money(e[1])}/min</b> · ${e[0].toFixed(1)} riders/min</span></div>`;
+    <div class="row" style="font-weight:600;color:#56607a"><span>Worth to guests: <b>${money(v)}</b> <small title="Longer rides are worth more">· ⏱️ ${Math.round(rideSecs())} s ride ${lenFactor() > 1.02 ? '(+' + Math.round((lenFactor() - 1) * 100) + '% for length)' : lenFactor() < 0.98 ? '(short: ' + Math.round((lenFactor() - 1) * 100) + '%)' : ''}</small></span><span class="sp"></span><span>≈ <b style="color:#138a3a">${money(e[1])}/min</b> · ${e[0].toFixed(1)} riders/min</span></div>`;
 }
 
 const PANELS = {
@@ -2641,6 +2881,14 @@ const PIECE_SVG = {
   megaLift: '<path d="M2 38H10Q24 38 30 20Q36 2 58 2"/><path class="d" d="M12 36L16 33M18 31L21 27M23 24L26 20M27 16L30 12M31 9L34 6"/>',
   megaDrop: '<path d="M2 2H10Q20 2 26 20Q32 38 58 38"/>', loop: '<path d="M2 36H22Q36 36 38 24Q40 6 30 6Q20 6 22 24Q24 36 38 36H58"/>',
   cork: '<path d="M2 26Q14 26 18 18Q22 8 30 8Q38 8 40 18Q42 30 30 30Q20 30 22 20Q26 10 44 16Q52 20 58 20"/>',
+  sbendL: '<path d="M6 30H18Q30 30 30 20Q30 10 42 10H54"/>', sbendR: '<path d="M6 10H18Q30 10 30 20Q30 30 42 30H54"/>',
+  uturnL: '<path d="M10 34H34Q52 34 52 20Q52 6 34 6H10"/><path d="M16 1L9 6L16 11"/>', uturnR: '<path d="M50 34H26Q8 34 8 20Q8 6 26 6H50"/><path d="M44 1L51 6L44 11"/>',
+  bunny: '<path d="M2 34Q8 34 12 22Q17 8 22 22Q26 34 30 34Q34 34 38 22Q43 8 48 22Q52 34 58 34"/>',
+  climbL: '<path d="M6 37V28Q6 6 28 6H54"/><path class="b" d="M40 30V16M34 22L40 15L46 22"/>', climbR: '<path d="M54 37V28Q54 6 32 6H6"/><path class="b" d="M20 30V16M14 22L20 15L26 22"/>',
+  diveL: '<path d="M6 37V28Q6 6 28 6H54"/><path class="r" d="M40 16V30M34 24L40 31L46 24"/>', diveR: '<path d="M54 37V28Q54 6 32 6H6"/><path class="r" d="M20 16V30M14 24L20 31L26 24"/>',
+  cliff: '<path d="M2 3H14Q24 3 26 16Q28 37 40 37H58"/>',
+  roll: '<path d="M2 20H16"/><path d="M44 20H58"/><ellipse cx="30" cy="20" rx="13" ry="9"/><path class="d" d="M24 13Q32 20 24 27"/>',
+  bigLoop: '<path d="M2 37H24Q44 37 44 20Q44 3 30 3Q16 3 16 20Q16 37 36 37H58"/>',
 };
 function pieceSvg(k) { return `<svg viewBox="0 0 60 40" fill="none" stroke="#2f7bff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><style>.d{stroke:#30343f;stroke-width:3}.r{stroke:#ff3b4d;stroke-width:3}.b{stroke:#19c3ff;stroke-width:3}</style>${PIECE_SVG[k]}</svg>`; }
 function makePieceRow() {
@@ -3157,6 +3405,12 @@ function updateWarnLabels() {
 }
 
 // ==== THE SIGNPOST AT THE FORK: what each coaster is like, so guests (and you) can see why they pick one
+// which way coaster i's path leaves the fork, as seen by someone walking up the road from the gate (facing -z)
+function branchArrow(i) {
+  const r = PATHS.br[i]; if (!r || r.length < 2) return '➡️';
+  const dx = r[1][0] - r[0][0], dz = r[1][1] - r[0][1];
+  return Math.abs(dx) > Math.abs(dz) * 1.5 ? (dx < 0 ? '⬅️' : '➡️') : dz < 0 ? (Math.abs(dx) < Math.abs(dz) * 0.5 ? '⬆️' : dx < 0 ? '↖️' : '↗️') : '⬇️';
+}
 function updatePlazaSign() {
   if (!R.psCv || !S.co2) return;
   const rows = coOn().map(c => withCo(c.i, () => {
@@ -3165,7 +3419,7 @@ function updatePlazaSign() {
     const wait = Math.ceil(GM.queue.length / Math.max(1, capPerMin()));
     return [c.i, `⭐ ${GM.rate.E.toFixed(1)}  ${feel}`, money(S.price), `⏱️ ${wait < 1 ? 'no wait' : wait + ' min'}`];
   }));
-  const key = JSON.stringify(rows); if (key === R.psDrawn) return; R.psDrawn = key;
+  const key = JSON.stringify(rows) + PATHS.n; if (key === R.psDrawn) return; R.psDrawn = key;
   const x = R.psCv.getContext('2d'), W = 512, H = 256;
   x.fillStyle = '#fff6e0'; x.fillRect(0, 0, W, H);
   x.fillStyle = '#ff4fb0'; x.fillRect(0, 0, W, 52);
@@ -3174,7 +3428,7 @@ function updatePlazaSign() {
   rows.forEach((r, k) => {
     const y = 64 + k * 96;
     x.fillStyle = k ? '#e8f1ff' : '#ffeedd'; x.fillRect(10, y, W - 20, 86);
-    x.fillStyle = '#1d2433'; x.font = '800 30px Fredoka, system-ui, sans-serif'; x.fillText(`${r[0] === 0 ? '⬇️' : '⬅️'} Coaster ${r[0] + 1}`, 22, y + 34);
+    x.fillStyle = '#1d2433'; x.font = '800 30px Fredoka, system-ui, sans-serif'; x.fillText(`${branchArrow(r[0])} Coaster ${r[0] + 1}`, 22, y + 34);
     x.font = '600 25px Fredoka, system-ui, sans-serif'; x.fillText(r[1], 22, y + 70);
     x.textAlign = 'right'; x.fillStyle = '#138a3a'; x.font = '800 28px Fredoka, system-ui, sans-serif'; x.fillText(r[2], W - 22, y + 34);
     x.fillStyle = '#56607a'; x.font = '600 23px Fredoka, system-ui, sans-serif'; x.fillText(r[3], W - 22, y + 70); x.textAlign = 'left';
@@ -3310,7 +3564,7 @@ function myPark() {
   return { v: 1, n: netName(), t: tk(S.co[0].track), f: fk(S.co[0].track), t2: S.co2 ? tk(S.co[1].track) : '', f2: S.co2 ? fk(S.co[1].track) : '', gz2: S.co2gz,
     lk: lookOut(0), lk2: S.co2 ? lookOut(1) : null, ti: S.tier, land: landL(), tp: trainP(),
     open: E > 0, E: +E.toFixed(2), best: +S.best.E.toFixed(2), cash: Math.floor(S.cash), life: Math.floor(S.life),
-    reb: S.reb, lvl: S.lvl, riders: S.riders };
+    reb: S.reb, lvl: S.lvl, riders: S.riders, mate: S.mate || '' };
 }
 async function netJoin(mode = 'quick', code = '', loop = true) {
   if (!netUid() || NET.joining) return null;
@@ -3416,19 +3670,55 @@ function dropNeighbour(uid) {
   R.scene.remove(n.g); n.signT.dispose();
   NET.others.delete(uid);
 }
-// put the neighbours' plots east, west and north of yours, and keep the trees off them
+// ---- sharing one park: two players who both pick each other get one big park. The mate's half joins straight on to
+// the west of yours with no hedge between, and a path links your road to their stations. Money, upgrades and
+// coasters stay separate. S.mate is who I picked (kept in the save); they send theirs as d.mate.
+const isMate = n => !!n && !!S.mate && S.mate === n.uid && n.d.mate === netUid();
+const theMate = () => { for (const n of NET.others.values()) if (isMate(n)) return n; return null; };
+function setMate(uid) {
+  const n = uid && NET.others.get(uid);
+  S.mate = uid || ''; NET.last = ''; save();
+  if (n) toast(n.d.mate === netUid() ? `🤝 You and ${n.d.n || 'your friend'} now share one park!` : `🤝 Asked ${n.d.n || 'them'} to share a park. It joins up when they say yes.`, '', 4500);
+  placeNeighbours(); if (MODAL.name === 'online') renderModal();
+}
+// put the neighbours' plots east and north of yours (a park mate's joins on to the west), and keep the trees off them
 const plotE = l => LAND[clamp(l | 0, 0, LAND.length - 1)].w * T + 4;
 function placeNeighbours() {
-  const mine = plotE(landL()), rects = [];
+  const mine = plotE(landL()), rects = [], mate = theMate();
   let slot = 0;
   for (const n of NET.others.values()) {
-    const e = plotE(n.d.land || 0), gap = mine + e + 36;
-    const at = [[gap, 0], [-gap, 0], [0, -gap]][slot] || [0, -gap * 2];
-    n.slot = slot++; n.g.position.set(at[0], 0, at[1]);
+    const e = plotE(n.d.land || 0), gap = mine + e + 36, sh = n === mate;
+    const far = mate ? mine + plotE(mate.d.land || 0) * 2 + e + 36 : gap;
+    const at = sh ? [-(mine + e), 0] : ([[gap, 0], [0, -gap], mate ? [-far, 0] : [-gap, 0]][slot++] || [0, -gap * 2]);
+    n.g.position.set(at[0], 0, at[1]);
     rects.push([at[0] - e - 6, at[1] - e - 6, at[0] + e + 6, at[1] + e + 6], [at[0] - 12, at[1] + e - 4, at[0] + 40, at[1] + e + 30]);
+    neighbourEdges(n, sh ? mine : 0);
   }
-  const key = JSON.stringify(rects.map(q => q.map(Math.round)));
-  if (key !== R.noTreeKey) { R.noTreeKey = key; R.noTree = rects; buildPlot(landL()); }
+  const shareE = mate ? plotE(mate.d.land || 0) : 0;
+  const key = JSON.stringify(rects.map(q => q.map(Math.round))) + shareE;
+  if (key !== R.noTreeKey) { R.noTreeKey = key; R.noTree = rects; R.shareE = shareE; buildPlot(landL()); }
+}
+// a neighbour's hedge; for a park mate (mine = my plot's half-width) the east side is open where the two lawns meet,
+// and paved paths run from my road along the front and up to their stations
+function neighbourEdges(n, mine) {
+  const key = n.land + '|' + mine + '|' + (n.d.t2 ? n.d.gz2 : ''); if (key === n.edgeKey) return; n.edgeKey = key;
+  clearGroup(n.hedge);
+  const E = plotE(n.land < 0 ? 0 : n.land), hm = toon(0x3f8a34);
+  const box = (x, z, w, dpt) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, dpt), hm); b.position.set(x, 0.7, z); b.castShadow = true; n.hedge.add(b); };
+  box(0, -E, E * 2, 1.6); box(0, E, E * 2, 1.6); box(-E, 0, 1.6, E * 2);
+  if (!mine) { box(E, 0, 1.6, E * 2); return; }
+  if (E > mine) { const l = E - mine; box(E, -(mine + l / 2), 1.6, l); box(E, mine + l / 2, 1.6, l); }
+  // paths (in their plot's coordinates): along the front from my road, then up to each of their stations
+  const zf = Math.min(E, mine) - 5, pm = toon(0xffffff, { map: R.tex.pave }), pos = [], uv = [], idx = [];
+  const quad = (x0, z0, x1, z1) => { const b = pos.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]]) { pos.push(x, 0.07, z); uv.push(x / 4, -z / 4); } idx.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); };
+  quad(1.3, zf - 1.7, E + mine + 4.8, zf + 1.7);          // the link (my road is at x = 3 in my plot = E + mine + 3 here)
+  quad(1.3, 12.8, 4.7, zf + 1.7);                          // up to their first station's queue
+  quad(24.8, 2, 28.2, zf + 1.7); quad(22, 1.7, 28.2, 5.1); // and back from its platform
+  if (n.d.t2) { const dz = clamp(n.d.gz2 | 0, -8, -3) * T; quad(-8.7, dz + 11.5, -5.3, zf + 1.7); quad(-8.7, dz + 11.5, 4.7, dz + 14.9); quad(24.8, dz + 2, 28.2, 5.1); quad(22, dz + 1.7, 28.2, dz + 5.1); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, pm); m.receiveShadow = true; n.hedge.add(m);
 }
 // a park message: rebuild their coaster only when it changed
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -3447,9 +3737,6 @@ function netPark(uid, d) {
     n.land = land; const E = plotE(land);
     n.lawn.scale.set(E * 2, E * 2, 1);
     const lt = R.tex.lawn.clone(); lt.needsUpdate = true; lt.repeat.set(E / 12, E / 12); n.lawn.material.map = lt; n.lawn.material.needsUpdate = true;
-    clearGroup(n.hedge);
-    const hm = toon(0x3f8a34);
-    for (const [x, z, w, dpt] of [[0, -E, E * 2, 1.6], [0, E, E * 2, 1.6], [-E, 0, 1.6, E * 2], [E, 0, 1.6, E * 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, 1.4, dpt), hm); b.position.set(x, 0.7, z); n.hedge.add(b); }
     placeNeighbours();
   }
   const t2 = String(d.t2 || ''), gz2 = clamp(d.gz2 | 0, -8, -3);
@@ -3460,7 +3747,15 @@ function netPark(uid, d) {
     setSlot(n, 1, k2, String(d.f2 || ''), d.lk2 ? lookIn(d.lk2, k2.length) : lk, ti, tp, gz2);
   }
   for (const c of n.cs) if (c) c.d = n.d;
-  if (!old.n || old.n !== d.n || old.cash !== d.cash || old.E !== d.E) drawSign(n);
+  if ((old.mate || '') !== (d.mate || '') || (old.t2 ? old.gz2 : '') !== (d.t2 ? d.gz2 : '')) {
+    const me = netUid();
+    if (d.mate === me && old.mate !== me) {
+      if (S.mate === uid) toast(`🤝 You and ${d.n || 'your friend'} now share one park!`, '', 4500);
+      else toastBtn(`🤝 ${d.n || 'A neighbour'} wants to share one park with you`, 'Share', () => setMate(uid), 15000);
+    } else if (old.mate === me && d.mate !== me && S.mate === uid) toast(`✂️ ${d.n || 'Your friend'} has split the park`);
+    placeNeighbours(); if (MODAL.name === 'online') renderModal();
+  }
+  if (!old.n || old.n !== d.n || old.cash !== d.cash || old.E !== d.E || old.mate !== d.mate) drawSign(n);
 }
 function drawSign(n) {
   const d = n.d, g = n.signC.getContext('2d'), w = 512, h = 200;
@@ -3468,7 +3763,7 @@ function drawSign(n) {
   g.fillStyle = 'rgba(20,28,48,.88)'; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 34); g.fill();
   g.lineWidth = 6; g.strokeStyle = '#ffd34d'; g.stroke();
   g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '700 52px Fredoka, sans-serif'; g.fillStyle = '#fff'; g.fillText(String(d.n || n.name || 'Neighbour').slice(0, 18), w / 2, 62);
+  g.font = '700 52px Fredoka, sans-serif'; g.fillStyle = '#fff'; g.fillText((isMate(n) ? '🤝 ' : '') + String(d.n || n.name || 'Neighbour').slice(0, 16), w / 2, 62);
   g.font = '700 40px Fredoka, sans-serif'; g.fillStyle = '#5dff8e'; g.fillText(money(d.cash || 0), w / 2 - 105, 138);
   g.fillStyle = '#ffd34d'; g.fillText('⭐ ' + (d.E ? d.E.toFixed(2) : '–'), w / 2 + 120, 138);
   n.signT.needsUpdate = true;
@@ -3496,7 +3791,7 @@ function updateNetBoard() {
   btn.querySelector('i').textContent = NET.room ? n + 1 : '';
   if (!NET.room || !n) { box.classList.add('hidden'); return; }
   const rows = [{ me: true, d: myPark() }, ...[...NET.others.values()].map(o => ({ o, d: o.d }))].sort((a, b) => (b.d.cash || 0) - (a.d.cash || 0));
-  const h = rows.map(r => `<div class="nb${r.me ? ' me' : ''}"><span class="nm">${r.me ? '⭐ ' : ''}${esc(String(r.d.n || (r.o && r.o.name) || '…').slice(0, 14))}</span><b>${money(r.d.cash || 0)}</b><em>⭐${(r.d.E || 0).toFixed(1)}</em>${r.me ? '<span class="rb2"></span>' : `<button data-ride="${r.o.uid}" title="Ride their coaster">🎢</button>`}</div>`).join('');
+  const h = rows.map(r => `<div class="nb${r.me ? ' me' : ''}"><span class="nm">${r.me ? '⭐ ' : isMate(r.o) ? '🤝 ' : ''}${esc(String(r.d.n || (r.o && r.o.name) || '…').slice(0, 14))}</span><b>${money(r.d.cash || 0)}</b><em>⭐${(r.d.E || 0).toFixed(1)}</em>${r.me ? '<span class="rb2"></span>' : `<button data-ride="${r.o.uid}" title="Ride their coaster">🎢</button>`}</div>`).join('');
   if (box.innerHTML !== h) box.innerHTML = h;
   box.classList.remove('hidden');
 }
@@ -3519,8 +3814,10 @@ PANELS.online = { title: '🌐 Online parks', col: '#19a3c3', render() {
   const card = r => `<div class="card"><h3>${r.me ? '⭐ You: ' : '🎢 '}${esc(String(r.d.n || (r.o && r.o.name) || 'Neighbour'))}</h3>
     <div class="statgrid" style="margin:2px 0"><div class="stat"><small>Cash</small><b>${money(r.d.cash || 0)}</b></div><div class="stat"><small>Excitement</small><b>⭐ ${(r.d.E || 0).toFixed(2)}</b></div>
     <div class="stat"><small>Best ever</small><b>⭐ ${(r.d.best || 0).toFixed(2)}</b></div><div class="stat"><small>Rebirths</small><b>🔁 ${r.d.reb || 0}</b></div><div class="stat"><small>Park level</small><b>${r.d.lvl || 1}</b></div><div class="stat"><small>Riders</small><b>${fmt(r.d.riders || 0)}</b></div></div>
-    ${r.me ? '' : `<div class="row"><button class="btn b" data-act="netVisit" data-arg="${r.o.uid}">👀 Visit</button>${r.o.cs.map((c, k) => c ? `<button class="btn o" data-act="netRide" data-arg="${r.o.uid}|${k}" ${c.path ? '' : 'disabled'}>🎢 Ride${r.o.cs[1] ? ' ' + (k + 1) : ''}</button>` : '').join('')}${r.o.cs.some(c => c && c.path) ? '' : '<span class="lv">Not finished yet</span>'}</div>`}</div>`;
+    ${r.me ? '' : `<div class="row"><button class="btn b" data-act="netVisit" data-arg="${r.o.uid}">👀 Visit</button>${r.o.cs.map((c, k) => c ? `<button class="btn o" data-act="netRide" data-arg="${r.o.uid}|${k}" ${c.path ? '' : 'disabled'}>🎢 Ride${r.o.cs[1] ? ' ' + (k + 1) : ''}</button>` : '').join('')}${r.o.cs.some(c => c && c.path) ? '' : '<span class="lv">Not finished yet</span>'}</div>
+    <div class="row" style="margin-top:6px">${isMate(r.o) ? '<b style="color:#138a3a">🤝 Sharing one park</b><span class="sp"></span><button class="btn k" data-act="netSplit">✂️ Split</button>' : S.mate === r.o.uid ? '<span class="lv">🤝 Asked to share… waiting for them</span><span class="sp"></span><button class="btn k" data-act="netSplit">Cancel</button>' : `<button class="btn p" data-act="netShare" data-arg="${r.o.uid}">🤝 ${r.o.d.mate === netUid() ? 'Say yes: share one park' : 'Share one park'}</button>`}</div>`}</div>`;
   return `<p style="margin:0 0 8px">Up to 4 parks share a room. Their parks appear next door: visit them, ride their coasters and see how rich they are. Everyone keeps their own money.</p>
+    <p style="margin:0 0 8px;font-size:14px;color:#56607a">🤝 <b>Share one park</b> with a friend: your two parks join into one big one, with up to 2 coasters each. You still have your own money, upgrades and coasters, and can ride each other's. It joins up again whenever you're both in the same room.</p>
     ${NET.on ? `<div class="row" style="margin-bottom:8px"><b>${NET.room ? (NET.private ? '🔒 Private room' : '🌍 Public room') + ' · code <span style="font-family:var(--big);font-size:20px;letter-spacing:2px">' + NET.code + '</span>' : 'Connecting…'}</b><span class="sp"></span><button class="btn k" data-act="netOff">Go offline</button></div>
     <div class="grid">${rows.map(card).join('')}</div>
     ${NET.others.size ? '' : '<p style="color:#56607a">Nobody else here yet. Share your room code, or wait for someone to drop in.</p>'}
@@ -3532,6 +3829,8 @@ PANELS.online = { title: '🌐 Online parks', col: '#19a3c3', render() {
 Object.assign(ACTS, {
   netVisit(uid) { visitNeighbour(uid); },
   netRide(arg) { const [uid, k] = arg.split('|'); rideNeighbour(uid, +k); },
+  netShare(uid) { setMate(uid); },
+  netSplit() { S.mate = ''; NET.last = ''; save(); toast('✂️ Parks split'); placeNeighbours(); if (MODAL.name === 'online') renderModal(); },
   netOff() { setOnline(false); },
   netOn() { setOnline(true); },
   netQuick() { netJoin('quick'); },
@@ -3762,9 +4061,10 @@ function keyCam(dt) {
   if (KEYS.has('=') || KEYS.has('+')) CAM.dist *= 1 - dt; if (KEYS.has('-')) CAM.dist *= 1 + dt;
 }
 
-const PARK = { acc: 0 };
+const PARK = { acc: 0, openN: 0 };
 // ---- simulation step
 function simulate(dt) {
+  paths();   // (re)plans and redraws the park's paths when a track or the land has changed
   for (const c of coOn()) withCo(c.i, () => {
     if (S.open && GM.rate) {
       const v = verNow(); if (v) v.secs += dt;
@@ -3773,6 +4073,10 @@ function simulate(dt) {
     simRide(dt);
     stepGuests(dt);
   });
+  // the moment the park opens there are already a few people on their way up the road
+  const openN = coOn().filter(c => S.co[c.i].open && c.rate).length;
+  if (openN && !PARK.openN) for (let i = 0; i < 6; i++) parkGuestArrives(0.35 + i * 0.11);
+  PARK.openN = openN;
   while (PARK.acc >= 1) { PARK.acc -= 1; parkGuestArrives(); }
   for (let i = GM.coins.length - 1; i >= 0; i--) {
     const c = GM.coins[i]; c.t += dt;
@@ -3851,7 +4155,7 @@ updateTut(0);
 
 // ---- test hook (a game that used it doesn't send high scores)
 const LW_HOOK = {
-  get S() { return S; }, GM, R, CAM, PIECES, get START() { return START; }, NET, netPark, netMembers, rideNeighbour, CO, selectCo, unlockCo2, use, withCo, PM, enterPaint, exitPaint, setPaintCol, project, verNow: () => verNow(), funNow, funLap, myPark, probeTrack, trackProbe, selectPiece, placePiece, parkGuestArrives, openModal,
+  get S() { return S; }, GM, R, CAM, PIECES, get START() { return START; }, NET, netPark, netMembers, rideNeighbour, CO, selectCo, unlockCo2, use, withCo, PM, enterPaint, exitPaint, setPaintCol, project, verNow: () => verNow(), funNow, funLap, myPark, probeTrack, trackProbe, selectPiece, placePiece, parkGuestArrives, openModal, PATHS, planPaths, pathGrid,
   build(k) { selectPiece(k); if (B.sel === k) selectPiece(k); return GM.tb.closed; },
   place(k) { placePiece(k); return GM.tb.end; },
   finish() { const r = autoRoute(trackList(), landL()); if (r) { for (const k of r) S.track.push({ k }); rebuild(); } return r; },
