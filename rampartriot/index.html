@@ -164,7 +164,7 @@ details.roster ul { margin: 4px 0 0; padding-left: 16px; columns: 2; }
   #hint { top: 46px; font-size: 13px; padding: 6px 10px; }
 }
 @media (max-width: 420px) { .tb small { display: none; } }
-#bFit.hide { display: none !important; }
+#bFit.hide, #bUpd.hide { display: none !important; }
 </style>
 </head>
 <body>
@@ -185,6 +185,7 @@ details.roster ul { margin: 4px 0 0; padding-left: 16px; columns: 2; }
     <button class="tb" id="bSound" title="Sound">🔊</button>
     <button class="tb" id="bScores" title="High scores">🏆</button>
     <button class="tb" id="bHelp" title="How to play">❓</button>
+    <button class="tb hide" id="bUpd" title="A new version is ready: tap to update" style="background:linear-gradient(#7fd35a,#4f9a35);color:#13220c">✨</button>
     <button class="tb hide" id="bFit" title="Put the view back (0)">🔍</button>
   </div>
   <div id="spells"></div>
@@ -2416,7 +2417,7 @@ function updHud() {
   const nx = $('next');
   if ((S.staff.spy || 0) > 0 && B.nextQ) {
     const cnt = {}; for (const q of B.nextQ) cnt[q.t] = (cnt[q.t] || 0) + 1;
-    nx.innerHTML = '🕵️ Next: ' + Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([t, n]) => `<b>${MON_IC[t] || '?'}${n > 1 ? '×' + n : ''}</b>`).join(' ');
+    nx.innerHTML = '🕵️ Next: ' + Object.entries(cnt).sort((a, b) => b[1] - a[1]).slice(0, WIDE ? 12 : 6).map(([t, n]) => `<b>${MON_IC[t] || '?'}${n > 1 ? '×' + n : ''}</b>`).join(' ');
     nx.classList.remove('hide');
   } else nx.classList.add('hide');
   $('paused').classList.toggle('hide', !paused);
@@ -2585,6 +2586,27 @@ function frame(now) {
   HUD_T -= dt; if (HUD_T <= 0) { HUD_T = 0.12; updHud(); updButtons(); updSpellBar(); renderTab(false); }
   requestAnimationFrame(frame);
 }
+
+// ---------- new version check: phones can keep an old copy of the page for hours, so look for a newer one
+const PAGE_VER = '202612142127';
+let updShown = false;
+async function checkUpdate() {
+  if (updShown || PAGE_VER.startsWith('__')) return;
+  try {
+    // 'reload' fetches from the server and also refreshes the browser's stored copy, so the next load is the new one
+    const r = await fetch(location.pathname, { cache: 'reload' }); if (!r.ok) return;
+    const m = (await r.text()).match(/const PAGE_VER = '(\d{12})'/);
+    if (m && m[1] > PAGE_VER) {
+      updShown = true; const b = $('bUpd'); b.classList.remove('hide');
+      toast('✨ A new version of Rampart Riot is ready.', 'Update now', applyUpdate);
+    }
+  } catch (e) { }
+}
+function applyUpdate() { save(); location.replace(location.pathname + '?u=' + Date.now()); }
+$('bUpd').onclick = applyUpdate;
+setTimeout(checkUpdate, 3000); setInterval(checkUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(checkUpdate, 1500); });
+if (/[?&]u=\d/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) { } }
 
 // ---------- start
 function boot() {

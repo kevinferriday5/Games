@@ -8,6 +8,8 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'rampartriot', when: '2026-12-14 21:35', kind: 'fix', title: 'Tells you when there\'s a new version',
+    notes: ['Phones could keep showing an old copy of the game after an update. Now the game checks, and a ✨ button and an Update now note appear when a new version is ready. Your progress is kept'] },
   { game: 'rampartriot', when: '2026-12-14 20:45', kind: 'update', title: 'Zoom, a captain who shoots by himself, and pikemen',
     notes: ['Zoom and move about: pinch or scroll to zoom, drag with two fingers or the right mouse button to move, 🔍 to put it back',
       'New Steady Hands upgrade (🏰 Keep tab): your captain fires full-draw shots on his own at the biggest threat, faster each level',
