@@ -3532,7 +3532,27 @@ function auUpdate(dt, tr, path, near) {
 // ==== ONLINE: neighbours' parks next to yours (arena rooms, up to 4 a room). Not co-op: each browser sends its
 // own park (track, cars, colours, cash, scores) as a keyed message; everyone builds the others' coasters and runs
 // their trains locally with the same physics, so you can visit and ride them.
-const NET = { on: true, room: null, code: '', since: 0, others: new Map(), last: '', sendT: 0, fails: 0, running: false, joining: false };
+const NET = { on: true, room: null, code: '', since: 0, others: new Map(), last: '', sendT: 0, fails: 0, running: false, joining: false, act: Date.now(), idle: false };
+// rooms are per game name: 'loopwright-2' keeps new pages apart from old ones that never log out
+const NET_GAME = 'loopwright-2', IDLE_MS = 30 * 60 * 1000;
+// nobody touching the game for 30 minutes = logged out of the room (the park keeps running on their own screen);
+// the next tap, click or key brings them back, into the same room if it's still there
+function netActive() {
+  NET.act = Date.now();
+  if (!NET.idle) return;
+  NET.idle = false;
+  if (!NET.on || NET.room || NET.joining) return;
+  const code = NET.idleCode;
+  toast('👋 Welcome back! Going online again…');
+  (async () => { if (!(code && await netJoin('code', code, true, true))) await netJoin('quick'); })();
+}
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, netActive, { passive: true, capture: true });
+function netIdleOut() {
+  NET.idle = true; NET.idleCode = NET.code;
+  netLeave(); updateNetBoard();
+  toast('💤 You\'ve been away a while, so you\'ve gone offline. Tap anywhere to come back.', '', 8000);
+  if (MODAL.name === 'online') renderModal();
+}
 try { NET.on = localStorage.getItem('loopwright-online') !== 'off'; } catch (e) { /* default on */ }
 const netUid = () => (window.KGScores && KGScores.uid) ? KGScores.uid() : null;
 function netName() {
@@ -3566,11 +3586,11 @@ function myPark() {
     open: E > 0, E: +E.toFixed(2), best: +S.best.E.toFixed(2), cash: Math.floor(S.cash), life: Math.floor(S.life),
     reb: S.reb, lvl: S.lvl, riders: S.riders, mate: S.mate || '' };
 }
-async function netJoin(mode = 'quick', code = '', loop = true) {
-  if (!netUid() || NET.joining) return null;
+async function netJoin(mode = 'quick', code = '', loop = true, quiet = false) {
+  if (!netUid() || NET.joining || NET.idle) return null;
   NET.joining = true;
   try {
-    const r = await apost('join', { uid: netUid(), name: netName(), game: 'loopwright', mode, code });
+    const r = await apost('join', { uid: netUid(), name: netName(), game: NET_GAME, mode, code });
     NET.room = r.room; NET.code = r.code; NET.since = 0; NET.last = ''; NET.private = mode !== 'quick';
     for (const uid of [...NET.others.keys()]) dropNeighbour(uid);
     netMembers(r.members);
@@ -3578,13 +3598,14 @@ async function netJoin(mode = 'quick', code = '', loop = true) {
     if (MODAL.name === 'online') renderModal();
     return r;
   } catch (e) {
-    if (mode === 'code') toast(e.status === 404 ? 'No park room with that code' : e.status === 409 ? 'That room is full (4 parks)' : 'Couldn\'t join that room');
+    if (mode === 'code' && !quiet) toast(e.status === 404 ? 'No park room with that code' : e.status === 409 ? 'That room is full (4 parks)' : 'Couldn\'t join that room');
     return null;
   } finally { NET.joining = false; }
 }
 async function netLoop() {
   NET.running = true;
   while (NET.on && NET.room) {
+    if (Date.now() - NET.act > IDLE_MS) { netIdleOut(); break; }
     const room = NET.room, msgs = [];
     const st = myPark(), js = JSON.stringify(st), now = Date.now();
     if (js !== NET.last || now - NET.sendT > 10000) { msgs.push({ to: 'all', k: 'p', d: st }); NET.last = js; NET.sendT = now; }
@@ -3818,7 +3839,7 @@ PANELS.online = { title: '🌐 Online parks', col: '#19a3c3', render() {
     <div class="row" style="margin-top:6px">${isMate(r.o) ? '<b style="color:#138a3a">🤝 Sharing one park</b><span class="sp"></span><button class="btn k" data-act="netSplit">✂️ Split</button>' : S.mate === r.o.uid ? '<span class="lv">🤝 Asked to share… waiting for them</span><span class="sp"></span><button class="btn k" data-act="netSplit">Cancel</button>' : `<button class="btn p" data-act="netShare" data-arg="${r.o.uid}">🤝 ${r.o.d.mate === netUid() ? 'Say yes: share one park' : 'Share one park'}</button>`}</div>`}</div>`;
   return `<p style="margin:0 0 8px">Up to 4 parks share a room. Their parks appear next door: visit them, ride their coasters and see how rich they are. Everyone keeps their own money.</p>
     <p style="margin:0 0 8px;font-size:14px;color:#56607a">🤝 <b>Share one park</b> with a friend: your two parks join into one big one, with up to 2 coasters each. You still have your own money, upgrades and coasters, and can ride each other's. It joins up again whenever you're both in the same room.</p>
-    ${NET.on ? `<div class="row" style="margin-bottom:8px"><b>${NET.room ? (NET.private ? '🔒 Private room' : '🌍 Public room') + ' · code <span style="font-family:var(--big);font-size:20px;letter-spacing:2px">' + NET.code + '</span>' : 'Connecting…'}</b><span class="sp"></span><button class="btn k" data-act="netOff">Go offline</button></div>
+    ${NET.on ? `<div class="row" style="margin-bottom:8px"><b>${NET.idle ? '💤 Away: tap anywhere to come back online' : NET.room ? (NET.private ? '🔒 Private room' : '🌍 Public room') + ' · code <span style="font-family:var(--big);font-size:20px;letter-spacing:2px">' + NET.code + '</span>' : 'Connecting…'}</b><span class="sp"></span><button class="btn k" data-act="netOff">Go offline</button></div>
     <div class="grid">${rows.map(card).join('')}</div>
     ${NET.others.size ? '' : '<p style="color:#56607a">Nobody else here yet. Share your room code, or wait for someone to drop in.</p>'}
     <h4>Play with friends</h4>

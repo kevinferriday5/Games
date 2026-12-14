@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'loopwright', when: '2026-12-14 23:35', kind: 'fix', title: 'Players who wander off are logged out of online parks', notes: [
+    'If you don\'t touch the game for 30 minutes you go offline, so empty parks don\'t sit next door for days. Your own park keeps running.',
+    'Tap, click or press a key to come straight back online.',
+  ] },
   { game: 'loopwright', when: '2026-12-14 23:20', kind: 'update', title: 'Share one park with a friend, 12 new track pieces, one road in', notes: [
     'Share one park: in 🌐 Online, tap 🤝 Share one park on a friend. When they say yes your two parks join into one big one, with up to 2 coasters each. You keep your own money and upgrades, and can ride each other\'s coasters.',
     '12 new track pieces: S-bends, U-turns, bunny hops, climbing and diving turns, a steep drop, a barrel roll and a giant loop.',
