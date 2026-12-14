@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'rampartriot', when: '2026-12-14 20:45', kind: 'update', title: 'Zoom, a captain who shoots by himself, and pikemen',
+    notes: ['Zoom and move about: pinch or scroll to zoom, drag with two fingers or the right mouse button to move, 🔍 to put it back',
+      'New Steady Hands upgrade (🏰 Keep tab): your captain fires full-draw shots on his own at the biggest threat, faster each level',
+      'New troop from wave 6: the Pikeman pokes whatever is bashing the wall, two at a time, and every pikeman makes the wall take less damage',
+      'On phones the top bar is much smaller and the buttons sit down the right edge, so you can see the goblins coming',
+      'On phones your aim sits just above your finger, so you can see where you are shooting'] },
   { game: 'drivingworld', when: '2026-12-12 13:30', kind: 'update', title: 'A pedal bike that’s always yours, and people to give lifts to', notes: [
     'The Rattler 7 push bike: free, always yours, and you can hop on it anywhere with B (D-pad down on a controller, or from the pause menu). Seven gears, a bell on the horn button, a chain that clicks, and legs you can train up with the Fitness upgrade.',
     'People now walk the pavements in town. They stop for a chat, jump out of the way if you mount the kerb, and shout at you if you nearly hit them.',
