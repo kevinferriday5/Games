@@ -90,7 +90,7 @@ body.touch #dmg { top: 52px; bottom: auto; transform: scale(.8); transform-origi
 body.touch #keys, body.touch #topr { display: none; }
 @media (max-width: 700px) { .card { width: 92vw; padding: 8px 12px; } .card p { display: none; } #logo h1 { font-size: 34px; } .stat { grid-template-columns: 96px 1fr 22px; font-size: 12px; } }
 
-#cash { background: #dff0c8; font-family: Bungee, sans-serif; font-size: 14px; }
+#cash { cursor: pointer; pointer-events: auto; background: #dff0c8; font-family: Bungee, sans-serif; font-size: 14px; }
 #stuntLive { position: absolute; left: 50%; top: 18%; transform: translateX(-50%) rotate(-1.5deg); font-family: Bungee, sans-serif; font-size: clamp(18px, 3vw, 28px); color: var(--paper); -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 3px 4px 0 rgba(43,36,32,.4); white-space: nowrap; }
 #stunt { position: absolute; left: 50%; top: 24%; transform: translate(-50%, 0) scale(.6); opacity: 0; text-align: center; transition: opacity .25s, transform .25s; pointer-events: none; }
 #stunt.pop { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(-2deg); }
@@ -5251,8 +5251,14 @@ function bizAfterSpawn() { if (!Z || !SIM.T.inst) return; const c = carOf(SIM.T.
 // ==== the desk (MENU 'biz') ====
 let BTAB = 'cust', BOPT = {};
 // the 🛠️ Test tab: for Kev's browser (the one that has been to the Kevarcade admin page) or ?admin in the address
-const BIZ_ADMIN = (() => { try { if (/[?&]admin\b/.test(location.search)) localStorage.setItem('drivingworld-admin', '1'); return !!(localStorage.getItem('kg-admin') || localStorage.getItem('drivingworld-admin')); } catch (e) { return false; } })();
-const BTABS = [['cust', '🔔 Customers'], ['work', '🔧 Workshop'], ['fore', '🏷️ Forecourt'], ['parts', '📦 Parts'], ['trade', '🔨 Buy cars'], ['design', '✏️ Design'], ['books', '📒 Books'], ...(BIZ_ADMIN ? [['admin', '🛠️ Test']] : [])];
+// For now the Test tab is on for everyone (Kev's request, Dec 2026). 'Hide this tab' stores drivingworld-admin = '0'.
+let BIZ_ADMIN = (() => { try { if (/[?&]admin\b/.test(location.search)) localStorage.setItem('drivingworld-admin', '1'); return localStorage.getItem('drivingworld-admin') !== '0'; } catch (e) { return true; } })();
+const BTABS_BASE = [['cust', '🔔 Customers'], ['work', '🔧 Workshop'], ['fore', '🏷️ Forecourt'], ['parts', '📦 Parts'], ['trade', '🔨 Buy cars'], ['design', '✏️ Design'], ['books', '📒 Books']];
+let BTABS = [...BTABS_BASE, ...(BIZ_ADMIN ? [['admin', '🛠️ Test']] : [])];
+function setBizAdmin(on) { BIZ_ADMIN = on; try { localStorage.setItem('drivingworld-admin', on ? '1' : '0'); } catch (e) { } BTABS = [...BTABS_BASE, ...(on ? [['admin', '🛠️ Test']] : [])]; if (!on && BTAB === 'admin') BTAB = 'cust'; }
+// Tap the money chip 5 times quickly to switch the Test tab on (or off again).
+let CASH_TAPS = [];
+function cashTap() { const t = performance.now(); CASH_TAPS = CASH_TAPS.filter(x => t - x < 3000); CASH_TAPS.push(t); if (CASH_TAPS.length < 5) return; CASH_TAPS = []; const on = !BIZ_ADMIN; setBizAdmin(on); AU.sfx.click(); if (on) { toast('🛠️ Test tab on: opening it now. (Tap the money 5 times again to hide it.)', 4500); if (!MENU) openBiz('admin'); else if (MENU === 'biz') { BTAB = 'admin'; renderBiz(); } } else { toast('🛠️ Test tab hidden.', 3000); if (MENU === 'biz') renderBiz(); } }
 function endTest() { if (!Z.testing) return; Z.testing = false; const id = Z.prevCar && VEHICLES[Z.prevCar] && Z.prevCar !== 'kdraft' ? Z.prevCar : 'dobbin'; spawnCar(id, SPAWN.x, SPAWN.z, SPAWN.h); CAM.init = false; toast('🧪 Test drive over.'); }
 function openBiz(tab, opt) {
   if (!Z) return; endTest(); if (MENU === 'biz') { const nt = tab || BTAB; if (BTAB === 'design' && nt !== 'design') leaveDesign(); if (nt === 'design' && BTAB !== 'design') { BTAB = nt; enterDesign(); } BTAB = nt; BOPT = opt || {}; renderBiz(); return; }
@@ -5374,7 +5380,7 @@ function renderBiz() {
     body = designHtml();
   } else if (BTAB === 'admin') {
     const A = (k, t) => btn(`data-adm="${k}"`, t);
-    body += `<p class="gnote">🛠️ Test panel, only on your browser. Turn it off with ${btn('data-adm="off"', 'Hide this tab')}</p>`;
+    body += `<p class="gnote">🛠️ Test panel for trying things out. Turn it off with ${btn('data-adm="off"', 'Hide this tab')}</p>`;
     body += `<div class="gsec">Money</div><div class="acts">${A('c1000', '+ £1,000')}${A('c10000', '+ £10,000')}${A('c100000', '+ £100,000')}${A('c1000000', '+ £1,000,000')}${A('c0', 'Back to £0')}</div>`;
     body += `<div class="gsec">Customers now</div><div class="acts">${Object.entries(TYPE).map(([k, t]) => A('cust:' + k, `${t.icon} ${t.name}`)).join('')}${A('cclear', '✕ Send everyone home')}</div>`;
     body += `<div class="gsec">Workshop and parts</div><div class="acts">${A('parts', '📦 +20 of every part')}${A('finish', '⏩ Finish all work now')}${A('orders', '🚚 Deliveries arrive now')}${A('collect', '🙋 Collectors come now')}${A('deals', '🔥 New parts deals')}</div>`;
@@ -5451,7 +5457,7 @@ function bindBiz(P) {
     else if (k === 'trade') rollTrade();
     else if (k === 'fill') { for (let i = 0; i < 4; i++) { if (Object.values(Z.cars).filter(c => c.where === 'stock').length >= FORECOURT.length) break; const c = newCar({ base: pickModel(false), where: 'stock', miles: bri(10000, 90000) }); if (BR() < 0.5) c.dmg = randomDamage(0.3); c.price = round10(valueOf(c) * 1.2); } bizSync(); }
     else if (k === 'rep5') Z.rep = 5; else if (k === 'rep2') Z.rep = 2;
-    else if (k === 'off') { try { localStorage.removeItem('drivingworld-admin'); } catch (e) { } toast('🛠️ The Test tab is hidden after a reload (it stays if this browser has the Kevarcade admin key).', 5000); }
+    else if (k === 'off') { setBizAdmin(false); toast('🛠️ Test tab hidden. Tap the money 5 times to bring it back.', 4500); renderBiz(); }
     else if (k === 'reset') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; return; } for (const c of Object.values(Z.cars)) if (c.where !== 'mine') dropCar(c); for (const e of BIZV.people.values()) disposePerson(e.P); BIZV.people.clear(); GAR.biz = null; bizLoad(); bizSync(); }
     saveGar(); AU.sfx.pick(); keep(); });
 }
@@ -5675,6 +5681,7 @@ $('bSwap').onclick = () => padOpen();
 $('bJobs').onclick = () => { if (!MENU) openJobs(); };
 $('bDesk').onclick = () => { if (!MENU) openBiz(); };
 $('clock').onclick = () => { if (!MENU) openBiz(); };
+$('cash').onclick = () => cashTap();
 $('tJobs').addEventListener('pointerdown', e => { e.preventDefault(); if (!MENU) openJobs(); });
 $('tDesk').addEventListener('pointerdown', e => { e.preventDefault(); if (!MENU) openBiz(); });
 // ---- the garage ----
@@ -5783,7 +5790,7 @@ function renderPause() {
   const inGame = PAUSE_FROM !== 'select';
   P.innerHTML = `<h2>${inGame ? 'Paused' : 'Settings'}</h2>
     <button class="btn nav" id="pRes">▶ ${inGame ? 'Keep driving' : 'Back'}</button>
-    ${inGame && !SIM.T.pedal ? '<button class="btn nav" id="pHop">🚲 Hop on your bike</button>' : ''}${inGame ? '<button class="btn nav" id="pDesk">📋 Garage desk: customers, workshop, forecourt</button><button class="btn nav" id="pJobs">📋 Jobs and time trials</button><button class="btn nav" id="pGar">🔧 Garage: engines, upgrades, tuning</button><button class="btn nav" id="pCar">🚗 Change vehicle (back to the garage)</button>' : ''}
+    ${inGame && !SIM.T.pedal ? '<button class="btn nav" id="pHop">🚲 Hop on your bike</button>' : ''}${inGame ? '<button class="btn nav" id="pDesk">📋 Garage desk: customers, workshop, forecourt</button>' + (BIZ_ADMIN ? '<button class="btn nav" id="pTest">🛠️ Test panel: cash, customers, time</button>' : '') + '<button class="btn nav" id="pJobs">📋 Jobs and time trials</button><button class="btn nav" id="pGar">🔧 Garage: engines, upgrades, tuning</button><button class="btn nav" id="pCar">🚗 Change vehicle (back to the garage)</button>' : ''}
     <button class="btn nav" id="pBox">⚙️ Gears <em>${SET.auto ? 'Automatic' : 'Manual'}</em></button>
     <button class="btn nav" id="pAs">🛟 Driving help (ABS, traction, slide and wheelie control, landings) <em>${on(SET.assist)}</em></button>
     <button class="btn nav" id="pCam" data-side="cam">🎥 Camera <em>◀ ${CAMS[SET.cam].name} ▶</em></button>
@@ -5807,6 +5814,7 @@ function renderPause() {
   set('pTow', () => { towHome(); closePause(); });
   const hp = $('pHop'); if (hp) hp.onclick = () => { closePause(); hopOnBike(); };
   const pd = $('pDesk'); if (pd) pd.onclick = () => { closePause(); openBiz(); };
+  const pt = $('pTest'); if (pt) pt.onclick = () => { closePause(); openBiz('admin'); };
   set('pHelp', () => HELP = true);
   navFocus();
 }
