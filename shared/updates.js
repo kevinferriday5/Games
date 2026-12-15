@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-15 16:20', kind: 'update', title: 'Tow truck and recovery jobs',
+    notes: ['New at Motor Mart (or from the desk): the Hookline Recovery tow truck, £6,500. Big, slow diesel with a lifting tow bar and an orange light.',
+            'Crashed cars now turn up around the map. Some are for sale where they lie: buy one cheap, tow it in, fix it and sell it on.',
+            'Recovery calls come in during the day: someone’s crashed and pays you to tow it to your garage, then they want it fixed too.',
+            'Back the tow bar up to the front or back of the wreck and stop: it hooks on by itself. Drive gently, a big crash and it comes off.',
+            'Everything is on the desk under 🔨 Buy cars ▸ Crashed cars to collect.'] },
   { game: 'drivingworld', when: '2026-12-15 14:40', kind: 'update', title: 'A real workshop, with mechanics',
     notes: ['The garage is a proper workshop now: three roller doors, lifts, shelves of parts, a tea corner. You can drive in.',
             'Bev, Dougie and Kaz (one per bay) work on the cars: lifting them up, taking wheels off, welding and fetching parts.',

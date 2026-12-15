@@ -360,6 +360,10 @@ const VEHICLES = {
     cda: 0.5, brake: 270, bias: 0.62, hb: 95, steer: 0.55, lean: 36, maxLean: 0.78, grip: 1.0,
     sc: 0.02, travel: 0.05, zeta: 0.6, armour: 1.2, paint: ['#2f7a52', '#f2efe6'], body: 'pedal', price: 0, cost: 0.12 },
   // ---- town traffic (not for sale): only the size and look matter, they are driven along the lanes, not simulated ----
+  tow: { type: 'car', name: 'Hookline Recovery', kind: 'Recovery truck', blurb: 'A big old diesel pick-up with a lifting tow bar on the back and an orange light on the roof. Slow, heavy and very hard to stop. You need it to bring crashed cars in.',
+    price: 6500, cost: 0.8, mass: 3100, len: 5.6, wid: 2.0, ht: 1.72, wb: 3.4, tw: 1.72, ff: 0.52, hcg: 0.72, r: 0.37, Iw: 1.4,
+    engine: 'd6', tyre: 'street', gears: [4.2, 2.4, 1.5, 1.0], final: 6.2, rev: 3.8, shift: 0.22, split: 0, lsd: 0.3, cda: 1.3, brake: 8000, bias: 0.62, hb: 2400, steer: 0.5, rollF: 0.55, arb: 14000,
+    sc: 0.095, travel: 0.16, zeta: 0.36, armour: 1.6, paint: ['#f2c94a', '#1e1f24'], body: 'pickup', liv: 'van', vanName: 'RECOVERY', plate: 'T0W 1T', tow: true },
   t_saloon: { traffic: true, type: 'car', name: 'Saloon', mass: 1350, len: 4.55, wid: 1.78, ht: 1.42, wb: 2.7, tw: 1.52, ff: 0.58, hcg: 0.52, r: 0.31, Iw: 1,
     engine: 'i4', tyre: 'street', gears: [3.3, 2.0, 1.35, 1.0, 0.8], final: 3.9, rev: 3.2, shift: 0.15, split: 1, lsd: 0, cda: 0.7, brake: 5000, bias: 0.65, hb: 2000, steer: 0.55, arb: 12000,
     sc: 0.09, travel: 0.14, zeta: 0.35, armour: 1, paint: ['#6d7f8c', '#30363c'], body: 'saloon', liv: 'plain' },
@@ -2424,6 +2428,19 @@ class CarView {
     if (EX.includes('scoop')) { const sc2 = part(new THREE.BoxGeometry(0.6, 0.12, 0.45), bodyM, L * 0.26, roofU(0.6) + 0.04, 0, 'front', 0.9); const hole = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.36), toon({ color: 0x15151a })); hole.position.set(0.3, 0.01, 0); sc2.m.add(hole); }
     if (T.body === 'buggy') { const hoop = part(new THREE.TorusGeometry(W * 0.36, 0.045, 6, 14, Math.PI), grey, -L * 0.12, P.belt + 0.02, 0, 'rear', 1.2); hoop.m.rotation.y = Math.PI / 2; }
     if (T.body === 'shed') { const ch = part(new THREE.BoxGeometry(0.3, 0.55, 0.3), toon({ color: 0x9a4a32 }), -L * 0.3, roofU(-0.3) + 0.2, W * 0.2, 'rear', 0.6); }
+    // a recovery truck: an A-frame on the bed, a lifting tow bar off the back, an orange light bar on the cab
+    if (T.tow) {
+      const steel = toon({ color: 0x3a3c40 }), yel = toon({ color: 0xf2c94a }), add = (g, m, x, y, z, rz = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.rotation.z = rz; o.castShadow = true; this.bodyG.add(o); return o; };
+      const bx = -L / 2, bed = profTop(P, -0.6);
+      for (const s2 of [-1, 1]) add(new THREE.BoxGeometry(0.12, 1.15, 0.12), steel, bx + 0.6, bed + 0.5, s2 * W * 0.3, 0.32);
+      add(new THREE.BoxGeometry(0.16, 0.16, W * 0.7), yel, bx + 0.42, bed + 1.06, 0);
+      add(new THREE.BoxGeometry(1.5, 0.15, 0.16), steel, bx - 0.02, 0.72, 0, 0.36);
+      this.towBar = add(new THREE.BoxGeometry(0.2, 0.14, 1.5), yel, bx - 0.6, 0.46, 0);
+      for (const s2 of [-1, 1]) add(new THREE.BoxGeometry(0.03, bed + 0.6, 0.03), steel, bx - 0.25, (bed + 1.06 + 0.46) / 2, s2 * 0.45, -0.32);
+      this.beacons = [];
+      const ry = profTop(P, 0.02) + 0.06; add(new THREE.BoxGeometry(0.22, 0.08, W * 0.75), steel, L * 0.02, ry, 0);
+      for (const s2 of [-1, 1]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.15, 0.34), new THREE.MeshBasicMaterial({ color: 0xff9a1a })); m.position.set(L * 0.02, ry + 0.1, s2 * W * 0.26); this.bodyG.add(m); this.beacons.push(m); }
+    }
     const mu = (P.ws[0] + 0.02) * L / 2, myy = P.belt + 0.14, mz = W / 2 * lerp(1, P.tumble, 0.2) + 0.08;
     for (const s of [-1, 1]) part(new THREE.BoxGeometry(0.16, 0.13, 0.16), bodyM, mu, myy, s * mz, s > 0 ? 'right' : 'left', 0.45);
     // exhausts
@@ -2436,6 +2453,7 @@ class CarView {
   dispose() { scene.remove(this.root); this.root.traverse(o => { if (o.geometry && o.geometry !== OUTLINE) o.geometry.dispose?.(); }); }
   update(sim, dt, brake) {
     const T = this.T;
+    if (this.beacons) { const k = (performance.now() / 260 | 0) % 2; this.beacons.forEach((m, i) => m.material.color.setHex((i + k) % 2 ? 0xff9a1a : 0x6a3a08)); }
     this.root.position.set(sim.x, sim.y - T.hcg, sim.z); this.root.rotation.y = -sim.h;
     // pitch and roll come straight from the suspension sums; a little extra shake on rough ground
     let bump = 0; for (const w of sim.wh) bump += w.surf.bump; bump /= 4;
@@ -4892,7 +4910,7 @@ function rollTrade() {
 // ---- the day ----
 function newDay() {
   const sum = Z.stats.today; Z.day++; Z.min = OPEN; Z.stats.today = 0;
-  marketDay(Z.market, BR); rollTrade(); rollDeals();
+  marketDay(Z.market, BR); rollTrade(); rollDeals(); if (typeof rollWrecks === 'function') rollWrecks();
   // overnight: deliveries come, the work bays put in a few hours
   for (const o of Z.orders) o.at = Math.min(o.at, tAbs());
   for (const c of Object.values(Z.cars)) if (c.where === 'fetch' && c.deliver) { c.where = 'stock'; c.deliver = false; c.price = c.price || round10(valueOf(c) * 1.2); }
@@ -4935,11 +4953,13 @@ function makeCustomer(type, opt = {}) {
     const olds = Z.world.filter(u => carOf(u) && (carOf(u).soldDay || 0) < Z.day && !TR.cars.some(t => t.worldUid === u)), back = CR ? (CR.uid && carOf(CR.uid) && carOf(CR.uid).where === 'world' ? carOf(CR.uid) : null) : type !== 'sell' && olds.length && BR() < 0.35 ? carOf(bpick(olds)) : null;
     let c;
     if (back && !back.out) { c = back; cu.name = c.owner || cu.name; cu.look = c.look || cu.look; cu.back = true; Z.world = Z.world.filter(u => u !== c.uid); cu.hello = `It’s me again! ${pick(['The ' + nameOf(c) + ' you sold me', 'My ' + nameOf(c)])} needs a bit of love.`; }
+    else if (opt.rec) { c = opt.rec.c; cu.name = opt.rec.who; cu.look = opt.rec.look || cu.look; cu.rec = true; cu.hello = bpick(['Thanks for coming to get me! Can you sort it out?', 'You’re a lifesaver. How bad is it?', 'Right, what’s the damage? Be gentle.']); }
     else if (CR) c = newCar(Object.assign({ base: CR.base && VEHICLES[CR.base] ? CR.base : 't_hatch', where: 'cust', miles: bri(15000, 120000) }, CR.paint ? { paint: CR.paint.slice() } : {}, CR.plate ? { plate: CR.plate } : {}, CR.vanName ? { vanName: CR.vanName } : {}));
     else c = newCar({ base: tut ? 't_hatch' : pickModel(type !== 'sell'), where: 'cust', miles: bri(15000, 160000) });
     c.where = 'cust'; c.cust = cu.id; c.owner = cu.name; cu.car = c.uid;
     if (type === 'repair' && CR) { const d0 = back ? c.dmg || {} : {}; c.dmg = {}; for (const k of ['front', 'rear', 'left', 'right']) c.dmg[k] = Math.min(0.95, (d0[k] || 0) + (CR.dmg[k] || 0)); c.eng = Math.max(c.eng || 0, CR.tow ? brf(0.1, 0.3) : 0);
       cu.crash = { where: CR.where, tow: CR.tow }; cu.hello = (back ? CRASH_BACK : CR.tow ? CRASH_TOW : bpick(CRASH_HELLO)).replace('{where}', CR.where); cu.patience *= 1.4; }
+    else if (type === 'repair' && opt.rec) { /* damage as towed in */ }
     else if (type === 'repair') { c.dmg = tut ? { front: 0.3, rear: 0, left: 0.18, right: 0 } : randomDamage(brf(0.2, 0.8)); c.eng = tut ? 0 : BR() < 0.35 ? brf(0.06, 0.45) : 0; }
     else if (type === 'sell') { if (BR() < 0.7) { c.dmg = randomDamage(brf(0.05, 0.45)); c.eng = BR() < 0.3 ? brf(0.05, 0.3) : 0; } if (tut) { c.base = 't_banger'; registerCar(c); } }
     else { c.dmg = BR() < 0.3 ? randomDamage(0.15) : { front: 0, rear: 0, left: 0, right: 0 }; }
@@ -4953,7 +4973,7 @@ function makeCustomer(type, opt = {}) {
   Z.cust.push(cu);
   if (type === 'commission' && typeof shopEstimate === 'function') { cu.est = null; shopEstimate(cu); }
   const tn = TYPE[type];
-  bizNotify(cu.crash ? `😤 <b>${cu.name}</b> ${cu.crash.tow ? 'is being towed in' : 'has turned up'}: it’s the car you crashed into ${cu.crash.where}!` : `🔔 <b>${cu.name}</b> ${cu.car ? 'has pulled in' : 'has walked in'} at the garage. <small>${tn.icon} ${tn.name}</small>`);
+  bizNotify(cu.crash ? `😤 <b>${cu.name}</b> ${cu.crash.tow ? 'is being towed in' : 'has turned up'}: it’s the car you crashed into ${cu.crash.where}!` : `🔔 <b>${cu.name}</b> ${cu.rec ? 'rode in with you in the tow truck' : cu.car ? 'has pulled in' : 'has walked in'} at the garage. <small>${tn.icon} ${tn.name}</small>`);
   AU.sfx.pick && AU.sfx.pick();
   arriveVisual(cu);
   return cu;
@@ -5109,6 +5129,7 @@ function bizTick(dt) {
   if (SIM && SIM.T.inst) { const c = carOf(SIM.T.inst); if (c) { c.miles += SIM.spd * dt; BZT.save -= dt; if (BZT.save < 0) { BZT.save = 4; c.dmg = Object.assign({}, SIM.dmg); c.eng = SIM.engineDmg; } } }
   updateBizVisuals(dt);
   shopTick(dt);
+  towTick(dt);
   updateMission(dt);
   bizLabels();
   const ck = $('clock'); if (ck) { const w = waitingCust().length, sm = document.body.classList.contains('touch') && innerWidth < 640, t = sm ? `🔧 ${clockStr()}${w ? ` 🔔${w}` : ''}` : `🕗 ${clockStr()} · ⭐ ${Z.rep.toFixed(1)}${w ? ` · 🔔 ${w}` : ''}`; if (ck.textContent !== t) { ck.textContent = t; ck.classList.toggle('ring', w > 0); } }
@@ -5130,7 +5151,7 @@ function viewFor(c) { const T = specOf(kid(c.uid)); const V = T.type === 'bike' 
 function placeView(e, x, z, h) { const F = fakeSim(e.T, x, z, h); if (e.T.type === 'bike') { F.lean = -0.14; F.steer = 0; } e.V.update(F, 0, false); e.F = F; }
 function slotFor(c) {
   const wj = Z.work.find(j => j.uid === c.uid && j.state === 'work'); if (wj && (c.where === 'stock' || c.where === 'cust')) { const b = jobBay(wj); return b == null ? null : shopBay(b); }
-  if (c.where === 'cust' && c.towed) { const L = Object.values(Z.cars).filter(q => q.where === 'cust' && q.towed && !Z.work.some(j => j.uid === q.uid && j.state === 'work')).sort((a, b) => a.uid - b.uid), i = Math.max(0, L.indexOf(c)); return { x: TOW_SPOT.x, z: TOW_SPOT.z + i * 5.5, h: TOW_SPOT.h }; }
+  if ((c.where === 'cust' || c.where === 'stock') && c.towed) { const L = Object.values(Z.cars).filter(q => (q.where === 'cust' || q.where === 'stock') && q.towed && !Z.work.some(j => j.uid === q.uid && j.state === 'work')).sort((a, b) => a.uid - b.uid), i = Math.max(0, L.indexOf(c)); return { x: TOW_SPOT.x, z: TOW_SPOT.z + i * 5.5, h: TOW_SPOT.h }; }
   if (c.where === 'stock') { const L = Object.values(Z.cars).filter(q => q.where === 'stock').sort((a, b) => a.uid - b.uid), i = L.indexOf(c); return i >= 0 && i < FORECOURT.length ? FORECOURT[i] : null; }
   if (c.where === 'cust') { const job = Z.work.find(j => j.uid === c.uid && j.state === 'work'); if (job) return null; const L = Object.values(Z.cars).filter(q => q.where === 'cust' && !q.towed && !Z.work.some(j => j.uid === q.uid && j.state === 'work') && !BIZV.movers.some(m => m.uid === q.uid)).sort((a, b) => a.uid - b.uid), i = L.indexOf(c); return i >= 0 && i < CUST_BAYS.length ? CUST_BAYS[i] : null; }
   if (c.where === 'fetch' && !c.deliver) { const P = c.at === 'scrap' ? SCRAP.pad : AUCTION.pad; return { x: P.x + 4, z: P.z, h: Math.PI / 2 }; }
@@ -5159,6 +5180,7 @@ function personPath(P0, to) { return [[P0.x, P0.z], [lerp(P0.x, to.x, 0.5) + 1.5
 function arriveVisual(cu, collecting) {
   const c = cu.car ? carOf(cu.car) : null, comesByCar = c && !collecting && (cu.type === 'repair' || cu.type === 'tune' || cu.type === 'sell');
   if (comesByCar && cu.crash && cu.crash.tow && typeof towIn === 'function') { towIn(c, cu); return; }
+  if (cu.rec) { spawnPerson(cu, SIM.x + 2, SIM.z + 2); cu.state = 'wait'; walkTo(cu, custSpot(cu)); return; }
   if (comesByCar) {
     const bay = CUST_BAYS[Math.min(CUST_BAYS.length - 1, Object.values(Z.cars).filter(q => q.where === 'cust' && q.uid !== c.uid).length)];
     driveIn(c, bay, () => { spawnPerson(cu, bay.x - 1.5, bay.z + 1.8); cu.state = 'wait'; walkTo(cu, custSpot(cu)); });
@@ -5258,13 +5280,14 @@ function trafficGone(c) { }
 function bizMini(dot) {
   if (!Z) return;
   const w = waitingCust().length; if (w) dot(RECEPTION.x, RECEPTION.z, (performance.now() / 400 | 0) % 2 ? '#f2c94a' : '#fff6dc', 8, '🔔');
+  for (const w of Z.wrecks || []) dot(w.x, w.z, '#e8722a', 7);
   if (Z.mis) { const t = bizTarget(); if (t) dot(t.x, t.z, '#6ab04c', 9); }
 }
 // ==== missions: deliver a customer's car to their door, fetch a car you bought ====
-function bizTarget() { if (!Z || !Z.mis) return null; const M = Z.mis; if (M.kind === 'deliver') { const s = spotOf(M.home); return { x: s.x, z: s.z, name: s.name }; } if (M.kind === 'fetch') { const c = carOf(M.uid); if (!c) return null; if (M.stage === 'go') { const P = c.at === 'scrap' ? SCRAP.pad : AUCTION.pad; return { x: P.x, z: P.z, name: c.at === 'scrap' ? 'the scrapyard' : 'the auction' }; } return { x: FORECOURT[3].x + 2, z: 40, name: 'your forecourt' }; } return null; }
+function bizTarget() { if (!Z || !Z.mis) return null; const M = Z.mis; if (M.kind === 'tow') return towTarget(); if (M.kind === 'deliver') { const s = spotOf(M.home); return { x: s.x, z: s.z, name: s.name }; } if (M.kind === 'fetch') { const c = carOf(M.uid); if (!c) return null; if (M.stage === 'go') { const P = c.at === 'scrap' ? SCRAP.pad : AUCTION.pad; return { x: P.x, z: P.z, name: c.at === 'scrap' ? 'the scrapyard' : 'the auction' }; } return { x: FORECOURT[3].x + 2, z: 40, name: 'your forecourt' }; } return null; }
 function bizCard() {
   if (Z && !Z.mis && !MENU && !CAR.job && !CAR.trial) { const w = waitingCust(); if (w.length) { const far = !nearGarage(); return `<b>🔔 ${w.length === 1 ? w[0].name + ' is' : w.length + ' customers are'} waiting at your garage</b><span>${far ? 'Head back to the yard (the 🔧 on the mini map). ' : ''}${IN.dev === 'pad' ? 'Stop on the yellow pad and press Y' : IN.dev === 'kb' ? 'Stop on the yellow pad, or press K' : innerWidth < 640 ? 'Stop on the yellow pad, or tap the 🔧 clock' : 'Stop on the yellow pad, or tap 🔧'} to open the desk.</span>`; } if (Z.stats.served < 1 && Z.day === 1 && !w.length) return `<b>🔧 Your garage is open</b><span>Customers will turn up at the yard. While you wait: jobs on the map, or build something silly in the ✏️ Design tab (${IN.dev === 'kb' ? 'K' : '🔧 Garage'}).</span>`; }
-  if (!Z || !Z.mis || MENU) return ''; const M = Z.mis, t = bizTarget(); if (!t) return ''; const d = Math.round(dist(SIM.x, SIM.z, t.x, t.z)), c = carOf(M.uid);
+  if (!Z || !Z.mis || MENU) return ''; if (Z.mis.kind === 'tow') return towCard(); const M = Z.mis, t = bizTarget(); if (!t) return ''; const d = Math.round(dist(SIM.x, SIM.z, t.x, t.z)), c = carOf(M.uid);
   if (M.kind === 'deliver') return `<b>🚚 Delivering ${M.who}’s ${c ? nameOf(c) : 'car'}</b><span>To ${placeName(spotOf(M.home))} · ${d} m</span><span class="tiny">Careful: any new damage comes off what they pay. Stop in the ring.</span>`;
   if (M.stage === 'go') return `<b>🔨 Fetch your ${c ? nameOf(c) : 'car'}</b><span>From ${t.name} · ${d} m</span><span class="tiny">Stop in the ring: you’ll drive it back, your own car goes home.</span>`;
   return `<b>🏷️ Bring the ${c ? nameOf(c) : 'car'} back</b><span>To your forecourt · ${d} m</span>`;
@@ -5284,7 +5307,7 @@ function startFetch(c) {
 }
 let misHint = 0;
 function updateMission(dt) {
-  const M = Z.mis; if (!M || MENU) return; const t = bizTarget(); if (!t) { Z.mis = null; return; }
+  const M = Z.mis; if (!M || MENU) return; if (M.kind === 'tow') { towMission(dt); return; } const t = bizTarget(); if (!t) { Z.mis = null; return; }
   const d = dist(SIM.x, SIM.z, t.x, t.z), slow = SIM.spd < 2.2 && !SIM.air; misHint -= dt;
   if (M.kind === 'deliver') {
     if (SIM.T.inst !== M.uid) { if (misHint < 0) { misHint = 8; toast('🚚 You’re not in their car! Back to the garage to get it (or Menu ▸ Garage desk ▸ Workshop to call it off).'); } return; }
@@ -5428,7 +5451,7 @@ function renderBiz() {
     for (const j of J) body += jobCard(j);
     const dl = Z.cust.filter(c => c.state === 'ready' && !c.cancel);
     if (dl.length) { body += `<div class="gsec">Ready to go</div>`; for (const cu of dl) body += `<div class="acts"><span>${cu.name}’s ${nameOf(carOf(cu.car))}: collecting about ${atClock(cu.comeAt)}</span>${btn(`data-deliver="${cu.id}"`, '🚚 Deliver it')}</div>`; }
-    if (Z.mis) body += `<div class="gsec">Out and about</div><div class="acts"><span>${Z.mis.kind === 'deliver' ? `Delivering ${Z.mis.who}’s car` : 'Fetching a car'}</span>${btn('data-misoff="1"', '✕ Call it off')}</div>`;
+    if (Z.mis) body += `<div class="gsec">Out and about</div><div class="acts"><span>${Z.mis.kind === 'deliver' ? `Delivering ${Z.mis.who}’s car` : Z.mis.kind === 'tow' ? 'Towing in a crashed car' : 'Fetching a car'}</span>${btn('data-misoff="1"', '✕ Call it off')}</div>`;
   } else if (BTAB === 'fore') {
     const S = Object.values(Z.cars).filter(c => c.where === 'stock'), F = Object.values(Z.cars).filter(c => c.where === 'fetch' || c.where === 'fetching');
     body += `<p class="gnote">${S.length}/${FORECOURT.length} spaces used. Prices move with the market${Z.market.hot ? `: <b>${KIND_NAME[Z.market.hot]}</b> are hot right now` : ''}. Buyers pay more for cars in good nick.</p>`;
@@ -5453,6 +5476,7 @@ function renderBiz() {
     if (mode === 'scrap' && !Object.values(Z.scrapParts.n).some(Boolean)) body += `<p class="gnote">Picked clean today. More tomorrow.</p>`;
     if (Z.orders.length) { body += `<div class="gsec">On the way</div>`; for (const o of Z.orders) body += `<p class="gnote">📦 ${Object.entries(o.P).map(([k, n]) => `${n} × ${PARTS[k].name.toLowerCase()}`).join(', ')} · about ${atClock(o.at)}</p>`; }
   } else if (BTAB === 'trade') {
+    body += wrecksHtml() + `<div class="gsec">🔨 The trade list</div>`;
     body += `<p class="gnote">New cars to buy in every morning. Auction cars need a tidy-up; scrapyard wrecks are cheap and need a lot of work. Buy it, then fetch it yourself or have it delivered tomorrow for £80.</p>`;
     for (const t of Z.trade) { const V = VEHICLES[t.base], hp = Math.round(healthOf(t.dmg, t.eng) * 100), N = repairNeeds(t.dmg, t.eng); body += `<div class="btn row2"><b>${t.at === 'scrap' ? '♻️' : '🔨'} ${V.name}</b><small>${hp}% condition · ${Math.round(t.miles / 1609).toLocaleString()} miles · fixed up it’s worth about ${money(round10(t.value / (0.32 + 0.68 * Math.pow(hp / 100, 1.4))))}</small><small>Needs ${Object.entries(N.parts).map(([k, n]) => `${n} ${PARTS[k].name.toLowerCase()}${n > 1 ? 's' : ''}`).join(', ') || 'nothing'} · ${fmtHM(N.hours * 60)} work</small><em>${btn(`data-tbuy="${t.id}"`, money(t.price))}</em></div>`; }
     if (!Z.trade.length) body += `<p class="gnote">All bought up. More tomorrow.</p>`;
@@ -5463,7 +5487,7 @@ function renderBiz() {
     body += `<p class="gnote">🛠️ Test panel for trying things out. Turn it off with ${btn('data-adm="off"', 'Hide this tab')}</p>`;
     body += `<div class="gsec">Money</div><div class="acts">${A('c1000', '+ £1,000')}${A('c10000', '+ £10,000')}${A('c100000', '+ £100,000')}${A('c1000000', '+ £1,000,000')}${A('c0', 'Back to £0')}</div>`;
     body += `<div class="gsec">Customers now</div><div class="acts">${Object.entries(TYPE).map(([k, t]) => A('cust:' + k, `${t.icon} ${t.name}`)).join('')}${A('cclear', '✕ Send everyone home')}</div>`;
-    body += `<div class="gsec">Workshop and parts</div><div class="acts">${A('parts', '📦 +20 of every part')}${A('finish', '⏩ Finish all work now')}${A('orders', '🚚 Deliveries arrive now')}${A('collect', '🙋 Collectors come now')}${A('deals', '🔥 New parts deals')}${A('crash', '😤 Someone you crashed into')}${A('tow', '🚛 …and they need a tow')}</div>`;
+    body += `<div class="gsec">Workshop and parts</div><div class="acts">${A('parts', '📦 +20 of every part')}${A('finish', '⏩ Finish all work now')}${A('orders', '🚚 Deliveries arrive now')}${A('collect', '🙋 Collectors come now')}${A('deals', '🔥 New parts deals')}${A('crash', '😤 Someone you crashed into')}${A('reccall', '📞 Recovery call now')}${A('salv', '♻️ Crashed car for sale')}${A('towfree', '🚛 Free tow truck')}${A('tow', '🚛 …and they need a tow')}</div>`;
     body += `<div class="gsec">Time and stock</div><div class="acts">${A('hour', '+1 hour')}${A('day', '🌅 Next morning')}${A('trade', '🔨 New cars to buy')}${A('fill', '🏷️ 4 cars on the forecourt')}${A('rep5', '⭐ Reputation 5')}${A('rep2', '⭐ Reputation 2')}</div>`;
     body += `<div class="gsec">Careful</div><div class="acts">${A('reset', '🗑️ Start the business again (keeps your own cars)')}</div>`;
   } else if (BTAB === 'books') {
@@ -5509,6 +5533,7 @@ function bindBiz(P) {
   on('[data-tunego]', b => { const j = Z.work.find(q => q.id === +b.dataset.tunego); if (j) workOnCar(j); });
   on('[data-tunedone]', b => { const j = Z.work.find(q => q.id === +b.dataset.tunedone); if (j) tuneDone(j); keep(); });
   on('[data-misoff]', () => { callOffMission(); keep(); });
+  bindWrecks(on, keep);
   on('[data-idea]', b => { const cu = Z.cust.find(q => q.id === +b.dataset.idea); if (!cu || !cu.est) return; Z.draft = cleanDesign(Object.assign({}, cu.est.D, { name: `${cu.name.split(' ')[0]}’s special`, paint: cu.est.D.paint })); if (cu.state === 'wait') { dealWith(cu); return; } BOPT.for = cu.id; Z.draftFor = cu.id; BTAB = 'design'; enterDesign(); renderBiz(); });
   on('[data-dfor]', b => { BOPT.for = +b.dataset.dfor; Z.draftFor = BOPT.for; BTAB = 'design'; enterDesign(); AU.sfx.click(); renderBiz(); });
   on('[data-fix]', b => { const c = carOf(+b.dataset.fix); if (c) { const N = repairNeeds(c.dmg, c.eng); Z.work.push({ id: Z.jid++, kind: 'repair', uid: c.uid, need: N.parts, hours: Math.max(0.5, N.hours), done: 0, state: 'wait' }); BTAB = 'work'; saveGar(); AU.sfx.pick(); keep(); } });
@@ -5531,6 +5556,9 @@ function bindBiz(P) {
     else if (k === 'parts') for (const p of Object.keys(PARTS)) Z.parts[p] = (Z.parts[p] || 0) + 20;
     else if (k === 'finish') { for (const j of Z.work.slice()) if (j.state === 'work' || (j.state === 'wait' && j.kind === 'repair' && !Object.keys(missingParts(j.need)).length)) { if (j.state === 'wait') for (const [p, n] of Object.entries(j.need)) Z.parts[p] -= n; j.state = 'work'; j.done = j.hours; finishWork(j); } }
     else if (k === 'orders') { for (const o of Z.orders) o.at = Math.min(o.at, tAbs() + 8); if (!Z.orders.length) orderParts({ panel: 4, bumper: 2 }, false), Z.orders.forEach(o => o.at = tAbs() + 8); }
+    else if (k === 'reccall') { const w = newWreck('recover'); if (w) bizNotify(`📞 <b>Recovery call:</b> ${w.who} has crashed ${w.place}. They’ll pay <b>${money(w.fee)}</b>.`); }
+    else if (k === 'salv') newWreck('salvage');
+    else if (k === 'towfree') { if (!GAR.owned.includes('tow')) GAR.owned.push('tow'); }
     else if (k === 'crash' || k === 'tow') { const b = bpick(['t_hatch', 't_saloon', 't_van', 't_banger']); Z.crashQ = Z.crashQ || []; Z.crashQ.push({ base: b, uid: null, paint: [bpick(TPAINT), '#f2efe6'], dmg: { front: brf(0.3, 0.6), rear: 0, left: brf(0, 0.4), right: 0 }, where: placeWord(SIM.x + 40, SIM.z), tow: k === 'tow', at: tAbs() }); }
     else if (k === 'collect') { for (const cu of Z.cust) if (cu.state === 'ready') cu.comeAt = 0; }
     else if (k === 'deals') rollDeals();
@@ -5613,7 +5641,7 @@ function workOnCar(j) {
 function bizGarageClosed() {
   if (Z && Z.workOn) { const W = Z.workOn; Z.workOn = null; const c = carOf(W.uid); if (c && SIM.T.inst === c.uid) { bizBeforeSwap(SIM); spawnCar(W.prev && VEHICLES[W.prev] ? W.prev : 'dobbin', SPAWN.x, SPAWN.z, SPAWN.h); } bizSync(); }
 }
-function callOffMission() { const M = Z.mis; if (!M) return; if (M.kind === 'deliver') { const cu = Z.cust.find(q => q.id === M.cust); if (cu) { cu.state = 'ready'; cu.comeAt = tAbs() + 30; } if (SIM.T.inst === M.uid) { bizBeforeSwap(SIM); spawnCar(M.prev && VEHICLES[M.prev] ? M.prev : 'dobbin', SPAWN.x, SPAWN.z, SPAWN.h); } } if (M.kind === 'fetch') { const c = carOf(M.uid); if (c && c.where === 'fetching') c.where = 'fetch'; } Z.mis = null; saveGar(); bizSync(); }
+function callOffMission() { const M = Z.mis; if (!M) return; if (M.kind === 'tow') { towCallOff(); return; } if (M.kind === 'deliver') { const cu = Z.cust.find(q => q.id === M.cust); if (cu) { cu.state = 'ready'; cu.comeAt = tAbs() + 30; } if (SIM.T.inst === M.uid) { bizBeforeSwap(SIM); spawnCar(M.prev && VEHICLES[M.prev] ? M.prev : 'dobbin', SPAWN.x, SPAWN.z, SPAWN.h); } } if (M.kind === 'fetch') { const c = carOf(M.uid); if (c && c.where === 'fetching') c.where = 'fetch'; } Z.mis = null; saveGar(); bizSync(); }
 function buyTrade(t, keep) {
   if (!t) return; if (Object.values(Z.cars).filter(c => c.where === 'stock' || c.where === 'fetch' || c.where === 'fetching').length >= FORECOURT.length) { toast('🏷️ The forecourt is full. Sell something first.'); return; }
   if (!bizPay(t.price)) { toast(`💷 You need ${money(t.price)}. You have ${money(GAR.cash)}.`); return; }
@@ -6289,6 +6317,232 @@ function shopTick(dt) {
   if (SHOP.roof.visible === inside) SHOP.roof.visible = !inside;
 }
 
+// ==== RECOVERY: crashed cars out in the world that you bring in with the tow truck ====
+// Z.wrecks = [{ id, kind, base, paint, plate, dmg, eng, miles, x, z, h, place, line, ... }]
+//   kind 'salvage': a crashed car for sale where it lies (price); buy it, tow it in and it's yours to fix and sell.
+//   kind 'recover': someone has crashed (who, look); they pay a fee to have it towed in, then it's a repair job.
+// Z.mis = { kind: 'tow', wid, stage: 'truck' (fetch the tow truck from the yard) | 'go' | 'back' }.
+// Towing (TOW) isn't saved: the truck's tow bar holds one end of the wreck up off the ground and the other
+// axle follows behind (a trailer that always points at the hitch), with a bit of extra load on the truck.
+const TOW = { w: null, V: null, T: null, F: null, end: 1, A: null, dA: 0, k: 0, e0: null, spd0: 0, rot: 0 };
+const WRECKV = new Map();
+const TOW_PRICE = 6500;
+const WRECK_LINES = ['Rolled it into a hedge', 'Hit a lamp post', 'Slid off in the wet', 'Smashed at the junction', 'Went into a ditch', 'Reversed into a wall', 'Swerved for a fox', 'Bounced off a bollard'];
+const WRECK_SAY = ['Thank goodness you’re here!', 'It just… went sideways.', 'Mind the glass!', 'Is it a write-off?', 'Over here! Over here!', 'I was only going to the shops…'];
+let towB = null, towBKey = '', towHintT = 0, towInit = false;
+const wreckOf = id => (Z.wrecks || []).find(w => w.id === id);
+const ownTow = () => GAR.owned.includes('tow');
+function staticClear(x, z, m) {
+  for (const o of STATICS) {
+    if (o.kind === 'wall' || Math.abs((o.x ?? o.cx) - x) > 30 || Math.abs((o.z ?? o.cz) - z) > 30) continue;
+    const d = o.t === 'circ' ? Math.hypot(o.x - x, o.z - z) - o.r : (() => { const c = Math.cos(o.ang), s = Math.sin(o.ang), dx = x - o.cx, dz = z - o.cz, lx = Math.abs(dx * c + dz * s) - o.hx, lz = Math.abs(-dx * s + dz * c) - o.hz; return Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) + Math.min(Math.max(lx, lz), 0); })();
+    if (d < m) return false;
+  }
+  return true;
+}
+// somewhere by a road, well away from the yard, at a wonky angle half on the verge
+function wreckSpot() {
+  const L = JOB_SPOTS.filter(p => ['house', 'shop', 'park', 'hill'].includes(p.kind) && dist(p.x, p.z, GARAGE.cx, GARAGE.cz) > 90 && !(Z.wrecks || []).some(w => dist(w.x, w.z, p.x, p.z) < 40));
+  if (!L.length) return null;
+  const p = bpick(L), nr = nearestRoad(p.x, p.z); let x = p.x, z = p.z, h = BR() * TAU;
+  if (nr) {
+    const { a, b } = nr, sx = b[0] - a[0], sz = b[1] - a[1], l2 = sx * sx + sz * sz || 1, t = clamp(((x - a[0]) * sx + (z - a[1]) * sz) / l2, 0, 1), px = a[0] + sx * t, pz = a[1] + sz * t, d = Math.hypot(x - px, z - pz) || 1;
+    for (const k of [3.4, 2.4, 1.4, 0]) { const tx = x + (x - px) / d * k, tz = z + (z - pz) / d * k; if (staticClear(tx, tz, 2.4)) { x = tx; z = tz; break; } }
+    h = Math.atan2(sz, sx) + (BR() < 0.5 ? 0 : Math.PI) + brf(-0.75, 0.75);
+  }
+  return { x, z, h, place: p.street ? `on ${p.street}` : `near ${p.name}` };
+}
+function newWreck(kind) {
+  const S = wreckSpot(); if (!S) return null;
+  const base = bpick(['t_hatch', 't_saloon', 't_van', 't_banger', 't_hatch', 't_saloon']);
+  const w = { id: Z.jid++, kind, base, paint: [bpick(TPAINT), '#f2efe6'], plate: plateOf(BR), dmg: randomDamage(kind === 'salvage' ? brf(0.6, 0.95) : brf(0.35, 0.75)), eng: brf(0.15, 0.6), miles: bri(30000, 150000), x: S.x, z: S.z, h: S.h, place: S.place, line: bpick(WRECK_LINES), at: tAbs() };
+  if (base === 't_van') w.vanName = bpick(VAN_NAMES);
+  const now = carValue(w, Z.market), fixed = carValue(Object.assign({}, w, { dmg: {}, eng: 0 }), Z.market);
+  w.fixed = fixed;
+  if (kind === 'salvage') w.price = round10(Math.max(120, now * 0.55));
+  else { w.who = bpick(FIRST) + ' ' + bpick(LAST); w.look = lookNew(); w.fee = round10(90 + dist(w.x, w.z, GARAGE.cx, GARAGE.cz) / 3 + brf(0, 60)); w.exp = tAbs() + brf(150, 240); }
+  Z.wrecks.push(w); return w;
+}
+// each morning: yesterday's unsold wrecks are gone, a couple of new ones turn up
+function rollWrecks() {
+  Z.wrecks = (Z.wrecks || []).filter(w => w.bought || (w.kind === 'recover' && (w.took || w.exp > tAbs())) || (Z.mis && Z.mis.wid === w.id));
+  for (let i = Z.wrecks.filter(w => w.kind === 'salvage' && !w.bought).length; i < 2; i++) newWreck('salvage');
+  Z.nextRec = Math.min(Z.nextRec || Infinity, tAbs() + brf(40, 120));
+}
+function startTow(w) {
+  if (Z.mis) { toast('🚚 Finish the trip you’re on first.'); return; }
+  if (CAR.job || CAR.trial) { toast('📋 Finish your job or trial first.'); return; }
+  if (!ownTow()) { toast(`🚛 You need a tow truck for this: the Hookline Recovery, ${money(TOW_PRICE)} (Motor Mart, or the button here).`, 5000); return; }
+  Z.mis = { kind: 'tow', wid: w.id, stage: SIM.T.id === 'tow' ? 'go' : 'truck' };
+  if (w.kind === 'recover') w.took = true;
+  if (Z.mis.stage === 'truck' && nearGarage()) { spawnCar('tow', SPAWN.x, SPAWN.z, SPAWN.h); CAM.init = false; Z.mis.stage = 'go'; }
+  closeBiz(); saveGar();
+  if (Z.mis.stage === 'truck') toast('🚛 First, get your tow truck: it’s back at the yard. Follow the arrow.', 5000);
+  else banner('RECOVERY', `Crashed ${VEHICLES[w.base].name} ${w.place}`, 3000);
+}
+// the back of the tow truck, where the tow bar is
+function hitchPt() { const k = SIM.T.len / 2 + 0.6; return [SIM.x - Math.cos(SIM.h) * k, SIM.z - Math.sin(SIM.h) * k]; }
+function wreckView(w) {
+  const T = buildSpec(w.base, defaultBuild(w.base)); T.paint = w.paint.slice(); T.plate = w.plate; if (w.vanName) T.vanName = w.vanName;
+  const V = new CarView(T); damageLook(V, T, w.dmg); return { V, T };
+}
+function hookUp(w, end) {
+  const e = WRECKV.get(w.id); let V, T;
+  if (e) { ({ V, T } = e); if (e.tri) scene.remove(e.tri); if (e.P) { const P = e.P; bubble(e.px, 2.3, e.pz, 'I’ll ride with you!', 2); setTimeout(() => disposePerson(P), 600); } WRECKV.delete(w.id); }
+  else ({ V, T } = wreckView(w));
+  const c = Math.cos(w.h), s = Math.sin(w.h), axle = end > 0 ? -T.wb * T.ff : T.wb * (1 - T.ff);
+  Object.assign(TOW, { w, V, T, F: fakeSim(T, w.x, w.z, w.h), end, A: [w.x + c * axle, w.z + s * axle], dA: T.len / 2 + Math.abs(axle), k: 0, e0: [w.x + c * end * T.len / 2, w.z + s * end * T.len / 2], spd0: SIM.spd });
+  Z.mis.stage = 'back'; AU.sfx.clank(1); AU.sfx.lift(0.8, true);
+  banner('HOOKED UP', 'Tow it back to your yard', 2600); saveGar();
+}
+// let go of it where it is (a big crash, or you got out of the truck)
+function towDrop(snap) {
+  const w = TOW.w; if (!w) return;
+  const F = TOW.F; w.x = F.x; w.z = F.z; w.h = F.h;
+  if (snap) { w.dmg[bpick(['front', 'rear', 'left', 'right'])] = Math.min(0.95, (w.dmg.front || 0) + 0.1); toast('💥 The tow bar let go! Back up to it again to hook it back on.', 4500); }
+  TOW.V.dispose(); TOW.w = TOW.V = null; if (Z.mis && Z.mis.kind === 'tow') Z.mis.stage = 'go'; saveGar();
+}
+function towStep(dt) {
+  if (!TOW.w) return;
+  if (!SIM || SIM.T.id !== 'tow' || !Z.mis || Z.mis.kind !== 'tow') { towDrop(false); return; }
+  if (TOW.spd0 - SIM.spd > 6.5 || SIM.flipped) { towDrop(true); return; }
+  TOW.spd0 = SIM.spd;
+  const [hx, hz] = hitchPt(); TOW.k = Math.min(1, TOW.k + dt * 1.6);
+  const ex = lerp(TOW.e0[0], hx, TOW.k), ez = lerp(TOW.e0[1], hz, TOW.k);
+  let dx = ex - TOW.A[0], dz = ez - TOW.A[1], d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
+  // never let it fold up against the truck: at most ~75° off straight behind
+  const bx = Math.cos(SIM.h), bz = Math.sin(SIM.h), cr = bx * dz - bz * dx, dt0 = bx * dx + bz * dz, ang = Math.atan2(cr, dt0);
+  if (Math.abs(ang) > 1.3) { const a = Math.atan2(bz, bx) + Math.sign(ang) * 1.3; dx = Math.cos(a); dz = Math.sin(a); }
+  TOW.A = [ex - dx * TOW.dA, ez - dz * TOW.dA];
+  const fx = TOW.end > 0 ? dx : -dx, fz = TOW.end > 0 ? dz : -dz, T = TOW.T, L = T.len / 2;
+  const cx = TOW.end > 0 ? ex - fx * L : ex + fx * L, cz = TOW.end > 0 ? ez - fz * L : ez + fz * L, gh = groundH(cx, cz), F = TOW.F;
+  F.x = cx; F.z = cz; F.h = Math.atan2(fz, fx); F.y = gh + T.hcg + 0.22 * TOW.k; F.p = 0.08 * TOW.end * TOW.k; F.r = 0; F.spd = SIM.spd; TOW.rot += SIM.spd / T.r * dt * Math.sign(SIM.vx || 1);
+  for (let i = 0; i < 4; i++) { const w = F.wh[i]; if (!w) continue; const up = (i < 2) === (TOW.end > 0); w.wy = gh + T.r + (up ? 0.5 * TOW.k : 0); w.rot = up ? 0 : TOW.rot; w.steer = 0; }
+  TOW.V.update(F, dt, false);
+  if (SIM.spd > 3 && Math.random() < dt * 3) puff(TOW.A[0], gh + 0.2, TOW.A[1], { s0: 0.3, s1: 1.2, a: 0.12, life: 1, c: [0.8, 0.76, 0.68] });
+}
+// the truck works harder with a car on the back
+function towLoad(inp) { if (TOW.w) inp.thr *= 0.72; }
+function towDrag(dt) { if (TOW.w && SIM) { const k = 1 - 0.045 * dt; SIM.vx *= k; SIM.vy *= k; } }
+function towFinish() {
+  const w = TOW.w, M = Z.mis; TOW.V.dispose(); TOW.w = TOW.V = null;
+  Z.wrecks = Z.wrecks.filter(q => q !== w); Z.mis = null;
+  const c = newCar({ base: w.base, paint: w.paint.slice(), plate: w.plate, miles: w.miles, where: w.kind === 'salvage' ? 'stock' : 'cust' }); if (w.vanName) c.vanName = w.vanName;
+  c.dmg = Object.assign({}, w.dmg); c.eng = w.eng; c.towed = true;
+  if (w.kind === 'salvage') {
+    c.paid = w.price; c.price = round10(valueOf(c) * 1.2); Z.stats.bought++;
+    banner('IN THE YARD', `The ${nameOf(c)} is yours. Fix it up and sell it on!`, 3400);
+  } else {
+    bizEarn(w.fee); Z.stats.served++; bumpRep(0.08);
+    makeCustomer('repair', { rec: { c, who: w.who, look: w.look } });
+    banner('TOWED IN', `${w.who} pays ${money(w.fee)} for the tow`, 3200);
+  }
+  AU.sfx.lift(1, false); confettiAt(SIM.x, SIM.z); saveGar(); bizSync();
+}
+// ---- the mission, every frame (from updateMission) ----
+function towTarget() {
+  const M = Z.mis, w = wreckOf(M.wid); if (!w) return null;
+  if (M.stage === 'truck') return { x: SPAWN.x, z: SPAWN.z, name: 'your tow truck, at the yard' };
+  if (M.stage === 'go') return { x: w.x, z: w.z, name: w.place };
+  return { x: TOW_SPOT.x, z: TOW_SPOT.z, name: 'your yard' };
+}
+function towCard() {
+  const M = Z.mis, w = wreckOf(M.wid), t = towTarget(); if (!w || !t) return ''; const d = Math.round(dist(SIM.x, SIM.z, t.x, t.z)), nm = VEHICLES[w.base].name;
+  if (M.stage === 'truck') return `<b>🚛 Get your tow truck</b><span>It’s at the yard · ${d} m</span><span class="tiny">Stop by the garage and you’ll hop in.</span>`;
+  if (SIM.T.id !== 'tow') return `<b>🚛 You’re not in the tow truck</b><span>Get back in it to tow the ${nm}.</span>`;
+  if (M.stage === 'go') return `<b>🚨 Crashed ${nm}</b><span>${w.place} · ${d} m</span><span class="tiny">${d < 25 ? 'Back the tow bar up to its front or back, then stop: it hooks on by itself.' : w.kind === 'recover' ? `${w.who} is waiting by it.` : 'It’s yours: bring it in.'}</span>`;
+  return `<b>🪝 Towing the ${nm}</b><span>To your yard · ${d} m</span><span class="tiny">Take it easy: a big crash and it comes off. Stop by the yellow ring.</span>`;
+}
+function towMission(dt) {
+  const M = Z.mis, w = wreckOf(M.wid); if (!w) { Z.mis = null; return; }
+  const slow = SIM.spd < 1.6 && !SIM.air, inTruck = SIM.T.id === 'tow'; towHintT -= dt;
+  if (M.stage === 'truck') {
+    if (inTruck) { M.stage = 'go'; return; }
+    if (dist(SIM.x, SIM.z, SPAWN.x, SPAWN.z) < 16 && slow) { spawnCar('tow', SPAWN.x, SPAWN.z, SPAWN.h); CAM.init = false; M.stage = 'go'; banner('TOW TRUCK', `Off to ${w.place}`, 2600); saveGar(); }
+    return;
+  }
+  if (!inTruck) return;
+  if (M.stage === 'back' && !TOW.w) M.stage = 'go';
+  if (M.stage === 'go') {
+    const [hx, hz] = hitchPt(), c = Math.cos(w.h), s = Math.sin(w.h), T = VEHICLES[w.base], ends = [1, -1].map(e => ({ e, d: dist(hx, hz, w.x + c * e * T.len / 2, w.z + s * e * T.len / 2) })).sort((a, b) => a.d - b.d)[0];
+    if (ends.d < 3.4 && SIM.spd < 1.4) hookUp(w, ends.e);
+    else if (dist(SIM.x, SIM.z, w.x, w.z) < 12 && towHintT < 0) { towHintT = 9; toast('🪝 Reverse so the tow bar is right up to the front or back of it, then stop.', 4000); }
+  } else if (M.stage === 'back' && TOW.w && dist(SIM.x, SIM.z, TOW_SPOT.x, TOW_SPOT.z) < 13 && slow) towFinish();
+}
+function towCallOff() { if (TOW.w) towDrop(false); const w = Z.mis && wreckOf(Z.mis.wid); if (w && w.kind === 'recover') { w.took = false; w.exp = tAbs() + 30; } Z.mis = null; saveGar(); }
+// ---- the wrecks out there: car, smoke, a warning triangle, and the owner waving you down ----
+function wreckTick(dt) {
+  const cam = camera.position;
+  for (const w of Z.wrecks) {
+    if (TOW.w === w) continue;
+    const near = dist(cam.x, cam.z, w.x, w.z) < 320; let e = WRECKV.get(w.id);
+    if (!near) { if (e) wreckGone(w.id); continue; }
+    if (!e) {
+      const { V, T } = wreckView(w), F = fakeSim(T, w.x, w.z, w.h); F.r = 0.06; V.update(F, 0, false);
+      const tri = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.05, 3), new THREE.MeshBasicMaterial({ color: 0xe8322a })); tri.rotation.set(Math.PI / 2, 0, 0); const bx = w.x - Math.cos(w.h) * (T.len / 2 + 4), bz = w.z - Math.sin(w.h) * (T.len / 2 + 4); tri.position.set(bx, groundH(bx, bz) + 0.32, bz); tri.rotation.y = -w.h; scene.add(tri);
+      e = { V, T, F, tri, t: 0 };
+      if (w.kind === 'recover') { e.P = makePerson(w.look); e.px = w.x + Math.cos(w.h + 1.4) * 2.4; e.pz = w.z + Math.sin(w.h + 1.4) * 2.4; e.P.root.position.set(e.px, groundH(e.px, e.pz), e.pz); }
+      WRECKV.set(w.id, e);
+    }
+    e.t -= dt; if (e.t < 0 && w.eng > 0.25) { e.t = 0.35; const f = w.x + Math.cos(w.h) * e.T.len * 0.35, g = w.z + Math.sin(w.h) * e.T.len * 0.35; puff(f, groundH(f, g) + 1.0, g, { s0: 0.4, s1: 2.4, a: 0.25, life: 2.4, c: [0.42, 0.4, 0.4], vy: 0.9 }); }
+    if (e.P) {
+      const d = dist(SIM.x, SIM.z, e.px, e.pz); e.P.root.rotation.y = -Math.atan2(SIM.z - e.pz, SIM.x - e.px);
+      posePerson(e.P, d < 60 ? 'wave' : 'idle', dt);
+      if (d < 30 && !e.said) { e.said = true; bubble(e.px, 2.3, e.pz, bpick(WRECK_SAY), 2.6); }
+    }
+  }
+  for (const id of [...WRECKV.keys()]) if (!wreckOf(id)) wreckGone(id);
+}
+function wreckGone(id) { const e = WRECKV.get(id); if (!e) return; e.V.dispose(); scene.remove(e.tri); if (e.P) disposePerson(e.P); WRECKV.delete(id); }
+// recovery calls come in now and then; people who wait too long get someone else
+function recTick() {
+  if (!Z.wrecks) { Z.wrecks = []; rollWrecks(); }
+  if (Z.nextRec == null) Z.nextRec = tAbs() + brf(30, 90);
+  if (tAbs() >= Z.nextRec && Z.min < CLOSE - 90) {
+    Z.nextRec = tAbs() + brf(100, 220);
+    if (Z.wrecks.filter(w => w.kind === 'recover').length < 2) { const w = newWreck('recover'); if (w) bizNotify(`📞 <b>Recovery call:</b> ${w.who} has crashed ${w.place} (${w.line.toLowerCase()}). They’ll pay <b>${money(w.fee)}</b> to have it towed to you. ${ownTow() ? 'See 🔨 Buy cars on the desk.' : `You’ll need a tow truck (${money(TOW_PRICE)}).`}`); }
+  }
+  for (const w of Z.wrecks.slice()) if (w.kind === 'recover' && !w.took && w.exp < tAbs()) { Z.wrecks = Z.wrecks.filter(q => q !== w); bizNotify(`🚨 ${w.who} got someone else to tow their ${VEHICLES[w.base].name}.`); }
+}
+// a beacon over wherever the tow job wants you
+function towBeaconTick() {
+  const M = Z.mis && Z.mis.kind === 'tow' ? Z.mis : null, t = M ? towTarget() : null, key = M && t ? M.stage + ':' + Math.round(t.x) + ',' + Math.round(t.z) : '';
+  if (key !== towBKey) {
+    if (towB) dropBeacon(towB); towB = null; towBKey = key;
+    if (M && t) { const w = wreckOf(M.wid); towB = makeBeacon(t.x, t.z, M.stage === 'go' ? '#ff7a3a' : '#f2c94a', M.stage === 'truck' ? ['🚛 TOW TRUCK', 'Hop in here'] : M.stage === 'go' ? ['🚨 CRASHED ' + VEHICLES[w.base].name.toUpperCase(), 'Back the tow bar up to it'] : ['🪝 DROP IT HERE', 'Your yard'], true); }
+  }
+  if (towB) {
+    const el = towB.userData.el; towB.userData.t += 0.016; LV.set(towB.position.x, towB.position.y + 6.4, towB.position.z);
+    const d = camera.position.distanceTo(LV); LV.project(camera);
+    if (MENU || LV.z > 1 || d > 260 || Math.abs(LV.x) > 1.2 || Math.abs(LV.y) > 1.2) el.style.display = 'none';
+    else { el.style.display = ''; const k = clamp(26 / d, 0.45, 1.1); el.style.transform = `translate(${(LV.x * 0.5 + 0.5) * innerWidth}px, ${(-LV.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%) scale(${k.toFixed(3)})`; }
+  }
+}
+function towTick(dt) {
+  if (!Z || !GARAGE) return;
+  if (!towInit) { towInit = true; if (Z.mis && Z.mis.kind === 'tow' && Z.mis.stage === 'back') Z.mis.stage = 'go'; }
+  recTick(); wreckTick(dt); towStep(dt); towBeaconTick();
+}
+// ---- the desk: the list of crashed cars (top of 🔨 Buy cars) ----
+function wrecksHtml() {
+  let h = `<div class="gsec">🚛 Crashed cars to collect</div>`;
+  if (!ownTow()) h += `<p class="gnote">You need a tow truck to bring these in. ${btn('data-buytow="1"', `🚛 Buy the Hookline Recovery · ${money(TOW_PRICE)}`)}</p>`;
+  const L = Z.wrecks || [];
+  if (!L.length) h += `<p class="gnote">Nothing crashed right now. Recovery calls come in during the day, and the odd wreck goes up for sale each morning.</p>`;
+  for (const w of L) {
+    const V = VEHICLES[w.base], hp = Math.round(healthOf(w.dmg, w.eng) * 100), d = Math.round(dist(GARAGE.cx, GARAGE.cz, w.x, w.z)), active = Z.mis && Z.mis.wid === w.id;
+    const go = active ? '<span>On its way</span>' : btn(`data-wtow="${w.id}"`, ownTow() ? '🚛 Go and get it' : '🔒 Needs a tow truck');
+    if (w.kind === 'salvage') h += `<div class="btn row2"><b>♻️ Crashed ${V.name} · ${w.place}</b><small>${w.line} · ${hp}% condition · ${d} m away · fixed up it’s worth about ${money(w.fixed)}</small><em>${w.bought ? go : btn(`data-wbuy="${w.id}"`, `Buy it · ${money(w.price)}`)}</em></div>`;
+    else h += `<div class="btn row2"><b>🚨 ${w.who}’s ${V.name} · ${w.place}</b><small>${w.line} · they pay ${money(w.fee)} for the tow, then they’ll want it fixed · ${d} m away${w.took ? '' : ` · waits till ${atClock(w.exp)}`}</small><em>${go}</em></div>`;
+  }
+  return h;
+}
+function bindWrecks(on, keep) {
+  on('[data-buytow]', () => { if (ownTow()) return; if (!bizPay(TOW_PRICE)) { toast(`💷 The tow truck is ${money(TOW_PRICE)}. You have ${money(GAR.cash)}.`); return; } GAR.owned.push('tow'); saveGar(); AU.sfx.pick(); confettiAt(SPAWN.x, SPAWN.z); toast('🚛 The Hookline Recovery is yours! Start a tow job and you’ll hop in at the yard.', 5000); keep(); });
+  on('[data-wbuy]', b => { const w = wreckOf(+b.dataset.wbuy); if (!w || w.bought) return; if (!bizPay(w.price)) { toast(`💷 You need ${money(w.price)}.`); return; } w.bought = true; saveGar(); AU.sfx.pick(); toast(`♻️ The crashed ${VEHICLES[w.base].name} is yours. ${ownTow() ? 'Go and tow it in!' : 'Now you need a tow truck to fetch it.'}`, 4500); keep(); });
+  on('[data-wtow]', b => { const w = wreckOf(+b.dataset.wtow); if (w) startTow(w); });
+}
+
 // ==== MENUS: vehicle select, the garage (engines, upgrades, tyres, tuning), pause; events; the loop ====
 let NAVI = 0, PAUSE_FROM = null, HELP = false;
 function navRoot() { return MENU === 'select' ? $('select') : MENU === 'pause' ? $('pausePanel') : MENU === 'garage' || MENU === 'dealer' || MENU === 'jobs' || MENU === 'biz' ? $('garagePanel') : null; }
@@ -6578,7 +6832,7 @@ function frame(now) {
   if (!MENU) {
     acc += dt;
     while (acc >= DT) {
-      if (!FLIP) { SIM.step(DT, { thr: SIM.dead ? 0 : IN.thr, brk: IN.brk, steer: IN.steer, hb: IN.hb, auto: SET.auto, assist: SET.assist }, ENV); collideCar(); }
+      if (!FLIP) { const inp = { thr: SIM.dead ? 0 : IN.thr, brk: IN.brk, steer: IN.steer, hb: IN.hb, auto: SET.auto, assist: SET.assist }; towLoad(inp); SIM.step(DT, inp, ENV); towDrag(DT); collideCar(); }
       acc -= DT;
     }
     updateFlipCrash(dt); carFx(dt); updatePad(dt); updateStunts(dt); updateCareer(dt);
@@ -6614,8 +6868,8 @@ async function boot() {
 }
 // test hook (headless checks)
 window.DW = { get SIM() { return SIM; }, get VIEW() { return VIEW; }, get FX() { return FX; }, get MENU() { return MENU; }, DYN, IN, SET, GAR, VEHICLES, spawnCar, openSelect, startDriving, openGarage, closeGarage, render, renderer: () => renderer, scene: () => scene, camera: () => camera, groundH,
-  run(n, inp) { TESTING = true; for (let i = 0; i < n; i++) { if (!FLIP) { SIM.step(DT, Object.assign({ thr: 0, brk: 0, steer: 0, hb: 0, auto: SET.auto, assist: SET.assist }, typeof inp === 'function' ? inp(i, SIM) : inp), ENV); collideCar(); } if (i % 4 === 3) { updateFlipCrash(DT * 4); carFx(DT * 4); updateStunts(DT * 4); updateProps(DT * 4); updateDebris(DT * 4); FX.add.update(DT * 4); FX.smoke.update(DT * 4); FX.chips.update(DT * 4); VIEW.update(SIM, DT * 4, false); } } VIEW.update(SIM, 1 / 60, false); skidFlush(); updateCamera(1 / 60); fxScale(); TESTING = false; },
-  get Z() { return Z; }, syncTrafficCount, openBiz, closeBiz, makeCustomer, bizTick, BIZV, dealWith, offerCar, handOver, startWork, finishWork, workHours, startDelivery, finishDelivery, newDay, carOf, valueOf, designVeh, renderBiz, get BTAB() { return BTAB; }, enterDesign, startFetch, buyTrade, updateMission, SHOP, shopTick, fitPlan, orderParts, partsTruck, shopCrashHit, quoteInfo, bayForecast, autoStart, shopBay, get GARAGE() { return GARAGE; },
+  run(n, inp) { TESTING = true; for (let i = 0; i < n; i++) { if (!FLIP) { const ii = Object.assign({ thr: 0, brk: 0, steer: 0, hb: 0, auto: SET.auto, assist: SET.assist }, typeof inp === 'function' ? inp(i, SIM) : inp); towLoad(ii); SIM.step(DT, ii, ENV); towDrag(DT); collideCar(); } if (i % 4 === 3) { updateFlipCrash(DT * 4); carFx(DT * 4); updateStunts(DT * 4); updateProps(DT * 4); updateDebris(DT * 4); FX.add.update(DT * 4); FX.smoke.update(DT * 4); FX.chips.update(DT * 4); VIEW.update(SIM, DT * 4, false); } } VIEW.update(SIM, 1 / 60, false); skidFlush(); updateCamera(1 / 60); fxScale(); TESTING = false; },
+  get Z() { return Z; }, syncTrafficCount, openBiz, closeBiz, makeCustomer, bizTick, BIZV, dealWith, offerCar, handOver, startWork, finishWork, workHours, startDelivery, finishDelivery, newDay, carOf, valueOf, designVeh, renderBiz, get BTAB() { return BTAB; }, enterDesign, startFetch, buyTrade, updateMission, SHOP, TOW, shopTick, towTick, newWreck, startTow, hookUp, fitPlan, orderParts, partsTruck, shopCrashHit, quoteInfo, bayForecast, autoStart, shopBay, get GARAGE() { return GARAGE; },
   hurt, recover, collideCar, carBox, CAR, TR, BASE, hopOnBike, PPL, spawnFare, updatePeople, GAR_BASE: () => GAR.base, buyBase, buildBase, dynoPull, testSheet, updateTraffic, takeParked, nearParked, specOf, buildOf, JOB_SPOTS, TRIALS, openJobs, openDealer, startJob, startTrial, finishJob, trialCourse, owns, updateCareer, get DEALER() { return DEALER; } };
 boot().catch(e => { console.error(e); $('loadTxt').textContent = 'Something went wrong: ' + e.message; });
 
