@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-15 08:00', kind: 'update', title: 'Deals on parts', notes: [
+    'Buy parts in bulk: 10 or more of a part is 10% off, 25 or more is 20% off (+10 and +25 buttons on the 📦 Parts tab).',
+    'Every morning one or two parts are on offer, up to 45% off. The morning message tells you which.',
+    'Rustbucket Reclaim (the scrapyard on Brook Lane) now sells used parts pulled off the wrecks at under half price: stop on its pad. Only what they’ve got that day.',
+    'Buying over the counter at Pistons & Parts is still 15% off on top.',
+  ] },
   { game: 'drivingworld', when: '2026-12-15 07:30', kind: 'fix', title: 'Garage jobs are less fiddly', notes: [
     'Upgrade jobs now tell you which parts will do the job and what they cost before you agree, and the price they offer covers the parts.',
     'One tap does it: 🔧 Fit the parts buys and fits everything, and rings the owner to collect. You can still do it your own way in the garage.',

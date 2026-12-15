@@ -187,6 +187,8 @@ table.sheet tr:nth-child(odd) { background: rgba(43,36,32,.05); } table.sheet em
 .dname { font-weight: 700; } .dname input { font: 700 16px Fredoka, sans-serif; border: 3px solid var(--ink); border-radius: 10px; padding: 4px 8px; width: 220px; margin-left: 6px; }
 .dacts { position: sticky; bottom: 0; background: var(--paper); padding: 6px 0; border-top: 2px solid rgba(43,36,32,.2); }
 @media (max-width: 700px) { .haggle b { min-width: 74px; font-size: 15px; } .dopts { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } #clock { font-size: 12px; } }
+.btn.row2.deal { background: #fff3d6; } .hot { background: #c8423a; color: #fff; border-radius: 8px; padding: 0 6px; font-size: 12px; margin-left: 4px; font-weight: 800; }
+.pbtns .btn { white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -3486,7 +3488,7 @@ function whereAt(x, z) {
 let keysFor = '';
 function updateKeys() {
   const dev = IN.dev, man = !SET.auto, bike = isBike();
-  const K = dev === 'pad' ? [['RT', 'gas'], ['LT', bike ? 'brake' : 'brake / reverse'], ['A', bike ? 'rear brake' : 'handbrake'], ...(man ? [['B / X', 'gear up / down']] : []), ['RB', 'camera'], ['LB', 'look behind'], ['Y', onPad ? (onPad === 'dealer' ? 'dealer' : onPad.startsWith('bay:') ? 'swap' : onPad === 'depot' ? 'parts' : 'desk') : 'recover'], ['↑', 'jobs'], ...(SIM.T.pedal ? [] : [['↓', 'bike']]), ['View', SET.auto ? 'manual gears' : 'auto gears'], ['Start', 'menu']]
+  const K = dev === 'pad' ? [['RT', 'gas'], ['LT', bike ? 'brake' : 'brake / reverse'], ['A', bike ? 'rear brake' : 'handbrake'], ...(man ? [['B / X', 'gear up / down']] : []), ['RB', 'camera'], ['LB', 'look behind'], ['Y', onPad ? (onPad === 'dealer' ? 'dealer' : onPad.startsWith('bay:') ? 'swap' : onPad === 'depot' || onPad === 'scrap' ? 'parts' : 'desk') : 'recover'], ['↑', 'jobs'], ...(SIM.T.pedal ? [] : [['↓', 'bike']]), ['View', SET.auto ? 'manual gears' : 'auto gears'], ['Start', 'menu']]
     : [['W / S', 'gas / brake'], ['A / D', bike ? 'lean' : 'steer'], ['Space', bike ? 'rear brake' : 'handbrake'], ...(man ? [['E / Q', 'gear up / down']] : []), ['C', 'camera'], ['V', 'look behind'], ['R', 'recover'], ['J', 'jobs'], ['K', 'garage desk'], ...(SIM.T.pedal ? [] : [['B', 'bike']]), ...(onPad ? [['F', onPad === 'dealer' ? 'dealer' : onPad.startsWith('bay:') ? 'swap' : 'garage']] : []), ['G', SET.auto ? 'manual gears' : 'auto gears'], ['Esc', 'menu']];
   const html = K.map(([k, t]) => `<span><b>${k}</b> ${t}</span>`).join('');
   if (html !== keysFor) { keysFor = html; $('keys').innerHTML = html; }
@@ -4780,6 +4782,7 @@ function bizLoad() {
   if (!Z.draft) Z.draft = DESIGN_DEF();
   for (const c of Object.values(Z.cars)) registerCar(c);
   if (!Z.trade.length) rollTrade();
+  if (!Z.deals || Z.deals.day !== Z.day) rollDeals();
   // people who were mid-walk when the page closed are just there now
   for (const c of Z.cust) { if (c.state === 'arrive') c.state = 'wait'; if (c.state === 'leave') c.state = 'gone'; }
   Z.cust = Z.cust.filter(c => c.state !== 'gone');
@@ -4827,7 +4830,22 @@ function bizNotify(html, ms = 5200) { toast(html, ms); Z.logs.unshift(clockStr()
 // ---- money in and out ----
 function bizEarn(n, why) { n = Math.round(n); GAR.cash += n; GAR.earned += n; Z.stats.today += n; Z.stats.total += n; saveGar(); return n; }
 function bizPay(n) { n = Math.round(n); if (GAR.cash < n) return false; GAR.cash -= n; saveGar(); return true; }
-const partPrice = k => Math.round(PARTS[k].price * (Z.up.trade ? 0.85 : 1));
+// parts prices: trade account 15% off, today's deals, bulk (10+ of a part 10% off, 25+ 20% off), the counter 15% off,
+// and the scrapyard's used parts at under half price (only what they've got that day)
+const bulkOff = n => n >= 25 ? 0.2 : n >= 10 ? 0.1 : 0;
+const dealOff = k => (Z.deals && Z.deals.day === Z.day && Z.deals.off[k]) || 0;
+function unitPrice(k, n = 1, where = 'order') {
+  if (where === 'scrap') return Math.max(5, Math.round(PARTS[k].price * 0.45));
+  let p = PARTS[k].price * (Z.up.trade ? 0.85 : 1) * (1 - dealOff(k)) * (1 - bulkOff(n)); if (where === 'counter') p *= 0.85;
+  return Math.max(5, Math.round(p));
+}
+const partPrice = k => unitPrice(k, 1);
+function rollDeals() {
+  const ks = Object.keys(PARTS), off = {}; for (let i = 0, n = bri(1, 2); i < n; i++) off[bpick(ks)] = Math.round(brf(0.25, 0.45) * 20) / 20;
+  Z.deals = { day: Z.day, off };
+  Z.scrapParts = { day: Z.day, n: { panel: bri(2, 8), bumper: bri(0, 3), lamp: bri(1, 6), engkit: bri(0, 2), service: 0 } };
+}
+const dealLine = () => Object.entries((Z.deals || {}).off || {}).map(([k, o]) => `${PARTS[k].name.toLowerCase()}s ${Math.round(o * 100)}% off`).join(', ');
 const repMul = () => 0.92 + Z.rep * 0.04;
 function bumpRep(d) { Z.rep = clamp(Z.rep + d, 0, 5); }
 // ---- the trade list: auction cars and scrapyard wrecks, new each morning ----
@@ -4841,7 +4859,7 @@ function rollTrade() {
 // ---- the day ----
 function newDay() {
   const sum = Z.stats.today; Z.day++; Z.min = OPEN; Z.stats.today = 0;
-  marketDay(Z.market, BR); rollTrade();
+  marketDay(Z.market, BR); rollTrade(); rollDeals();
   // overnight: deliveries come, the work bays put in a few hours
   for (const o of Z.orders) o.at = Math.min(o.at, tAbs());
   for (const c of Object.values(Z.cars)) if (c.where === 'fetch' && c.deliver) { c.where = 'stock'; c.deliver = false; c.price = c.price || round10(valueOf(c) * 1.2); }
@@ -4849,7 +4867,8 @@ function newDay() {
   Z.nextCust = OPEN + bri(4, 20);
   const hot = Z.market.hot ? ` Word is <b>${KIND_NAME[Z.market.hot]}</b> are selling well.` : '';
   banner('A NEW DAY', `${DAYS[(Z.day - 1) % 7]}, day ${Z.day}`, 2600);
-  bizNotify(`🌅 Day ${Z.day}. Yesterday you took ${money(sum)}.${hot}`, 7000);
+  const dl = dealLine();
+  bizNotify(`🌅 Day ${Z.day}. Yesterday you took ${money(sum)}.${hot}${dl ? ` 🔥 Parts deals today: ${dl}.` : ''}`, 7000);
   saveGar();
 }
 // ---- customers ----
@@ -5009,7 +5028,7 @@ function finishWork(j) {
 }
 // ---- parts orders ----
 function orderParts(P, rush) {
-  let cost = 0; for (const [k, n] of Object.entries(P)) cost += partPrice(k) * n;
+  let cost = 0; for (const [k, n] of Object.entries(P)) cost += unitPrice(k, n) * n;
   const fee = rush ? Math.round(cost * 0.5) + 20 : cost >= 150 ? 0 : 15;
   if (!bizPay(cost + fee)) { toast(`💷 That’s ${money(cost + fee)}. You have ${money(GAR.cash)}.`); return false; }
   if (rush) { for (const [k, n] of Object.entries(P)) Z.parts[k] = (Z.parts[k] || 0) + n; toast(`⚡ A courier dashes round with the parts: ${money(cost + fee)}.`); }
@@ -5231,7 +5250,9 @@ function bizBeforeSwap(old) { if (!Z || !old || !old.T.inst) return; const c = c
 function bizAfterSpawn() { if (!Z || !SIM.T.inst) return; const c = carOf(SIM.T.inst); if (!c) return; SIM.dmg = Object.assign({}, c.dmg); SIM.engineDmg = c.eng || 0; damageLook(VIEW, SIM.T, c.dmg); DMGDIRTY = true; bizSync(); }
 // ==== the desk (MENU 'biz') ====
 let BTAB = 'cust', BOPT = {};
-const BTABS = [['cust', '🔔 Customers'], ['work', '🔧 Workshop'], ['fore', '🏷️ Forecourt'], ['parts', '📦 Parts'], ['trade', '🔨 Buy cars'], ['design', '✏️ Design'], ['books', '📒 Books']];
+// the 🛠️ Test tab: for Kev's browser (the one that has been to the Kevarcade admin page) or ?admin in the address
+const BIZ_ADMIN = (() => { try { if (/[?&]admin\b/.test(location.search)) localStorage.setItem('drivingworld-admin', '1'); return !!(localStorage.getItem('kg-admin') || localStorage.getItem('drivingworld-admin')); } catch (e) { return false; } })();
+const BTABS = [['cust', '🔔 Customers'], ['work', '🔧 Workshop'], ['fore', '🏷️ Forecourt'], ['parts', '📦 Parts'], ['trade', '🔨 Buy cars'], ['design', '✏️ Design'], ['books', '📒 Books'], ...(BIZ_ADMIN ? [['admin', '🛠️ Test']] : [])];
 function endTest() { if (!Z.testing) return; Z.testing = false; const id = Z.prevCar && VEHICLES[Z.prevCar] && Z.prevCar !== 'kdraft' ? Z.prevCar : 'dobbin'; spawnCar(id, SPAWN.x, SPAWN.z, SPAWN.h); CAM.init = false; toast('🧪 Test drive over.'); }
 function openBiz(tab, opt) {
   if (!Z) return; endTest(); if (MENU === 'biz') { const nt = tab || BTAB; if (BTAB === 'design' && nt !== 'design') leaveDesign(); if (nt === 'design' && BTAB !== 'design') { BTAB = nt; enterDesign(); } BTAB = nt; BOPT = opt || {}; renderBiz(); return; }
@@ -5333,9 +5354,17 @@ function renderBiz() {
     if (F.length) { body += `<div class="gsec">Bought, waiting to be fetched</div>`; for (const c of F) body += `<div class="acts"><span>${nameOf(c)} at ${c.at === 'scrap' ? 'the scrapyard' : 'the auction'}${c.deliver ? ' · coming tomorrow morning' : ''}</span>${!c.deliver && c.where === 'fetch' ? btn(`data-fetch="${c.uid}"`, '🚗 Fetch it now') + btn(`data-tdel="${c.uid}"`, '🚛 Deliver it (£80)') : ''}</div>`; }
     if (!S.length && !F.length) body += `<p class="gnote">The forecourt is empty. Buy cars in (🔨 tab), buy from people who come to sell, or build your own (✏️ tab).</p>`;
   } else if (BTAB === 'parts') {
-    const counter = BOPT.counter;
-    body += counter ? `<p class="gnote">🔩 <b>Pistons & Parts counter.</b> Everything is in stock, and buying over the counter is 15% cheaper than having it delivered.</p>` : `<p class="gnote">Deliveries take about ${Z.up.trade ? 'half an hour' : 'an hour'} on the clock (free over £150). Or drive to Pistons & Parts on Brook Lane and buy over the counter, 15% cheaper.</p>`;
-    for (const [k, Pt] of Object.entries(PARTS)) { const pr = counter ? Math.round(partPrice(k) * 0.85) : partPrice(k); body += `<div class="btn row2"><b>${Pt.icon} ${Pt.name}</b><small>You have ${Z.parts[k] || 0} · ${money(pr)} each</small><em class="pbtns">${btn(`data-buyp="${k}|1"`, '+1')}${btn(`data-buyp="${k}|5"`, '+5')}</em></div>`; }
+    const mode = BOPT.scrap ? 'scrap' : BOPT.counter ? 'counter' : 'order', dl = dealLine();
+    body += mode === 'scrap' ? `<p class="gnote">♻️ <b>Rustbucket Reclaim’s used parts.</b> Pulled off the wrecks: under half price, but only what they’ve got today.</p>`
+      : mode === 'counter' ? `<p class="gnote">🔩 <b>Pistons & Parts counter.</b> Everything in stock, and 15% cheaper over the counter than delivered.</p>`
+      : `<p class="gnote">Deliveries take about ${Z.up.trade ? 'half an hour' : 'an hour'} on the clock (free over £150). Cheaper: buy over the counter at Pistons & Parts on Brook Lane (15% off), or used parts at the scrapyard.</p>`;
+    if (mode !== 'scrap') body += `<p class="gnote">📦 Buy in bulk: <b>10+</b> of a part is 10% off, <b>25+</b> is 20% off.${dl ? ` 🔥 <b>Today:</b> ${dl}.` : ''}</p>`;
+    for (const [k, Pt] of Object.entries(PARTS)) {
+      if (mode === 'scrap') { const left = Z.scrapParts.n[k] || 0; if (!left) continue; const pr = unitPrice(k, 1, 'scrap'); body += `<div class="btn row2"><b>${Pt.icon} Used ${Pt.name.toLowerCase()}</b><small>You have ${Z.parts[k] || 0} · ${left} left here · ${money(pr)} each (new ${money(PARTS[k].price)})</small><em class="pbtns">${btn(`data-buyp="${k}|1"`, '+1')}${left > 1 ? btn(`data-buyp="${k}|${left}"`, `All ${left} · ${money(pr * left)}`) : ''}</em></div>`; continue; }
+      const off = dealOff(k), one = unitPrice(k, 1, mode);
+      body += `<div class="btn row2${off ? ' deal' : ''}"><b>${Pt.icon} ${Pt.name}${off ? ` <span class="hot">🔥 ${Math.round(off * 100)}% off today</span>` : ''}</b><small>You have ${Z.parts[k] || 0} · ${money(one)} each</small><em class="pbtns">${[1, 5, 10, 25].map(n => btn(`data-buyp="${k}|${n}"`, `+${n}${n >= 10 ? ` · ${money(unitPrice(k, n, mode) * n)}` : ''}`)).join('')}</em></div>`;
+    }
+    if (mode === 'scrap' && !Object.values(Z.scrapParts.n).some(Boolean)) body += `<p class="gnote">Picked clean today. More tomorrow.</p>`;
     if (Z.orders.length) { body += `<div class="gsec">On the way</div>`; for (const o of Z.orders) body += `<p class="gnote">📦 ${Object.entries(o.P).map(([k, n]) => `${n} × ${PARTS[k].name.toLowerCase()}`).join(', ')} · about ${atClock(o.at)}</p>`; }
   } else if (BTAB === 'trade') {
     body += `<p class="gnote">New cars to buy in every morning. Auction cars need a tidy-up; scrapyard wrecks are cheap and need a lot of work. Buy it, then fetch it yourself or have it delivered tomorrow for £80.</p>`;
@@ -5343,6 +5372,14 @@ function renderBiz() {
     if (!Z.trade.length) body += `<p class="gnote">All bought up. More tomorrow.</p>`;
   } else if (BTAB === 'design') {
     body = designHtml();
+  } else if (BTAB === 'admin') {
+    const A = (k, t) => btn(`data-adm="${k}"`, t);
+    body += `<p class="gnote">🛠️ Test panel, only on your browser. Turn it off with ${btn('data-adm="off"', 'Hide this tab')}</p>`;
+    body += `<div class="gsec">Money</div><div class="acts">${A('c1000', '+ £1,000')}${A('c10000', '+ £10,000')}${A('c100000', '+ £100,000')}${A('c1000000', '+ £1,000,000')}${A('c0', 'Back to £0')}</div>`;
+    body += `<div class="gsec">Customers now</div><div class="acts">${Object.entries(TYPE).map(([k, t]) => A('cust:' + k, `${t.icon} ${t.name}`)).join('')}${A('cclear', '✕ Send everyone home')}</div>`;
+    body += `<div class="gsec">Workshop and parts</div><div class="acts">${A('parts', '📦 +20 of every part')}${A('finish', '⏩ Finish all work now')}${A('orders', '🚚 Deliveries arrive now')}${A('collect', '🙋 Collectors come now')}${A('deals', '🔥 New parts deals')}</div>`;
+    body += `<div class="gsec">Time and stock</div><div class="acts">${A('hour', '+1 hour')}${A('day', '🌅 Next morning')}${A('trade', '🔨 New cars to buy')}${A('fill', '🏷️ 4 cars on the forecourt')}${A('rep5', '⭐ Reputation 5')}${A('rep2', '⭐ Reputation 2')}</div>`;
+    body += `<div class="gsec">Careful</div><div class="acts">${A('reset', '🗑️ Start the business again (keeps your own cars)')}</div>`;
   } else if (BTAB === 'books') {
     const S = Z.stats;
     body += `<div class="gstats"><b>⭐ ${Z.rep.toFixed(1)} / 5 reputation</b> · day ${Z.day} · ${money(S.today)} today · ${money(S.total)} all told<br><small>${S.served} jobs done · ${S.sold} cars sold · ${S.built} built · ${S.bought} bought · ${Z.world.length} of your cars out on the roads</small></div>`;
@@ -5391,12 +5428,32 @@ function bindBiz(P) {
   on('[data-drive]', b => { const c = carOf(+b.dataset.drive); if (!c) return; const s = slotFor(c) || FORECOURT[0]; Z.prevCar = SIM.T.inst ? Z.prevCar : SIM.T.id; c.where = 'mine-test'; closeBiz(); spawnCar(kid(c.uid), s.x, s.z, s.h); c.where = 'stock'; CAM.init = false; bizSync(); toast(`🔑 Test-driving the ${nameOf(c)}. Bring it back in one piece: damage comes off what it’s worth.`, 5000); });
   on('[data-keep]', b => { const c = carOf(+b.dataset.keep); if (!c) return; c.where = 'mine'; if (!GAR.owned.includes(kid(c.uid))) GAR.owned.push(kid(c.uid)); saveGar(); buildBase(); toast(`❤️ The ${nameOf(c)} is yours now. It’s in your parking bays (if you have them) and on the car list.`); keep(); });
   on('[data-scrap]', b => { const c = carOf(+b.dataset.scrap); if (!c) return; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = `Sure? Scrap it for ${money(scrapPrice(c))}`; return; } bizEarn(scrapPrice(c)); dropCar(c); bizSync(); AU.sfx.crash && AU.sfx.crash(0.3, false); keep(); });
-  on('[data-buyp]', b => { const [k, n] = b.dataset.buyp.split('|'); if (BOPT.counter) { const pr = Math.round(partPrice(k) * 0.85) * +n; if (bizPay(pr)) { Z.parts[k] = (Z.parts[k] || 0) + +n; AU.sfx.pick(); toast(`🔩 Bought ${n} × ${PARTS[k].name.toLowerCase()} for ${money(pr)}.`, 2200); } else toast(`💷 You need ${money(pr)}.`); } else orderParts({ [k]: +n }, false); keep(); });
+  on('[data-buyp]', b => { const [k, n0] = b.dataset.buyp.split('|'), n = +n0;
+    if (BOPT.scrap || BOPT.counter) { const where = BOPT.scrap ? 'scrap' : 'counter', pr = unitPrice(k, n, where) * n; if (BOPT.scrap && (Z.scrapParts.n[k] || 0) < n) return;
+      if (bizPay(pr)) { Z.parts[k] = (Z.parts[k] || 0) + n; if (BOPT.scrap) Z.scrapParts.n[k] -= n; saveGar(); AU.sfx.pick(); toast(`${BOPT.scrap ? '♻️' : '🔩'} Bought ${n} × ${BOPT.scrap ? 'used ' : ''}${PARTS[k].name.toLowerCase()} for ${money(pr)}.`, 2200); } else toast(`💷 You need ${money(pr)}.`); }
+    else orderParts({ [k]: n }, false); keep(); });
   on('[data-tbuy]', b => buyTrade(Z.trade.find(t => t.id === +b.dataset.tbuy), keep));
   on('[data-fetch]', b => { const c = carOf(+b.dataset.fetch); if (c) startFetch(c); });
   on('[data-tdel]', b => { const c = carOf(+b.dataset.tdel); if (c && bizPay(80)) { c.deliver = true; saveGar(); toast(`🚛 The transporter will drop the ${nameOf(c)} off first thing tomorrow.`); keep(); } else toast('💷 You need £80.'); });
   on('[data-bup]', b => { const U = BIZ_UP.find(u => u.k === b.dataset.bup); if (U && bizPay(U.cost)) { Z.up[U.k] = 1; saveGar(); AU.sfx.pick(); confettiAt(GARAGE.cx, GARAGE.cz + GARAGE.hz + 4); toast(`${U.icon} ${U.name}: done!`); keep(); } else if (U) toast(`💷 You need ${money(U.cost)}.`); });
   if (BTAB === 'design') bindDesign(P, keep);
+  on('[data-adm]', b => { const k = b.dataset.adm;
+    if (k[0] === 'c' && /^c\d+$/.test(k)) { const n = +k.slice(1); GAR.cash = n ? GAR.cash + n : 0; }
+    else if (k.startsWith('cust:')) { const cu = makeCustomer(k.slice(5)); if (cu) cu.patience = Math.max(cu.patience, 600); }
+    else if (k === 'cclear') { for (const cu of Z.cust.slice()) if (cu.state === 'wait' || cu.state === 'arrive') custLeaves(cu, null, 0); }
+    else if (k === 'parts') for (const p of Object.keys(PARTS)) Z.parts[p] = (Z.parts[p] || 0) + 20;
+    else if (k === 'finish') { for (const j of Z.work.slice()) if (j.state === 'work' || (j.state === 'wait' && j.kind === 'repair' && !Object.keys(missingParts(j.need)).length)) { if (j.state === 'wait') for (const [p, n] of Object.entries(j.need)) Z.parts[p] -= n; j.state = 'work'; j.done = j.hours; finishWork(j); } }
+    else if (k === 'orders') { for (const o of Z.orders) o.at = 0; checkOrders(); }
+    else if (k === 'collect') { for (const cu of Z.cust) if (cu.state === 'ready') cu.comeAt = 0; }
+    else if (k === 'deals') rollDeals();
+    else if (k === 'hour') { Z.min = Math.min(CLOSE - 0.5, Z.min + 60); workHours(1); }
+    else if (k === 'day') newDay();
+    else if (k === 'trade') rollTrade();
+    else if (k === 'fill') { for (let i = 0; i < 4; i++) { if (Object.values(Z.cars).filter(c => c.where === 'stock').length >= FORECOURT.length) break; const c = newCar({ base: pickModel(false), where: 'stock', miles: bri(10000, 90000) }); if (BR() < 0.5) c.dmg = randomDamage(0.3); c.price = round10(valueOf(c) * 1.2); } bizSync(); }
+    else if (k === 'rep5') Z.rep = 5; else if (k === 'rep2') Z.rep = 2;
+    else if (k === 'off') { try { localStorage.removeItem('drivingworld-admin'); } catch (e) { } toast('🛠️ The Test tab is hidden after a reload (it stays if this browser has the Kevarcade admin key).', 5000); }
+    else if (k === 'reset') { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; return; } for (const c of Object.values(Z.cars)) if (c.where !== 'mine') dropCar(c); for (const e of BIZV.people.values()) disposePerson(e.P); BIZV.people.clear(); GAR.biz = null; bizLoad(); bizSync(); }
+    saveGar(); AU.sfx.pick(); keep(); });
 }
 function dealWith(cu) {
   if (!cu || cu.state !== 'wait') return;
@@ -5553,8 +5610,8 @@ function bindDesign(P, keep) {
   });
 }
 // ==== the pad: the garage desk, the Pistons & Parts counter ====
-function bizPadCheck(inP) { if (!Z) return null; if (inP(DEPOT.pad)) return 'depot'; return null; }
-function bizPadOpen(which) { if (which === 'depot') openBiz('parts', { counter: true }); }
+function bizPadCheck(inP) { if (!Z) return null; if (inP(DEPOT.pad)) return 'depot'; if (inP(SCRAP.pad) && !(Z.mis && Z.mis.kind === 'fetch' && Z.mis.stage === 'go')) return 'scrap'; return null; }
+function bizPadOpen(which) { if (which === 'depot') openBiz('parts', { counter: true }); if (which === 'scrap') openBiz('parts', { scrap: true }); }
 function initBiz() {
   bizLoad();
   // signs over the estate's businesses
@@ -5830,7 +5887,7 @@ function handleEvents() {
 }
 // ---- pads: the garage (fixes you, then opens the garage) and Motor Mart (opens the showroom) ----
 let onPad = false, padT = 0, fixedHere = false;
-const padOpen = () => onPad === 'dealer' ? openDealer() : onPad === 'depot' ? bizPadOpen('depot') : onPad && onPad.startsWith('bay:') ? (BASE.take && takeParked(BASE.take)) : openBiz();
+const padOpen = () => onPad === 'dealer' ? openDealer() : onPad === 'depot' || onPad === 'scrap' ? bizPadOpen(onPad) : onPad && onPad.startsWith('bay:') ? (BASE.take && takeParked(BASE.take)) : openBiz();
 function updatePad(dt) {
   const inP = P => Math.abs(SIM.x - P.x) < P.hx && Math.abs(SIM.z - P.z) < P.hz + 1;
   BASE.take = null;
@@ -5839,7 +5896,7 @@ function updatePad(dt) {
   if (which === 'garage' && SIM.spd < 1.5) { padT += dt; if (padT > 0.7 && !fixedHere) { fixedHere = true; if (Z && Z.testing) endTest(); else if (SIM.T.inst) { if (health() < 0.995) toast('🔧 Customers’ cars and stock are fixed in the workshop: 📋 desk ▸ Workshop (or 🏷️ Forecourt ▸ Fix it up).', 4500); } else if (health() < 0.995 || VIEW.parts.some(p => !p.on || p.broke)) repairCar(); } }
   else if (which !== 'garage') { padT = 0; fixedHere = false; }
   const show = which && SIM.spd < 3 && !MENU ? which : false;
-  if (show !== onPad) { onPad = show; $('padPanel').classList.toggle('hide', !show); if (show) $('bSwap').innerHTML = `${show === 'dealer' ? '🏷️ Motor Mart' : show === 'depot' ? '🔩 Parts counter' : show.startsWith('bay:') ? '🔑 Take the ' + VEHICLES[show.slice(4)].name : '📋 Garage desk'} <small style="font-size:13px">${IN.dev === 'pad' ? '(Y)' : IN.dev === 'kb' ? '(F)' : ''}</small>`; }
+  if (show !== onPad) { onPad = show; $('padPanel').classList.toggle('hide', !show); if (show) $('bSwap').innerHTML = `${show === 'dealer' ? '🏷️ Motor Mart' : show === 'depot' ? '🔩 Parts counter' : show === 'scrap' ? '♻️ Used parts' : show.startsWith('bay:') ? '🔑 Take the ' + VEHICLES[show.slice(4)].name : '📋 Garage desk'} <small style="font-size:13px">${IN.dev === 'pad' ? '(Y)' : IN.dev === 'kb' ? '(F)' : ''}</small>`; }
 }
 // ---- the loop ----
 let last = 0, acc = 0, fpsT = 0, fpsN = 0, slowT = 0, whereT = 0;
