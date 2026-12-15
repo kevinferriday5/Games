@@ -4870,8 +4870,8 @@ function homeSpot() { const H = JOB_SPOTS.filter(s => s.kind === 'house'); retur
 const spotOf = id => JOB_SPOTS.find(s => s.id === id) || JOB_SPOTS[0];
 function chooseType() {
   const stock = Object.values(Z.cars).filter(c => c.where === 'stock').length;
-  if (Z.tut < 5) return ['repair', 'sell', 'buy', 'tune', 'commission'][Z.tut];
-  const W = [['repair', 30], ['tune', 14], ['sell', stock >= FORECOURT.length ? 3 : 12], ['buy', stock ? 12 + Math.min(16, stock * 4) : 0], ['commission', 13]];
+  if (Z.tut < 5) { const t = ['repair', 'sell', 'buy', 'tune', 'commission'][Z.tut]; return t === 'tune' && GAR.cash < 1500 ? 'repair' : t; }
+  const W = [['repair', 30], ['tune', GAR.cash > 2500 ? 14 : 3], ['sell', stock >= FORECOURT.length ? 3 : 12], ['buy', stock ? 12 + Math.min(16, stock * 4) : 0], ['commission', 13]];
   let t = 0; for (const w of W) t += w[1]; let r = BR() * t; for (const w of W) if ((r -= w[1]) < 0) return w[0]; return 'repair';
 }
 function makeCustomer(type) {
@@ -4890,7 +4890,7 @@ function makeCustomer(type) {
     else { c.dmg = BR() < 0.3 ? randomDamage(0.15) : { front: 0, rear: 0, left: 0, right: 0 }; }
     if (type === 'sell') { const v = valueOf(c); cu.ask = round10(v * brf(1.0, 1.2)); cu.min = round10(v * brf(0.62, 0.82)); cu.offer = round10(v * 0.7); }
     if (type === 'repair') { const N = repairNeeds(c.dmg, c.eng); cu.need = N.parts; cu.hours = N.hours; const fair = partsCost(N.parts) * 1.35 + N.hours * LABOUR + 30; cu.fair = round10(fair); cu.max = round10(fair * brf(1.15, 1.5) * repMul()); cu.offer = cu.fair; }
-    if (type === 'tune') { const F = factsOf(c); let T = bpick(TUNES); if (T.id === 'mud' && (F.tyre === 'offroad' || F.tyre === 'rally')) T = TUNES[0]; if (T.id === 'loud' && F.loud >= 0.3) T = TUNES[0]; cu.tid = T.id; cu.want = T.make(F); cu.line = fillLine(T.line, cu.want, SET.units); cu.budget = round10(brf(T.budget[0], T.budget[1]) * repMul()); cu.offer = round10(cu.budget * 0.85); cu.max = cu.budget; }
+    if (type === 'tune') { const P = pickTune(c); cu.tid = P.T.id; cu.want = P.want; cu.plan = P.steps; cu.planCost = P.cost; cu.line = fillLine(P.T.line, cu.want, SET.units); const fair = P.cost * 1.25 + 60 + P.steps.length * 25; cu.fair = round10(fair); cu.budget = cu.max = round10(fair * brf(1.15, 1.45) * repMul()); cu.offer = cu.fair; }
   }
   if (type === 'buy') { const B = tut ? BUYS[0] : bpick(BUYS); cu.want = rollWant(B.want, BR); cu.line = fillLine(B.line, cu.want, SET.units); cu.budget = round10(brf(B.budget[0], B.budget[1]) * repMul()); if (tut) cu.budget = Math.max(cu.budget, 3500); cu.offers = {}; cu.patience *= 1.2; }
   if (type === 'commission') { const W = tut ? WISHES[0] : bpick(WISHES); cu.wid = W.id; cu.want = rollWant(W.want, BR); if (tut) cu.want.hpMin = 140; cu.line = fillLine(W.line, cu.want, SET.units); cu.budget = round10(brf(W.budget[0], W.budget[1]) * repMul()); cu.patience *= 1.4; }
@@ -4909,6 +4909,72 @@ function custLeaves(cu, why, repHit) {
   if (why) bizNotify(`🚶 <b>${cu.name}</b> ${why}`);
   leaveVisual(cu);
 }
+// ---- upgrade jobs: a plan of parts that does what they ask (you can do it your own way in the garage too) ----
+function planSteps(c, tid) {
+  const id = kid(c.uid), V = VEHICLES[id], B = c.B, steps = [];
+  const lvOf = u => Math.max(B.up[u] || 0, ...steps.filter(s => s.u === u).map(s => s.lv));
+  const up = (u, n = 1) => { for (let i = 0; i < n; i++) { const lv = lvOf(u) + 1; if (!UPG[u] || lv > UPG[u].max || (UPG[u].car && V.type === 'bike')) return false; steps.push({ u, lv, cost: upCost(id, u, lv - 1) }); } return true; };
+  const tyre = t => { if (B.tyre !== t) steps.push({ t, cost: B.tyres.includes(t) ? 0 : TYRES[t].price }); };
+  if (tid === 'loud') { if (!up('exhaust', Math.max(0, 2 - (B.up.exhaust || 0)))) return null; }
+  else if (tid === 'mud') tyre(TYRES.rally.price <= TYRES.offroad.price ? 'rally' : 'offroad');
+  else if (tid === 'power' || tid === 'speed') { const pool = ['intake', 'exhaust', 'ecu']; for (let i = 0, n = bri(2, 3); i < n; i++) { const L = pool.filter(u => lvOf(u) < UPG[u].max); if (!L.length) break; up(bpick(L)); } }
+  else if (tid === 'grip') { if (B.tyre === 'street' || B.tyre === 'worn') tyre('sport'); else if (B.tyre === 'sport' || B.tyre === 'rally') tyre('slick'); up('susp'); }
+  return steps.length ? steps : null;
+}
+function withSteps(B, steps) { const B2 = JSON.parse(JSON.stringify(B)); for (const s of steps) { if (s.u) B2.up[s.u] = Math.max(B2.up[s.u] || 0, s.lv); if (s.t) { B2.tyre = s.t; if (!B2.tyres.includes(s.t)) B2.tyres.push(s.t); } } return B2; }
+function pickTune(c) {
+  const id = kid(c.uid), V = VEHICLES[id], F = factsOf(c);
+  const order = TUNES.map(T => T.id).sort(() => BR() - 0.5);
+  for (const tid of order) {
+    if (tid === 'mud' && (F.tyre === 'offroad' || F.tyre === 'rally')) continue; if (tid === 'loud' && F.loud >= 0.3) continue;
+    const steps = planSteps(c, tid); if (!steps) continue;
+    const T2 = buildSpec(id, withSteps(c.B, steps)), S2 = carStats(T2), F2 = carFacts(T2, S2, V);
+    let want = null;
+    if (tid === 'power' && F2.hp >= F.hp + 5) want = { hpMin: Math.floor(F2.hp * 0.99 / 5) * 5 };
+    if (tid === 'speed' && F2.top >= F.top + 6) want = { topMin: Math.floor((F2.top - 1) / 5) * 5 };
+    if (tid === 'grip' && F2.hand > F.hand) want = { handMin: F2.hand };
+    if (tid === 'mud') want = { tyreIn: ['offroad', 'rally'] }; if (tid === 'loud') want = { loud: true };
+    if (!want || !checkWant(want, F2, SET.units).every(q => q.ok) || checkWant(want, F, SET.units).every(q => q.ok)) continue;
+    return { T: TUNES.find(t => t.id === tid), want, steps, cost: steps.reduce((a, s) => a + s.cost, 0) };
+  }
+  return { T: TUNES.find(t => t.id === 'mud'), want: { tyreIn: ['offroad', 'rally'] }, steps: [{ t: 'rally', cost: TYRES.rally.price }], cost: TYRES.rally.price };
+}
+// what's still to buy of the plan on this car now
+function planLeft(c, steps) { const B = c.B; return (steps || []).filter(s => s.u ? (B.up[s.u] || 0) < s.lv : B.tyre !== s.t).map(s => Object.assign({}, s, { cost: s.u ? upCost(kid(c.uid), s.u, Math.max(B.up[s.u] || 0, s.lv - 1)) : B.tyres.includes(s.t) ? 0 : TYRES[s.t].price })); }
+const stepName = s => s.u ? `${UPG[s.u].icon} ${UPG[s.u].name} ${s.lv}` : `🛞 ${TYRES[s.t].name} tyres`;
+function fitPlan(j) {
+  const c = carOf(j.uid); if (!c) return; if (!nearGarage()) { toast('🔧 You need to be at the garage to fit parts.'); return; }
+  const L = planLeft(c, j.plan), cost = L.reduce((a, s) => a + s.cost, 0);
+  if (!L.length) { tuneDone(j); return; }
+  if (!bizPay(cost)) { toast(`💷 The parts come to ${money(cost)}. You have ${money(GAR.cash)}. You can give the car back instead.`, 5000); return; }
+  for (const s of L) { if (s.u) c.B.up[s.u] = Math.max(c.B.up[s.u] || 0, s.lv); if (s.t) { if (!c.B.tyres.includes(s.t)) c.B.tyres.push(s.t); c.B.tyre = s.t; } }
+  j.spent = (j.spent || 0) + cost; AU.sfx.pick(); saveGar(); bizSync();
+  toast(`🔧 Fitted ${L.map(stepName).join(', ')} for ${money(cost)}.`, 4000);
+  tuneDone(j);
+}
+// give a car back without doing the job: they collect it for nothing (a commission just goes home)
+function giveBack(j) {
+  const cu = j.cust ? Z.cust.find(q => q.id === j.cust) : null;
+  if (j.state === 'work') { toast('🔧 It’s in the bay already: let it finish.'); return; }
+  Z.work = Z.work.filter(q => q !== j);
+  if (cu) {
+    if (j.kind === 'commission' || (j.kind === 'build' && !j.uid)) { bumpRep(-0.04); bizNotify(`↩️ You told <b>${cu.name}</b> you can’t build their car after all. They understood.`); cu.state = 'gone'; }
+    else { cu.cancel = true; cu.price = 0; cu.state = 'ready'; cu.comeAt = tAbs() + brf(15, 35); bumpRep(-0.04); bizNotify(`↩️ You rang <b>${cu.name}</b>: they’ll come and get their car back. No charge.`); }
+  }
+  saveGar(); bizSync();
+}
+// jobs you asked to start (or ordered parts for) start by themselves when a bay and the parts are free
+function autoStart() {
+  for (const j of Z.work) {
+    if (j.state !== 'wait' || !j.auto) continue;
+    if (Z.work.filter(w => w.state === 'work').length >= bays()) return;
+    if (j.kind === 'repair' && Object.keys(missingParts(j.need)).length) continue;
+    if (j.kind === 'repair') for (const [k, n] of Object.entries(j.need)) Z.parts[k] -= n;
+    if (j.kind === 'build') { if (!bizPay(j.cost)) continue; }
+    j.state = 'work'; j.started = tAbs(); const c = j.uid ? carOf(j.uid) : null;
+    bizNotify(`🔧 The ${j.kind === 'build' ? (j.design ? j.design.name : 'build') : c ? nameOf(c) : 'job'} is in the bay now.`); saveGar(); bizSync();
+  }
+}
 // ---- the work bays ----
 const bays = () => 1 + (Z.up.bay2 ? 1 : 0) + (Z.up.bay3 ? 1 : 0);
 const workSpeed = () => Z.up.bay3 ? 1.25 : 1;
@@ -4919,8 +4985,8 @@ function workHours(h) {
 function missingParts(need) { const o = {}; for (const [k, n] of Object.entries(need || {})) { const m = n - (Z.parts[k] || 0); if (m > 0) o[k] = m; } return o; }
 function startWork(j) {
   if (!nearGarage()) { toast('🔧 You need to be at the garage to start work.'); return false; }
-  if (Z.work.filter(w => w.state === 'work').length >= bays()) { toast(`🛠️ All ${bays()} bay${bays() > 1 ? 's are' : ' is'} busy. ${Z.up.bay2 ? '' : 'A second bay is on the 📒 Books tab.'}`); return false; }
-  if (j.kind === 'repair') { const M = missingParts(j.need); if (Object.keys(M).length) { toast('📦 Some parts are missing. Order them on this card or the 📦 Parts tab.'); return false; } for (const [k, n] of Object.entries(j.need)) Z.parts[k] -= n; }
+  if (Z.work.filter(w => w.state === 'work').length >= bays()) { j.auto = true; saveGar(); toast(`🛠️ All ${bays()} bay${bays() > 1 ? 's are' : ' is'} busy, so it’s next in line: it starts by itself when one is free.${Z.up.bay2 ? '' : ' (A second bay is on the 📒 Books tab.)'}`, 4500); return false; }
+  if (j.kind === 'repair') { const M = missingParts(j.need); if (Object.keys(M).length) { j.auto = true; saveGar(); toast('📦 Some parts are missing. Order them on this card: the job starts by itself when they come.', 4500); return false; } for (const [k, n] of Object.entries(j.need)) Z.parts[k] -= n; }
   if (j.kind === 'build') { if (!bizPay(j.cost)) { toast(`💷 The parts come to ${money(j.cost)}. You have ${money(GAR.cash)}.`); return false; } }
   j.state = 'work'; j.started = tAbs(); saveGar(); AU.sfx.pick(); bizSync(); return true;
 }
@@ -4936,7 +5002,7 @@ function finishWork(j) {
     bizNotify(`🔨 The <b>${D.name}</b> is built${cu ? ` for ${cu.name}` : ' and out on the forecourt'}!`);
   }
   const cu = j.cust ? Z.cust.find(q => q.id === j.cust) : null;
-  if (cu && (cu.state === 'away' || cu.state === 'order')) { cu.state = 'ready'; cu.comeAt = tAbs() + brf(25, 70); if (j.kind !== 'build') bizNotify(`✅ <b>${cu.name}</b>’s ${nameOf(carOf(j.uid))} is done. They’ll be round to collect it, or you can drive it to them.`); }
+  if (cu && !cu.cancel && (cu.state === 'away' || cu.state === 'order')) { cu.state = 'ready'; cu.comeAt = tAbs() + brf(25, 70); if (j.kind !== 'build') bizNotify(`✅ <b>${cu.name}</b>’s ${nameOf(carOf(j.uid))} is done. They’ll be round to collect it, or you can drive it to them.`); }
   if (!cu && j.kind === 'repair') { const c = carOf(j.uid); if (c) { c.where = 'stock'; bizNotify(`✅ The ${nameOf(c)} is fixed up and back on the forecourt.`); } }
   Z.work = Z.work.filter(w => w !== j || (j.kind === 'tune'));
   saveGar(); bizSync();
@@ -4962,7 +5028,7 @@ function bizTick(dt) {
     const before = Z.min; Z.min += dt * BIZ_RATE;
     workHours(dt * BIZ_RATE / 60);
     if (Z.min >= CLOSE) newDay();
-    checkOrders();
+    checkOrders(); BZT.auto = (BZT.auto || 0) - dt; if (BZT.auto < 0) { BZT.auto = 1; autoStart(); }
     // customers come (never during the last hour, and never too many at once)
     if (Z.min >= Z.nextCust && Z.min < CLOSE - 60) {
       if (activeCust().filter(c => c.state === 'wait' || c.state === 'arrive').length < custCap()) makeCustomer();
@@ -5187,8 +5253,8 @@ function custCard(cu) {
   let h = `<div class="cust"><div class="chead"><span class="av">${cu.state === 'collect' ? '🙋' : T.icon}</span><b>${cu.name}</b><span class="chip sm">${cu.state === 'collect' ? 'Collecting' : T.name}</span>${cu.state === 'wait' ? `<span class="tiny">waits ${fmtHM(cu.patience)} more</span>` : ''}</div>`;
   if (cu.state === 'collect') {
     const job = Z.work.find(j => j.cust === cu.id);
-    h += `<p class="say">“Is it ready?”</p><p>Their ${c ? nameOf(c) : 'car'} · ${c ? healthPct(c) : 100}% condition. They pay <b>${money(cu.price || cu.budget)}</b>.</p>`;
-    h += here ? btn(`data-hand="${cu.id}"`, `🔑 Hand over the keys · ${money(cu.price || cu.budget)}`, 'big2') : `<p class="gnote">Back at the garage to hand it over.</p>`;
+    h += cu.cancel ? `<p class="say">“No worries, I’ll take it somewhere else.”</p><p>Their ${c ? nameOf(c) : 'car'}, back as it came. No charge.</p>` : `<p class="say">“Is it ready?”</p><p>Their ${c ? nameOf(c) : 'car'} · ${c ? healthPct(c) : 100}% condition. They pay <b>${money(cu.price || cu.budget)}</b>.</p>`;
+    h += here ? btn(`data-hand="${cu.id}"`, cu.cancel ? '🔑 Hand back the keys' : `🔑 Hand over the keys · ${money(cu.price || cu.budget)}`, 'big2') : `<p class="gnote">Back at the garage to hand it over.</p>`;
     return h + '</div>';
   }
   h += `<p class="say">“${cu.hello}${cu.line ? ' ' + cu.line : ''}”</p>`;
@@ -5196,7 +5262,7 @@ function custCard(cu) {
     h += `<p>${c ? `<b>${nameOf(c)}</b> · ${healthPct(c)}% condition` : ''} · needs ${partsLine(cu.need)} and about <b>${fmtHM(cu.hours * 60)}</b> of work.</p>`;
     h += `<div class="deal">Your quote: ${priceRow('q' + cu.id, cu.offer, faceFor(cu.offer, cu.max))}<small>Parts and time come to about ${money(cu.fair)}</small></div>`;
   } else if (cu.type === 'tune') {
-    h += `<p>Their <b>${c ? nameOf(c) : ''}</b>. They want:</p>${checksHtml(checkWant(cu.want, factsOf(c), SET.units))}<p>Budget: up to <b>${money(cu.budget)}</b>. You pay for the parts you fit.</p>`;
+    h += `<p>Their <b>${c ? nameOf(c) : ''}</b>. They want:</p>${checksHtml(checkWant(cu.want, factsOf(c), SET.units))}<p>${cu.plan ? `Parts that will do it: ${cu.plan.map(stepName).join(', ')} · about <b>${money(cu.planCost)}</b>, which you pay. ` : ''}${GAR.cash < (cu.planCost || 0) ? `<b class="warn">You have ${money(GAR.cash)}.</b> ` : ''}</p>`;
     h += `<div class="deal">Your price: ${priceRow('q' + cu.id, cu.offer, faceFor(cu.offer, cu.max))}</div>`;
   } else if (cu.type === 'sell') {
     h += `<p><b>${c ? nameOf(c) : ''}</b> · ${c ? healthPct(c) : 0}% condition · ${Math.round((c ? c.miles : 0) / 1609).toLocaleString()} miles. Worth about <b>${money(c ? valueOf(c) : 0)}</b> as it is. They’re asking ${money(cu.ask)}.</p>`;
@@ -5221,18 +5287,21 @@ function buyerMax(cu, s, ok) { if (!ok) return 0; return Math.min(cu.budget * 1.
 function jobCard(j) {
   const c = j.uid ? carOf(j.uid) : null, cu = j.cust ? Z.cust.find(q => q.id === j.cust) : null, here = nearGarage();
   const who = cu ? `${cu.name}’s` : 'Your';
-  if (j.kind === 'commission') return `<div class="cust job"><div class="chead"><span class="av">✏️</span><b>${cu ? cu.name : 'Someone'}’s new car</b><span class="chip sm">To design</span></div><p class="say">“${cu ? cu.line : ''}”</p><p>They pay ${money(cu ? cu.budget : 0)}.</p><div class="acts">${btn(`data-dfor="${j.cust}"`, '✏️ Design it', 'big2')}</div></div>`;
-  let h = `<div class="cust job"><div class="chead"><span class="av">${j.kind === 'build' ? '🔨' : j.kind === 'tune' ? '⬆️' : '🔧'}</span><b>${who} ${j.kind === 'build' ? (j.design ? j.design.name : 'build') : c ? nameOf(c) : 'car'}</b><span class="chip sm">${j.state === 'work' ? 'In the bay' : j.state === 'done' ? 'Done' : 'Waiting'}</span></div>`;
+  const back = cu ? btn(`data-giveback="${j.id}"`, j.kind === 'commission' || j.kind === 'build' ? '↩️ Can’t do it after all' : '↩️ Give it back, no charge') : '';
+  if (j.kind === 'commission') return `<div class="cust job"><div class="chead"><span class="av">✏️</span><b>${cu ? cu.name : 'Someone'}’s new car</b><span class="chip sm">To design</span></div><p class="say">“${cu ? cu.line : ''}”</p><p>They pay ${money(cu ? cu.budget : 0)}.</p><div class="acts">${btn(`data-dfor="${j.cust}"`, '✏️ Design it', 'big2')}${back}</div></div>`;
+  let h = `<div class="cust job"><div class="chead"><span class="av">${j.kind === 'build' ? '🔨' : j.kind === 'tune' ? '⬆️' : '🔧'}</span><b>${who} ${j.kind === 'build' ? (j.design ? j.design.name : 'build') : c ? nameOf(c) : 'car'}</b><span class="chip sm">${j.state === 'work' ? 'In the bay' : j.state === 'done' ? 'Done' : j.auto ? 'Next in line' : 'Waiting'}</span></div>`;
   if (j.kind === 'tune') {
     const ch = checkWant(j.want, factsOf(c), SET.units), ok = ch.every(q => q.ok);
-    h += checksHtml(ch) + `<p>They pay <b>${money(j.price)}</b>. Fit parts in the garage on their car (you pay for the parts).</p><div class="acts">${here ? btn(`data-tunego="${j.id}"`, '🔧 Work on it') + btn(`data-tunedone="${j.id}"`, ok ? '✅ Hand it back' : '✅ Hand it back (not done yet)', ok ? 'big2' : '') : '<p class="gnote">Back at the garage to work on it.</p>'}</div>`;
+    const L = planLeft(c, j.plan), lc = L.reduce((a, s) => a + s.cost, 0);
+    h += checksHtml(ch) + `<p>They pay <b>${money(j.price)}</b>.${ok ? ' It’s done: hand it back.' : L.length ? ` Parts that will do it: ${L.map(stepName).join(', ')} · <b>${money(lc)}</b> (so you’d make ${money(j.price - lc - (j.spent || 0))}).` : ''}</p>`;
+    h += `<div class="acts">${here ? (ok ? btn(`data-tunedone="${j.id}"`, '✅ Done: ring them to collect', 'big2') : (L.length ? btn(`data-fitall="${j.id}"`, `🔧 Fit the parts · ${money(lc)}`, GAR.cash >= lc ? 'big2' : '') : '') + btn(`data-tunego="${j.id}"`, '🛠️ Do it my own way')) : '<span class="gnote">Back at the garage to work on it.</span>'}${back}</div>`;
     return h + '</div>';
   }
   if (j.state === 'work') { const f = j.done / j.hours; h += `<div class="pbar"><i style="width:${Math.round(f * 100)}%"></i></div><p>${fmtHM((j.hours - j.done) * 60 / workSpeed())} of work left · ready about ${atClock(tAbs() + (j.hours - j.done) * 60 / workSpeed())}</p>`; }
   else {
     if (j.kind === 'repair') { const M = missingParts(j.need), mk = Object.keys(M).length; let mc = 0; for (const [k, n] of Object.entries(M)) mc += partPrice(k) * n;
-      h += `<p>Needs ${partsLine(j.need)} · ${fmtHM(j.hours * 60)} of work.</p><div class="acts">${mk ? btn(`data-ord="${j.id}"`, `📦 Order the missing parts · ${money(mc + (mc >= 150 ? 0 : 15))}`) + btn(`data-rush="${j.id}"`, `⚡ Rush them · ${money(mc * 1.5 + 20)}`) : ''}${here ? btn(`data-start="${j.id}"`, mk ? 'Start (parts missing)' : '▶ Start work', mk ? '' : 'big2') : '<span class="gnote">Back at the garage to start.</span>'}</div>`; }
-    if (j.kind === 'build') h += `<p>${designParts(j.design).length} parts · ${money(j.cost)} · ${fmtHM(j.hours * 60)} to build.</p><div class="acts">${here ? btn(`data-start="${j.id}"`, `▶ Build it · ${money(j.cost)}`, 'big2') : '<span class="gnote">Back at the garage to start.</span>'}${btn(`data-unq="${j.id}"`, '✕ Cancel')}</div>`;
+      h += `<p>Needs ${partsLine(j.need)} · ${fmtHM(j.hours * 60)} of work.</p><div class="acts">${mk ? btn(`data-ord="${j.id}"`, `📦 Order the missing parts · ${money(mc + (mc >= 150 ? 0 : 15))}`) + btn(`data-rush="${j.id}"`, `⚡ Rush them · ${money(mc * 1.5 + 20)}`) : ''}${j.auto ? `<span class="gnote">${mk ? 'Starts by itself when the parts come.' : 'Next in line for a bay.'}</span>` : here ? btn(`data-start="${j.id}"`, mk ? '▶ Start when the parts come' : '▶ Start work', mk ? '' : 'big2') : '<span class="gnote">Back at the garage to start.</span>'}${back}</div>`; }
+    if (j.kind === 'build') h += `<p>${designParts(j.design).length} parts · ${money(j.cost)} · ${fmtHM(j.hours * 60)} to build.${j.auto ? ' It starts by itself when a bay is free.' : ''}</p><div class="acts">${here && !j.auto ? btn(`data-start="${j.id}"`, `▶ Build it · ${money(j.cost)}`, 'big2') : ''}${cu ? back : btn(`data-unq="${j.id}"`, '✕ Cancel')}</div>`;
   }
   return h + '</div>';
 }
@@ -5244,13 +5313,13 @@ function renderBiz() {
     if (!L.length) body += `<p class="gnote">Nobody waiting just now. ${Z.min < CLOSE - 60 ? 'Customers turn up every so often; you’ll get a 🔔 when they do. Do a job or two meanwhile, or fix up something on the forecourt.' : 'It’s nearly closing time.'}</p>`;
     for (const cu of L) if (cu.state !== 'arrive') body += custCard(cu); else body += `<div class="cust"><b>${cu.name}</b> <span class="tiny">is just pulling in…</span></div>`;
     const later = Z.cust.filter(c => c.state === 'away' || c.state === 'order' || c.state === 'ready' || c.state === 'deliver');
-    if (later.length) { body += `<div class="gsec">Coming back later</div>`; for (const cu of later) { const c = cu.car ? carOf(cu.car) : null; body += `<div class="btn row2"><b>${TYPE[cu.type].icon} ${cu.name}</b><small>${cu.state === 'ready' ? `Ready: coming to collect about ${atClock(cu.comeAt)}` : cu.state === 'deliver' ? 'You’re delivering it' : cu.type === 'commission' ? 'Waiting for their car to be built' : 'Their car is in your workshop'}${c ? ' · ' + nameOf(c) : ''}</small><em>${money(cu.price || cu.budget || 0)}</em></div>`; if (cu.state === 'ready' && c) body += `<div class="acts">${btn(`data-deliver="${cu.id}"`, `🚚 Drive it to them now (${placeName(spotOf(cu.home))})`)}</div>`; } }
+    if (later.length) { body += `<div class="gsec">Coming back later</div>`; for (const cu of later) { const c = cu.car ? carOf(cu.car) : null; body += `<div class="btn row2"><b>${TYPE[cu.type].icon} ${cu.name}</b><small>${cu.state === 'ready' ? `${cu.cancel ? 'Given back' : 'Ready'}: coming to collect about ${atClock(cu.comeAt)}` : cu.state === 'deliver' ? 'You’re delivering it' : cu.type === 'commission' ? 'Waiting for their car to be built' : 'Their car is in your workshop'}${c ? ' · ' + nameOf(c) : ''}</small><em>${money(cu.price || cu.budget || 0)}</em></div>`; if (cu.state === 'ready' && c && !cu.cancel) body += `<div class="acts">${btn(`data-deliver="${cu.id}"`, `🚚 Drive it to them now (${placeName(spotOf(cu.home))})`)}</div>`; } }
   } else if (BTAB === 'work') {
     body += `<p class="gnote">${bays()} work bay${bays() > 1 ? 's' : ''}. Jobs take time on the clock; carry on driving while they’re done.</p>`;
     const J = Z.work.filter(j => j.state !== 'done');
     if (!J.length) body += `<p class="gnote">Nothing in the workshop. Take a repair job from a customer, or fix up a car on the 🏷️ forecourt.</p>`;
     for (const j of J) body += jobCard(j);
-    const dl = Z.cust.filter(c => c.state === 'ready');
+    const dl = Z.cust.filter(c => c.state === 'ready' && !c.cancel);
     if (dl.length) { body += `<div class="gsec">Ready to go</div>`; for (const cu of dl) body += `<div class="acts"><span>${cu.name}’s ${nameOf(carOf(cu.car))}: collecting about ${atClock(cu.comeAt)}</span>${btn(`data-deliver="${cu.id}"`, '🚚 Deliver it')}</div>`; }
     if (Z.mis) body += `<div class="gsec">Out and about</div><div class="acts"><span>${Z.mis.kind === 'deliver' ? `Delivering ${Z.mis.who}’s car` : 'Fetching a car'}</span>${btn('data-misoff="1"', '✕ Call it off')}</div>`;
   } else if (BTAB === 'fore') {
@@ -5309,8 +5378,10 @@ function bindBiz(P) {
   on('[data-hand]', b => { handOver(Z.cust.find(q => q.id === +b.dataset.hand)); keep(); });
   on('[data-deliver]', b => startDelivery(Z.cust.find(q => q.id === +b.dataset.deliver)));
   on('[data-start]', b => { const j = Z.work.find(q => q.id === +b.dataset.start); if (j && startWork(j)) keep(); });
-  on('[data-ord]', b => { const j = Z.work.find(q => q.id === +b.dataset.ord); if (j && orderParts(missingParts(j.need), false)) keep(); });
-  on('[data-rush]', b => { const j = Z.work.find(q => q.id === +b.dataset.rush); if (j && orderParts(missingParts(j.need), true)) keep(); });
+  on('[data-ord]', b => { const j = Z.work.find(q => q.id === +b.dataset.ord); if (j && orderParts(missingParts(j.need), false)) { j.auto = true; saveGar(); keep(); } });
+  on('[data-fitall]', b => { const j = Z.work.find(q => q.id === +b.dataset.fitall); if (j) fitPlan(j); keep(); });
+  on('[data-giveback]', b => { const j = Z.work.find(q => q.id === +b.dataset.giveback); if (!j) return; if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure? Tap again'; return; } giveBack(j); keep(); });
+  on('[data-rush]', b => { const j = Z.work.find(q => q.id === +b.dataset.rush); if (j && orderParts(missingParts(j.need), true)) { j.auto = true; saveGar(); keep(); } });
   on('[data-unq]', b => { Z.work = Z.work.filter(q => q.id !== +b.dataset.unq); saveGar(); keep(); });
   on('[data-tunego]', b => { const j = Z.work.find(q => q.id === +b.dataset.tunego); if (j) workOnCar(j); });
   on('[data-tunedone]', b => { const j = Z.work.find(q => q.id === +b.dataset.tunedone); if (j) tuneDone(j); keep(); });
@@ -5334,7 +5405,7 @@ function dealWith(cu) {
   if (cu.type === 'repair' || cu.type === 'tune') {
     if (cu.offer <= cu.max) {
       cu.price = cu.offer; cu.state = 'away';
-      Z.work.push(cu.type === 'repair' ? { id: Z.jid++, kind: 'repair', uid: c.uid, cust: cu.id, need: Object.assign({}, cu.need), hours: cu.hours, done: 0, state: 'wait' } : { id: Z.jid++, kind: 'tune', uid: c.uid, cust: cu.id, want: cu.want, price: cu.price, state: 'wait' });
+      Z.work.push(cu.type === 'repair' ? { id: Z.jid++, kind: 'repair', uid: c.uid, cust: cu.id, need: Object.assign({}, cu.need), hours: cu.hours, done: 0, state: 'wait' } : { id: Z.jid++, kind: 'tune', uid: c.uid, cust: cu.id, want: cu.want, plan: cu.plan || null, price: cu.price, state: 'wait' });
       say2(cu, bpick(['Lovely, give me a ring when it’s done.', 'Brilliant. I’ll pop back later.', 'Cheers! No rush.']));
       leaveVisual(cu, true); cu.state = 'away'; BTAB = 'work'; bumpRep(0.02);
     } else if (cu.offer <= cu.max * 1.12 && cu.tries < 2) { cu.tries++; say2(cu, `Bit steep. Would you do it for ${money(round10(cu.max))}?`); cu.offer = round10(cu.max); }
@@ -5368,11 +5439,11 @@ function offerCar(cu, s) {
 function handOver(cu) {
   if (!cu || cu.state !== 'collect' || !nearGarage()) return; const c = carOf(cu.car); if (!c) { cu.state = 'gone'; return; }
   const job = Z.work.find(j => j.cust === cu.id); const hp = healthOf(c.dmg, c.eng), pay0 = cu.price || cu.budget || 0;
-  const pay = Math.round(pay0 * (hp < 0.97 && cu.type !== 'commission' ? clamp(hp, 0.5, 1) : 1));
-  bizEarn(pay); Z.stats.served++; bumpRep(hp >= 0.97 ? 0.15 : -0.1);
+  const pay = cu.cancel ? 0 : Math.round(pay0 * (hp < 0.97 && cu.type !== 'commission' ? clamp(hp, 0.5, 1) : 1));
+  if (cu.cancel) { /* nothing to pay, nothing to judge */ } else { bizEarn(pay); Z.stats.served++; bumpRep(hp >= 0.97 ? 0.15 : -0.1); }
   if (cu.type === 'commission') { Z.stats.sold++; c.built = true; }
-  say2(cu, hp >= 0.97 ? bpick(['Looks brand new!', 'Perfect, thanks!', 'Ooh, it’s gorgeous!']) : 'Hmm, it’s still a bit bashed.');
-  banner(cu.type === 'commission' ? 'HANDED OVER!' : 'PAID!', `${cu.name} paid ${money(pay)}`, 2600);
+  if (cu.cancel) { say2(cu, 'Thanks anyway!'); banner('HANDED BACK', `${cu.name} has their car back`, 2200); }
+  else { say2(cu, hp >= 0.97 ? bpick(['Looks brand new!', 'Perfect, thanks!', 'Ooh, it’s gorgeous!']) : 'Hmm, it’s still a bit bashed.'); banner(cu.type === 'commission' ? 'HANDED OVER!' : 'PAID!', `${cu.name} paid ${money(pay)}`, 2600); }
   Z.work = Z.work.filter(j => j !== job);
   c.where = 'world'; c.owner = cu.name; c.look = cu.look; c.cust = null; c.soldDay = Z.day;
   const slot = slotFor(Object.assign({}, c, { where: 'cust' })) || CUST_BAYS[0];

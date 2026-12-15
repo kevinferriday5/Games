@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-15 07:30', kind: 'fix', title: 'Garage jobs are less fiddly', notes: [
+    'Upgrade jobs now tell you which parts will do the job and what they cost before you agree, and the price they offer covers the parts.',
+    'One tap does it: 🔧 Fit the parts buys and fits everything, and rings the owner to collect. You can still do it your own way in the garage.',
+    'Can’t afford it, or changed your mind? Every job has ↩️ Give it back: they collect their car for nothing (or, for a car to order, you tell them you can’t after all).',
+    'Repairs waiting for parts, or for a free bay, start by themselves when the parts come or a bay is free.',
+  ] },
   { game: 'drivingworld', when: '2026-12-15 02:30', kind: 'update', title: 'Your own garage: fix, build and sell cars, in a world four times the size', notes: [
     'It’s a garage game now. Customers turn up at your yard (never a queue, it’s chilled): repairs, upgrades, people selling their car, people buying, and people who want a car built to order (“200 horsepower and turns like a go-kart”). Deal with them at the 📋 desk: stop on the yellow pad, press K or tap 🔧.',
     'Haggle: nudge your price up and down and watch their face. Repairs need parts (order them, rush them, or buy over the counter at Pistons & Parts on Brook Lane) and time in a work bay while you carry on driving.',
