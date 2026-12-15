@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-15 14:40', kind: 'update', title: 'A real workshop, with mechanics',
+    notes: ['The garage is a proper workshop now: three roller doors, lifts, shelves of parts, a tea corner. You can drive in.',
+            'Bev, Dougie and Kaz (one per bay) work on the cars: lifting them up, taking wheels off, welding and fetching parts.',
+            'Customer cars drive into the bay when the job starts and reverse out when it’s done. Upgrade parts take bay time to fit too.',
+            'The Pistons & Parts van brings your orders round the back and the driver stacks the boxes on a pallet.',
+            'Each customer card shows what you’d make, the parts cost, free bays and when it would be ready. Build-me-a-car customers get a costed idea to start from.',
+            'Crash into someone on the road and they’ll turn up wanting it fixed. Sometimes on the back of a tow truck.'] },
   { game: 'drivingworld', when: '2026-12-15 07:10', kind: 'update', title: 'Test panel for everyone (for now)',
     notes: ['The 🛠️ Test tab on the garage desk is now open to everyone: free cash, customers, parts, skip time and more.',
             'It is also in the pause menu, and tapping your money 5 times hides it or brings it back.'] },

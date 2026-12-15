@@ -173,6 +173,9 @@ table.sheet tr:nth-child(odd) { background: rgba(43,36,32,.05); } table.sheet em
 .haggle { display: inline-flex; align-items: center; gap: 3px; } .haggle b { font: 400 17px Bungee, sans-serif; min-width: 92px; text-align: center; } .haggle .tb2 { font-size: 12px; padding: 3px 6px; } .haggle .face { font-size: 22px; margin-left: 4px; }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0 2px; } .acts .btn { margin: 0; } .acts span { font-weight: 600; font-size: 13.5px; }
 .btn.big2 { background: var(--gold); font-weight: 800; }
+.cust p.info { margin: 4px 0; padding: 4px 9px; border-radius: 10px; background: #efe7d4; font-size: 13.5px; } .cust p.info.good { background: #e3f0d6; } .cust p.info.bad { background: #f6dcd2; } .cust p.info.warn { background: #fbe6b8; } .cust p.info .btn { margin: 4px 0 0; }
+.bays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 4px 0 8px; } .bay { background: #f2f6ec; border: 3px solid var(--ink); border-radius: 14px; padding: 6px 9px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; } .bay.off { background: #e4e0d6; color: #6a5e54; } .bay span { font-weight: 700; } .bay small { color: #4a4038; }
+@media (max-width: 640px) { .bays { grid-template-columns: 1fr; } }
 .pbar { height: 14px; border: 3px solid var(--ink); border-radius: 9px; background: #e9e0cc; overflow: hidden; margin: 6px 0; } .pbar i { display: block; height: 100%; background: #6ab04c; }
 .stockrow { border-top: 2px dashed rgba(43,36,32,.25); padding: 6px 0 2px; margin-top: 6px; } .stockrow small { color: #6a5e54; font-weight: 600; }
 .pt { display: inline-block; margin: 1px 6px 1px 0; font-weight: 700; font-size: 13px; } .pt i { font-style: normal; font-weight: 500; color: #6a5e54; } .pt.no { color: #a8402a; } .pt.ok { color: #2f6a2a; }
@@ -1365,6 +1368,14 @@ function surfAt(x, z) {
 // ---- buildings, scenery, props (seeded, so the map is the same every time) ----
 const BUILDINGS = [], TREES = [], LAMPS = [], PROPSPEC = [], STATICS = [], TYREWALLS = [], CONTAINERS = [];
 let GARAGE = null, SPAWN = null, DEALER = null;
+// the workshop's walls as boxes [cx, cz, hx, hz]: back, west, east (split by the side door) and the pillars between the doors
+function garageWalls() {
+  const G = GARAGE, x0 = G.cx - G.hx, x1 = G.cx + G.hx, z0 = G.cz - G.hz, z1 = G.cz + G.hz, t = 0.25, S = G.side, o = [];
+  o.push([G.cx, z0 + t, G.hx, t], [x0 + t, G.cz, t, G.hz]);
+  o.push([x1 - t, (z0 + S.z - S.w / 2) / 2, t, (S.z - S.w / 2 - z0) / 2], [x1 - t, (S.z + S.w / 2 + z1) / 2, t, (z1 - S.z - S.w / 2) / 2]);
+  let a = x0; for (const d of [...G.doors, x1 + G.dw / 2]) { const b = Math.min(x1, d - G.dw / 2); if (b > a + 0.05) o.push([(a + b) / 2, z1 - t, (b - a) / 2, t]); a = d + G.dw / 2; }
+  return o;
+}
 const JOB_SPOTS = [];
 const STREETS = { ring: 'Ring Road', ew: 'West Road', ew2: 'East Road', ns: 'North Road', ns2: 'South Road', tx: 'Market Street', tz: 'Chapel Lane', round: 'Roundabout', bypass: 'the Bypass', nlink: 'North Road', slink: 'South Road', dse: 'Quarry Road', dsw: 'Mill Hill', elm: 'Elm Street', oak: 'Oak Avenue', ash: 'Ash Grove', birch: 'Birch Close', brook: 'Brook Lane', mill: 'Mill Way', lanew: 'Hollow Lane', lanee: 'Pike Lane' };
 // ---- "how far to the nearest road?" (pavements count as road): a bucket grid of road segments ----
@@ -1503,8 +1514,9 @@ function layoutWorld() {
   pile('barrel', 120, -238, 6, 1.0); pile('crate', 176, -236, 6, 1.3); pile('barrel', 290, -240, 9, 1.0);
   // ---- the yard: your garage, the forecourt along the East Road, a warehouse, containers ----
   BUILDINGS.push({ cx: 108, cz: 106, hx: 13, hz: 15, ang: 0, h: 10, kind: 'shed', roof: 'shed', face: [-1, 0], sign: -1 });
-  GARAGE = { cx: 42, cz: 38, hx: 12, hz: 8, ang: 0, h: 7, pad: { x: 42, z: 54, hx: 8, hz: 5 } };
-  BUILDINGS.push({ cx: GARAGE.cx, cz: GARAGE.cz, hx: GARAGE.hx, hz: GARAGE.hz, ang: 0, h: GARAGE.h, kind: 'garage', roof: 'flat', face: [0, 1], sign: -1 });
+  // the workshop: open fronted, three roller doors (x 34, 42, 50; 5.6 m wide, 4.4 m tall), a side door on the east wall
+  GARAGE = { cx: 42, cz: 38, hx: 12, hz: 8, ang: 0, h: 7, pad: { x: 42, z: 54, hx: 8, hz: 5 }, doors: [34, 42, 50], dw: 5.6, dh: 4.4, carZ: 38.6, side: { x: 54, z: 32.8, w: 1.6 } };
+  BUILDINGS.push({ cx: GARAGE.cx, cz: GARAGE.cz, hx: GARAGE.hx, hz: GARAGE.hz, ang: 0, h: GARAGE.h, kind: 'garage', roof: 'flat', face: [0, 1], sign: -1, open: true });
   FORECOURT = Array.from({ length: 8 }, (_, i) => ({ x: 85 + i * 4.6, z: 31, h: -Math.PI / 2 }));
   CUST_BAYS = [{ x: 68, z: 44, h: Math.PI }, { x: 68, z: 50.5, h: Math.PI }, { x: 68, z: 57, h: Math.PI }];
   RECEPTION = { x: 57, z: 48.5 };
@@ -1544,7 +1556,9 @@ function layoutWorld() {
   for (let i = 0; i < 10; i++) { const s = R() < 0.5, x = s ? -70 + (R() < 0.5 ? -6.6 : 6.6) : rf(-128, -12), z = s ? rf(-128, -12) : -70 + (R() < 0.5 ? -6.6 : 6.6); if (roadGap(x, z) > 0.3 || roadGap(x, z, ['tx', 'tz']) > 1.2) PROPSPEC.push({ k: 'bin', x, z }); }
   for (const b of BUILDINGS) b.y0 = b.cz > 160 ? terrainH(b.cx, b.cz) : 0;
   // ---- static colliders ----
-  for (const b of BUILDINGS) STATICS.push({ t: 'box', cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz, ang: b.ang, kind: 'building', hard: 1, top: b.h + 3, base: b.y0 });
+  for (const b of BUILDINGS) if (!b.open) STATICS.push({ t: 'box', cx: b.cx, cz: b.cz, hx: b.hx, hz: b.hz, ang: b.ang, kind: 'building', hard: 1, top: b.h + 3, base: b.y0 });
+  // the workshop's walls (the doors themselves are added by the shop when they're shut)
+  for (const [cx, cz, hx, hz] of garageWalls()) STATICS.push({ t: 'box', cx, cz, hx, hz, ang: 0, kind: 'building', hard: 1, top: GARAGE.h + 3, base: 0 });
   for (const c of CONTAINERS) if (!c.y) STATICS.push({ t: 'box', cx: c.cx, cz: c.cz, hx: c.hx, hz: c.hz, ang: c.ang, kind: 'container', hard: 1, top: CONTAINERS.filter(o => o.cx === c.cx && o.cz === c.cz).length * (c.wreck ? 1.1 : 2.6) });
   for (const t of TREES) STATICS.push({ t: 'circ', x: t.x, z: t.z, r: 0.45 * t.s, kind: 'tree', hard: 1, top: 9, base: terrainH(t.x, t.z) });
   for (const t of TYREWALLS) STATICS.push({ t: 'circ', x: t.x, z: t.z, r: 1.0, kind: 'tyres', hard: 0.35, top: 1.2 });
@@ -1993,6 +2007,7 @@ function buildWorld() {
   const PASTEL = ['#f2ebdc', '#f3dccb', '#dce8e0', '#e8e0f0', '#f4e6b8', '#dde6ee', '#f0d4cc'];
   const R = rng(99);
   for (const b of BUILDINGS) {
+    if (b.open) continue;   // the workshop is built by the shop (j8_shop.js)
     const c = Math.cos(b.ang), s = Math.sin(b.ang), Y0 = b.y0 || 0, W = (u, y, v) => [b.cx + c * u - s * v, y + Y0, b.cz + s * u + c * v];
     const cs = [[-b.hx, b.hz], [b.hx, b.hz], [b.hx, -b.hz], [-b.hx, -b.hz]];
     const tint = b.kind === 'dealer' ? [1, 1, 1] : b.kind === 'plaster' || b.kind === 'shop' ? c3(PASTEL[(R() * PASTEL.length) | 0]) : b.kind === 'brick' ? c3j('#ffffff', 0.12) : [1, 1, 1];
@@ -2858,6 +2873,13 @@ const AU = (() => {
     pick() { tone(660, 0.07, 'triangle', 0.08, null, 0, 0); tone(990, 0.09, 'triangle', 0.07, null, 0.06, 0); },
     repair() { for (let i = 0; i < 6; i++) { burst(0.05, 0.2, 'bandpass', 2500 + Math.random() * 1000, 3, i * 0.09); } tone(523, 0.15, 'triangle', 0.1, null, 0.6); tone(784, 0.25, 'triangle', 0.1, null, 0.72); },
     whoosh() { burst(0.5, 0.15, 'bandpass', 400, 0.7, 0, 2400, 0.2); },
+    // the workshop (v = 0..1 from how far away it is)
+    clank(v) { const f = 900 + Math.random() * 900; tone(f, 0.25, 'triangle', 0.05 * v, f * 0.98, 0, 0.3); tone(f * 2.71, 0.12, 'sine', 0.03 * v, null, 0, 0.3); burst(0.03, 0.08 * v, 'bandpass', 3000, 2); },
+    rattle(v) { const n = 8 + Math.floor(Math.random() * 8); for (let i = 0; i < n; i++) burst(0.025, 0.09 * v, 'bandpass', 1500 + Math.random() * 600, 4, i * 0.035, null, 0.25); tone(140, n * 0.035, 'square', 0.015 * v, 120, 0, 0.2); },
+    weld(v) { for (let i = 0; i < 10; i++) burst(0.03 + Math.random() * 0.05, 0.06 * v, 'highpass', 3000 + Math.random() * 3000, 0.7, Math.random() * 0.8, null, 0.1); },
+    lift(v, up) { tone(up ? 180 : 230, 2.4, 'sawtooth', 0.018 * v, up ? 230 : 160, 0, 0.2); burst(2.4, 0.03 * v, 'bandpass', 600, 2, 0, null, 0.2); },
+    beep(v) { for (let i = 0; i < 3; i++) tone(1046, 0.22, 'square', 0.03 * v, null, i * 0.55, 0.1); },
+    grumble(v) { for (let i = 0; i < 4; i++) tone(150 + Math.random() * 70, 0.16, 'sawtooth', 0.025 * v, 110 + Math.random() * 40, i * 0.17, 0.1); },
   };
   // ---- running loops: the engine, tyres, wind, road, scraping ----
   const curve = (() => { const n = 1024, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; c[i] = Math.tanh(x * 2.6) / Math.tanh(2.6); } return c; })();
@@ -4232,6 +4254,7 @@ function collideTraffic() {
         c.V.dent(clamp(lx, -hl, hl), 0.4 + Math.random() * 0.35, clamp(lz, -hw, hw), dl.x, 0, dl.z, Math.min(0.22, vn * 0.025), 0.5 + Math.min(0.6, vn * 0.035));
       }
       if (vn > 4 && Math.random() < 0.7) setTimeout(() => trafficHorn(c), 500 + Math.random() * 500);
+      if (typeof shopCrashHit === 'function' && !c.worldBusy) shopCrashHit(c, vn, ct);
       c.near = 0;
     }
     car.cx = SIM.x + car.c * (VIEW.bcx || 0); car.cz = SIM.z + car.s * (VIEW.bcx || 0);
@@ -4285,7 +4308,7 @@ function buildBase() {
   if (BASE.g) { scene.remove(BASE.g); BASE.g.traverse(o => { if (o.geometry && o.geometry !== OUTLINE) o.geometry.dispose(); }); }
   for (const p of BASE.parked) p.V.dispose(); BASE.parked = []; BASE.extra = [];
   BASE.g = new THREE.Group(); scene.add(BASE.g);
-  const G = GARAGE, fz = G.cz + G.hz;   // the garage's front wall
+  const G = GARAGE, fz = G.cz + G.hz, bz = G.cz - G.hz + 0.5;   // the garage's front wall, and the inside of its back wall
   // ---- before the tidy-up: scrap, tyres and a hand-painted sign ----
   if (!hasBase('tidy')) {
     if (G.sign) { G.sign.material[4].map = baseSign('THE LOCK-UP', '#6d6a60', '#e8e0cc', 1024, 160, '"Trebuchet MS"'); G.sign.rotation.z = -0.03; }
@@ -4325,20 +4348,20 @@ function buildBase() {
         else if (k === 3) { x.fillStyle = '#9aa0a8'; x.beginPath(); x.moveTo(-22, -10); x.lineTo(30, -10); x.lineTo(30, 4); x.lineTo(-22, 12); x.fill(); x.fillStyle = '#8a5a3a'; x.fillRect(-38, -14, 18, 28); }   // saw
         else { x.fillStyle = '#e8722a'; x.fillRect(-4, -30, 8, 44); x.fillRect(-14, 14, 28, 18); }   // pliers / gun
         x.restore(); };
-      for (let i = 0; i < 10; i++) tool(i % 5, 50 + (i % 5) * 104, 64 + Math.floor(i / 5) * 104); }) }) : toon({ color: 0x8a6a3a })), G.cx - 7.5, 1.9, fz + 0.1);
-    addM(new THREE.BoxGeometry(5, 0.9, 1.1), toon({ color: 0x6a4a2a }), G.cx - 7.5, 0.45, fz + 0.65); baseBox(G.cx - 7.5, fz + 0.65, 2.5, 0.55, 0.9, 'bench');
-    addM(new THREE.BoxGeometry(0.6, 1.2, 0.6), toon({ color: 0xc8423a }), G.cx - 10.7, 0.6, fz + 0.5); // tool chest
+      for (let i = 0; i < 10; i++) tool(i % 5, 50 + (i % 5) * 104, 64 + Math.floor(i / 5) * 104); }) }) : toon({ color: 0x8a6a3a })), 34.5, 1.9, bz + 0.06);
+    addM(new THREE.BoxGeometry(4.2, 0.9, 1.0), toon({ color: 0x6a4a2a }), 34.5, 0.45, bz + 0.6); baseBox(34.5, bz + 0.6, 2.1, 0.5, 0.9, 'bench');
+    addM(new THREE.BoxGeometry(0.6, 1.2, 0.6), toon({ color: 0xc8423a }), 31.3, 0.6, bz + 0.45); baseBox(31.3, bz + 0.45, 0.3, 0.3, 1.2, 'bench'); // tool chest
   }
   // ---- trophy cabinet and best-times board, right of the door ----
   if (hasBase('trophy')) {
-    addM(new THREE.BoxGeometry(3.2, 2.2, 0.7), toon({ color: 0x5a3a22 }), G.cx + 8.2, 1.1, fz + 0.4);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.8, 0.05), new THREE.MeshBasicMaterial({ color: 0xcfe8f4, transparent: true, opacity: 0.25 })); glass.position.set(G.cx + 8.2, 1.15, fz + 0.77); BASE.g.add(glass);
-    let k = 0; for (const t of TRIALS) { const lv = GAR.medals[t.id] || 0; for (let i = 0; i < lv; i++) { const col = [0xb87333, 0xc0c4ca, 0xf2c94a][i]; const m = addM(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 16), toon({ color: col }), G.cx + 7 + (k % 6) * 0.45, 0.6 + Math.floor(k / 6) * 0.55, fz + 0.65, 0, false); m.rotation.x = Math.PI / 2; k++; } }
-    if (!k) addM(new THREE.BoxGeometry(0.5, 0.06, 0.3), toon({ color: 0xf6efdf }), G.cx + 8.2, 1.2, fz + 0.6, 0, false);
+    addM(new THREE.BoxGeometry(3.2, 2.2, 0.7), toon({ color: 0x5a3a22 }), 50.2, 1.1, bz + 0.38); baseBox(50.2, bz + 0.38, 1.6, 0.35, 2.2, 'bench');
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(2.9, 1.8, 0.05), new THREE.MeshBasicMaterial({ color: 0xcfe8f4, transparent: true, opacity: 0.25 })); glass.position.set(50.2, 1.15, bz + 0.75); BASE.g.add(glass);
+    let k = 0; for (const t of TRIALS) { const lv = GAR.medals[t.id] || 0; for (let i = 0; i < lv; i++) { const col = [0xb87333, 0xc0c4ca, 0xf2c94a][i]; const m = addM(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 16), toon({ color: col }), 48.95 + (k % 6) * 0.45, 0.6 + Math.floor(k / 6) * 0.55, bz + 0.63, 0, false); m.rotation.x = Math.PI / 2; k++; } }
+    if (!k) addM(new THREE.BoxGeometry(0.5, 0.06, 0.3), toon({ color: 0xf6efdf }), 50.2, 1.2, bz + 0.58, 0, false);
     addM(new THREE.BoxGeometry(3.4, 2.1, 0.08), [0, 0, 0, 0, 0, 0].map((_, i) => i === 4 ? toon({ map: boardTex(512, 320, (x, w, h) => {
       x.fillStyle = '#1e2a24'; x.fillRect(0, 0, w, h); x.fillStyle = '#f6efdf'; x.font = '400 30px Bungee, sans-serif'; x.textAlign = 'center'; x.fillText('BEST TIMES', w / 2, 44);
       x.font = '600 24px "Trebuchet MS", sans-serif'; x.textAlign = 'left';
-      TRIALS.forEach((t, i) => { const b = Object.values(GAR.tt[t.id] || {}).sort((a, b) => a - b)[0]; x.fillStyle = '#f6efdf'; x.fillText(t.name, 24, 96 + i * 44); x.textAlign = 'right'; x.fillStyle = '#f2c94a'; x.fillText(b ? fmtT(b) : '—', w - 24, 96 + i * 44); x.textAlign = 'left'; }); }) }) : toon({ color: 0x3a2a1a })), G.cx + 8.2, 3.6, fz + 0.1);
+      TRIALS.forEach((t, i) => { const b = Object.values(GAR.tt[t.id] || {}).sort((a, b) => a - b)[0]; x.fillStyle = '#f6efdf'; x.fillText(t.name, 24, 96 + i * 44); x.textAlign = 'right'; x.fillStyle = '#f2c94a'; x.fillText(b ? fmtT(b) : '—', w - 24, 96 + i * 44); x.textAlign = 'left'; }); }) }) : toon({ color: 0x3a2a1a })), 50.2, 3.6, bz + 0.06);
   }
   // ---- two-post lift on the right of the pad ----
   if (hasBase('lift')) {
@@ -4377,7 +4400,8 @@ function takeParked(p) {
   spawnCar(p.id, p.x, p.z + 2.5, Math.PI / 2); buildBase(); AU.sfx.pick(); banner(V.name.toUpperCase(), `Your ${VEHICLES[old].name} is parked up`, 2200);
 }
 function collideBase() {
-  const LST = typeof BIZV !== 'undefined' && BIZV.extra.length ? BASE.extra.concat(BIZV.extra) : BASE.extra; if (!LST.length) return;
+  let LST = typeof BIZV !== 'undefined' && BIZV.extra.length ? BASE.extra.concat(BIZV.extra) : BASE.extra;
+  if (typeof SHOP !== 'undefined' && SHOP.built) LST = LST.concat(SHOP.extra, SHOP.doorBlk); if (!LST.length) return;
   const car = carBox(), bottom = SIM.y - SIM.T.hcg + 0.2;
   for (const o of LST) {
     if (Math.abs((o.cx ?? o.x) - car.cx) > 14 || Math.abs((o.cz ?? o.z) - car.cz) > 14) continue;
@@ -4552,7 +4576,16 @@ function posePerson(P, mode, dt, speed = 1.3) {
   P.hipL.rotation.z = leg; P.hipR.rotation.z = -leg; P.shL.rotation.z = arm; P.shR.rotation.z = -arm;
   P.shR.rotation.x = waveR ? -2.5 + Math.sin(P.ph) * 0.35 : 0; P.shL.rotation.x = 0;
   if (mode === 'cheer') { P.shL.rotation.x = 2.6 + s * 0.2; P.shR.rotation.x = -2.6 - s * 0.2; bob = Math.abs(s) * 0.12; }
-  P.body.position.y = bob + (P.hop || 0);
+  // workshop poses: lean in over the engine, crouch at a wheel, reach up under a lifted car, carry a box, sip tea, sweep
+  P.body.rotation.z = 0; let lower = 0;
+  if (mode === 'work') { const b = Math.sin(P.ph * 3.2); P.body.rotation.z = -0.42; P.hipL.rotation.z = P.hipR.rotation.z = 0.42; P.shL.rotation.z = 1.15 + b * 0.12; P.shR.rotation.z = 1.25 - b * 0.18; }
+  else if (mode === 'kneel') { const b = Math.sin(P.ph * 3.6); lower = -0.42; P.hipL.rotation.z = 1.35; P.hipR.rotation.z = 0.55; P.shL.rotation.z = 0.95 + b * 0.1; P.shR.rotation.z = 1.05 - b * 0.16; }
+  else if (mode === 'under') { const b = Math.sin(P.ph * 3); P.shL.rotation.z = 2.75 + b * 0.08; P.shR.rotation.z = 2.6 - b * 0.12; P.head.rotation.z = 0.5; }
+  else if (mode === 'carry') { P.shL.rotation.z = P.shR.rotation.z = 0.95; P.shL.rotation.x = 0.25; P.shR.rotation.x = -0.25; }
+  else if (mode === 'tea') { P.shR.rotation.z = (P.ph % 6) < 1.4 ? 2.3 : 0.6; }
+  else if (mode === 'sweep') { P.shL.rotation.z = P.shR.rotation.z = 0.7 + s * 0.35; P.body.rotation.z = -0.12; P.hipL.rotation.z = P.hipR.rotation.z = 0.12 + s * 0.1; }
+  if (mode !== 'under' && P.head.rotation.z) P.head.rotation.z = 0;
+  P.body.position.y = bob + lower + (P.hop || 0);
 }
 function disposePerson(P) { scene.remove(P.root); }
 // ---- speech bubbles (HTML, so the paint filter doesn't smudge them) ----
@@ -4893,29 +4926,34 @@ function chooseType() {
   const W = [['repair', 30], ['tune', GAR.cash > 2500 ? 14 : 3], ['sell', stock >= FORECOURT.length ? 3 : 12], ['buy', stock ? 12 + Math.min(16, stock * 4) : 0], ['commission', 13]];
   let t = 0; for (const w of W) t += w[1]; let r = BR() * t; for (const w of W) if ((r -= w[1]) < 0) return w[0]; return 'repair';
 }
-function makeCustomer(type) {
-  type = type || chooseType();
+function makeCustomer(type, opt = {}) {
+  type = type || chooseType(); const CR = opt.crash || null;
   const cu = { id: Z.cid++, type, name: bpick(FIRST) + ' ' + bpick(LAST), look: lookNew(), state: 'arrive', home: homeSpot(), hello: bpick(HELLO[type]), patience: (type === 'buy' ? brf(120, 200) : brf(170, 300)) * (Z.up.coffee ? 1.5 : 1), mood: 1, tries: 0, since: tAbs() };
   const tut = Z.tut < 5; Z.tut = Math.max(Z.tut, ['repair', 'sell', 'buy', 'tune', 'commission'].indexOf(type) + 1);
   if (type === 'repair' || type === 'tune' || type === 'sell') {
     // returning customers bring back cars you sold them
-    const olds = Z.world.filter(u => carOf(u) && (carOf(u).soldDay || 0) < Z.day && !TR.cars.some(t => t.worldUid === u)), back = type !== 'sell' && olds.length && BR() < 0.35 ? carOf(bpick(olds)) : null;
+    const olds = Z.world.filter(u => carOf(u) && (carOf(u).soldDay || 0) < Z.day && !TR.cars.some(t => t.worldUid === u)), back = CR ? (CR.uid && carOf(CR.uid) && carOf(CR.uid).where === 'world' ? carOf(CR.uid) : null) : type !== 'sell' && olds.length && BR() < 0.35 ? carOf(bpick(olds)) : null;
     let c;
     if (back && !back.out) { c = back; cu.name = c.owner || cu.name; cu.look = c.look || cu.look; cu.back = true; Z.world = Z.world.filter(u => u !== c.uid); cu.hello = `It’s me again! ${pick(['The ' + nameOf(c) + ' you sold me', 'My ' + nameOf(c)])} needs a bit of love.`; }
+    else if (CR) c = newCar(Object.assign({ base: CR.base && VEHICLES[CR.base] ? CR.base : 't_hatch', where: 'cust', miles: bri(15000, 120000) }, CR.paint ? { paint: CR.paint.slice() } : {}, CR.plate ? { plate: CR.plate } : {}, CR.vanName ? { vanName: CR.vanName } : {}));
     else c = newCar({ base: tut ? 't_hatch' : pickModel(type !== 'sell'), where: 'cust', miles: bri(15000, 160000) });
     c.where = 'cust'; c.cust = cu.id; c.owner = cu.name; cu.car = c.uid;
-    if (type === 'repair') { c.dmg = tut ? { front: 0.3, rear: 0, left: 0.18, right: 0 } : randomDamage(brf(0.2, 0.8)); c.eng = tut ? 0 : BR() < 0.35 ? brf(0.06, 0.45) : 0; }
+    if (type === 'repair' && CR) { const d0 = back ? c.dmg || {} : {}; c.dmg = {}; for (const k of ['front', 'rear', 'left', 'right']) c.dmg[k] = Math.min(0.95, (d0[k] || 0) + (CR.dmg[k] || 0)); c.eng = Math.max(c.eng || 0, CR.tow ? brf(0.1, 0.3) : 0);
+      cu.crash = { where: CR.where, tow: CR.tow }; cu.hello = (back ? CRASH_BACK : CR.tow ? CRASH_TOW : bpick(CRASH_HELLO)).replace('{where}', CR.where); cu.patience *= 1.4; }
+    else if (type === 'repair') { c.dmg = tut ? { front: 0.3, rear: 0, left: 0.18, right: 0 } : randomDamage(brf(0.2, 0.8)); c.eng = tut ? 0 : BR() < 0.35 ? brf(0.06, 0.45) : 0; }
     else if (type === 'sell') { if (BR() < 0.7) { c.dmg = randomDamage(brf(0.05, 0.45)); c.eng = BR() < 0.3 ? brf(0.05, 0.3) : 0; } if (tut) { c.base = 't_banger'; registerCar(c); } }
     else { c.dmg = BR() < 0.3 ? randomDamage(0.15) : { front: 0, rear: 0, left: 0, right: 0 }; }
     if (type === 'sell') { const v = valueOf(c); cu.ask = round10(v * brf(1.0, 1.2)); cu.min = round10(v * brf(0.62, 0.82)); cu.offer = round10(v * 0.7); }
-    if (type === 'repair') { const N = repairNeeds(c.dmg, c.eng); cu.need = N.parts; cu.hours = N.hours; const fair = partsCost(N.parts) * 1.35 + N.hours * LABOUR + 30; cu.fair = round10(fair); cu.max = round10(fair * brf(1.15, 1.5) * repMul()); cu.offer = cu.fair; }
+    if (type === 'repair') { const N = repairNeeds(c.dmg, c.eng); cu.need = N.parts; cu.hours = Math.max(0.5, N.hours); const fair = partsCost(N.parts) * 1.35 + N.hours * LABOUR + 30; cu.fair = round10(fair); cu.max = round10(fair * brf(1.15, 1.5) * repMul()); cu.offer = cu.fair;
+      if (cu.crash) { cu.cost = round10(partsCost(N.parts)); cu.max = round10(Math.max(cu.cost * 1.05, fair * 0.6)); cu.offer = cu.cost; } }
     if (type === 'tune') { const P = pickTune(c); cu.tid = P.T.id; cu.want = P.want; cu.plan = P.steps; cu.planCost = P.cost; cu.line = fillLine(P.T.line, cu.want, SET.units); const fair = P.cost * 1.25 + 60 + P.steps.length * 25; cu.fair = round10(fair); cu.budget = cu.max = round10(fair * brf(1.15, 1.45) * repMul()); cu.offer = cu.fair; }
   }
   if (type === 'buy') { const B = tut ? BUYS[0] : bpick(BUYS); cu.want = rollWant(B.want, BR); cu.line = fillLine(B.line, cu.want, SET.units); cu.budget = round10(brf(B.budget[0], B.budget[1]) * repMul()); if (tut) cu.budget = Math.max(cu.budget, 3500); cu.offers = {}; cu.patience *= 1.2; }
   if (type === 'commission') { const W = tut ? WISHES[0] : bpick(WISHES); cu.wid = W.id; cu.want = rollWant(W.want, BR); if (tut) cu.want.hpMin = 140; cu.line = fillLine(W.line, cu.want, SET.units); cu.budget = round10(brf(W.budget[0], W.budget[1]) * repMul()); cu.patience *= 1.4; }
   Z.cust.push(cu);
+  if (type === 'commission' && typeof shopEstimate === 'function') { cu.est = null; shopEstimate(cu); }
   const tn = TYPE[type];
-  bizNotify(`🔔 <b>${cu.name}</b> ${cu.car ? 'has pulled in' : 'has walked in'} at the garage. <small>${tn.icon} ${tn.name}</small>`);
+  bizNotify(cu.crash ? `😤 <b>${cu.name}</b> ${cu.crash.tow ? 'is being towed in' : 'has turned up'}: it’s the car you crashed into ${cu.crash.where}!` : `🔔 <b>${cu.name}</b> ${cu.car ? 'has pulled in' : 'has walked in'} at the garage. <small>${tn.icon} ${tn.name}</small>`);
   AU.sfx.pick && AU.sfx.pick();
   arriveVisual(cu);
   return cu;
@@ -4923,8 +4961,9 @@ function makeCustomer(type) {
 function custLeaves(cu, why, repHit) {
   if (cu.state === 'gone' || cu.state === 'leave') return;
   const c = cu.car ? carOf(cu.car) : null;
-  if (c && c.where === 'cust' && c.cust === cu.id) { if (cu.back) { c.where = 'world'; Z.world.push(c.uid); } else dropCar(c); }
-  cu.state = 'leave'; if (repHit) bumpRep(-repHit);
+  if (c && c.where === 'cust' && c.cust === cu.id) { c.towed = false; if (cu.back) { c.where = 'world'; Z.world.push(c.uid); } else dropCar(c); }
+  cu.state = 'leave'; if (cu.crash && repHit !== undefined && cu.type === 'repair') { repHit = Math.max(repHit, 0.25); why = 'stormed off and told everyone at The Wheel & Spanner that you crashed into them and wouldn’t fix it.'; }
+  if (repHit) bumpRep(-repHit);
   if (why) bizNotify(`🚶 <b>${cu.name}</b> ${why}`);
   leaveVisual(cu);
 }
@@ -4965,11 +5004,12 @@ function fitPlan(j) {
   const c = carOf(j.uid); if (!c) return; if (!nearGarage()) { toast('🔧 You need to be at the garage to fit parts.'); return; }
   const L = planLeft(c, j.plan), cost = L.reduce((a, s) => a + s.cost, 0);
   if (!L.length) { tuneDone(j); return; }
+  if (j.fitL) { toast('🔧 The parts are already bought: they go on when a bay is free.'); return; }
   if (!bizPay(cost)) { toast(`💷 The parts come to ${money(cost)}. You have ${money(GAR.cash)}. You can give the car back instead.`, 5000); return; }
-  for (const s of L) { if (s.u) c.B.up[s.u] = Math.max(c.B.up[s.u] || 0, s.lv); if (s.t) { if (!c.B.tyres.includes(s.t)) c.B.tyres.push(s.t); c.B.tyre = s.t; } }
-  j.spent = (j.spent || 0) + cost; AU.sfx.pick(); saveGar(); bizSync();
-  toast(`🔧 Fitted ${L.map(stepName).join(', ')} for ${money(cost)}.`, 4000);
-  tuneDone(j);
+  j.spent = (j.spent || 0) + cost; j.fitL = L; j.hours = fitHours(L); j.done = 0; AU.sfx.pick();
+  if (Z.work.filter(w => w.state === 'work').length >= bays()) { j.auto = true; toast(`📦 Bought ${L.map(stepName).join(', ')} for ${money(cost)}. All the bays are busy: it goes in as soon as one’s free.`, 4500); }
+  else { j.state = 'work'; j.started = tAbs(); claimBay(j); toast(`🔧 Bought ${L.map(stepName).join(', ')} for ${money(cost)}. The car’s going into bay ${j.bay + 1} to have them fitted (${fmtHM(j.hours * 60)}).`, 4500); }
+  saveGar(); bizSync();
 }
 // give a car back without doing the job: they collect it for nothing (a commission just goes home)
 function giveBack(j) {
@@ -4990,7 +5030,8 @@ function autoStart() {
     if (j.kind === 'repair' && Object.keys(missingParts(j.need)).length) continue;
     if (j.kind === 'repair') for (const [k, n] of Object.entries(j.need)) Z.parts[k] -= n;
     if (j.kind === 'build') { if (!bizPay(j.cost)) continue; }
-    j.state = 'work'; j.started = tAbs(); const c = j.uid ? carOf(j.uid) : null;
+    if (j.kind === 'tune' && !j.fitL) continue;
+    j.state = 'work'; j.started = tAbs(); claimBay(j); const c = j.uid ? carOf(j.uid) : null;
     bizNotify(`🔧 The ${j.kind === 'build' ? (j.design ? j.design.name : 'build') : c ? nameOf(c) : 'job'} is in the bay now.`); saveGar(); bizSync();
   }
 }
@@ -5007,17 +5048,21 @@ function startWork(j) {
   if (Z.work.filter(w => w.state === 'work').length >= bays()) { j.auto = true; saveGar(); toast(`🛠️ All ${bays()} bay${bays() > 1 ? 's are' : ' is'} busy, so it’s next in line: it starts by itself when one is free.${Z.up.bay2 ? '' : ' (A second bay is on the 📒 Books tab.)'}`, 4500); return false; }
   if (j.kind === 'repair') { const M = missingParts(j.need); if (Object.keys(M).length) { j.auto = true; saveGar(); toast('📦 Some parts are missing. Order them on this card: the job starts by itself when they come.', 4500); return false; } for (const [k, n] of Object.entries(j.need)) Z.parts[k] -= n; }
   if (j.kind === 'build') { if (!bizPay(j.cost)) { toast(`💷 The parts come to ${money(j.cost)}. You have ${money(GAR.cash)}.`); return false; } }
-  j.state = 'work'; j.started = tAbs(); saveGar(); AU.sfx.pick(); bizSync(); return true;
+  j.state = 'work'; j.started = tAbs(); claimBay(j); saveGar(); AU.sfx.pick(); bizSync(); return true;
 }
 function finishWork(j) {
-  j.state = 'done';
-  if (j.kind === 'repair') { const c = carOf(j.uid); if (c) { c.dmg = { front: 0, rear: 0, left: 0, right: 0 }; c.eng = 0; } }
+  if (j.kind === 'tune') {   // the parts went on: now it does what they asked
+    const c = carOf(j.uid); if (c) for (const s of j.fitL || []) { if (s.u) c.B.up[s.u] = Math.max(c.B.up[s.u] || 0, s.lv); if (s.t) { if (!c.B.tyres.includes(s.t)) c.B.tyres.push(s.t); c.B.tyre = s.t; } }
+    j.fitL = null; j.state = 'wait'; j.hours = 0; j.done = 0; j.auto = false; saveGar(); bizSync(); tuneDone(j); return;
+  }
+  const bay = j.bay; j.state = 'done';
+  if (j.kind === 'repair') { const c = carOf(j.uid); if (c) { c.dmg = { front: 0, rear: 0, left: 0, right: 0 }; c.eng = 0; c.towed = false; } }
   if (j.kind === 'build') {
     const D = cleanDesign(j.design), cu = j.cust ? Z.cust.find(q => q.id === j.cust) : null;
     const c = newCar({ design: D, where: cu ? 'cust' : 'stock', built: true, miles: 0, plate: plateOf(BR) });
     c.price = round10(valueOf(c) * 1.15); Z.stats.built++;
     if (cu) { c.cust = cu.id; c.owner = cu.name; cu.car = c.uid; }
-    j.uid = c.uid;
+    j.uid = c.uid; if (bay != null) BIZV.prev.set(c.uid, shopBay(bay));
     bizNotify(`🔨 The <b>${D.name}</b> is built${cu ? ` for ${cu.name}` : ' and out on the forecourt'}!`);
   }
   const cu = j.cust ? Z.cust.find(q => q.id === j.cust) : null;
@@ -5031,11 +5076,12 @@ function orderParts(P, rush) {
   let cost = 0; for (const [k, n] of Object.entries(P)) cost += unitPrice(k, n) * n;
   const fee = rush ? Math.round(cost * 0.5) + 20 : cost >= 150 ? 0 : 15;
   if (!bizPay(cost + fee)) { toast(`💷 That’s ${money(cost + fee)}. You have ${money(GAR.cash)}.`); return false; }
-  if (rush) { for (const [k, n] of Object.entries(P)) Z.parts[k] = (Z.parts[k] || 0) + n; toast(`⚡ A courier dashes round with the parts: ${money(cost + fee)}.`); }
+  if (rush) { for (const [k, n] of Object.entries(P)) Z.parts[k] = (Z.parts[k] || 0) + n; toast(`⚡ A courier dashes round with the parts: ${money(cost + fee)}.`); if (typeof partsTruck === 'function' && SHOP.built) partsTruck({ id: 'r' + Z.jid++, P }, true); }
   else { const at = tAbs() + (Z.up.trade ? 35 : 70) + bri(0, 20); Z.orders.push({ id: Z.jid++, P: Object.assign({}, P), at }); toast(`📦 Ordered: ${money(cost + fee)}. It’ll come about ${atClock(at)}.`); }
   saveGar(); AU.sfx.pick(); return true;
 }
 function checkOrders() {
+  if (typeof SHOP !== 'undefined' && SHOP.built) return;
   for (const o of Z.orders.slice()) if (o.at <= tAbs()) { for (const [k, n] of Object.entries(o.P)) Z.parts[k] = (Z.parts[k] || 0) + n; Z.orders = Z.orders.filter(q => q !== o); bizNotify(`📦 Parts delivered: ${Object.entries(o.P).map(([k, n]) => `${n} × ${PARTS[k].name.toLowerCase()}`).join(', ')}.`); }
 }
 // ---- every frame ----
@@ -5062,12 +5108,13 @@ function bizTick(dt) {
   // you drive an instance: its damage and miles are its own
   if (SIM && SIM.T.inst) { const c = carOf(SIM.T.inst); if (c) { c.miles += SIM.spd * dt; BZT.save -= dt; if (BZT.save < 0) { BZT.save = 4; c.dmg = Object.assign({}, SIM.dmg); c.eng = SIM.engineDmg; } } }
   updateBizVisuals(dt);
+  shopTick(dt);
   updateMission(dt);
   bizLabels();
   const ck = $('clock'); if (ck) { const w = waitingCust().length, sm = document.body.classList.contains('touch') && innerWidth < 640, t = sm ? `🔧 ${clockStr()}${w ? ` 🔔${w}` : ''}` : `🕗 ${clockStr()} · ⭐ ${Z.rep.toFixed(1)}${w ? ` · 🔔 ${w}` : ''}`; if (ck.textContent !== t) { ck.textContent = t; ck.classList.toggle('ring', w > 0); } }
 }
 // ==== the yard: parked cars, people, cars driving in and out ====
-const BIZV = { parked: new Map(), people: new Map(), movers: [], extra: [], labels: new Map(), dirty: true };
+const BIZV = { parked: new Map(), people: new Map(), movers: [], extra: [], labels: new Map(), dirty: true, prev: new Map() };
 function fakeSim(T, x, z, h) { const gh = groundH(x, z); return { x, y: gh + T.hcg, z, h, p: 0, r: 0, spd: 0, air: false, wh: [0, 1, 2, 3].map(() => ({ steer: 0, rot: 0, wy: gh + T.r, surf: SURF.road })) }; }
 function damageLook(V, T, dmg) {
   if (!V.dent) return; const hl = T.len / 2, hw = T.wid / 2;
@@ -5079,11 +5126,13 @@ function damageLook(V, T, dmg) {
     for (const p of V.parts) if (p.zone === k && p.on) { if (p.light && d > 0.3) { if (!p.broke) { p.broke = true; V.lightOff(p); } } else if (!p.light && d > 0.6 && p.hp < 0.9) { p.on = false; p.m.visible = false; } }
   }
 }
-function viewFor(c) { const T = specOf(kid(c.uid)); const V = T.type === 'bike' ? new BikeView(T) : new CarView(T); damageLook(V, T, c.dmg); if (V.rider) V.rider.visible = false; return { V, T }; }
+function viewFor(c) { const T = specOf(kid(c.uid)); const V = T.type === 'bike' ? new BikeView(T) : new CarView(T); const st = typeof repairStage === 'function' ? repairStage(c) : 0, k = 1 - st / 4; damageLook(V, T, st ? Object.fromEntries(Object.entries(c.dmg).map(([z, d]) => [z, d * k])) : c.dmg); if (V.rider) V.rider.visible = false; return { V, T }; }
 function placeView(e, x, z, h) { const F = fakeSim(e.T, x, z, h); if (e.T.type === 'bike') { F.lean = -0.14; F.steer = 0; } e.V.update(F, 0, false); e.F = F; }
 function slotFor(c) {
-  if (c.where === 'stock') { if (Z.work.some(j => j.uid === c.uid && j.state === 'work')) return null; const L = Object.values(Z.cars).filter(q => q.where === 'stock').sort((a, b) => a.uid - b.uid), i = L.indexOf(c); return i >= 0 && i < FORECOURT.length ? FORECOURT[i] : null; }
-  if (c.where === 'cust') { const job = Z.work.find(j => j.uid === c.uid && j.state === 'work'); if (job) return null; const L = Object.values(Z.cars).filter(q => q.where === 'cust' && !Z.work.some(j => j.uid === q.uid && j.state === 'work') && !BIZV.movers.some(m => m.uid === q.uid)).sort((a, b) => a.uid - b.uid), i = L.indexOf(c); return i >= 0 && i < CUST_BAYS.length ? CUST_BAYS[i] : null; }
+  const wj = Z.work.find(j => j.uid === c.uid && j.state === 'work'); if (wj && (c.where === 'stock' || c.where === 'cust')) { const b = jobBay(wj); return b == null ? null : shopBay(b); }
+  if (c.where === 'cust' && c.towed) { const L = Object.values(Z.cars).filter(q => q.where === 'cust' && q.towed && !Z.work.some(j => j.uid === q.uid && j.state === 'work')).sort((a, b) => a.uid - b.uid), i = Math.max(0, L.indexOf(c)); return { x: TOW_SPOT.x, z: TOW_SPOT.z + i * 5.5, h: TOW_SPOT.h }; }
+  if (c.where === 'stock') { const L = Object.values(Z.cars).filter(q => q.where === 'stock').sort((a, b) => a.uid - b.uid), i = L.indexOf(c); return i >= 0 && i < FORECOURT.length ? FORECOURT[i] : null; }
+  if (c.where === 'cust') { const job = Z.work.find(j => j.uid === c.uid && j.state === 'work'); if (job) return null; const L = Object.values(Z.cars).filter(q => q.where === 'cust' && !q.towed && !Z.work.some(j => j.uid === q.uid && j.state === 'work') && !BIZV.movers.some(m => m.uid === q.uid)).sort((a, b) => a.uid - b.uid), i = L.indexOf(c); return i >= 0 && i < CUST_BAYS.length ? CUST_BAYS[i] : null; }
   if (c.where === 'fetch' && !c.deliver) { const P = c.at === 'scrap' ? SCRAP.pad : AUCTION.pad; return { x: P.x + 4, z: P.z, h: Math.PI / 2 }; }
   return null;
 }
@@ -5091,11 +5140,14 @@ function bizSync() { BIZV.dirty = true; }
 function syncParked() {
   BIZV.dirty = false; const want = new Map();
   for (const c of Object.values(Z.cars)) { if (SIM && SIM.T.inst === c.uid) continue; if (BIZV.movers.some(m => m.uid === c.uid)) continue; const s = slotFor(c); if (s) want.set(c.uid, s); }
+  for (const [uid, s] of want) { const p = BIZV.prev.get(uid); if (p && (p.shop !== undefined || s.shop !== undefined) && (Math.abs(p.x - s.x) > 0.5 || Math.abs(p.z - s.z) > 0.5)) { const e = BIZV.parked.get(uid); if (e) { e.V.dispose(); BIZV.parked.delete(uid); } want.delete(uid); BIZV.prev.delete(uid); shopTransfer(carOf(uid), p, s); } }
   for (const [uid, e] of BIZV.parked) { const s = want.get(uid), c = carOf(uid); if (!s || !c || e.ver !== verOf(c)) { e.V.dispose(); BIZV.parked.delete(uid); } }
-  for (const [uid, s] of want) { let e = BIZV.parked.get(uid); const c = carOf(uid); if (!e) { e = Object.assign(viewFor(c), { ver: verOf(c) }); BIZV.parked.set(uid, e); } if (e.x !== s.x || e.z !== s.z) { placeView(e, s.x, s.z, s.h); e.x = s.x; e.z = s.z; e.h = s.h; } }
+  for (const [uid, s] of want) { let e = BIZV.parked.get(uid); const c = carOf(uid); if (!e) { e = Object.assign(viewFor(c), { ver: verOf(c) }); BIZV.parked.set(uid, e); } if (e.x !== s.x || e.z !== s.z) { placeView(e, s.x, s.z, s.h); e.x = s.x; e.z = s.z; e.h = s.h; e.ly = undefined; } e.slot = s; }
+  for (const uid of [...BIZV.prev.keys()]) if (!want.has(uid) && !BIZV.movers.some(m => m.uid === uid)) BIZV.prev.delete(uid);
+  for (const [uid, s] of want) BIZV.prev.set(uid, s);
   BIZV.extra = []; for (const e of BIZV.parked.values()) { const bike = e.T.type === 'bike', c = Math.cos(e.h), s = Math.sin(e.h); BIZV.extra.push({ t: 'box', cx: e.x, cz: e.z, hx: bike ? 1.0 : e.T.len / 2 - 0.1, hz: bike ? 0.4 : e.T.wid / 2, ang: e.h, kind: 'car', hard: 1, top: 1.3, base: 0 }); }
 }
-const verOf = c => JSON.stringify([c.dmg, c.eng, c.B && c.B.up, c.B && c.B.engine, c.B && c.B.tyre, c.B && c.B.paint, c.B && c.B.liv, c.paint]);
+const verOf = c => JSON.stringify([c.dmg, c.eng, c.B && c.B.up, c.B && c.B.engine, c.B && c.B.tyre, c.B && c.B.paint, c.B && c.B.liv, c.paint, typeof repairStage === 'function' ? repairStage(c) : 0]);
 // ---- people at the garage ----
 function custSpot(cu) {
   if (cu.type === 'buy' && cu.state === 'wait') { const L = Object.values(Z.cars).filter(q => q.where === 'stock'), i = cu.id % Math.max(1, Math.min(L.length, FORECOURT.length)); const f = FORECOURT[i] || FORECOURT[0]; return { x: f.x + 1.2, z: 37.2, h: -Math.PI / 2 }; }
@@ -5106,6 +5158,7 @@ const GATE = { x: 74, z: 9 };
 function personPath(P0, to) { return [[P0.x, P0.z], [lerp(P0.x, to.x, 0.5) + 1.5, lerp(P0.z, to.z, 0.5)], [to.x, to.z]]; }
 function arriveVisual(cu, collecting) {
   const c = cu.car ? carOf(cu.car) : null, comesByCar = c && !collecting && (cu.type === 'repair' || cu.type === 'tune' || cu.type === 'sell');
+  if (comesByCar && cu.crash && cu.crash.tow && typeof towIn === 'function') { towIn(c, cu); return; }
   if (comesByCar) {
     const bay = CUST_BAYS[Math.min(CUST_BAYS.length - 1, Object.values(Z.cars).filter(q => q.where === 'cust' && q.uid !== c.uid).length)];
     driveIn(c, bay, () => { spawnPerson(cu, bay.x - 1.5, bay.z + 1.8); cu.state = 'wait'; walkTo(cu, custSpot(cu)); });
@@ -5133,14 +5186,35 @@ function driveOut(c, from, done) {
 function updateBizVisuals(dt) {
   if (!Z) return;
   BZT.sync -= dt; if (BIZV.dirty || BZT.sync < 0) { BZT.sync = 1; syncParked(); }
+  // movers: cars, lorries and tow trucks driving set paths. A path can have several legs (reversing out of a bay,
+  // then forwards); a leg can stop and wait (m.hold) while someone unloads; a towed car follows its truck.
   for (const m of BIZV.movers.slice()) {
-    const L = m.L || (m.L = polyline(m.pts, 7)), endD = L.len - m.s;
-    const want = Math.min(7, Math.max(1.6, endD * (m.out ? 2 : 0.7))), a = m.out ? 3 : 4; m.v += clamp(want - m.v, -a * dt * 2, a * dt);
-    m.s = Math.min(L.len, m.s + m.v * dt); const p = polyAt(L, m.s);
-    const F = m.F || (m.F = fakeSim(m.T, p.x, p.z, p.h)); const gh = groundH(p.x, p.z); F.x = p.x; F.z = p.z; F.h = p.h; F.y = gh + m.T.hcg; F.spd = m.v; m.rot = (m.rot || 0) + m.v / m.T.r * dt;
+    if (m.follow) {
+      if (!BIZV.movers.includes(m.follow)) { m.V.dispose(); BIZV.movers.splice(BIZV.movers.indexOf(m), 1); bizSync(); continue; }
+      const p = followPose(m); if (!p) continue; const gh = groundH(p.x, p.z), F = m.F || (m.F = fakeSim(m.T, p.x, p.z, p.h));
+      F.x = p.x; F.z = p.z; F.h = p.h; F.y = gh + m.T.hcg + 0.22; F.p = 0.07; F.spd = m.follow.v; m.rot = (m.rot || 0) + m.follow.v / m.T.r * dt;
+      for (let i = 0; i < 4; i++) { const w = F.wh[i]; if (!w) continue; w.rot = i < 2 ? 0 : m.rot; w.wy = gh + m.T.r + (i < 2 ? 0.5 : 0); w.steer = 0; }
+      m.V.update(F, dt, false); continue;
+    }
+    if (!m.legs) m.legs = [{ pts: m.pts, out: m.out, solo: true }];
+    const li = m.li || 0, leg = m.legs[li], L = leg.L || (leg.L = polyline(leg.pts, 7)), endD = L.len - m.s, last = li === m.legs.length - 1;
+    if (!m.hold) {
+      let want, a;
+      if (leg.solo) { want = Math.min(7, Math.max(1.6, endD * (m.out ? 2 : 0.7))); a = m.out ? 3 : 4; }
+      else { want = Math.min(leg.rev ? 2.4 : m.vmax || 6, Math.max(leg.rev ? 0.7 : 1.1, endD * (last && !leg.at ? 0.8 : 0.9))); a = 3.2; }
+      m.v += clamp(want - m.v, -a * dt * 2, a * dt); m.s = Math.min(L.len, m.s + m.v * dt);
+      if (leg.beep) { m.bp = (m.bp || 0) - dt; if (m.bp < 0) { m.bp = 1.65; const v = shopVol(m.F ? m.F.x : 0, m.F ? m.F.z : 0); if (v > 0.02) AU.sfx.beep(v); } }
+    } else m.v = 0;
+    const p = polyAt(L, m.s), hh = p.h + (leg.rev ? Math.PI : 0);
+    const F = m.F || (m.F = fakeSim(m.T, p.x, p.z, hh)); const gh = groundH(p.x, p.z); F.x = p.x; F.z = p.z; F.h = hh; F.y = gh + m.T.hcg; F.spd = m.v; m.rot = (m.rot || 0) + (leg.rev ? -1 : 1) * m.v / m.T.r * dt;
     for (let i = 0; i < 4; i++) { const w = F.wh[i]; if (!w) continue; w.rot = m.rot; w.wy = gh + m.T.r; w.steer = 0; }
-    m.V.update(F, dt, endD < 4);
-    if (m.s >= L.len - 0.05) { m.V.dispose(); BIZV.movers.splice(BIZV.movers.indexOf(m), 1); bizSync(); if (m.done) m.done(); }
+    m.V.update(F, dt, endD < 4 || m.hold);
+    if (m.beacon) m.beacon.material.color.setHex((performance.now() / 300 | 0) % 2 ? 0xff9a1a : 0x7a3a08);
+    if (m.s >= L.len - 0.05 && !m.hold) {
+      if (leg.at && !leg.fired) { leg.fired = true; leg.at(m); if (m.hold) continue; }
+      if (!last) { m.li = li + 1; m.s = 0; m.v = 0; continue; }
+      m.V.dispose(); BIZV.movers.splice(BIZV.movers.indexOf(m), 1); bizSync(); if (m.done) m.done();
+    }
   }
   for (const [id, e] of BIZV.people) {
     let mode = 'idle';
@@ -5277,7 +5351,7 @@ function faceFor(price, max) { return price <= max * 0.85 ? '😊' : price <= ma
 function partsLine(need) { return Object.entries(need).map(([k, n]) => { const have = Z.parts[k] || 0; return `<span class="pt ${have >= n ? 'ok' : 'no'}">${PARTS[k].icon} ${n} × ${PARTS[k].name.toLowerCase()} <i>(have ${have})</i></span>`; }).join(''); }
 function custCard(cu) {
   const c = cu.car ? carOf(cu.car) : null, T = TYPE[cu.type], here = nearGarage();
-  let h = `<div class="cust"><div class="chead"><span class="av">${cu.state === 'collect' ? '🙋' : T.icon}</span><b>${cu.name}</b><span class="chip sm">${cu.state === 'collect' ? 'Collecting' : T.name}</span>${cu.state === 'wait' ? `<span class="tiny">waits ${fmtHM(cu.patience)} more</span>` : ''}</div>`;
+  let h = `<div class="cust"><div class="chead"><span class="av">${cu.state === 'collect' ? '🙋' : cu.crash ? '😤' : T.icon}</span><b>${cu.name}</b><span class="chip sm">${cu.state === 'collect' ? 'Collecting' : T.name}</span>${cu.state === 'wait' ? `<span class="tiny">waits ${fmtHM(cu.patience)} more</span>` : ''}</div>`;
   if (cu.state === 'collect') {
     const job = Z.work.find(j => j.cust === cu.id);
     h += cu.cancel ? `<p class="say">“No worries, I’ll take it somewhere else.”</p><p>Their ${c ? nameOf(c) : 'car'}, back as it came. No charge.</p>` : `<p class="say">“Is it ready?”</p><p>Their ${c ? nameOf(c) : 'car'} · ${c ? healthPct(c) : 100}% condition. They pay <b>${money(cu.price || cu.budget)}</b>.</p>`;
@@ -5297,7 +5371,7 @@ function custCard(cu) {
   } else if (cu.type === 'commission') {
     h += `<p>They want:</p>${checksHtml(checkWant(cu.want, { hp: 0, top: 0, t100: 99, hand: 0, tough: 0, seats: 0, body: '', tyre: '', drive: '', wheel: '', colour: '', loud: 0, len: 0, ht: 0, silly: false, bike: false }, SET.units).map(q => Object.assign(q, { ok: false, have: '' })))}<p>They’ll pay <b>${money(cu.budget)}</b> when it’s built. Design it in the ✏️ Design tab.</p>`;
   } else if (cu.type === 'buy') {
-    h += `<p>Budget about <b>${money(cu.budget)}</b>.</p>`;
+    h += `<p>Budget about <b>${money(cu.budget)}</b>.</p>` + quoteInfo(cu, c);
     const stock = Object.values(Z.cars).filter(q => q.where === 'stock');
     if (!stock.length) h += `<p class="gnote">Nothing on the forecourt to show them. Buy cars in on the 🔨 tab, or build one.</p>`;
     for (const s of stock) {
@@ -5306,6 +5380,7 @@ function custCard(cu) {
       h += `<div class="stockrow"><b>${nameOf(s)}</b> <small>${healthPct(s)}% · worth ${money(valueOf(s))}</small>${ch.length ? checksHtml(ch) : ''}<div class="deal">${priceRow(key, pr, ok ? faceFor(pr, mx) : '🤷')}${here ? btn(`data-offer="${cu.id}|${s.uid}"`, 'Offer it') : ''}</div></div>`;
     }
   }
+  if (cu.state === 'wait' && cu.type !== 'buy') h += quoteInfo(cu, c);
   if (cu.state === 'wait' && cu.type !== 'buy') h += here ? `<div class="acts">${btn(`data-deal="${cu.id}"`, cu.type === 'sell' ? '🤝 Make the offer' : cu.type === 'commission' ? '✏️ Take the order' : '🤝 Take the job', 'big2')}${btn(`data-no="${cu.id}"`, 'Sorry, can’t help')}</div>` : `<p class="gnote">Back at the garage to talk to them.</p>`;
   if (cu.state === 'wait' && cu.type === 'buy') h += here ? `<div class="acts">${btn(`data-no="${cu.id}"`, 'Nothing for you today')}</div>` : `<p class="gnote">Back at the garage to show them round.</p>`;
   return h + '</div>';
@@ -5315,8 +5390,13 @@ function jobCard(j) {
   const c = j.uid ? carOf(j.uid) : null, cu = j.cust ? Z.cust.find(q => q.id === j.cust) : null, here = nearGarage();
   const who = cu ? `${cu.name}’s` : 'Your';
   const back = cu ? btn(`data-giveback="${j.id}"`, j.kind === 'commission' || j.kind === 'build' ? '↩️ Can’t do it after all' : '↩️ Give it back, no charge') : '';
-  if (j.kind === 'commission') return `<div class="cust job"><div class="chead"><span class="av">✏️</span><b>${cu ? cu.name : 'Someone'}’s new car</b><span class="chip sm">To design</span></div><p class="say">“${cu ? cu.line : ''}”</p><p>They pay ${money(cu ? cu.budget : 0)}.</p><div class="acts">${btn(`data-dfor="${j.cust}"`, '✏️ Design it', 'big2')}${back}</div></div>`;
+  if (j.kind === 'commission') return `<div class="cust job"><div class="chead"><span class="av">✏️</span><b>${cu ? cu.name : 'Someone'}’s new car</b><span class="chip sm">To design</span></div><p class="say">“${cu ? cu.line : ''}”</p><p>They pay ${money(cu ? cu.budget : 0)}.</p>${cu ? buildInfo(cu) : ''}<div class="acts">${btn(`data-dfor="${j.cust}"`, '✏️ Design it', 'big2')}${back}</div></div>`;
   let h = `<div class="cust job"><div class="chead"><span class="av">${j.kind === 'build' ? '🔨' : j.kind === 'tune' ? '⬆️' : '🔧'}</span><b>${who} ${j.kind === 'build' ? (j.design ? j.design.name : 'build') : c ? nameOf(c) : 'car'}</b><span class="chip sm">${j.state === 'work' ? 'In the bay' : j.state === 'done' ? 'Done' : j.auto ? 'Next in line' : 'Waiting'}</span></div>`;
+  if (j.kind === 'tune' && (j.state === 'work' || j.fitL)) {
+    const f = j.state === 'work' ? j.done / Math.max(0.01, j.hours) : 0;
+    h += `<p>Fitting ${(j.fitL || []).map(stepName).join(', ')}.</p>` + (j.state === 'work' ? `<div class="pbar"><i style="width:${Math.round(f * 100)}%"></i></div><p>${fmtHM((j.hours - j.done) * 60 / workSpeed())} to go · done about ${atClock(readyAt(tAbs(), (j.hours - j.done) * 60))}</p>` : `<p class="gnote">Parts bought. It goes into a bay as soon as one is free (about ${atClock(bayForecast(0).start)}).</p>`);
+    return h + '</div>';
+  }
   if (j.kind === 'tune') {
     const ch = checkWant(j.want, factsOf(c), SET.units), ok = ch.every(q => q.ok);
     const L = planLeft(c, j.plan), lc = L.reduce((a, s) => a + s.cost, 0);
@@ -5324,7 +5404,7 @@ function jobCard(j) {
     h += `<div class="acts">${here ? (ok ? btn(`data-tunedone="${j.id}"`, '✅ Done: ring them to collect', 'big2') : (L.length ? btn(`data-fitall="${j.id}"`, `🔧 Fit the parts · ${money(lc)}`, GAR.cash >= lc ? 'big2' : '') : '') + btn(`data-tunego="${j.id}"`, '🛠️ Do it my own way')) : '<span class="gnote">Back at the garage to work on it.</span>'}${back}</div>`;
     return h + '</div>';
   }
-  if (j.state === 'work') { const f = j.done / j.hours; h += `<div class="pbar"><i style="width:${Math.round(f * 100)}%"></i></div><p>${fmtHM((j.hours - j.done) * 60 / workSpeed())} of work left · ready about ${atClock(tAbs() + (j.hours - j.done) * 60 / workSpeed())}</p>`; }
+  if (j.state === 'work') { const f = j.done / j.hours; h += `<div class="pbar"><i style="width:${Math.round(f * 100)}%"></i></div><p>${fmtHM((j.hours - j.done) * 60 / workSpeed())} of work left · ready about ${atClock(readyAt(tAbs(), (j.hours - j.done) * 60))}${j.bay != null ? ` · bay ${j.bay + 1}` : ''}</p>`; }
   else {
     if (j.kind === 'repair') { const M = missingParts(j.need), mk = Object.keys(M).length; let mc = 0; for (const [k, n] of Object.entries(M)) mc += partPrice(k) * n;
       h += `<p>Needs ${partsLine(j.need)} · ${fmtHM(j.hours * 60)} of work.</p><div class="acts">${mk ? btn(`data-ord="${j.id}"`, `📦 Order the missing parts · ${money(mc + (mc >= 150 ? 0 : 15))}`) + btn(`data-rush="${j.id}"`, `⚡ Rush them · ${money(mc * 1.5 + 20)}`) : ''}${j.auto ? `<span class="gnote">${mk ? 'Starts by itself when the parts come.' : 'Next in line for a bay.'}</span>` : here ? btn(`data-start="${j.id}"`, mk ? '▶ Start when the parts come' : '▶ Start work', mk ? '' : 'big2') : '<span class="gnote">Back at the garage to start.</span>'}${back}</div>`; }
@@ -5342,7 +5422,7 @@ function renderBiz() {
     const later = Z.cust.filter(c => c.state === 'away' || c.state === 'order' || c.state === 'ready' || c.state === 'deliver');
     if (later.length) { body += `<div class="gsec">Coming back later</div>`; for (const cu of later) { const c = cu.car ? carOf(cu.car) : null; body += `<div class="btn row2"><b>${TYPE[cu.type].icon} ${cu.name}</b><small>${cu.state === 'ready' ? `${cu.cancel ? 'Given back' : 'Ready'}: coming to collect about ${atClock(cu.comeAt)}` : cu.state === 'deliver' ? 'You’re delivering it' : cu.type === 'commission' ? 'Waiting for their car to be built' : 'Their car is in your workshop'}${c ? ' · ' + nameOf(c) : ''}</small><em>${money(cu.price || cu.budget || 0)}</em></div>`; if (cu.state === 'ready' && c && !cu.cancel) body += `<div class="acts">${btn(`data-deliver="${cu.id}"`, `🚚 Drive it to them now (${placeName(spotOf(cu.home))})`)}</div>`; } }
   } else if (BTAB === 'work') {
-    body += `<p class="gnote">${bays()} work bay${bays() > 1 ? 's' : ''}. Jobs take time on the clock; carry on driving while they’re done.</p>`;
+    body += bayStatusHtml() + `<p class="gnote">${bays()} work bay${bays() > 1 ? 's' : ''}, ${bays()} mechanic${bays() > 1 ? 's' : ''}. Jobs take time on the clock (the bays put in 4 hours overnight too); carry on driving while they’re done.</p>`;
     const J = Z.work.filter(j => j.state !== 'done');
     if (!J.length) body += `<p class="gnote">Nothing in the workshop. Take a repair job from a customer, or fix up a car on the 🏷️ forecourt.</p>`;
     for (const j of J) body += jobCard(j);
@@ -5383,7 +5463,7 @@ function renderBiz() {
     body += `<p class="gnote">🛠️ Test panel for trying things out. Turn it off with ${btn('data-adm="off"', 'Hide this tab')}</p>`;
     body += `<div class="gsec">Money</div><div class="acts">${A('c1000', '+ £1,000')}${A('c10000', '+ £10,000')}${A('c100000', '+ £100,000')}${A('c1000000', '+ £1,000,000')}${A('c0', 'Back to £0')}</div>`;
     body += `<div class="gsec">Customers now</div><div class="acts">${Object.entries(TYPE).map(([k, t]) => A('cust:' + k, `${t.icon} ${t.name}`)).join('')}${A('cclear', '✕ Send everyone home')}</div>`;
-    body += `<div class="gsec">Workshop and parts</div><div class="acts">${A('parts', '📦 +20 of every part')}${A('finish', '⏩ Finish all work now')}${A('orders', '🚚 Deliveries arrive now')}${A('collect', '🙋 Collectors come now')}${A('deals', '🔥 New parts deals')}</div>`;
+    body += `<div class="gsec">Workshop and parts</div><div class="acts">${A('parts', '📦 +20 of every part')}${A('finish', '⏩ Finish all work now')}${A('orders', '🚚 Deliveries arrive now')}${A('collect', '🙋 Collectors come now')}${A('deals', '🔥 New parts deals')}${A('crash', '😤 Someone you crashed into')}${A('tow', '🚛 …and they need a tow')}</div>`;
     body += `<div class="gsec">Time and stock</div><div class="acts">${A('hour', '+1 hour')}${A('day', '🌅 Next morning')}${A('trade', '🔨 New cars to buy')}${A('fill', '🏷️ 4 cars on the forecourt')}${A('rep5', '⭐ Reputation 5')}${A('rep2', '⭐ Reputation 2')}</div>`;
     body += `<div class="gsec">Careful</div><div class="acts">${A('reset', '🗑️ Start the business again (keeps your own cars)')}</div>`;
   } else if (BTAB === 'books') {
@@ -5429,6 +5509,7 @@ function bindBiz(P) {
   on('[data-tunego]', b => { const j = Z.work.find(q => q.id === +b.dataset.tunego); if (j) workOnCar(j); });
   on('[data-tunedone]', b => { const j = Z.work.find(q => q.id === +b.dataset.tunedone); if (j) tuneDone(j); keep(); });
   on('[data-misoff]', () => { callOffMission(); keep(); });
+  on('[data-idea]', b => { const cu = Z.cust.find(q => q.id === +b.dataset.idea); if (!cu || !cu.est) return; Z.draft = cleanDesign(Object.assign({}, cu.est.D, { name: `${cu.name.split(' ')[0]}’s special`, paint: cu.est.D.paint })); if (cu.state === 'wait') { dealWith(cu); return; } BOPT.for = cu.id; Z.draftFor = cu.id; BTAB = 'design'; enterDesign(); renderBiz(); });
   on('[data-dfor]', b => { BOPT.for = +b.dataset.dfor; Z.draftFor = BOPT.for; BTAB = 'design'; enterDesign(); AU.sfx.click(); renderBiz(); });
   on('[data-fix]', b => { const c = carOf(+b.dataset.fix); if (c) { const N = repairNeeds(c.dmg, c.eng); Z.work.push({ id: Z.jid++, kind: 'repair', uid: c.uid, need: N.parts, hours: Math.max(0.5, N.hours), done: 0, state: 'wait' }); BTAB = 'work'; saveGar(); AU.sfx.pick(); keep(); } });
   on('[data-drive]', b => { const c = carOf(+b.dataset.drive); if (!c) return; const s = slotFor(c) || FORECOURT[0]; Z.prevCar = SIM.T.inst ? Z.prevCar : SIM.T.id; c.where = 'mine-test'; closeBiz(); spawnCar(kid(c.uid), s.x, s.z, s.h); c.where = 'stock'; CAM.init = false; bizSync(); toast(`🔑 Test-driving the ${nameOf(c)}. Bring it back in one piece: damage comes off what it’s worth.`, 5000); });
@@ -5449,7 +5530,8 @@ function bindBiz(P) {
     else if (k === 'cclear') { for (const cu of Z.cust.slice()) if (cu.state === 'wait' || cu.state === 'arrive') custLeaves(cu, null, 0); }
     else if (k === 'parts') for (const p of Object.keys(PARTS)) Z.parts[p] = (Z.parts[p] || 0) + 20;
     else if (k === 'finish') { for (const j of Z.work.slice()) if (j.state === 'work' || (j.state === 'wait' && j.kind === 'repair' && !Object.keys(missingParts(j.need)).length)) { if (j.state === 'wait') for (const [p, n] of Object.entries(j.need)) Z.parts[p] -= n; j.state = 'work'; j.done = j.hours; finishWork(j); } }
-    else if (k === 'orders') { for (const o of Z.orders) o.at = 0; checkOrders(); }
+    else if (k === 'orders') { for (const o of Z.orders) o.at = Math.min(o.at, tAbs() + 8); if (!Z.orders.length) orderParts({ panel: 4, bumper: 2 }, false), Z.orders.forEach(o => o.at = tAbs() + 8); }
+    else if (k === 'crash' || k === 'tow') { const b = bpick(['t_hatch', 't_saloon', 't_van', 't_banger']); Z.crashQ = Z.crashQ || []; Z.crashQ.push({ base: b, uid: null, paint: [bpick(TPAINT), '#f2efe6'], dmg: { front: brf(0.3, 0.6), rear: 0, left: brf(0, 0.4), right: 0 }, where: placeWord(SIM.x + 40, SIM.z), tow: k === 'tow', at: tAbs() }); }
     else if (k === 'collect') { for (const cu of Z.cust) if (cu.state === 'ready') cu.comeAt = 0; }
     else if (k === 'deals') rollDeals();
     else if (k === 'hour') { Z.min = Math.min(CLOSE - 0.5, Z.min + 60); workHours(1); }
@@ -5504,6 +5586,7 @@ function handOver(cu) {
   const job = Z.work.find(j => j.cust === cu.id); const hp = healthOf(c.dmg, c.eng), pay0 = cu.price || cu.budget || 0;
   const pay = cu.cancel ? 0 : Math.round(pay0 * (hp < 0.97 && cu.type !== 'commission' ? clamp(hp, 0.5, 1) : 1));
   if (cu.cancel) { /* nothing to pay, nothing to judge */ } else { bizEarn(pay); Z.stats.served++; bumpRep(hp >= 0.97 ? 0.15 : -0.1); }
+  if (cu.crash && !cu.cancel && hp >= 0.97) { const fair = pay <= (cu.cost || 0) * 1.08; bumpRep(fair ? 0.2 : -0.05); setTimeout(() => say2(cu, fair ? 'Fair play. You made it right. No hard feelings.' : 'Hmm. Still think you should’ve done it cheaper, after what you did.'), 1600); }
   if (cu.type === 'commission') { Z.stats.sold++; c.built = true; }
   if (cu.cancel) { say2(cu, 'Thanks anyway!'); banner('HANDED BACK', `${cu.name} has their car back`, 2200); }
   else { say2(cu, hp >= 0.97 ? bpick(['Looks brand new!', 'Perfect, thanks!', 'Ooh, it’s gorgeous!']) : 'Hmm, it’s still a bit bashed.'); banner(cu.type === 'commission' ? 'HANDED OVER!' : 'PAID!', `${cu.name} paid ${money(pay)}`, 2600); }
@@ -5625,6 +5708,585 @@ function initBiz() {
     const f = B.face, a = Math.atan2(f[1], f[0]); m.position.set(B.cx + f[0] * (B.hz + 0.25) * (f[1] ? 1 : 0) + f[0] * (B.hx + 0.25) * (f[0] ? 1 : 0), (B.y0 || 0) + B.h + 1.2, B.cz + f[1] * (B.hz + 0.25)); m.rotation.y = -a + Math.PI / 2; m.castShadow = true; scene.add(m); };
   sign(DEPOT, 'PISTONS & PARTS', '#c8423a', '#fff6dc', 20); sign(SCRAP, 'RUSTBUCKET RECLAIM', '#6d6a60', '#f2d04a', 11); sign(AUCTION, 'HAMMER DOWN AUCTIONS', '#2d5d8a', '#f2d04a', 16); sign(PUB, 'THE WHEEL & SPANNER', '#3f5a2a', '#f2e6c0', 14);
   bizSync();
+}
+
+// ==== THE WORKSHOP: the garage building you can drive into, its bays and lifts, the mechanics who work on the cars,
+// the parts lorry that drops your orders off, the tow truck, and drivers you crash into coming in for repairs ====
+// The building: GARAGE.doors are the three bay centres (x); a car on a job sits at shopBay(i), nose to the back wall.
+// Mechanics are walkers with a queue of steps: { go: [x, z] } walks there (routed round the cars),
+// { act: seconds, pose, h, fx, status, start(), end() } does something, { fn() } runs straight away.
+const SHOP = { g: null, roof: null, doors: [], lifts: [], mech: [], extra: [], doorBlk: [], walkers: [], pile: 0, pileG: null, shelfG: null, shelfN: -1, nb: -1,
+  builds: new Map(), wheelOff: [null, null, null], tyres: [], hits: [], trucks: new Set(), est: [], estT: 0, t: 0, built: false };
+const MECH_NAMES = ['Bev', 'Dougie', 'Kaz'], SHOP_SUITS = ['#2d5d8a', '#e8722a', '#3f6a4a'];
+const shopBay = i => ({ x: GARAGE.doors[i], z: GARAGE.carZ, h: -Math.PI / 2, shop: i });
+const inShop = (x, z, m = 0) => x > GARAGE.cx - GARAGE.hx - m && x < GARAGE.cx + GARAGE.hx + m && z > GARAGE.cz - GARAGE.hz - m && z < GARAGE.cz + GARAGE.hz + m;
+const PALLET = { x: 56.7, z: 28.4 };
+const TOW_SPOT = { x: 88, z: 52, h: Math.PI };
+const shelfX = bx => bx < 42 ? 38 : bx > 42 ? 46 : (Math.random() < 0.5 ? 38 : 46);
+// ---- painted textures ----
+function shopTex(kind, w = 512, h = 512) {
+  const c = cvs(w, h), x = c.getContext('2d');
+  if (kind === 'ext') {   // blue-grey cladding over a dark plinth (the canvas is the whole 7 m wall height)
+    x.fillStyle = '#6f8796'; x.fillRect(0, 0, w, h);
+    for (let i = 0; i < w; i += 14) { x.fillStyle = i % 28 ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.16)'; x.fillRect(i, 0, 6, h); }
+    strokes(x, 0, 0, w, h, 220, ['#7d95a4', '#5f7684', '#8aa0ac'], { len: [30, 90], wid: [3, 7], a: [0.08, 0.22], ang: Math.PI / 2, spread: 0.04 });
+    x.fillStyle = '#3a3c40'; x.fillRect(0, h * 0.9, w, h * 0.1); x.fillStyle = '#e8c23a'; x.fillRect(0, h * 0.885, w, h * 0.015);
+    for (let i = 0; i < 14; i++) dab(x, PR() * w, h * 0.88, prf(10, 40), prf(30, 90), Math.PI / 2, '#6a4a2a', prf(0.05, 0.15));   // rust streaks
+  } else if (kind === 'int') {   // painted blockwork: grey dado, a red stripe, cream above
+    x.fillStyle = '#ece6d6'; x.fillRect(0, 0, w, h);
+    x.fillStyle = '#8f9396'; x.fillRect(0, h * 0.82, w, h * 0.18); x.fillStyle = '#b8322a'; x.fillRect(0, h * 0.8, w, h * 0.02);
+    x.strokeStyle = 'rgba(0,0,0,0.07)'; x.lineWidth = 2;
+    for (let y = 0; y < h; y += 16) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); for (let i = ((y / 16) % 2) * 22; i < w; i += 44) { x.beginPath(); x.moveTo(i, y); x.lineTo(i, y + 16); x.stroke(); } }
+    strokes(x, 0, h * 0.82, w, h * 0.18, 90, ['#5a5c60', '#3a3a3c'], { len: [6, 40], wid: [2, 7], a: [0.05, 0.2], ang: 0, spread: 1 });
+    strokes(x, 0, 0, w, h * 0.8, 160, ['#f4efe2', '#ddd6c4'], { len: [20, 60], wid: [6, 14], a: [0.1, 0.3], ang: 0, spread: 0.2 });
+  } else if (kind === 'door') {   // a roller shutter
+    x.fillStyle = '#c9ccd0'; x.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 12) { x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(0, y, w, 3); x.fillStyle = 'rgba(255,255,255,0.32)'; x.fillRect(0, y + 3, w, 3); }
+    strokes(x, 0, 0, w, h, 140, ['#9aa0a8', '#8a6a4a'], { len: [8, 50], wid: [2, 5], a: [0.05, 0.18], ang: 0, spread: 0.1 });
+  } else if (kind === 'under') {   // the underside of the roof: girders
+    x.fillStyle = '#56595e'; x.fillRect(0, 0, w, h); for (let i = 0; i < w; i += 64) { x.fillStyle = '#3a3c40'; x.fillRect(i, 0, 14, h); }
+    for (let i = 0; i < h; i += 128) { x.fillStyle = '#44474c'; x.fillRect(0, i, w, 8); }
+  }
+  paperGrain(x, w, h, 800, 0.05); return c;
+}
+function shopFloorTex() {
+  const K = 40, W = 23.5, D = 15.5, c = cvs(W * K, D * K), x = c.getContext('2d'), X = v => (v - 30.25) * K, Y = v => (v - 30.25) * K;
+  x.fillStyle = '#a8a49c'; x.fillRect(0, 0, c.width, c.height);
+  strokes(x, 0, 0, c.width, c.height, 1500, ['#b3afa6', '#9d998f', '#aaa69e'], { len: [20, 70], wid: [6, 16], a: [0.15, 0.35], spread: 3 });
+  for (let i = 0; i < 30; i++) dab(x, PR() * c.width, PR() * c.height, prf(20, 90), prf(14, 50), PR() * 3, '#3a3632', prf(0.1, 0.28));   // oil
+  x.strokeStyle = 'rgba(60,55,50,0.35)'; x.lineWidth = 2; for (let v = 34; v < 54; v += 4) { x.beginPath(); x.moveTo(X(v), 0); x.lineTo(X(v), c.height); x.stroke(); }
+  GARAGE.doors.forEach((bx, i) => {
+    x.strokeStyle = '#e8c23a'; x.lineWidth = 6; x.strokeRect(X(bx - 1.55), Y(GARAGE.carZ - 3.1), 3.1 * K, 6.4 * K);
+    x.fillStyle = '#e8c23a'; x.font = `400 ${K * 0.8}px Bungee, "Trebuchet MS", sans-serif`; x.textAlign = 'center'; x.fillText(`BAY ${i + 1}`, X(bx), Y(GARAGE.carZ + 4.8));
+    for (let k = 0; k < 6; k++) dab(x, X(bx + prf(-0.6, 0.6)), Y(GARAGE.carZ + prf(-1.5, 1.5)), prf(20, 60), prf(16, 40), PR() * 3, '#2b2420', prf(0.15, 0.3));   // drips under the cars
+  });
+  for (let i = -20; i < c.width; i += 26) { x.fillStyle = 'rgba(232,194,58,0.55)'; x.beginPath(); x.moveTo(i, Y(32.2)); x.lineTo(i + 13, Y(32.2)); x.lineTo(i + 3, Y(32.8)); x.lineTo(i - 10, Y(32.8)); x.fill(); }
+  x.fillStyle = '#3a3c40'; x.fillRect(X(41.4), Y(44.6), 1.2 * K, 0.3 * K);
+  paperGrain(x, c.width, c.height, 3500, 0.05); return c;
+}
+function shopDoorTex(i) {
+  const c = shopTex('door', 512, 400), x = c.getContext('2d');
+  x.fillStyle = 'rgba(43,36,32,0.75)'; x.font = '400 64px Bungee, "Trebuchet MS", sans-serif'; x.textAlign = 'center'; x.fillText(`BAY ${i + 1}`, 256, 150);
+  x.font = '600 28px "Trebuchet MS", sans-serif'; x.fillText(i ? 'SHUT · BUY THE BAY ON THE BOOKS TAB' : 'OPEN', 256, 210, 470);
+  for (let k = 0; k < 8; k++) { x.fillStyle = k % 2 ? '#2b2420' : '#e8c23a'; x.fillRect(k * 64, 370, 64, 30); }
+  return c;
+}
+function shopPoster() {
+  const c = cvs(256, 352), x = c.getContext('2d');
+  x.fillStyle = '#f6efdf'; x.fillRect(0, 0, 256, 352); x.fillStyle = '#c8423a'; x.fillRect(0, 0, 256, 40);
+  x.fillStyle = '#fff6dc'; x.font = '400 26px Bungee, sans-serif'; x.textAlign = 'center'; x.fillText('DECEMBER', 128, 30);
+  x.fillStyle = '#7cc4e4'; x.fillRect(16, 52, 224, 120); x.fillStyle = '#6ab04c'; x.fillRect(16, 140, 224, 32);
+  x.fillStyle = '#e8722a'; x.beginPath(); x.roundRect(60, 104, 136, 40, 12); x.fill(); x.fillStyle = '#9cc4d8'; x.fillRect(92, 88, 70, 22);
+  x.fillStyle = '#1e1f24'; for (const u of [88, 168]) { x.beginPath(); x.arc(u, 146, 14, 0, TAU); x.fill(); }
+  x.fillStyle = '#2b2420'; x.font = '600 15px "Trebuchet MS", sans-serif';
+  for (let d = 0; d < 31; d++) x.fillText(String(d + 1), 32 + (d % 7) * 32, 200 + Math.floor(d / 7) * 30);
+  x.strokeStyle = '#c8423a'; x.lineWidth = 3; x.beginPath(); x.arc(32 + 1 * 32, 195 + 2 * 30, 12, 0, TAU); x.stroke();
+  return c;
+}
+// ---- building it ----
+function shopMesh(w, h, d, mats, x, y, z, parent, o = {}) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); m.position.set(x, y, z); m.castShadow = o.cast !== false; m.receiveShadow = true; (parent || SHOP.g).add(m);
+  if (o.ol) { const q = new THREE.Mesh(m.geometry, OUTLINE); q.scale.set(1 + 0.06 / w, 1 + 0.06 / h, 1 + 0.06 / d); m.add(q); }
+  return m;
+}
+function repTex(c, rx, ry, oy = 0) { const t = mkTex(c, true); t.repeat.set(rx, ry); t.offset.y = oy; return t; }
+function buildShop() {
+  const G = GARAGE, H = G.h, gh = groundH(G.cx, G.cz);
+  SHOP.g = new THREE.Group(); SHOP.g.position.y = gh; scene.add(SHOP.g);
+  const ext = shopTex('ext'), inn = shopTex('int'), plain = toon({ color: 0x5f7684 }), cream = toon({ color: 0xe6dfcd });
+  const face = (c, len, hh, oy = 0) => toon({ map: repTex(c, Math.max(1, Math.round(len / 7)), hh / 7, oy) });
+  for (const [cx, cz, hx, hz] of garageWalls()) {
+    const along = hx > hz, len = (along ? hx : hz) * 2, front = along && cz > G.cz, hh = front ? G.dh : H, M = [plain, plain, plain, plain, plain, plain];
+    if (along) { M[4] = front ? face(ext, len, hh) : face(inn, len, hh); M[5] = front ? face(inn, len, hh) : face(ext, len, hh); }
+    else { const west = cx < G.cx; M[0] = west ? face(inn, len, hh) : face(ext, len, hh); M[1] = west ? face(ext, len, hh) : face(inn, len, hh); }
+    shopMesh(hx * 2, hh, hz * 2, M, cx, hh / 2, cz, null, { ol: true });
+  }
+  // the header over the doors and over the side door
+  { const hh = H - G.dh, M = [plain, plain, plain, plain, face(ext, 24, hh, 1 - hh / 7), face(inn, 24, hh, 1 - hh / 7)]; shopMesh(G.hx * 2, hh, 0.5, M, G.cx, G.dh + hh / 2, G.cz + G.hz - 0.25, null, { ol: true }); }
+  { const S = G.side, sh = H - 2.4, M = [face(ext, S.w, sh, 1 - sh / 7), face(inn, S.w, sh, 1 - sh / 7), plain, plain, plain, plain]; shopMesh(0.5, sh, S.w, M, S.x - 0.25, 2.4 + sh / 2, S.z); }
+  // roof (no shadow, as if lit through skylights), parapet, skylights
+  SHOP.roof = new THREE.Group(); SHOP.g.add(SHOP.roof);
+  shopMesh(G.hx * 2 + 0.4, 0.4, G.hz * 2 + 0.4, [plain, plain, toon({ map: repTex(roofTex('flat'), 6, 4) }), toon({ map: repTex(shopTex('under'), 6, 4) }), plain, plain], G.cx, H + 0.2, G.cz, SHOP.roof, { cast: false });
+  const cap = toon({ color: 0xc9c2b4 });
+  for (const [x, z, w, d] of [[G.cx, G.cz - G.hz, G.hx * 2 + 0.5, 0.25], [G.cx, G.cz + G.hz, G.hx * 2 + 0.5, 0.25], [G.cx - G.hx, G.cz, 0.25, G.hz * 2 + 0.5], [G.cx + G.hx, G.cz, 0.25, G.hz * 2 + 0.5]]) shopMesh(w, 0.5, d, cap, x, H + 0.6, z, SHOP.roof, { cast: false });
+  const sky = toon({ color: 0x9cc4d8 }); for (const bx of G.doors) shopMesh(2.2, 0.25, 5, sky, bx, H + 0.5, G.carZ - 1, SHOP.roof, { cast: false });
+  // floor, strip lights
+  const fl = new THREE.Mesh(new THREE.PlaneGeometry(23.5, 15.5), toon({ map: mkTex(shopFloorTex()) })); fl.rotation.x = -Math.PI / 2; fl.position.set(G.cx, 0.03, G.cz); fl.receiveShadow = true; SHOP.g.add(fl);
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xfffbe8 }), hous = toon({ color: 0x55585e });
+  for (const bx of G.doors) for (const dz of [-1.8, 1.8]) { shopMesh(0.45, 0.12, 2.7, hous, bx, H - 0.45, G.carZ + dz, null, { cast: false }); shopMesh(0.3, 0.04, 2.5, lamp, bx, H - 0.53, G.carZ + dz, null, { cast: false }); }
+  // a lift in every bay: two posts, arms that rise with the car
+  const yel = toon({ color: 0xe8b52a }), dark = toon({ color: 0x2b2420 });
+  SHOP.lifts = G.doors.map((bx, i) => {
+    const L = { i, y: 0, want: 0, arms: [] };
+    for (const s of [-1, 1]) {
+      const px = bx + s * 1.75; shopMesh(0.34, 3.6, 0.34, yel, px, 1.8, G.carZ, null, { ol: true }); shopMesh(0.62, 0.08, 0.62, dark, px, 0.04, G.carZ);
+      SHOP.extra.push({ t: 'circ', x: px, z: G.carZ, r: 0.26, kind: 'post', hard: 1, top: 3.6, base: 0 });
+      const ag = new THREE.Group(); ag.position.set(px, 0.28, G.carZ); SHOP.g.add(ag);
+      for (const dz of [-1, 1]) { const a = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.09, 0.16), dark); a.position.set(-s * 0.5, 0, dz * 0.5); a.rotation.y = s * dz * 0.45; a.castShadow = true; ag.add(a); }
+      L.arms.push(ag);
+    }
+    shopMesh(0.26, 0.36, 0.22, toon({ color: 0x2e6db8 }), bx + 1.75 + 0.3, 1.25, G.carZ + 0.25);   // the up/down buttons
+    shopMesh(0.5, 0.9, 0.45, toon({ color: 0xc8423a }), bx + 2.55, 0.45, G.carZ + 3.6, null, { ol: true });   // a tool trolley
+    SHOP.extra.push({ t: 'box', cx: bx + 2.55, cz: G.carZ + 3.6, hx: 0.25, hz: 0.23, ang: 0, kind: 'bench', hard: 1, top: 0.9, base: 0 });
+    return L;
+  });
+  // racks of tyres, a compressor, oil drums, the tea corner, a calendar
+  const tyreM = toon({ color: 0x1e1f22 }), tg = new THREE.TorusGeometry(0.34, 0.13, 6, 14);
+  for (const [x, z, n] of [[30.75, 33.6, 5], [30.75, 34.6, 4], [30.75, 43.9, 5]]) for (let k = 0; k < n; k++) { const t = new THREE.Mesh(tg, tyreM); t.rotation.x = Math.PI / 2; t.position.set(x, 0.14 + k * 0.27, z); t.castShadow = true; SHOP.g.add(t); }
+  const comp = shopMesh(0.7, 0.8, 1.0, toon({ color: 0x2e6db8 }), 53.05, 0.4, 37.6, null, { ol: true }); const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.9, 12), toon({ color: 0xc8423a })); tank.rotation.x = Math.PI / 2; tank.position.set(0, 0.55, 0); comp.add(tank);
+  for (const [x, z] of [[52.9, 30.95], [53.3, 31.4], [52.5, 31.35]]) shopMesh(0.5, 0.88, 0.5, toon({ color: pick([0x3f8a4f, 0x2f6d8f, 0xb8322a]) }), x, 0.44, z);
+  shopMesh(0.9, 0.78, 0.6, toon({ color: 0x8a5a3a }), 52.95, 0.39, 44.3, null, { ol: true });
+  const kettle = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 10), toon({ color: 0xf2efe6 })); kettle.position.set(53.1, 0.9, 44.2); SHOP.g.add(kettle);
+  for (const dz of [-0.15, 0.05, 0.22]) { const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.09, 8), toon({ color: pick([0xc8423a, 0xf2d64a, 0x2e6db8]) })); mug.position.set(52.75, 0.83, 44.3 + dz); SHOP.g.add(mug); }
+  for (const [x, z, hx, hz] of [[53.05, 37.6, 0.35, 0.5], [52.95, 44.3, 0.45, 0.3], [52.9, 31.2, 0.65, 0.5]]) SHOP.extra.push({ t: 'box', cx: x, cz: z, hx, hz, ang: 0, kind: 'bench', hard: 1, top: 0.9, base: 0 });
+  const post = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.03), toon({ map: mkTex(shopPoster()) })); post.position.set(53.47, 2.1, 41.2); post.rotation.y = -Math.PI / 2; SHOP.g.add(post);
+  const smoke = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.45), toon({ map: boardTex(256, 144, (x, w, h) => { x.fillStyle = '#f6efdf'; x.fillRect(0, 0, w, h); x.strokeStyle = '#c8423a'; x.lineWidth = 10; x.strokeRect(6, 6, w - 12, h - 12); x.fillStyle = '#c8423a'; x.font = '400 28px Bungee, sans-serif'; x.textAlign = 'center'; x.fillText('NO SMOKING', w / 2, 60); x.font = '600 20px "Trebuchet MS", sans-serif'; x.fillStyle = '#2b2420'; x.fillText('(OR VAPING, KAZ)', w / 2, 100); }) }));
+  smoke.position.set(30.53, 2.4, 39); smoke.rotation.y = Math.PI / 2; SHOP.g.add(smoke);
+  // without the tool wall upgrade, an old bench at the back of bay 1
+  SHOP.oldBench = new THREE.Group(); SHOP.g.add(SHOP.oldBench); shopMesh(3.2, 0.85, 0.9, toon({ color: 0x6a4a2a }), 34.5, 0.42, 31.1, SHOP.oldBench, { ol: true }); shopMesh(0.6, 0.3, 0.3, toon({ color: 0xc8423a }), 33.8, 1.0, 31.0, SHOP.oldBench); SHOP.extra.push({ t: 'box', cx: 34.5, cz: 31.1, hx: 1.6, hz: 0.45, ang: 0, kind: 'bench', hard: 1, top: 0.85, base: 0 });
+  // shelves between the bays, filled with however many parts you've got
+  for (const sx of [38, 46]) {
+    const wood = toon({ color: 0x7a5a3a }), st = toon({ color: 0x55585e });
+    for (const dx of [-1.3, 1.3]) shopMesh(0.08, 3.0, 0.6, st, sx + dx, 1.5, 30.85);
+    for (let k = 0; k < 4; k++) shopMesh(2.66, 0.05, 0.6, wood, sx, 0.4 + k * 0.75, 30.85, null, { cast: false });
+    SHOP.extra.push({ t: 'box', cx: sx, cz: 30.85, hx: 1.35, hz: 0.32, ang: 0, kind: 'bench', hard: 1, top: 3, base: 0 });
+  }
+  // a pallet outside the side door, for the parts lorry
+  shopMesh(1.2, 0.14, 1.0, toon({ color: 0xb08a5a }), PALLET.x, 0.07, PALLET.z, null, { ol: true });
+  // roller doors
+  SHOP.doors = G.doors.map((bx, i) => {
+    const m = shopMesh(G.dw, G.dh, 0.08, toon({ map: mkTex(shopDoorTex(i)) }), bx, G.dh / 2, G.cz + G.hz + 0.06, null, {});
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, G.dw, 10), toon({ color: 0x8a8d92 })); drum.rotation.z = Math.PI / 2; drum.position.set(bx, G.dh + 0.2, G.cz + G.hz + 0.25); SHOP.g.add(drum);
+    return { m, open: 0, i };
+  });
+  SHOP.tyres = G.doors.map(() => { const t = new THREE.Mesh(tg, tyreM); t.rotation.x = Math.PI / 2; t.visible = false; t.castShadow = true; SHOP.g.add(t); return t; });
+  SHOP.built = true; SHOP.nb = -1;
+}
+// boxes on the shelves (one per part in stock, up to 48) and on the pallet outside
+function shopBoxes() {
+  const n = Math.min(48, Object.values(Z.parts).reduce((a, b) => a + Math.max(0, b), 0)), key = n * 100 + Math.min(12, SHOP.pile);
+  if (key === SHOP.shelfN) return; SHOP.shelfN = key;
+  if (SHOP.shelfG) { SHOP.g.remove(SHOP.shelfG); SHOP.shelfG.traverse(o => o.geometry && o.geometry.dispose()); }
+  SHOP.shelfG = new THREE.Group(); SHOP.g.add(SHOP.shelfG);
+  const card = [toon({ color: 0xc9a26a }), toon({ color: 0xb8925a }), toon({ color: 0xe8722a })];
+  for (let k = 0; k < n; k++) { const sh = k % 2, lv = Math.floor(k / 12) , slot = Math.floor(k / 2) % 6, w = 0.3 + ((k * 7) % 5) * 0.03, h = 0.26 + ((k * 3) % 4) * 0.04; const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.4), card[(k * 5) % 3]); b.position.set((sh ? 46 : 38) - 1.05 + slot * 0.42, 0.43 + lv * 0.75 + h / 2, 30.88); SHOP.shelfG.add(b); }
+  for (let k = 0; k < Math.min(12, SHOP.pile); k++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.4), card[k % 3 === 2 ? 2 : 0]); b.position.set(PALLET.x - 0.3 + (k % 2) * 0.55, 0.3 + Math.floor(k / 4) * 0.33, PALLET.z - 0.22 + (Math.floor(k / 2) % 2) * 0.44); b.rotation.y = (k * 0.7) % 0.3; b.castShadow = true; SHOP.shelfG.add(b); }
+}
+// ---- which car is in which bay ----
+function jobBay(j) {
+  if (j.state !== 'work') return null;
+  const used = new Set(Z.work.filter(w => w !== j && w.state === 'work' && w.bay != null).map(w => w.bay));
+  if (j.bay == null || j.bay >= bays() || used.has(j.bay)) { j.bay = null; for (let i = 0; i < bays(); i++) if (!used.has(i)) { j.bay = i; break; } }
+  return j.bay;
+}
+function claimBay(j) { j.bay = null; return jobBay(j); }
+const bayJob = i => Z.work.find(j => j.state === 'work' && jobBay(j) === i) || null;
+function bayEntry(i) { for (const e of BIZV.parked.values()) if (e.slot && e.slot.shop === i) return e; return SHOP.builds.get(i) || null; }
+const bayIncoming = i => BIZV.movers.find(m => m.to && m.to.shop === i && !m.done2);
+// repair jobs look less bashed the further along they are (dents come out in four goes)
+function repairStage(c) { const j = Z.work.find(w => w.uid === c.uid && w.state === 'work' && w.kind === 'repair'); return j ? Math.min(3, Math.floor(j.done / Math.max(0.01, j.hours) * 4)) : 0; }
+// ---- driving cars in and out of the workshop ----
+// from and to are slots { x, z, h, shop? }; returns legs [{ pts, rev }]
+function shopLegs(from, to) {
+  const G = GARAGE, cz = G.carZ, legs = [];
+  const exitBay = bx => { legs.push({ pts: spline([[bx, cz], [bx, cz + 6], [bx, cz + 10.4], [bx - 2.2, cz + 14.4], [bx - 6, cz + 15.9]], 6), rev: true }); return [bx - 6, cz + 15.9]; };
+  const intoBay = (pts, bx) => pts.concat([[bx + 5, 56.5], [bx + 1.2, 52.6], [bx, 48.2], [bx, cz]]);
+  let pts;
+  if (from.shop !== undefined) {
+    const st = exitBay(from.x); pts = [st, [st[0] + 4, st[1] + 0.4], [from.x + 4, 58.6], [60, 61.4], [72, 61.4]];
+    if (to.shop !== undefined) pts = [st, [st[0] + 4, st[1] + 0.6], [to.x + 5, 57], [to.x + 1.2, 52.6], [to.x, 48.2], [to.x, cz]];
+    else if (to.h === -Math.PI / 2) pts = pts.concat([[78, 58], [79.5, 47], [to.x - 1.5, 41], [to.x, 36.5], [to.x, to.z]]);
+    else if (to === TOW_SPOT || to.x > 80) pts = pts.concat([[to.x + 6, 60], [to.x + 5, to.z + 0.6], [to.x, to.z]]);
+    else pts = pts.concat([[77.5, 59], [77.5, to.z + 3], [74.5, to.z], [to.x, to.z]]);
+    legs.push({ pts: spline(pts, 6) });
+  } else {
+    if (from.h === -Math.PI / 2) {   // forecourt: back out first
+      legs.push({ pts: spline([[from.x, from.z], [from.x, from.z + 4], [from.x + 1.8, from.z + 7.6], [from.x + 4.5, from.z + 9]], 6), rev: true });
+      pts = [[from.x + 4.5, from.z + 9], [from.x, from.z + 8.6], [from.x - 6, 40.5], [80, 45], [79, 53], [74, 60], [62, 60]];
+    } else pts = [[from.x, from.z], [from.x + Math.cos(from.h) * 4, from.z + Math.sin(from.h) * 4], [from.x + Math.cos(from.h) * 7.5, lerp(from.z, 55.5, 0.6)], [60.5, 55.8]];
+    legs.push({ pts: spline(intoBay(pts, to.x), 6) });
+  }
+  return legs;
+}
+function shopTransfer(c, from, to) {
+  const { V, T } = viewFor(c);
+  const m = { uid: c.uid, V, T, legs: shopLegs(from, to), li: 0, s: 0, v: 0, vmax: 4.5, to, done: () => { m.done2 = true; BIZV.prev.set(c.uid, to); bizSync(); } };
+  BIZV.movers.push(m);
+  if (to.shop !== undefined) { const M = SHOP.mech[to.shop]; if (M) M.q = []; }
+}
+// ---- the mechanics ----
+function mechMake(i) {
+  const look = { skin: SKIN[[1, 3, 0][i]], hair: HAIR[[0, 4, 5][i]], top: SHOP_SUITS[i], legs: SHOP_SUITS[i], h: [1.0, 0.95, 1.04][i], w: [1.05, 1.18, 0.95][i], bald: i === 1 };
+  const P = makePerson(look);
+  const tool = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.06), toon({ color: 0x9aa0a8 })); tool.position.set(0.04, -0.62, 0); P.shR.add(tool);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.4), toon({ color: 0xc9a26a })); box.position.set(0.42, 1.08, 0); box.visible = false; P.body.add(box);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 6, 0, TAU, 0, Math.PI / 2), toon({ color: SHOP_SUITS[(i + 1) % 3] })); cap.position.set(-0.01, 1.68, 0); P.body.add(cap);
+  const bx = GARAGE.doors[i];
+  return { i, P, name: MECH_NAMES[i], x: bx + 2.6, z: 43.4, h: -Math.PI / 2, q: [], mode: 'idle', tool, box, status: 'just in', fxT: 0, key: '', route: shopRoute, idleN: i };
+}
+// walking about inside: straight if nothing's in the way, else up the gaps between the bays and along the front
+const AISLE_X = [31.5, 38, 46, 52.2], AISLE_Z = 43.6;
+function shopCarRects(skip) {
+  const R = [];
+  for (let i = 0; i < 3; i++) { if (i === skip) continue; const e = bayEntry(i), inc = bayIncoming(i); if (!e && !inc) continue; const T = (e || inc).T, bx = GARAGE.doors[i]; const hw = (T.type === 'bike' ? 0.4 : T.wid / 2) + 0.3, hl = (T.type === 'bike' ? 1.1 : T.len / 2) + 0.3; R.push([bx - hw, GARAGE.carZ - hl, bx + hw, GARAGE.carZ + hl]); }
+  return R;
+}
+function segHits(ax, az, bx, bz, R) {
+  for (const [x0, z0, x1, z1] of R) {
+    let t0 = 0, t1 = 1; const dx = bx - ax, dz = bz - az, P = [-dx, dx, -dz, dz], Q = [ax - x0, x1 - ax, az - z0, z1 - az]; let hit = true;
+    for (let k = 0; k < 4; k++) { if (Math.abs(P[k]) < 1e-9) { if (Q[k] < 0) { hit = false; break; } } else { const r = Q[k] / P[k]; if (P[k] < 0) { if (r > t1) { hit = false; break; } t0 = Math.max(t0, r); } else { if (r < t0) { hit = false; break; } t1 = Math.min(t1, r); } } }
+    if (hit && t0 <= t1) return true;
+  }
+  return false;
+}
+function innerRoute(ax, az, tx, tz) {
+  const R = shopCarRects(-1);
+  if (!segHits(ax, az, tx, tz, R)) return [[tx, tz]];
+  const col = x => AISLE_X.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
+  const ca = col(ax), ct = col(tx), o = [[ca, az]];
+  if (ca !== ct || segHits(ca, az, ct, tz, R)) o.push([ca, AISLE_Z], [ct, AISLE_Z]);
+  o.push([ct, tz], [tx, tz]); return o;
+}
+function shopRoute(ax, az, tx, tz) {
+  const G = GARAGE, S = G.side, fz = G.cz + G.hz, aIn = inShop(ax, az, -0.15), tIn = inShop(tx, tz, -0.15);
+  const portal = (x, z) => z > fz - 0.5 ? (() => { const d = G.doors.slice(0, Math.max(1, bays())).reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a) + 1.9; return { o: [d, fz + 1.2], i: [d, fz - 2.4] }; })() : { o: [S.x + 0.9, S.z], i: [S.x - 1.3, S.z] };
+  if (aIn && tIn) return innerRoute(ax, az, tx, tz);
+  if (aIn && !tIn) { const p = portal(tx, tz); return [...innerRoute(ax, az, p.i[0], p.i[1]), p.o, [tx, tz]]; }
+  if (!aIn && tIn) { const p = portal(ax, az); return [p.o, p.i, ...innerRoute(p.i[0], p.i[1], tx, tz)]; }
+  return [[tx, tz]];
+}
+function walkerTick(W, dt) {
+  let q = W.q[0];
+  while (q && q.fn) { W.q.shift(); q.fn(W); q = W.q[0]; }
+  if (!q) { W.mode = 'idle'; return false; }
+  if (q.go) {
+    if (!q.path) { q.path = W.route ? W.route(W.x, W.z, q.go[0], q.go[1]) : [q.go]; const nx = W.q.find(o => o.status); if (nx) W.status = nx.status; }
+    const t = q.path[0];
+    if (!t) { W.q.shift(); return true; }
+    const dx = t[0] - W.x, dz = t[1] - W.z, d = Math.hypot(dx, dz);
+    if (d < 0.06) q.path.shift(); else { const sp = (W.speed || 1.45) * dt; W.x += dx / d * Math.min(sp, d); W.z += dz / d * Math.min(sp, d); W.h = Math.atan2(dz, dx); }
+    if (!q.path.length) W.q.shift();
+    W.mode = 'walk';
+  } else if (q.act !== undefined) {
+    if (q.t === undefined) { q.t = q.act; if (q.start) q.start(W); }
+    if (q.h !== undefined) W.h = q.h; W.mode = q.pose || 'idle'; if (q.status) W.status = q.status;
+    if (q.fx) shopFx(W, q, dt);
+    q.t -= dt; if (q.t <= 0) { if (q.end) q.end(W); W.q.shift(); }
+  }
+  return true;
+}
+function walkerPose(W, dt) {
+  W.P.root.position.set(W.x, groundH(W.x, W.z), W.z); W.P.root.rotation.y = -W.h; posePerson(W.P, W.mode, dt);
+  if (W.box && W.box.visible && W.mode === 'walk') { W.P.shL.rotation.z = W.P.shR.rotation.z = 0.95; }
+  if (W.tool) W.tool.visible = W.mode === 'work' || W.mode === 'kneel' || W.mode === 'under';
+}
+// sounds and sparks, quieter the further away you are
+function shopVol(x, z) { if (MENU && MENU !== 'biz') return 0; const d = Math.hypot(camera.position.x - x, camera.position.z - z); return clamp(1.1 - d / 45, 0, 1); }
+function shopFx(W, q, dt) {
+  W.fxT -= dt; const v = shopVol(W.x, W.z); if (W.fxT > 0) return;
+  const fw = [W.x + Math.cos(W.h) * 0.6, W.z + Math.sin(W.h) * 0.6];
+  if (q.fx === 'clank') { W.fxT = brf(0.45, 1.3); if (v > 0.02) AU.sfx.clank(v); }
+  else if (q.fx === 'rattle') { W.fxT = brf(1.2, 2.4); if (v > 0.02) AU.sfx.rattle(v); }
+  else if (q.fx === 'weld') { W.fxT = 0.07; sparks(fw[0], 0.65, fw[1], 2, 2.6); FX.add.add({ x: fw[0], y: 0.65, z: fw[1], vx: 0, vy: 0, vz: 0, g: 0, life: 0.08, s0: 0.7, s1: 0.4, c0: [0.75, 0.88, 1], a0: 0.9, a1: 0 }); if (Math.random() < 0.12 && v > 0.02) AU.sfx.weld(v); }
+  else if (q.fx === 'spark') { W.fxT = brf(0.3, 0.9); sparks(W.x + Math.cos(W.h) * 0.25, 1.75, W.z + Math.sin(W.h) * 0.25, 5, 2); if (v > 0.02) AU.sfx.clank(v * 0.8); }
+}
+function liftTo(i, y) { const L = SHOP.lifts[i]; if (!L) return; if (Math.abs(L.want - y) > 0.1) { const v = shopVol(GARAGE.doors[i], GARAGE.carZ); if (v > 0.02) AU.sfx.lift(v, y > L.want); } L.want = y; }
+function wheelOff(i, k) { SHOP.wheelOff[i] = k; const e = bayEntry(i); if (!e || !e.V.wheels) return; const w = e.V.wheels[k], t = SHOP.tyres[i]; if (!w || !t) return; const p = new THREE.Vector3(); w.G.getWorldPosition(p); const out = Math.sign(p.x - GARAGE.doors[i]) || 1; t.position.set(GARAGE.doors[i] + out * (e.T.wid / 2 + 1.05), 0.14, p.z + 0.4); t.visible = true; }
+function wheelOn(i) { SHOP.wheelOff[i] = null; if (SHOP.tyres[i]) SHOP.tyres[i].visible = false; }
+function bayReset(i) { liftTo(i, 0); wheelOn(i); }
+// what a mechanic does next: work through the job on their bay, wave a car in, or potter about
+function mechPlan(M) {
+  const i = M.i, bx = GARAGE.doors[i], cz = GARAGE.carZ, j = bayJob(i), e = bayEntry(i), inc = bayIncoming(i);
+  if (inc) return [{ go: [bx - 2.1, 48.4] }, { act: 2.5, h: Math.PI / 2, pose: 'wave', status: 'waving a car into the bay' }];
+  if (!j || !e) return mechIdle(M);
+  const T = e.T, L = T.len, W = T.wid, bike = T.type === 'bike', c = j.uid ? carOf(j.uid) : null, who = c ? nameOf(c).replace(/^The /, '') : (j.design ? j.design.name : 'car');
+  const front = [bx, cz - L / 2 - 0.5], side = s => [bx + s * (W / 2 + 0.55), cz + 0.2];
+  const wheel = k => { const fr = k < 2, s = k % 2 ? 1 : -1; return [bx + s * ((T.tw || W) / 2 + 0.55), cz + (fr ? -T.wb * (1 - T.ff) : T.wb * T.ff)]; };
+  const fetch = { go: [shelfX(bx) + brf(-0.6, 0.6), 31.75] }, grab = { act: 1.1, h: -Math.PI / 2, pose: 'idle', status: 'grabbing parts off the shelf', end: m => m.box.visible = true };
+  const fit = (txt, fx = 'clank', dur = brf(7, 11)) => [{ go: front }, { act: dur, h: Math.PI / 2, pose: 'work', fx, status: txt, start: m => m.box.visible = false }];
+  const weld = (s, txt) => [{ go: side(s) }, { act: brf(6, 9), h: s > 0 ? Math.PI : 0, pose: 'kneel', fx: 'weld', status: txt }];
+  const wh = (k, txt, fx = 'rattle') => { const p = wheel(k), s = p[0] > bx ? 1 : -1; return [{ go: p }, { act: brf(5, 8), h: s > 0 ? Math.PI : 0, pose: 'kneel', fx, status: txt, start: () => wheelOff(i, k), end: () => wheelOn(i) }]; };
+  const lift = up => [{ go: [bx + 2.35, cz + 0.7] }, { act: 2.6, h: Math.PI, pose: 'idle', status: up ? 'raising the lift' : 'lowering the lift', start: () => liftTo(i, up ? 1.75 : 0) }];
+  const under = txt => [{ go: [bx + 0.25, cz + 0.35] }, { act: brf(7, 10), h: Math.PI, pose: 'under', fx: 'spark', status: txt }];
+  if (bike) return [fetch, grab, ...fit(`fixing ${who}`), ...weld(1, `working on ${who}`)];
+  if (j.kind === 'build') return [...weld(1, `welding the frame of the ${who}`), fetch, grab, ...fit(`putting the engine in the ${who}`, 'rattle'), ...lift(true), ...under(`plumbing in the ${who}`), ...lift(false), ...wh(0, `bolting a wheel on the ${who}`), ...weld(-1, `welding the ${who}`)];
+  if (j.kind === 'tune') { const tyres = (j.fitL || []).some(s => s.t), o = [fetch, grab, ...fit(`fitting parts to the ${who}`, 'rattle')]; if (tyres) for (const k of [0, 1, 2, 3]) o.push(...wh(k, `changing the tyres on the ${who}`)); o.push(...lift(true), ...under(`fitting the bits underneath the ${who}`), ...lift(false)); return o; }
+  const d = c ? c.dmg : {}, bodyW = (d.left || 0) + (d.right || 0) + (d.front || 0) + (d.rear || 0) > 0.15;
+  return [fetch, grab, ...fit(`fitting a new panel on the ${who}`), ...(bodyW ? weld(d.left > d.right ? -1 : 1, `welding the ${who}’s bodywork`) : []), ...lift(true), ...under(`sorting out under the ${who}`), ...lift(false), ...wh(Math.floor(Math.random() * 4), `checking the brakes on the ${who}`, 'clank')];
+}
+function mechIdle(M) {
+  const i = M.i, bx = GARAGE.doors[i];
+  if (SHOP.pile > 0 && !SHOP.mech.some(o => o !== M && o.carrying)) {   // bring the delivery in
+    return [{ fn: m => m.carrying = true }, { go: [PALLET.x - 0.95, PALLET.z + 0.3] }, { act: 1.2, h: 0, pose: 'idle', status: 'bringing the delivery in', end: m => { if (SHOP.pile > 0) { SHOP.pile--; m.box.visible = true; } } },
+      { go: [shelfX(bx) + brf(-0.7, 0.7), 31.75] }, { act: 1.2, h: -Math.PI / 2, pose: 'idle', status: 'stacking the shelves', end: m => { m.box.visible = false; m.carrying = false; } }];
+  }
+  const k = (M.idleN++) % 4;
+  if (k === 0) return [{ go: [52.25, 44.3 + (i - 1) * 0.55] }, { act: brf(8, 14), h: 0, pose: 'tea', status: 'having a cup of tea' }];
+  if (k === 1) return [{ go: [bx + brf(-1.5, 1.5), brf(41.5, 44)] }, { act: brf(5, 8), h: brf(-3, 3), pose: 'sweep', status: 'sweeping up' }, { go: [bx + brf(-1.5, 1.5), brf(34, 36)] }, { act: brf(4, 7), h: brf(-3, 3), pose: 'sweep', status: 'sweeping up' }];
+  if (k === 2) return [{ go: [bx - 0.8 + i * 0.6, 47.2] }, { act: brf(6, 10), h: Math.PI / 2, pose: 'idle', status: 'waiting for the next job' }];
+  return [{ go: hasBase('tools') && i === 0 ? [34.5, 32.1] : [shelfX(bx), 31.75] }, { act: brf(6, 9), h: -Math.PI / 2, pose: 'work', fx: 'clank', status: hasBase('tools') && i === 0 ? 'tinkering at the bench' : 'tidying the shelves' }];
+}
+function mechTick(dt) {
+  const n = bays();
+  while (SHOP.mech.length < n) { const M = mechMake(SHOP.mech.length); SHOP.mech.push(M); if (SHOP.nb >= 0) bizNotify(`👷 <b>${M.name}</b> has started in bay ${M.i + 1}.`); }
+  while (SHOP.mech.length > n) { const M = SHOP.mech.pop(); disposePerson(M.P); }
+  for (const M of SHOP.mech) {
+    const j = bayJob(M.i), e = bayEntry(M.i), key = (j ? j.id : '-') + ':' + (e ? 1 : 0) + ':' + (bayIncoming(M.i) ? 1 : 0);
+    if (key !== M.key) { M.key = key; const cur = M.q[0]; if (cur && cur.end && cur.t !== undefined) cur.end(M); M.q = []; M.box.visible = false; M.carrying = false; bayReset(M.i); }
+    if (!M.q.length) M.q = mechPlan(M);
+    walkerTick(M, dt); walkerPose(M, dt);
+  }
+}
+// ---- lifts, doors and cars in the bays, every frame ----
+function bayTick(dt) {
+  const n = bays();
+  SHOP.doors.forEach(D => { const want = D.i < n ? 1 : 0; D.open += clamp(want - D.open, -dt * 0.5, dt * 0.5); const k = Math.max(0.04, 1 - D.open); D.m.scale.y = k; D.m.position.y = GARAGE.dh - GARAGE.dh * k / 2; });
+  if (SHOP.nb !== n) { SHOP.nb = n; SHOP.doorBlk = SHOP.doors.filter(D => D.i >= n).map(D => ({ t: 'box', cx: GARAGE.doors[D.i], cz: GARAGE.cz + GARAGE.hz + 0.05, hx: GARAGE.dw / 2, hz: 0.12, ang: 0, kind: 'building', hard: 1, top: GARAGE.dh, base: 0 })); }
+  for (const L of SHOP.lifts) {
+    const e = bayEntry(L.i), bike = e && e.T.type === 'bike', want = e && !bike ? L.want : 0;
+    L.y += clamp(want - L.y, -dt * 0.7, dt * 0.7);
+    for (const a of L.arms) a.position.y = 0.28 + L.y;
+    if (e && e.F && e.ly !== L.y) { const gh = groundH(e.x, e.z); e.F.y = gh + e.T.hcg + L.y; for (const w of e.F.wh) if (w) w.wy = gh + e.T.r + L.y; e.V.update(e.F, 0, false); e.ly = L.y; }
+    if (e && e.V.wheels) e.V.wheels.forEach((w, k) => { const off = SHOP.wheelOff[L.i] === k; if (w.G.visible === off) w.G.visible = !off; });
+  }
+  // a car being built shows up bit by bit: a bare frame, then wheels, then grey primer, then its paint
+  for (let i = 0; i < 3; i++) {
+    const j = bayJob(i), b = SHOP.builds.get(i);
+    if (!j || j.kind !== 'build') { if (b) { b.V.dispose(); if (b.frame) SHOP.g.remove(b.frame); SHOP.builds.delete(i); } continue; }
+    if (b && b.jid !== j.id) { b.V.dispose(); if (b.frame) SHOP.g.remove(b.frame); SHOP.builds.delete(i); }
+    let B = SHOP.builds.get(i);
+    if (!B) {
+      const id = 'kb' + j.id; VEHICLES[id] = designVeh(j.design); const T = buildSpec(id, defaultBuild(id)); delete VEHICLES[id];
+      const V = new CarView(T), s = shopBay(i); B = { V, T, jid: j.id, x: s.x, z: s.z, h: s.h, slot: s, stage: -1, mats: V.mats.slice() }; B.F = fakeSim(T, s.x, s.z, s.h); V.update(B.F, 0, false);
+      const fr = new THREE.Group(), steel = toon({ color: 0x55585e }); for (const dz of [-0.45, 0.45]) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, T.len * 0.9), steel); r.position.set(s.x + dz, 0.45, s.z); fr.add(r); } const eb = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.55, 0.6), toon({ color: 0x8a8d92 })); eb.position.set(s.x, 0.75, s.z - T.len * 0.25); fr.add(eb); SHOP.g.add(fr); B.frame = fr;
+      SHOP.builds.set(i, B);
+    }
+    const f = j.done / Math.max(0.01, j.hours), st = f < 0.25 ? 0 : f < 0.55 ? 1 : f < 0.85 ? 2 : 3;
+    if (st !== B.stage) {
+      B.stage = st; const V = B.V; V.body.visible = V.outline.visible = st >= 2; for (const p of V.parts) p.m.visible = st >= 2; for (const w of V.wheels) w.G.visible = st >= 1; for (const x of V.exh) x.visible = st >= 2; B.frame.visible = st < 2;
+      V.body.material = st === 2 ? V.mats.map(() => toon({ color: 0x9a9890 })) : B.mats;
+    }
+  }
+}
+// ---- the parts lorry: drives round the back, the driver drops boxes on the pallet, then reverses out ----
+function partsTruck(o, rush) {
+  const T = Object.assign({}, specOf('t_van')); T.paint = rush ? ['#f2d64a', '#1e1f24'] : ['#e8722a', '#2b2420']; T.vanName = rush ? 'ZOOM COURIERS' : 'PISTONS & PARTS'; T.plate = rush ? 'ZO0M 1T' : 'PA12 RTS';
+  const V = new CarView(T), n = rush ? 1 : clamp(Math.ceil(Object.values(o.P).reduce((a, b) => a + b, 0) / 4), 1, 5);
+  const m = { uid: 'truck' + o.id, V, T, li: 0, s: 0, v: rush ? 10 : 7, vmax: rush ? 11 : 7.5, legs: [
+    { pts: spline([[175, 2.9], [96, 2.9], [80, 3.6], [74.5, 9], [72.6, 18], [70.6, 25.2], [66, 28.6], [61.4, 28.9]], 8), at: mm => truckDrop(mm, o, n, rush) },
+    { pts: spline([[61.4, 28.9], [65, 29], [69, 30.2], [72.8, 32.8]], 8), rev: true, beep: true },
+    { pts: spline([[72.8, 32.8], [71.2, 30.8], [71.2, 26.5], [72.8, 18], [74.5, 9], [80, -1.8], [94, -2.9], [175, -2.9]], 8) }], done: () => SHOP.trucks.delete(o.id) };
+  SHOP.trucks.add(o.id); BIZV.movers.push(m); return m;
+}
+function truckDrop(m, o, n, rush) {
+  m.hold = true;
+  const D = { P: makePerson({ skin: pick(SKIN), hair: pick(HAIR), top: rush ? '#f2d64a' : '#e8722a', legs: '#2b3a55', h: 1, w: 1.05, bald: Math.random() < 0.3 }), x: 59.4, z: 27.0, h: 0, q: [], mode: 'idle', fxT: 0, speed: 1.6 };
+  D.box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.32, 0.4), toon({ color: rush ? 0xf2d64a : 0xe8722a })); D.box.position.set(0.42, 1.08, 0); D.box.visible = false; D.P.body.add(D.box);
+  for (let k = 0; k < n; k++) D.q.push({ go: [64.9, 27.05] }, { act: 0.7, h: 0, pose: 'idle', end: w => w.box.visible = true }, { go: [57.9, 27.15] }, { go: [PALLET.x + 0.85, PALLET.z - 0.2] }, { act: 0.6, h: Math.PI, pose: 'idle', end: w => { w.box.visible = false; SHOP.pile++; if (k === 0) bubble(w.x, 2.3, w.z, rush ? '⚡ Rush job!' : pick(['Sign here, mate.', 'Parts for ya!', 'Where do you want ’em?']), 2.2); } });
+  D.q.push({ fn: () => { if (!rush) shopDeliver(o); } }, { go: [58.6, 27.0] }, { go: [59.4, 27.0] }, { fn: w => { disposePerson(w.P); w.gone = true; m.hold = false; } });
+  SHOP.walkers.push(D);
+}
+// parts arrive (called by the lorry, or straight away if it can't come)
+function shopDeliver(o) {
+  if (!Z.orders.includes(o)) return;
+  for (const [k, n] of Object.entries(o.P)) Z.parts[k] = (Z.parts[k] || 0) + n; Z.orders = Z.orders.filter(q => q !== o);
+  bizNotify(`📦 The Pistons & Parts van dropped off ${Object.entries(o.P).map(([k, n]) => `${n} × ${PARTS[k].name.toLowerCase()}`).join(', ')}.`); saveGar();
+}
+// ---- the tow truck: brings in a car you've smashed, the driver climbs out fuming ----
+function towIn(c, cu) {
+  const T = Object.assign({}, specOf('t_van')); T.paint = ['#f2c94a', '#1e1f24']; T.vanName = 'BERT’S TOWING'; T.plate = 'T0W 1NG';
+  const V = new CarView(T), bea = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.16, 0.9), new THREE.MeshBasicMaterial({ color: 0xff9a1a })); bea.position.set(0.2, (T.ht || 2.05) + 0.1, 0); V.bodyG.add(bea);
+  const boom = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.14, 0.14), toon({ color: 0x55585e })); boom.position.set(-T.len / 2 - 0.45, 0.55, 0); boom.rotation.z = -0.25; V.bodyG.add(boom);
+  const { V: CV, T: CT } = viewFor(c), gap = T.len / 2 + 0.9 + CT.len / 2, ex = TOW_SPOT.x - gap;
+  const truck = { uid: 'tow' + c.uid, V, T, li: 0, s: 0, v: 7, vmax: 7, beacon: bea, legs: [
+    { pts: spline([[175, 2.9], [96, 2.9], [80, 3.6], [75, 10], [77.5, 22], [80.5, 33], [85, 43], [91.5, 50.3], [86.5, 52], [ex, 52]], 8), at: mm => {
+      mm.hold = true; const fol = BIZV.movers.find(q => q.follow === mm); if (fol) { fol.V.dispose(); BIZV.movers.splice(BIZV.movers.indexOf(fol), 1); }
+      c.towed = true; BIZV.prev.set(c.uid, TOW_SPOT); bizSync();
+      spawnPerson(cu, ex - 1.4, 50.6); cu.state = 'wait'; const v = shopVol(ex, 52); if (v > 0.02) AU.sfx.grumble(v);
+      const pe = BIZV.people.get(cu.id); if (pe) bubble(pe.x, 2.3, pe.z, pick(['My poor car!', 'Look at it!', 'YOU!']), 2.6);
+      walkTo(cu, custSpot(cu)); setTimeout(() => { mm.hold = false; }, 2500);
+    } },
+    { pts: spline([[ex, 52], [79, 53], [77, 47], [77.5, 34], [76, 22], [74, 9], [80, -2], [94, -2.9], [175, -2.9]], 8) }] };
+  const fol = { uid: c.uid, V: CV, T: CT, follow: truck, gap, legs: [{ pts: [[0, 0], [1, 0]] }], li: 0, s: 0, v: 0 };
+  BIZV.movers.push(truck, fol);
+}
+// where a towed car hangs behind the truck
+function followPose(m) {
+  const t = m.follow, L = t.legs[t.li].L; if (!L) return null;
+  const s = t.s - m.gap; let p;
+  if (s >= 0) p = polyAt(L, s); else { const q = polyAt(L, 0); p = { x: q.x + Math.cos(q.h) * s, z: q.z + Math.sin(q.h) * s, h: q.h }; }
+  return p;
+}
+// ---- you crashed into someone: they remember you ----
+function shopCrashHit(t, vn, ct) {
+  if (!Z || t.reported || vn < 2.5) return;
+  const co = Math.cos(t.h), si = Math.sin(t.h), dx = ct.px - t.x, dz = ct.pz - t.z, lx = dx * co + dz * si, lz = -dx * si + dz * co, hl = t.T.len / 2, hw = t.T.wid / 2;
+  const zone = Math.abs(lx) / hl > Math.abs(lz) / hw ? (lx > 0 ? 'front' : 'rear') : (lz > 0 ? 'right' : 'left');
+  const C = t.crash || (t.crash = { dmg: { front: 0, rear: 0, left: 0, right: 0 }, n: 0, x: t.x, z: t.z, hard: 0 });
+  C.dmg[zone] = Math.min(0.9, C.dmg[zone] + clamp(vn * 0.045, 0.05, 0.45)); C.n++; C.last = performance.now(); C.hard = Math.max(C.hard, vn); C.x = t.x; C.z = t.z;
+  if (!SHOP.hits.includes(t)) SHOP.hits.push(t);
+}
+const placeWord = (x, z) => { const w = whereAt(x, z).replace(/^\S+\s/, ''); return /garage|forecourt|yard/i.test(w) ? 'right outside your own garage' : `on ${w.replace(/^the /i, 'the ')}`; };
+function crashTick() {
+  for (const t of SHOP.hits.slice()) {
+    const C = t.crash; if (!C) continue;
+    if (TR.cars.includes(t) && performance.now() - C.last < 6000) continue;
+    SHOP.hits.splice(SHOP.hits.indexOf(t), 1); t.reported = true;
+    const tot = C.dmg.front + C.dmg.rear + C.dmg.left + C.dmg.right;
+    if (tot < 0.15) continue;
+    Z.crashQ = Z.crashQ || []; Z.crashN = Z.crashDay === Z.day ? Z.crashN || 0 : 0; Z.crashDay = Z.day;
+    if (Z.crashQ.length >= 2 || Z.crashN >= 3) continue;
+    Z.crashN++;
+    const tow = tot > 0.75 || C.hard > 9;
+    Z.crashQ.push({ base: t.worldUid ? null : t.id, uid: t.worldUid || null, paint: t.T.paint.slice(), vanName: t.T.vanName || null, plate: t.T.plate || null, dmg: Object.fromEntries(Object.entries(C.dmg).map(([k, v]) => [k, Math.round(v * 100) / 100])), where: placeWord(C.x, C.z), tow, at: tAbs() + brf(18, 40) });
+    toast(t.worldUid ? `😬 That was <b>${carOf(t.worldUid) ? carOf(t.worldUid).owner : 'someone'}</b>, in a car <i>you</i> sold them. They know where you work…` : pick([`😬 The other driver took your number plate. ${tow ? 'Their car’s not going anywhere without a tow…' : 'They might pop round…'}`, `😬 You hear the other driver shouting “I KNOW WHERE YOU WORK!”`, `😬 Oops. ${tow ? 'That one will need a tow.' : 'They didn’t look happy.'}`]), 4500);
+    saveGar();
+  }
+  if (Z.crashQ && Z.crashQ.length && Z.crashQ[0].at <= tAbs() && Z.min < CLOSE - 60 && activeCust().filter(c => c.state === 'wait' || c.state === 'arrive').length < custCap() + 1) makeCustomer('repair', { crash: Z.crashQ.shift() });
+}
+const CRASH_HELLO = [
+  'YOU! You drove straight into me {where}! Well, you can fix it then. Mates’ rates.',
+  'Recognise this? You smashed into it {where}. I took your number plate, so…',
+  'I was minding my own business {where} and BANG. It was you, wasn’t it? Thought so.',
+  'My mum says I should call the police. I said no, the man who did it fixes cars. So. Fix it.',
+];
+const CRASH_TOW = 'It had to be TOWED here. Towed! Because of you. {where}, remember?';
+const CRASH_BACK = 'You sold me this car, and then you CRASHED INTO IT {where}! Unbelievable.';
+// ---- what the desk can tell you ----
+// when bays come free: work runs 08:00–20:00 and the bays put in 4 hours overnight
+function readyAt(startAbs, jobMin) {
+  let t = startAbs, left = jobMin; const ws = workSpeed();
+  for (let k = 0; k < 20 && left > 1e-6; k++) { const d = Math.floor(t / 1440), close = d * 1440 + CLOSE, can = Math.max(0, close - t) * ws; if (left <= can) return t + left / ws; left -= can + 240 * ws; t = (d + 1) * 1440 + OPEN; if (left <= 0) return t; }
+  return t;
+}
+function bayForecast(hours, wait = 0) {
+  const now = tAbs(), n = bays(), free = Array.from({ length: n }, () => now);
+  Z.work.filter(j => j.state === 'work' && j.hours).slice(0, n).forEach((j, k) => free[k] = readyAt(now, (j.hours - j.done) * 60));
+  for (const j of Z.work) if (j.state === 'wait' && j.auto && (j.hours || j.fitL)) { free.sort((a, b) => a - b); free[0] = readyAt(free[0], (j.hours || fitHours(j.fitL)) * 60); }
+  free.sort((a, b) => a - b);
+  const start = Math.max(free[0], now + wait), ready = readyAt(start, hours * 60);
+  return { start, ready, nFree: free.filter(t => t <= now + 0.5).length, n, now };
+}
+const fitHours = L => Math.round((0.5 + (L || []).length * 0.35) * 4) / 4;
+function forecastLine(hours, wait = 0) {
+  const F = bayForecast(hours, wait);
+  return F.nFree && !wait ? `🛠️ <b>${F.nFree} of ${F.n}</b> bay${F.n > 1 ? 's' : ''} free: it could be ready about <b>${atClock(F.ready)}</b>`
+    : F.nFree ? `🛠️ A bay is free, but it waits for parts: ready about <b>${atClock(F.ready)}</b>`
+    : `🛠️ All ${F.n} bay${F.n > 1 ? 's are' : ' is'} busy: it would start about ${atClock(F.start)} and be ready about <b>${atClock(F.ready)}</b>`;
+}
+function partsLead() { return (Z.up.trade ? 35 : 70) + 10; }
+function quoteInfo(cu, c) {
+  let h = '';
+  if (cu.type === 'repair') {
+    const M = missingParts(cu.need); let pc = 0, mc = 0; for (const [k, n] of Object.entries(cu.need)) pc += unitPrice(k, n) * n; for (const [k, n] of Object.entries(M)) mc += unitPrice(k, n) * n;
+    const fee = Object.keys(M).length && mc < 150 ? 15 : 0, prof = cu.offer - pc - fee, perH = prof / Math.max(0.25, cu.hours);
+    h += `<p class="info">📊 Parts ${money(pc)}${Object.keys(M).length ? ` (<b>${Object.values(M).reduce((a, b) => a + b, 0)} to order</b>, here about ${atClock(tAbs() + partsLead())})` : ' (all in stock ✓)'} · ${fmtHM(cu.hours * 60)} in a bay</p>`;
+    h += `<p class="info ${prof > 0 ? 'good' : 'bad'}">💷 At ${money(cu.offer)} you’d make about <b>${money(prof)}</b>${prof > 0 ? ` (${money(perH)} an hour of bay time)` : ': you’d be paying them!'}</p>`;
+    h += `<p class="info">${forecastLine(cu.hours, Object.keys(M).length ? partsLead() : 0)}</p>`;
+    if (cu.crash) h += `<p class="info warn">😬 You crashed into them ${cu.crash.where}. They want it done at cost: <b>${money(cu.cost || round10(pc))}</b> or less. Do that and they’ll forgive you (⭐ up). Turn them away and the whole town hears about it.</p>`;
+  } else if (cu.type === 'tune') {
+    const pc = cu.planCost || 0, prof = cu.offer - pc, hrs = fitHours(cu.plan);
+    h += `<p class="info ${prof > 0 ? 'good' : 'bad'}">💷 Parts ${money(pc)}, so at ${money(cu.offer)} you’d make about <b>${money(prof)}</b>. Fitting takes ${fmtHM(hrs * 60)} in a bay.</p><p class="info">${forecastLine(hrs)}</p>`;
+  } else if (cu.type === 'sell' && c) {
+    const N = repairNeeds(c.dmg, c.eng), fix = partsCost(N.parts), vFix = carValue(Object.assign({}, c, { dmg: { front: 0, rear: 0, left: 0, right: 0 }, eng: 0 }), Z.market), sell = round10(vFix * 1.15), prof = sell - cu.offer - fix;
+    h += N.hours ? `<p class="info">🔧 Fixed up (parts about ${money(fix)}, ${fmtHM(N.hours * 60)} in a bay) it’d be worth about <b>${money(vFix)}</b>.</p>` : `<p class="info">✨ It’s ready to sell as it is.</p>`;
+    h += `<p class="info ${prof > 0 ? 'good' : 'bad'}">💷 Buy it for ${money(cu.offer)}, sell it for about ${money(sell)}: you’d clear about <b>${money(prof)}</b>.</p>`;
+  } else if (cu.type === 'buy') {
+    const stock = Object.values(Z.cars).filter(q => q.where === 'stock'), fits = stock.filter(s => checkWant(cu.want, factsOf(s), SET.units).every(q => q.ok));
+    if (fits.length) h += `<p class="info good">✅ ${fits.length === 1 ? 'Your' : fits.length + ' of your'} ${fits.map(s => `<b>${nameOf(s)}</b>${s.paid ? ` (you paid ${money(s.paid)})` : ''}`).join(', ')} would suit them.</p>`;
+    else {
+      h += `<p class="info bad">❌ Nothing on your forecourt fits what they want.</p>`;
+      const T = Z.trade.filter(t => checkWant(cu.want, tradeFacts(t.base), SET.units).every(q => q.ok));
+      if (T.length) h += `<p class="info">🔨 On today’s trade list: the <b>${VEHICLES[T[0].base].name}</b> at ${T[0].at === 'scrap' ? 'the scrapyard' : 'the auction'} (${money(T[0].price)}) would do. They can’t wait for delivery, though.</p>`;
+    }
+  } else if (cu.type === 'commission') h += buildInfo(cu);
+  return h;
+}
+const TFACTS = {};
+function tradeFacts(base) { if (TFACTS[base]) return TFACTS[base]; const T = buildSpec(base, defaultBuild(base)); return TFACTS[base] = carFacts(T, carStats(T), VEHICLES[base]); }
+function buildInfo(cu) {
+  if (cu.est === undefined || (cu.est === null && !SHOP.est.some(q => q.cu === cu))) { cu.est = null; shopEstimate(cu); }
+  if (cu.est === null) return `<p class="info">🧮 ${MECH_NAMES[0]} is working out what it might take…</p>`;
+  if (!cu.est) return `<p class="info">🤔 A tricky one: nobody here can think of a build for it. Try things in the ✏️ Design tab.</p>`;
+  const E = cu.est, D = E.D, lo = E.cost, hi = round10(lo * 1.3), hrs = E.hours;
+  const idea = `${BODIES[D.body].name}${D.L >= 1.1 ? ` stretched to ${(BODIES[D.body].len * D.L).toFixed(1)} m` : ''}${D.H >= 1.1 ? `, ${(BODIES[D.body].ht * D.H).toFixed(1)} m tall` : ''} with the ${ENGINES[D.engine].name}${D.drive !== 'fwd' ? `, ${DRIVES[D.drive].short}` : ''}${D.wheel !== 'M' ? `, ${WHEELS[D.wheel].name.toLowerCase()} wheels` : ''}${D.tyre !== 'street' ? `, ${TYRES[D.tyre].name.toLowerCase()} tyres` : ''}${D.extras.length ? ` and ${D.extras.map(k => EXTRAS[k].name.toLowerCase()).join(', ')}` : ''}`;
+  const prof = [cu.budget - hi, cu.budget - lo];
+  return `<p class="info">🧰 A build that does it: about <b>${money(lo)}–${money(hi)}</b> in parts and <b>${fmtHM(hrs * 60)}–${fmtHM((hrs + 1) * 60)}</b> in a bay.</p>
+    <p class="info ${prof[1] > 0 ? 'good' : 'bad'}">💷 They pay ${money(cu.budget)}: about <b>${money(prof[0])} to ${money(prof[1])}</b> profit.</p>
+    <p class="info">💡 ${MECH_NAMES[0]} reckons: a ${idea}. ${btn(`data-idea="${cu.id}"`, '✏️ Start from this idea')}</p><p class="info">${forecastLine(hrs)}</p>`;
+}
+// working out a build for a commission, one test drive at a time (each takes about a tenth of a second)
+function shopEstimate(cu) { SHOP.est.push({ cu, W: cu.want, bodies: null, bi: 0, D: null, tries: 0 }); }
+function engHp(k) { const E = ENGINES[k]; return Math.max(...E.shape.map(([rp, kk]) => rp * kk)) * E.peak; }
+function estStep(S) {
+  const W = S.W, CE = CAR_ENGINES().filter(k => ENGINES[k].price !== undefined).sort((a, b) => engHp(a) - engHp(b));
+  if (!S.bodies) {
+    let B = Object.keys(BODIES);
+    if (W.bodyIn) B = B.filter(b => W.bodyIn.includes(b));
+    if (W.lenMin) B = B.filter(b => BODIES[b].len * 1.6 >= W.lenMin); if (W.htMin) B = B.filter(b => BODIES[b].ht * 1.6 >= W.htMin);
+    if (W.silly) B.sort((a, b) => (BODIES[b].silly || 0) - (BODIES[a].silly || 0) || BODIES[a].shell - BODIES[b].shell);
+    else B.sort((a, b) => ((BODIES[a].silly ? 1 : 0) - (BODIES[b].silly ? 1 : 0)) || (W.toughMin ? BODIES[b].armour - BODIES[a].armour : 0) || ((W.seatsMin && BODIES[b].seats >= W.seatsMin) - (W.seatsMin && BODIES[a].seats >= W.seatsMin)) || BODIES[a].shell - BODIES[b].shell);
+    S.bodies = B.slice(0, 3);
+  }
+  if (!S.D) {
+    const b = S.bodies[S.bi]; if (!b) return 'fail';
+    const D = DESIGN_DEF(); D.name = 'Idea'; D.body = b;
+    if (W.lenMin) D.L = clamp(W.lenMin / BODIES[b].len + 0.02, 0.8, 1.6); if (W.htMin) D.H = clamp(W.htMin / BODIES[b].ht + 0.02, 0.8, 1.6);
+    if (W.seatsMin && BODIES[b].seats < W.seatsMin) D.L = Math.max(D.L, 1.3);
+    if (W.drive) D.drive = W.drive; if (W.tyreIn) D.tyre = W.tyreIn.slice().sort((a, c) => TYRES[a].price - TYRES[c].price)[0]; if (W.wheelIn) D.wheel = W.wheelIn.slice().sort((a, c) => WHEELS[a].price - WHEELS[c].price)[0];
+    if (W.colour) D.paint = [COLOUR_FAM[W.colour][0], '#f2efe6']; if (W.loud) D.extras.push('stacks'); if (W.silly && !BODIES[b].silly) D.wheel = 'XL';
+    if (W.hpMax) D.engine = CE[0];
+    if (W.hpMin && S.k) D.engine = CE.find(k => engHp(k) * S.k >= W.hpMin * 1.03) || CE[CE.length - 1];
+    S.D = cleanDesign(D); S.tries = 0;
+  }
+  const D = S.D; VEHICLES.kest = designVeh(D); const B = defaultBuild('kest'); B.tyre = D.tyre; B.tyres = [D.tyre]; const T = buildSpec('kest', B), St = carStats(T), F = carFacts(T, St, VEHICLES.kest); delete VEHICLES.kest;
+  S.k = St.hp / engHp(D.engine);
+  const ch = checkWant(W, F, SET.units); if (ch.every(q => q.ok)) return 'ok';
+  if (++S.tries > 6) { S.bi++; S.D = null; return 'next'; }
+  const up = () => { const i = CE.indexOf(D.engine); if (i < CE.length - 1) { D.engine = CE[i + 1]; return true; } return false; };
+  let moved = false;
+  if ((W.hpMin && F.hp < W.hpMin) || (W.topMin && F.top < W.topMin) || (W.t100Max && F.t100 > W.t100Max)) { if (W.t100Max && D.drive === 'fwd' && !W.drive) D.drive = 'awd'; moved = up(); if (W.t100Max && !W.tyreIn && D.tyre === 'street') D.tyre = 'sport'; }
+  if (W.hpMax && F.hp > W.hpMax) { const i = CE.indexOf(D.engine); if (i > 0) { D.engine = CE[i - 1]; moved = true; } }
+  if (W.handMin && F.hand < W.handMin) { if (D.susp !== 'sport') D.susp = 'sport'; else if (!W.tyreIn && D.tyre === 'street') D.tyre = 'sport'; else if (D.brakes < 2) D.brakes = 2; else if (!W.drive && D.drive !== 'awd') D.drive = 'awd'; else if (!W.tyreIn && D.tyre !== 'slick') D.tyre = 'slick'; else up(); moved = true; }
+  if (W.toughMin && F.tough < W.toughMin) { if (!D.extras.includes('bullbar')) { D.extras.push('bullbar'); moved = true; } else { S.bi++; S.D = null; return 'next'; } }
+  if (W.seatsMin && F.seats < W.seatsMin) { if (D.L < 1.45) { D.L = Math.min(1.6, D.L + 0.12); moved = true; } else { S.bi++; S.D = null; return 'next'; } }
+  if (W.lenMin && F.len < W.lenMin) { D.L = Math.min(1.6, D.L + 0.05); moved = true; }
+  if (W.htMin && F.ht < W.htMin) { D.H = Math.min(1.6, D.H + 0.05); moved = true; }
+  if (W.silly && !F.silly) { D.wheel = 'XL'; moved = true; }
+  if (!moved) { S.bi++; S.D = null; return 'next'; }
+  S.D = cleanDesign(D); return 'more';
+}
+function estTick(dt) {
+  if (!SHOP.est.length) return; SHOP.estT -= dt; if (SHOP.estT > 0) return; SHOP.estT = 0.12;
+  const S = SHOP.est[0], r = estStep(S);
+  if (r === 'ok' || r === 'fail') {
+    SHOP.est.shift(); S.cu.est = r === 'ok' ? { D: S.D, cost: designCost(S.D), hours: designHours(S.D) } : false;
+    if (MENU === 'biz' && BTAB === 'cust') renderBiz();
+  }
+}
+// what each bay is up to, for the 🔧 Workshop tab
+function bayStatusHtml() {
+  let h = '<div class="bays">';
+  for (let i = 0; i < 3; i++) {
+    const M = SHOP.mech[i], j = i < bays() ? bayJob(i) : null, c = j && j.uid ? carOf(j.uid) : null;
+    if (i >= bays()) { h += `<div class="bay off"><b>Bay ${i + 1}</b><span>Shut. Open it from the 📒 Books tab.</span></div>`; continue; }
+    const what = j ? `${j.kind === 'build' ? '🔨 ' + (j.design ? j.design.name : 'a build') : (c ? nameOf(c) : 'a car')} · ${Math.round((j.done || 0) / Math.max(0.01, j.hours) * 100)}%` : 'Empty';
+    h += `<div class="bay"><b>Bay ${i + 1}</b><span>${what}</span><small>👷 ${M ? `${M.name} is ${M.status}` : 'Nobody yet'}</small></div>`;
+  }
+  return h + '</div>';
+}
+// ---- every frame ----
+function shopTick(dt) {
+  if (!Z || !GARAGE) return;
+  if (!SHOP.built) buildShop();
+  bayTick(dt); mechTick(dt); estTick(dt); crashTick();
+  for (const W of SHOP.walkers.slice()) { if (W.gone) { SHOP.walkers.splice(SHOP.walkers.indexOf(W), 1); continue; } walkerTick(W, dt); if (!W.gone) walkerPose(W, dt); }
+  SHOP.t -= dt; if (SHOP.t < 0) { SHOP.t = 0.5; shopBoxes(); SHOP.oldBench.visible = !hasBase('tools'); }
+  // the parts lorry sets off a few minutes before the order is due; if it can't make it, the parts just appear
+  for (const o of Z.orders.slice()) { if (!SHOP.trucks.has(o.id) && o.at - 8 <= tAbs() && !o.late) partsTruck(o, false); if (o.at + 40 <= tAbs()) shopDeliver(o); }
+  // see inside when you (or the camera) are in the workshop
+  const inside = inShop(camera.position.x, camera.position.z, 0.3) && camera.position.y < GARAGE.h + 1.5 || (SIM && inShop(SIM.x, SIM.z, -0.5) && !MENU);
+  if (SHOP.roof.visible === inside) SHOP.roof.visible = !inside;
 }
 
 // ==== MENUS: vehicle select, the garage (engines, upgrades, tyres, tuning), pause; events; the loop ====
@@ -5953,7 +6615,7 @@ async function boot() {
 // test hook (headless checks)
 window.DW = { get SIM() { return SIM; }, get VIEW() { return VIEW; }, get FX() { return FX; }, get MENU() { return MENU; }, DYN, IN, SET, GAR, VEHICLES, spawnCar, openSelect, startDriving, openGarage, closeGarage, render, renderer: () => renderer, scene: () => scene, camera: () => camera, groundH,
   run(n, inp) { TESTING = true; for (let i = 0; i < n; i++) { if (!FLIP) { SIM.step(DT, Object.assign({ thr: 0, brk: 0, steer: 0, hb: 0, auto: SET.auto, assist: SET.assist }, typeof inp === 'function' ? inp(i, SIM) : inp), ENV); collideCar(); } if (i % 4 === 3) { updateFlipCrash(DT * 4); carFx(DT * 4); updateStunts(DT * 4); updateProps(DT * 4); updateDebris(DT * 4); FX.add.update(DT * 4); FX.smoke.update(DT * 4); FX.chips.update(DT * 4); VIEW.update(SIM, DT * 4, false); } } VIEW.update(SIM, 1 / 60, false); skidFlush(); updateCamera(1 / 60); fxScale(); TESTING = false; },
-  get Z() { return Z; }, syncTrafficCount, openBiz, closeBiz, makeCustomer, bizTick, BIZV, dealWith, offerCar, handOver, startWork, finishWork, workHours, startDelivery, finishDelivery, newDay, carOf, valueOf, designVeh, renderBiz, get BTAB() { return BTAB; }, enterDesign, startFetch, buyTrade, updateMission,
+  get Z() { return Z; }, syncTrafficCount, openBiz, closeBiz, makeCustomer, bizTick, BIZV, dealWith, offerCar, handOver, startWork, finishWork, workHours, startDelivery, finishDelivery, newDay, carOf, valueOf, designVeh, renderBiz, get BTAB() { return BTAB; }, enterDesign, startFetch, buyTrade, updateMission, SHOP, shopTick, fitPlan, orderParts, partsTruck, shopCrashHit, quoteInfo, bayForecast, autoStart, shopBay, get GARAGE() { return GARAGE; },
   hurt, recover, collideCar, carBox, CAR, TR, BASE, hopOnBike, PPL, spawnFare, updatePeople, GAR_BASE: () => GAR.base, buyBase, buildBase, dynoPull, testSheet, updateTraffic, takeParked, nearParked, specOf, buildOf, JOB_SPOTS, TRIALS, openJobs, openDealer, startJob, startTrial, finishJob, trialCourse, owns, updateCareer, get DEALER() { return DEALER; } };
 boot().catch(e => { console.error(e); $('loadTxt').textContent = 'Something went wrong: ' + e.message; });
 
