@@ -8,6 +8,15 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-15 02:30', kind: 'update', title: 'Your own garage: fix, build and sell cars, in a world four times the size', notes: [
+    'It’s a garage game now. Customers turn up at your yard (never a queue, it’s chilled): repairs, upgrades, people selling their car, people buying, and people who want a car built to order (“200 horsepower and turns like a go-kart”). Deal with them at the 📋 desk: stop on the yellow pad, press K or tap 🔧.',
+    'Haggle: nudge your price up and down and watch their face. Repairs need parts (order them, rush them, or buy over the counter at Pistons & Parts on Brook Lane) and time in a work bay while you carry on driving.',
+    'The design studio: build a car from scratch. Pick a body (hatchback to supercar to pick-up, a bubble car, a beach buggy or a garden shed), stretch it long or tall, choose the engine (from a lawnmower to a quad-turbo W16), drive, gearbox, wheels up to monster size, suspension, brakes, extras and paint, then test drive it. It drives with the real physics, so tall ones roll over.',
+    'Buy cars in at the auction and the scrapyard, fetch them yourself, fix them up and sell them off the forecourt. Prices move with the market and with condition. Some finished cars want delivering to the owner’s door: any new scratch comes off what they pay.',
+    'Cars you sell or build drive round town with their new owners (“Built by you”), and sometimes come back for repairs.',
+    'A much bigger world: a bypass, the Elm Park suburbs, an industrial estate, and country lanes over the hills with a pub and farms. Lamp posts and buildings are never in the road any more.',
+    'Your saves, cars and base are kept. Jobs, passengers and time trials are all still there for when you’re out.',
+  ] },
   { game: 'loopwright', when: '2026-12-14 23:35', kind: 'fix', title: 'Players who wander off are logged out of online parks', notes: [
     'If you don\'t touch the game for 30 minutes you go offline, so empty parks don\'t sit next door for days. Your own park keeps running.',
     'Tap, click or press a key to come straight back online.',
