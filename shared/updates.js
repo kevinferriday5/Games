@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'drivingworld', when: '2026-12-15 17:50', kind: 'fix', title: 'Clear answers at the garage desk',
+    notes: ['Taking a job now does it straight away and says so: “Job accepted · in bay 2, Dougie is on it, ready about 13:40”, or that it’s queued (and when it goes in), or which parts it’s waiting for, with an Order them now button.',
+            'Buttons you can’t use are greyed out and say why (not enough money, all bays busy, not at the garage), so nothing half happens.',
+            'Every job shows where it is: in bay 1 at 40%, 2nd in the queue, waiting for parts, or needs you. The bays and the queue are along the top of every desk tab, and in a new 🛠️ chip next to the clock.',
+            'The queue is fair now: jobs go in the order they were ready, and parts waiting for a queued job are kept for it, so the ready-by times it tells you hold.',
+            'Fixed: upgrade customers whose car came in with a dent no longer moan that it’s “still a bit bashed” or pay less. Only repairs are judged on dents.',
+            'Fixed: a job finished overnight or after fitting now says which bay it came out of, and a tuning job that still doesn’t do what they asked says it isn’t finished.'] },
   { game: 'drivingworld', when: '2026-12-15 16:20', kind: 'update', title: 'Tow truck and recovery jobs',
     notes: ['New at Motor Mart (or from the desk): the Hookline Recovery tow truck, £6,500. Big, slow diesel with a lifting tow bar and an orange light.',
             'Crashed cars now turn up around the map. Some are for sale where they lie: buy one cheap, tow it in, fix it and sell it on.',
