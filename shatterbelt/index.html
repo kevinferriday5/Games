@@ -261,7 +261,7 @@ function wdist2(a, b) { const dx = wdx(b.x - a.x), dy = wdy(b.y - a.y); return d
 
 // ---- settings (saved) ----
 const SKEY = 'shatterbelt-v1';
-const SET = Object.assign({ best: 0, look: 'neon', music: 2, sfx: 1, shake: 1, mouse: 1, auto: 1, quality: 'auto', name2: '' }, (() => {
+const SET = Object.assign({ best: 0, sent: 0, bestMeta: null, look: 'neon', music: 2, sfx: 1, shake: 1, mouse: 1, auto: 1, quality: 'auto', name2: '' }, (() => {
   try { return JSON.parse(localStorage.getItem(SKEY) || '{}'); } catch (e) { return {}; }
 })());
 function saveSet() { try { localStorage.setItem(SKEY, JSON.stringify(SET)); } catch (e) {} }
@@ -1849,19 +1849,37 @@ function toTitle() {
 }
 function gameOver() {
   if (G.mode !== 'play') return;
-  G.mode = 'over'; document.body.classList.remove('playing', 'aim');
+  G.mode = 'over'; G.overAt = performance.now(); document.body.classList.remove('playing', 'aim');
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   const nb = G.score > SET.best;
-  if (nb) { SET.best = G.score; saveSet(); }
+  endRun();
   $('oScore').textContent = fmtN(G.score); $('oWave').textContent = G.wave; $('oRocks').textContent = fmtN(G.rocksBroken); $('oMult').textContent = '×' + G.bestMult;
   $('oNew').textContent = nb && G.score > 0 ? 'NEW BEST!' : '';
   $('oBest').textContent = 'BEST ' + fmtN(SET.best);
   setTimeout(() => { if (G.mode === 'over') showOv('ovOver'); }, 300);
-  if (window.KGScores && !G.hooked && G.score > 0 && !G.submitted) {
-    G.submitted = true;
-    const meta = { wave: G.wave, rocks: G.rocksBroken, mult: G.bestMult, players: G.players };
-    setTimeout(() => KGScores.submit('shatterbelt', 'score', G.score, meta), 1000);
-  }
 }
+// A run is over (game over, or quit from pause): keep the best and send the score.
+// The score and meta are copied now, so starting a new game straight away can't change what gets sent.
+function endRun() {
+  if (G.demo || G.hooked || G.submitted || G.score <= 0) return;
+  G.submitted = true;
+  const score = G.score, meta = { wave: G.wave, rocks: G.rocksBroken, mult: G.bestMult, players: G.players };
+  if (score > SET.best) { SET.best = score; SET.bestMeta = meta; }
+  saveSet();
+  if (!window.KGScores) return;
+  setTimeout(() => {
+    Promise.resolve(KGScores.submit('shatterbelt', 'score', score, meta)).then(r => {
+      if (r && score >= (SET.sent || 0)) { SET.sent = score; saveSet(); }
+    });
+  }, 700);
+}
+// Send the best score again if it never reached the table (no name yet, offline, or the old bug).
+function resendBest() {
+  if (!window.KGScores || G.hooked || !SET.best || SET.best <= (SET.sent || 0) || !KGScores.getName()) return;
+  Promise.resolve(KGScores.submit('shatterbelt', 'score', SET.best, SET.bestMeta || {})).then(r => { if (r) { SET.sent = SET.best; saveSet(); } });
+}
+// buttons on the game-over screen ignore presses for a moment, so a fire button still being mashed doesn't skip it
+const overReady = () => G.mode !== 'over' || performance.now() - (G.overAt || 0) > 1100;
 function startDemo() {
   G.demo = true; G.mode = 'title';
   newGame(1, 3);
@@ -1876,11 +1894,11 @@ function updTitle() {
 
 $('bPlay1').onclick = () => startGame(1);
 $('bPlay2').onclick = () => startGame(2);
-$('bAgain').onclick = () => startGame(G.players);
-$('bMenu').onclick = () => { SFX.uiBack(); toTitle(); };
+$('bAgain').onclick = () => { if (overReady()) startGame(G.players); };
+$('bMenu').onclick = () => { if (!overReady()) return; SFX.uiBack(); toTitle(); };
 $('bResume').onclick = () => pause(false);
-$('bRestart').onclick = () => { G.paused = false; G.mode = 'title'; startGame(G.players); };
-$('bQuit').onclick = () => { SFX.uiBack(); toTitle(); };
+$('bRestart').onclick = () => { endRun(); G.paused = false; G.mode = 'title'; startGame(G.players); };
+$('bQuit').onclick = () => { endRun(); SFX.uiBack(); toTitle(); };
 
 // ---- help ----
 let helpFrom = null;
@@ -2019,6 +2037,7 @@ readSafe(); resize(); updAuto(); helpPics();
 startDemo(); updTitle(); showOv('ovTitle');
 document.fonts && document.fonts.ready.then(() => helpPics());
 requestAnimationFrame(t => { last = t; frame(t); });
+setTimeout(resendBest, 2500);
 </script>
 </body>
 </html>

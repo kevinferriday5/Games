@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shatterbelt', when: '2026-12-16 15:25', kind: 'fix', title: 'High scores now reach the table', notes: [
+    'Fixed: pressing fire or Play again quickly on the game over screen could send a score of 0 instead of yours. Your real score is now locked in the moment the game ends.',
+    'The game over buttons wait a second before they work, so mashing fire as you die doesn’t skip the screen.',
+    'Quitting or restarting from the pause menu now sends your score too.',
+    'If your best score never made it to the table, it is sent the next time you open the game.',
+  ] },
   { game: 'pulsegrid', when: '2026-12-16 15:15', kind: 'fix', title: 'Fairer balance: no more endless free lives', notes: [
     'The danger now keeps building the longer you survive: waves grow, enemies speed up, surprise rings close in tighter and serpents come in bigger groups.',
     'Fewer easy kills on screen, so extra lives (still one every 75,000 points, up to 9) have to be earned.',
