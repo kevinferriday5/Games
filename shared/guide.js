@@ -32,6 +32,7 @@
     glowstrike:      { mood: ['action'], len: 'quick', depth: 1 },
     pulsegrid:       { mood: ['action'], len: 'quick', depth: 1 },
     shatterbelt:     { mood: ['action'], len: 'quick', depth: 1, friends: 'screen' },
+    skyguard:        { mood: ['action'], len: 'quick', depth: 2 },
     drivingworld:    { mood: ['action'], len: 'quick', depth: 1 },
     starbrawl:       { mood: ['action'], len: 'quick', depth: 2, friends: 'screen' },
     horsearcher:     { mood: ['action'], len: 'quick', depth: 2 },
