@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'alieninvasion', when: '2026-12-16 17:45', kind: 'update', title: 'Your own base, and three new kinds of soldier', notes: [
+    'Outpost Ember: a base carved into a cliff, with Command, Barracks, Armoury, Research lab, Infirmary and a Hangar with your dropship. Tap a room or use the buttons along the bottom.',
+    'Hire up to two more troops in the Barracks. There are three new kinds of soldier: the Breacher (shotgun and Bulwark riot shield), the Grenadier (grenade launcher and Barrage) and the Scout (fast PDW and a Recon drone that marks every alien).',
+    'Pick up to six soldiers for the dropship in the Hangar, then launch. Bigger squads meet more aliens.',
+    'Soldiers rank up with kills and ops, go to the Infirmary if they were downed, and can be lost for good. The fallen go on a wall in Command.',
+    'Spend credits from ops on squad upgrades in the Armoury, and research the power core and the Warden in the Lab to unlock more.',
+  ] },
   { game: 'alieninvasion', when: '2026-12-16 16:20', kind: 'update', title: 'Formations, draw-a-line orders and squad stats', notes: [
     'Pick a formation: Wedge, Line, Column or Spread (buttons bottom right, or Z X C V).',
     'Press ✏️ (or right-drag with a mouse) and draw a line on the ground: the squad lines up along it and takes cover near their spot.',
