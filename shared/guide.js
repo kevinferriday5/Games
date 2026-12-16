@@ -23,6 +23,7 @@
     loopwright:      { mood: ['build', 'trade'], len: 'long', depth: 2, friends: 'online' },
     hollowgate:      { mood: ['build', 'conquer'], len: 'long', depth: 3 },
     gravewake:       { mood: ['conquer', 'puzzle'], len: 'medium', depth: 3 },
+    alieninvasion:   { mood: ['action', 'conquer'], len: 'quick', depth: 2 },
     coldfall:        { mood: ['conquer'], len: 'long', depth: 3 },
     rimefall:        { mood: ['conquer', 'build'], len: 'long', depth: 3 },
     warcrafting:     { mood: ['conquer', 'build'], len: 'long', depth: 3, friends: 'online' },

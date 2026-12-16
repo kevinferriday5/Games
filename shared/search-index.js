@@ -2,6 +2,7 @@
 // Scrambled codes for the classics each game is in the style of, so the homepage search can find them
 // without the names being on the site.
 window.KG_LIKE = {
+"alieninvasion": "10t7xrq 1137jgp 123seg 14urq7w 15b6gnf 16n98w4 16qouwq 174uabd 17vobw3 18qwpgw 19i9hsp 1a8zb8n 1dkw5qg 1ffpeex 1fg5e3b 1ir9pxo 1mgimgn 1n90syg 1o069r 1q4o2oe 1qb9kdm 1qp3met 1vi57o2 22hgui 3s1gt 58fq69 6av5vq 6wddfh b3igqk d6f2p7 dsz2hj fldy3k i0ixic llfdib mpa1yf sqlg2d tdynqj tuco59 wawdp1 wrpdn7 wvz7x1 x7dort",
 "archerclub": "12kjuew 1520g0g 15b6gnf 15ovj1f 16g1yce 18w6sdg 1a2s9t5 1dy4p8o 1ir9pxo 1k12r4u 1kxlved 1md4jyb 1o069r 1pgit2r 1scpevp 40ow5g 4qiv3o 5bw70e 8nrgbq 9fimp foowmc gek957 h00i85 hhtnpy hwqc16 i0ixic j3npjj ktukxj mgcklw msmzfd nitso2 o9jbu1 omd7x5 p9o813 pgmj64 qot1u up8z8z wrpdn7 x3jdic xdzps5 ybhe9e",
 "ashvale": "13xrsz2 15x0k0n 17n8tu 1avs41e 1cgiur9 1itc1te 1kuxvq 1nk74ad 1q1ik84 1rprxur 1tp5v7h 1uijfc8 1uy5t04 1vb3zi 1voayuh 1yiqeiv 3vqflg 4crkds 6b8wmn 8hmwjd 9m2unb 9sflkg 9tru54 b4iwiv cbmbis cemua4 dw7m91 ez4wie fb4i00 fh9o3d ht507n n8gqqz nws6i5 o5a6r7 y9g14j yno07o zlo9ds",
 "athleticsclub": "10m5k90 18qw4g3 1a2eolo 1az25rk 1b5leqf 1ewpsl8 1h6lnbj 1k4rnvb 1m2axr7 1ny8tes 1qj0r8v 1r5kgtw 1rezcyt 1t0uiee 1wvz7i8 1xc3962 1yccx6l 2kasr3 55dxty 813l3f 8r2q7s 8wvmj ckmljt ihy2io mc280x qip2jr qoa1b0 rshwkt s6xth4 sjjdxf t420uo w5etbg",
