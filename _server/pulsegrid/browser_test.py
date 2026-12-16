@@ -190,18 +190,20 @@ async def main():
           const w2 = spawn('well', 800, 300); w2.spawn = 0; w2.absorb = 40; const s2 = G.score; killEnemy(w2, false); out.wellMax = G.score - s2;
           // extra life, bomb, spread, power
           newGame(); const L = G.lives, Bm = G.bombs; addScore(75000, 0, 0, 0); out.life = G.lives - L; addScore(25000, 0, 0, 0); out.bomb = G.bombs - Bm;
-          newGame(); addScore(9999, 0, 0, 0); out.w1 = weapon(); addScore(1, 0, 0, 0); out.w2 = weapon(); addScore(15000, 0, 0, 0); out.pow = G.pow && G.pow.id;
+          newGame(); addScore(9999, 0, 0, 0); out.w1 = weapon(); addScore(1, 0, 0, 0); out.w2 = weapon(); addScore(10000, 0, 0, 0); out.w3 = weapon(); G.invT = 0; G.alive = true; E.length = 0; { const z = spawn('chase', P.x, P.y); z.spawn = 0; } step(1/60); out.wDead = weapon(); out.cap = (() => { newGame(); for (let i = 0; i < 40; i++) addScore(75000, 0, 0, 0); return [G.lives, G.bombs]; })();
           // bomb gives no points
           newGame(); G.invT = 1e9; for (let i = 0; i < 20; i++) { const z = spawn('chase', 300 + i * 10, 100); z.spawn = 0; } const sb = G.score; G.bombT = 0; useBomb(); out.bombPts = G.score - sb; out.bombLeft = E.filter(x => !x.dead).length;
           return out; }''')
         ok('rules: ×1 until 25 kills, ×2 at 25', r['m24'] == 1 and r['m25'] == 2, r)
         ok('rules: ×3 at 50, ×4 at 100, ×10 at 6,400', r['m50'] == 3 and r['m100'] == 4 and r['m6400'] == 10, r)
         ok('rules: dying resets the multiplier and costs a life', r['afterDeath'] == 1 and r['lostLife'] == 1, r)
-        ok('rules: kill values 25/50/100/100/150/150/50', r['pts'] == {'drift': 25, 'chase': 50, 'dodge': 100, 'split': 100, 'snake': 150, 'shield': 150, 'midge': 50}, r['pts'])
+        ok('rules: kill values 25/50/100/100/150/150/10', r['pts'] == {'drift': 25, 'chase': 50, 'dodge': 100, 'split': 100, 'snake': 150, 'shield': 150, 'midge': 10}, r['pts'])
         ok('rules: splitter breaks into 3 shards', r['shards'] == 3, r)
         ok('rules: sinkhole = 150 + 100 per swallow, max 1,450', r['well5'] == 650 and r['wellMax'] == 1450, r)
         ok('rules: extra life at 75,000 and bomb at 100,000', r['life'] == 1 and r['bomb'] == 1, r)
-        ok('rules: spread shot from 10,000 and power weapon at 25,000', r['w1'] == 'twin' and r['w2'] == 'tri' and r['pow'] == 'rapid', r)
+        ok('rules: gun changes every 10,000 points', r['w1'] == 'twin' and r['w2'] == 'tri' and r['w3'] == 'rapid', r)
+        ok('rules: losing a life puts you back on the twin stream', r['wDead'] == 'twin', r)
+        ok('rules: lives and bombs top out at 9', r['cap'] == [9, 9], r)
         ok('rules: bombs score nothing and clear everything', r['bombPts'] == 0 and r['bombLeft'] == 0, r)
         r = await pg.evaluate('''() => { newGame(); G.invT = 1e9; G.quiet = 1e9; const out = {};
           // serpent tail blocks a bullet
@@ -215,6 +217,10 @@ async def main():
           B.length = 0; B.push({ x: 360, y: 600, vx: 1150, vy: 0, life: 1, col: 5, bounce: 0 }); for (let i = 0; i < 4; i++) bulletStep(1/60);
           out.backKill = h.dead; return out; }''')
         ok('rules: serpent tail blocks bullets', r['snakeAlive'] and r['bulletGone'], r)
+        r3 = await pg.evaluate('''() => { newGame(); const o = {}; G.heat = 0; o.s0 = spdMul(); G.heat = 120; o.s2 = spdMul(); G.heat = 400; o.s7 = spdMul();
+          G.heat = 300; G.alive = true; G.invT = 0; E.length = 0; { const z = spawn('chase', P.x, P.y); z.spawn = 0; } step(1/60); o.afterDeath = G.heat; return o; }''')
+        ok('difficulty: enemies keep speeding up the longer you survive', 1 <= r3['s0'] < r3['s2'] < r3['s7'] <= 2.6, r3)
+        ok('difficulty: losing a life eases it a little', 250 < r3['afterDeath'] < 299, r3)
         ok('rules: bulwark shield bounces shots from the front', r['frontAlive'] and r['bounced'], r)
         ok('rules: bulwark dies to a shot from behind', r['backKill'], r)
         # ---------- score is sent once at game over, with meta
@@ -284,7 +290,7 @@ async def main():
           const types = Object.keys(DEF);
           for (let i = 0; i < 60 * 240; i++) {
             if (i % 30 === 0) { const t = types[i / 30 % types.length | 0]; spawn(t, Math.random() * 1600, Math.random() * 960); }
-            if (i % 600 === 0) { G.pow = POWERS[(i / 600) % 4 | 0]; G.powT = 12; }
+            if (i % 600 === 0) G.gunLv = (i / 600) | 0;
             IN.padMove = [Math.cos(i / 70), Math.sin(i / 50)]; IN.padAim = [Math.cos(i / 13), Math.sin(i / 13)];
             if (i % 1500 === 0) { G.bombs = 3; IN.bombReq = true; }
             step(1/60);

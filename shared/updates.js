@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'pulsegrid', when: '2026-12-16 15:15', kind: 'fix', title: 'Fairer balance: no more endless free lives', notes: [
+    'The danger now keeps building the longer you survive: waves grow, enemies speed up, surprise rings close in tighter and serpents come in bigger groups.',
+    'Fewer easy kills on screen, so extra lives (still one every 75,000 points, up to 9) have to be earned.',
+    'Guns now change every 10,000 points and you lose the upgrade when you lose a life.',
+    'Losing a life or using a bomb eases the pressure a little.',
+    'Midges are worth 10 points. Aim help is gentler and only on touch screens.',
+  ] },
   { game: 'drivingworld', when: '2026-12-15 17:50', kind: 'fix', title: 'Clear answers at the garage desk',
     notes: ['Taking a job now does it straight away and says so: “Job accepted · in bay 2, Dougie is on it, ready about 13:40”, or that it’s queued (and when it goes in), or which parts it’s waiting for, with an Order them now button.',
             'Buttons you can’t use are greyed out and say why (not enough money, all bays busy, not at the garage), so nothing half happens.',
