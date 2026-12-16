@@ -62,7 +62,7 @@ Push straight to `main`; there is no review step.
   quake, tape loading, dizzy joystick, fake GAME OVER, invaders to zap, confetti, card hop; data in `GAGS`) with a joke
   toast that offers the Game-o-matic (a slot machine that picks a random game; also every 3rd press). Labels get
   cheekier with the press count (`kg-presses`).
-- Homepage search (`shared/search.js`, `#gameSearch`, `/` focuses it): matches title, blurb and section, and the classic
+- Homepage search (`shared/search.js?v=N`, `#gameSearch`, `/` focuses it): matches title (small typos allowed: `near()`, 1 typo from 4 letters, 2 from 9, against the whole title, its start or one of its words), blurb and section, and the classic
   each game is in the style of WITHOUT showing that name. The classics' names live only in
   `_server/search_aliases.json` (not served); `python3 _server/build_search.py` turns them into scrambled codes in
   `shared/search-index.js`. When you add a game, add its line to the JSON and re-run the script.

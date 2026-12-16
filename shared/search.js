@@ -26,6 +26,23 @@
     return list;
   }
 
+  // Edit distance (letters swapped count as one), stopping early once it passes max.
+  function near(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return false;
+    const m = a.length, n = b.length; let pp = null, p = Array.from({ length: n + 1 }, (_, j) => j);
+    for (let i = 1; i <= m; i++) {
+      const c = [i]; let low = i;
+      for (let j = 1; j <= n; j++) {
+        let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (pp && i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
+        c.push(v); if (v < low) low = v;
+      }
+      if (low > max) return false; pp = p; p = c;
+    }
+    return p[n] <= max;
+  }
+  const typos = len => len >= 9 ? 2 : len >= 4 ? 1 : 0;
+
   function find(q) {
     const qn = norm(q); if (!qn) return [];
     const words = q.toLowerCase().split(/[^a-z0-9&]+/).map(norm).filter(w => w.length >= 2);
@@ -37,6 +54,11 @@
       if (x.t.startsWith(qn)) s = 100;
       else if (x.t.includes(qn)) s = 85;
       else if (words.some(w => w.length >= 2 && x.tw.some(tw => tw.startsWith(w)))) s = 60;
+      // small typos in the title ("skygard", "shaterbelt"): whole title, its start, or one of its words
+      if (!s && typos(qn.length)) {
+        const k = typos(qn.length);
+        if (near(qn, x.t, k) || (x.t.length > qn.length && near(qn, x.t.slice(0, qn.length), k)) || x.tw.some(tw => tw.length >= 4 && near(qn, tw, k))) s = 55;
+      }
       if (s < 70 && x.like.has(code(qn))) { s = Math.max(s, 75); via = 'like'; }
       else if (s < 50 && codes.some(c => x.like.has(c))) { s = 50; via = 'like'; }
       if (s < 40 && qn.length >= 3) {
