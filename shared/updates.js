@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'alieninvasion', when: '2026-12-16 16:20', kind: 'update', title: 'Formations, draw-a-line orders and squad stats', notes: [
+    'Pick a formation: Wedge, Line, Column or Spread (buttons bottom right, or Z X C V).',
+    'Press ✏️ (or right-drag with a mouse) and draw a line on the ground: the squad lines up along it and takes cover near their spot.',
+    'Soldier cards now show their temperament, weapon DPS and live kills, damage and accuracy. Tap the i for the full sheet: fire rate, damage, range, how they like to fight, and Aggressive / Defensive orders for each soldier.',
+    'Fixed: killing the Warden now ticks its objective.',
+    'Fixed: the dropship lowers its ramp and waits for the squad to climb aboard before it takes off.',
+  ] },
   { game: 'shatterbelt', when: '2026-12-16 15:25', kind: 'fix', title: 'High scores now reach the table', notes: [
     'Fixed: pressing fire or Play again quickly on the game over screen could send a score of 0 instead of yours. Your real score is now locked in the moment the game ends.',
     'The game over buttons wait a second before they work, so mashing fire as you die doesn’t skip the screen.',
