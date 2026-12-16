@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'alieninvasion', when: '2026-12-16 18:40', kind: 'update', title: 'Two new operations, and soldiers with characters of their own', notes: [
+    'Pick your operation in Command. Operation Dark Harvest (night, a village called Low Marrow): break villagers out of stasis pods, bring down three harvest pylons and get everyone to the landing zone.',
+    'Operation Cold Signal (dawn, a snowy relay station): restart the uplink and hold the yard against waves from three sides, then deal with what heard the signal.',
+    'Every soldier now has stats (Aim, Health, Agility, Will) and one or two traits, good and bad: Eagle-eyed, Hothead, Lucky, Glass jaw and more. They change how they fight.',
+    'Every promotion lets you pick one of two perks for that soldier\'s class, like Executioner for a sniper, Twin drones for a medic or Taunt for a breacher. The starting squad has perks waiting for you in the Barracks.',
+    'New research and upgrade from the pylons: Kinetic weave. The debrief now shows each soldier\'s XP.',
+  ] },
   { game: 'alieninvasion', when: '2026-12-16 17:45', kind: 'update', title: 'Your own base, and three new kinds of soldier', notes: [
     'Outpost Ember: a base carved into a cliff, with Command, Barracks, Armoury, Research lab, Infirmary and a Hangar with your dropship. Tap a room or use the buttons along the bottom.',
     'Hire up to two more troops in the Barracks. There are three new kinds of soldier: the Breacher (shotgun and Bulwark riot shield), the Grenadier (grenade launcher and Barrage) and the Scout (fast PDW and a Recon drone that marks every alien).',
