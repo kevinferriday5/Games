@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'alieninvasion', when: '2026-12-16 19:15', kind: 'fix', title: 'Downed soldiers are much easier to save', notes: [
+    'The medic now launches the med-drone for anyone who is down even in the middle of a close fight (she used to miss it when skitters were near), and revives come before small heals.',
+    'When someone goes down, the med-drone fast-charges for the revive.',
+    'Any soldier can pick a downed mate up by standing next to them for 3 seconds, and the nearest one goes to do it by themselves. The tag shows REVIVING and how far along it is.',
+    'Downed soldiers now have 40 seconds instead of 30, and the dropship waits at the landing zone until nobody is left down.',
+  ] },
   { game: 'alieninvasion', when: '2026-12-16 18:40', kind: 'update', title: 'Two new operations, and soldiers with characters of their own', notes: [
     'Pick your operation in Command. Operation Dark Harvest (night, a village called Low Marrow): break villagers out of stasis pods, bring down three harvest pylons and get everyone to the landing zone.',
     'Operation Cold Signal (dawn, a snowy relay station): restart the uplink and hold the yard against waves from three sides, then deal with what heard the signal.',
