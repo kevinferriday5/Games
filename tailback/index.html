@@ -1,0 +1,2564 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Tailback</title>
+<meta name="description" content="An incremental haulage game. Truck grain, timber and stone through a valley town, grow it into a city, and keep the traffic moving with give-way signs, lights and roundabouts.">
+<link rel="icon" href="/favicon.ico">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;800;900&display=swap" rel="stylesheet">
+<script src="/shared/scoreboard.js"></script>
+<style>
+/*
+VOICE: friendly British local-council humour. Plain words, short lines; signs, lorries and townsfolk.
+COLOUR and TYPE: UK road-sign colours: primary-route green #00703c, motorway blue #1d4e9e, sign yellow #ffd200,
+tourist brown #6b3a1f, warning red #d0202a, white plates with black text. One typeface, Overpass (a road-sign style font).
+LAYOUT: the map fills the screen. Money/town/flow sign along the top, tabs down the right (bottom on phones),
+panels open beside the tabs; a junction or place you tap opens a card bottom left (bottom sheet on phones).
+*/
+:root { --green: #00703c; --green2: #005c31; --blue: #1d4e9e; --blue2: #163d7c; --yellow: #ffd200; --brown: #6b3a1f; --red: #d0202a; --ink: #121314; --paper: #fff; --mute: #5d6166; --line: #d9dbd6; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9db27a; font: 600 14px/1.3 Overpass, Arial, sans-serif; color: var(--ink); user-select: none; -webkit-user-select: none; touch-action: none; }
+canvas#cv { position: fixed; inset: 0; display: block; cursor: grab; }
+canvas#cv.drag { cursor: grabbing; }
+button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; padding: 0; }
+.hide { display: none !important; }
+b, strong { font-weight: 900; }
+
+/* signs */
+.sign { position: relative; border-radius: 9px; color: #fff; }
+.sign::after { content: ''; position: absolute; inset: 3px; border: 2px solid #fff; border-radius: 6px; pointer-events: none; }
+.sign.green { background: var(--green); } .sign.blue { background: var(--blue); } .sign.brown { background: var(--brown); }
+.plate { background: #fff; color: var(--ink); border: 2px solid var(--ink); border-radius: 7px; }
+.yel { color: var(--yellow); }
+
+/* HUD */
+#hud { position: fixed; left: 8px; right: 8px; top: calc(8px + env(safe-area-inset-top)); display: flex; gap: 8px; align-items: flex-start; pointer-events: none; z-index: 20; }
+#hud > * { pointer-events: auto; }
+#hudSign { display: flex; align-items: stretch; padding: 7px 8px 6px; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.hcell { padding: 0 11px; display: flex; flex-direction: column; justify-content: center; min-width: 70px; cursor: pointer; }
+.hcell + .hcell { border-left: 2px solid rgba(255,255,255,.35); }
+.hcell .k { font-size: 10px; letter-spacing: 1.2px; text-transform: uppercase; opacity: .85; font-weight: 800; }
+.hcell .v { font-size: 22px; font-weight: 900; line-height: 1.05; white-space: nowrap; }
+.hcell .s { font-size: 11px; font-weight: 700; opacity: .9; white-space: nowrap; }
+#hMoney { color: var(--yellow); }
+.flowbad .v { color: #ffb4a8; }
+#speed { margin-left: auto; display: flex; gap: 5px; }
+#speed button { width: 42px; height: 38px; font-weight: 900; font-size: 15px; box-shadow: 0 3px 8px rgba(0,0,0,.25); }
+#speed button.on { background: var(--yellow); }
+
+/* tabs */
+#tabs { position: fixed; right: 8px; top: calc(78px + env(safe-area-inset-top)); display: flex; flex-direction: column; gap: 7px; z-index: 21; }
+#tabs button { width: 66px; padding: 9px 2px 8px; text-align: center; font-size: 11px; font-weight: 800; box-shadow: 0 3px 10px rgba(0,0,0,.3); }
+#tabs button i { display: block; font-style: normal; font-size: 21px; line-height: 1.1; margin-bottom: 2px; }
+#tabs button.on { background: var(--blue2); outline: 3px solid var(--yellow); outline-offset: 1px; }
+#tabs button .dot { position: absolute; top: 4px; right: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--yellow); border: 2px solid var(--ink); z-index: 2; }
+
+/* panel and card */
+.sheet { background: #fff; border: 3px solid var(--ink); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.35); overflow: hidden; display: flex; flex-direction: column; }
+.sheet .hd { background: var(--green); color: #fff; padding: 9px 12px 7px; display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 16px; }
+.sheet .hd.blue { background: var(--blue); } .sheet .hd.brown { background: var(--brown); } .sheet .hd.ink { background: #2b2e33; }
+.sheet .hd .x { margin-left: auto; width: 28px; height: 28px; border-radius: 6px; background: rgba(255,255,255,.18); font-size: 15px; font-weight: 900; }
+.sheet .bd { padding: 10px 12px 12px; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+#panel { position: fixed; right: 84px; top: calc(78px + env(safe-area-inset-top)); width: 370px; max-height: calc(100% - 92px); z-index: 19; }
+#card { position: fixed; left: 10px; bottom: 10px; width: 352px; max-height: calc(100% - 100px); z-index: 18; }
+.row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+.row .ic { font-size: 22px; width: 30px; text-align: center; flex: none; }
+.row .tx { flex: 1; min-width: 0; }
+.row .tx b { display: block; font-size: 14px; }
+.row .tx small { display: block; color: var(--mute); font-size: 12px; font-weight: 600; line-height: 1.25; }
+.buy { background: var(--yellow); border: 2px solid var(--ink); border-radius: 7px; padding: 7px 10px 5px; font-weight: 900; font-size: 13px; white-space: nowrap; min-width: 74px; text-align: center; }
+.buy:active:not(:disabled) { transform: translateY(1px); }
+.buy:disabled { background: #e6e6e2; color: #8a8c88; border-color: #aaa; cursor: default; }
+.buy.big { font-size: 17px; padding: 11px 14px 9px; width: 100%; }
+.buy.ghost { background: #fff; }
+.buy.red { background: #fff; color: var(--red); border-color: var(--red); }
+.sec { margin: 12px -12px 6px; padding: 6px 12px 4px; background: #eef0ea; font-size: 11px; font-weight: 900; letter-spacing: 1.2px; text-transform: uppercase; color: #3b3e42; }
+.sec:first-child { margin-top: -10px; }
+.note { color: var(--mute); font-size: 12px; line-height: 1.35; margin: 4px 0; }
+.stat { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin: 2px 0 8px; }
+.stat div { background: #f2f3ef; border-radius: 7px; padding: 6px 4px 4px; text-align: center; }
+.stat b { display: block; font-size: 17px; }
+.stat small { font-size: 10.5px; color: var(--mute); font-weight: 700; }
+.bar { height: 8px; background: #e3e5df; border-radius: 4px; overflow: hidden; margin: 3px 0; }
+.bar i { display: block; height: 100%; background: var(--green); }
+.ctrls { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin: 4px 0 6px; }
+.ctrls button { border: 2px solid var(--ink); border-radius: 8px; padding: 8px 6px 6px; text-align: left; background: #fff; position: relative; min-height: 58px; }
+.ctrls button i { font-style: normal; font-size: 20px; float: left; margin: 1px 6px 0 0; }
+.ctrls button b { display: block; font-size: 13.5px; }
+.ctrls button small { display: block; font-size: 11.5px; color: var(--mute); }
+.ctrls button.cur { background: var(--green); color: #fff; border-color: var(--green2); }
+.ctrls button.cur small { color: #d6f0e0; }
+.ctrls button:disabled { opacity: .5; cursor: default; }
+.jd { display: block; margin: 6px auto; background: #cbd79c; border-radius: 50%; border: 2px solid var(--ink); touch-action: none; cursor: pointer; }
+.ph { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+.ph .sw { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink); flex: none; }
+.ph .tx { flex: 1; font-size: 12.5px; }
+.ph button.st { width: 32px; height: 30px; border: 2px solid var(--ink); border-radius: 6px; font-weight: 900; font-size: 16px; background: #fff; }
+.ph b { width: 40px; text-align: center; }
+.tag { display: inline-block; padding: 1px 6px 0; border-radius: 4px; font-size: 11px; font-weight: 900; background: #e9ebe5; color: #333; margin-right: 4px; }
+.tag.g { background: #d8f0e1; color: #0b5c2f; } .tag.r { background: #fbe0dc; color: #a2241a; } .tag.y { background: #fff3b8; color: #6b5300; }
+
+/* hint: a temporary road sign */
+#hint { position: fixed; left: 10px; top: calc(84px + env(safe-area-inset-top)); width: min(430px, calc(100% - 100px)); z-index: 17; background: var(--yellow); border: 3px solid var(--ink); border-radius: 10px; padding: 9px 38px 8px 12px; font-weight: 800; font-size: 14px; box-shadow: 0 6px 16px rgba(0,0,0,.3); }
+#hint .x { position: absolute; right: 6px; top: 6px; width: 26px; height: 26px; border-radius: 6px; background: rgba(0,0,0,.1); font-weight: 900; }
+#hint .go { display: inline-block; margin-top: 6px; background: var(--ink); color: var(--yellow); padding: 5px 10px 3px; border-radius: 6px; font-weight: 900; font-size: 13px; }
+
+#toasts { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-direction: column-reverse; gap: 6px; align-items: center; z-index: 40; pointer-events: none; }
+.toast { background: var(--ink); color: #fff; padding: 8px 14px 6px; border-radius: 9px; font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,.35); animation: tin .25s ease-out; pointer-events: auto; max-width: 86vw; text-align: center; }
+.toast button { margin-left: 8px; background: var(--yellow); color: var(--ink); padding: 3px 9px 1px; border-radius: 5px; font-weight: 900; }
+@keyframes tin { from { transform: translateY(10px); opacity: 0; } }
+
+#modal { position: fixed; inset: 0; background: rgba(10,20,10,.55); z-index: 50; display: flex; align-items: center; justify-content: center; padding: 16px; }
+#modal .sheet { width: min(460px, 100%); max-height: 90%; }
+#modal h2 { margin: 0 0 6px; font-size: 22px; font-weight: 900; }
+#modal p { margin: 6px 0; line-height: 1.4; }
+.title { text-align: center; padding: 6px 0 2px; }
+.title .logo { display: inline-block; background: var(--green); color: #fff; font-size: 38px; font-weight: 900; padding: 10px 26px 4px; border-radius: 10px; position: relative; letter-spacing: 1px; }
+.title .logo::after { content: ''; position: absolute; inset: 4px; border: 3px solid #fff; border-radius: 7px; }
+.title .logo small { display: block; font-size: 13px; color: var(--yellow); letter-spacing: 2px; margin-top: -2px; padding-bottom: 6px; }
+.howto { margin: 10px 0 4px; padding: 0; list-style: none; }
+.howto li { display: flex; gap: 10px; align-items: flex-start; padding: 5px 0; }
+.howto li i { font-style: normal; font-size: 20px; width: 26px; text-align: center; }
+
+@media (max-width: 760px) {
+  #hud { left: 5px; right: 5px; gap: 5px; }
+  #hudSign { padding: 5px 4px 4px; }
+  .hcell { padding: 0 7px; min-width: 0; }
+  .hcell .v { font-size: 17px; }
+  .hcell .k { font-size: 9px; letter-spacing: .6px; }
+  .hcell .s { font-size: 10px; }
+  #speed { flex-direction: column; gap: 4px; }
+  #speed button { width: 38px; height: 30px; font-size: 13px; }
+  #tabs { top: auto; bottom: calc(6px + env(safe-area-inset-bottom)); left: 6px; right: 6px; flex-direction: row; justify-content: space-between; }
+  #tabs button { flex: 1; width: auto; padding: 6px 1px 5px; font-size: 10px; }
+  #tabs button i { font-size: 18px; }
+  #panel, #card { left: 4px; right: 4px; width: auto; top: auto; bottom: calc(68px + env(safe-area-inset-bottom)); max-height: 56%; }
+  #hint { left: 8px; width: calc(100% - 16px); top: auto; bottom: calc(74px + env(safe-area-inset-bottom)); font-size: 13px; }
+  #toasts { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  body.sheetopen #hint { display: none; }
+}
+@media (max-width: 380px) { .hcell .s { display: none; } }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hud">
+  <div id="hudSign" class="sign green">
+    <div class="hcell" data-tab="fleet"><span class="k">Bank</span><span class="v" id="hMoney">£0</span><span class="s" id="hRate">£0 a min</span></div>
+    <div class="hcell" data-tab="town"><span class="k" id="hTier">Hamlet</span><span class="v" id="hPop">20</span><span class="s">people</span></div>
+    <div class="hcell" id="hFlowBox" data-tab="jams"><span class="k">Traffic flow</span><span class="v" id="hFlow">92%</span><span class="s" id="hMul">pay ×0.95</span></div>
+  </div>
+  <div id="speed">
+    <button class="plate" data-speed="0" title="Pause (Space)">❚❚</button>
+    <button class="plate on" data-speed="1" title="Normal speed (1)">▶</button>
+    <button class="plate" data-speed="2" title="Double speed (2)">▶▶</button>
+    <button class="plate" data-speed="4" title="Fast (3)">▶▶▶</button>
+  </div>
+</div>
+<div id="tabs">
+  <button class="sign blue" data-tab="fleet"><i>🚚</i>Lorries</button>
+  <button class="sign blue" data-tab="places"><i>🏭</i>Places</button>
+  <button class="sign blue" data-tab="jams"><i>🚦</i>Jams</button>
+  <button class="sign blue" data-tab="town"><i>🏘️</i>Town</button>
+  <button class="sign blue" data-tab="more"><i>☰</i>More</button>
+</div>
+<div id="panel" class="sheet hide"></div>
+<div id="card" class="sheet hide"></div>
+<div id="hint" class="hide"></div>
+<div id="toasts"></div>
+<div id="modal" class="hide"></div>
+<script>
+// ==== CORE: helpers, constants and game data (no DOM) ====
+const GAME = 'tailback';
+const SAVE_KEY = 'tailback-v1';
+
+function mulb(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, t) => a + (b - a) * t;
+const hyp = (x, y) => Math.sqrt(x * x + y * y);
+const TAU = Math.PI * 2;
+const wrapA = a => { a %= TAU; return a < 0 ? a + TAU : a; };          // 0..2π
+const sAng = a => { a = wrapA(a); return a > Math.PI ? a - TAU : a; };  // -π..π
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+  let t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0; t = clamp(t, 0, 1);
+  return hyp(px - ax - dx * t, py - ay - dy * t);
+}
+function segCross(ax, ay, bx, by, cx, cy, dx, dy) {
+  const d = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx);
+  if (Math.abs(d) < 1e-9) return null;
+  const t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / d;
+  const u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / d;
+  return t > 0 && t < 1 && u > 0 && u < 1 ? { t, u, x: ax + (bx - ax) * t, y: ay + (by - ay) * t } : null;
+}
+const fmtN = n => Math.round(n).toLocaleString('en-GB');
+function fmtM(n) {
+  n = Math.floor(n);
+  if (n < 10000) return '£' + n.toLocaleString('en-GB');
+  if (n < 1e6) return '£' + (n / 1e3).toFixed(n < 1e5 ? 1 : 0) + 'k';
+  if (n < 1e9) return '£' + (n / 1e6).toFixed(2) + 'm';
+  return '£' + (n / 1e9).toFixed(2) + 'bn';
+}
+
+// Things the simulation tells the screen about. The UI swaps these for real ones.
+const FX = { cash() { }, gaveUp() { }, toast() { }, popUp() { }, built() { }, sound() { } };
+
+// ---- road numbers ----
+const MPH = 0.44704;
+const LANE = 1.85;      // lane centre offset from the road centre (we drive on the left)
+const ROAD_W = 7.4;     // drawn road width
+const SPEEDS = { town: [30, 40], country: [50, 60] };   // mph per resurface level
+const ROAD_COST = { town: 300, country: 450 };
+
+// ---- cargo and places ----
+const CARGO = {
+  grain:  { name: 'Grain',  col: '#e6b939', icon: '🌾', val: 6 },
+  logs:   { name: 'Logs',   col: '#8b5a2b', icon: '🪵', val: 8 },
+  stone:  { name: 'Stone',  col: '#9aa3ab', icon: '🪨', val: 10 },
+  flour:  { name: 'Flour',  col: '#f6f1e4', icon: '🥖', val: 20 },
+  planks: { name: 'Planks', col: '#e0a868', icon: '🪚', val: 26 },
+  bricks: { name: 'Bricks', col: '#c9533a', icon: '🧱', val: 32 },
+};
+// kind: prod = makes goods, fact = turns one good into another, sink = buys finished goods, depot = new lorries start here
+const SITE_T = {
+  farm:       { kind: 'prod', out: 'grain',  rate: 12, cap: 40, word: 'Farm',  icon: '🌾', col: '#d9b13b' },
+  forest:     { kind: 'prod', out: 'logs',   rate: 10, cap: 40, word: 'Wood',  icon: '🌲', col: '#3f7d3a' },
+  quarry:     { kind: 'prod', out: 'stone',  rate: 9, cap: 40, word: 'Quarry', icon: '⛏️', col: '#8d949b' },
+  mill:       { kind: 'fact', in: 'grain', out: 'flour',  rate: 14, cap: 60, word: 'Mill', icon: '🏭', col: '#c98f3c' },
+  sawmill:    { kind: 'fact', in: 'logs',  out: 'planks', rate: 12, cap: 60, word: 'Sawmill', icon: '🪚', col: '#9a6534' },
+  brickworks: { kind: 'fact', in: 'stone', out: 'bricks', rate: 10, cap: 60, word: 'Brickworks', icon: '🧱', col: '#b5482f' },
+  market:     { kind: 'sink', takes: ['flour'], word: 'Market', icon: '🧺', col: '#2e7fb8' },
+  yard:       { kind: 'sink', takes: ['planks', 'bricks'], word: "Builders' Yard", icon: '🏗️', col: '#d07a1e' },
+  depot:      { kind: 'depot', word: 'Haulage Depot', icon: '🚚', col: '#3a6ea5' },
+};
+const FACTORY_FOR = { grain: 'mill', logs: 'sawmill', stone: 'brickworks' };
+const SINK_FOR = { flour: 'market', planks: 'yard', bricks: 'yard' };
+// Trades open in order. Opening one opens its factory, its first site and (for timber) the builders' yard.
+const TRADES = [
+  { key: 'grain', name: 'Grain', pop: 0, cost: 0, sites: ['mill', 'market'], prod: 'farm' },
+  { key: 'timber', name: 'Timber', pop: 70, cost: 600, sites: ['sawmill', 'yard'], prod: 'forest' },
+  { key: 'stone', name: 'Stone', pop: 260, cost: 2500, sites: ['brickworks'], prod: 'quarry' },
+];
+const PROD_TRADE = { farm: 'grain', forest: 'timber', quarry: 'stone' };
+const SITE_OPEN_COST = { farm: [0, 300, 1100, 3200], forest: [0, 1500, 4500], quarry: [0, 9000, 22000] };
+
+// ---- junction controls ----
+const CTRL = {
+  none:  { name: 'No signs',   icon: '✖️', cost: 0,    pop: 0,   tip: 'Everyone slows right down and takes turns.' },
+  give:  { name: 'Give way',   icon: '🔻', cost: 40,   pop: 0,   tip: 'The main road keeps going; side roads wait for a gap.' },
+  lights:{ name: 'Lights',     icon: '🚦', cost: 260,  pop: 50,  tip: 'Takes turns by the clock. Great when busy, slow when quiet.' },
+  round: { name: 'Roundabout', icon: '🔄', cost: 1400, pop: 180, tip: 'Give way to the right and flow round. Handles lots of turning traffic.' },
+};
+const SMART_COST = 450;
+
+// ---- upgrades ----
+const UPG = {
+  cap:  { name: 'Bigger trailers', icon: '📦', max: 10, base: 260, mul: 2.05, desc: l => `${truckCap(l)} → ${truckCap(l + 1)} loads a trip` },
+  eng:  { name: 'Better engines',  icon: '⚙️', max: 6,  base: 220, mul: 2.1,  desc: l => `top speed ${Math.round(truckSpd(l) * 100)}% → ${Math.round(truckSpd(l + 1) * 100)}% of the limit` },
+  load: { name: 'Forklifts',       icon: '🏋️', max: 8,  base: 180, mul: 1.95, desc: l => `loading ${loadMul(l).toFixed(2)}× → ${loadMul(l + 1).toFixed(2)}× as long` },
+  plan: { name: 'Town planners',   icon: '📐', max: 12, base: 500, mul: 2.2,  desc: l => `+${Math.round(l * 12)}% → +${Math.round((l + 1) * 12)}% town growth` },
+};
+const truckCap = l => 6 + 2 * l;
+const truckSpd = l => Math.min(1.05, 0.82 + 0.04 * l);
+const loadMul = l => Math.pow(0.82, l);
+const upgCost = (k, l) => Math.round(UPG[k].base * Math.pow(UPG[k].mul, l));
+const truckCost = n => Math.round(90 * Math.pow(1.17, Math.max(0, n - 1)));
+const MAX_TRUCKS = 90;
+const siteUpCost = (t, l) => Math.round((SITE_T[t].kind === 'prod' ? 160 : 300) * Math.pow(1.85, l) * (t === 'quarry' || t === 'brickworks' ? 2.2 : t === 'forest' || t === 'sawmill' ? 1.5 : 1));
+const siteRate = (t, l) => SITE_T[t].rate * (1 + 0.55 * l);
+const siteCap = (t, l) => SITE_T[t].cap + 20 * l;
+
+// ---- town ----
+const TIERS = [
+  { name: 'Hamlet', pop: 0 }, { name: 'Village', pop: 100 }, { name: 'Town', pop: 400 },
+  { name: 'Large town', pop: 1200 }, { name: 'City', pop: 3000 }, { name: 'Big city', pop: 8000 }, { name: 'Metropolis', pop: 20000 },
+];
+const tierOf = p => { let i = 0; while (i + 1 < TIERS.length && p >= TIERS[i + 1].pop) i++; return i; };
+const priceMul = p => 1 + 0.34 * Math.log2(1 + p / 200);
+const BLD = [null,
+  { cap: 3,  name: 'Cottage' }, { cap: 7, name: 'Terrace' }, { cap: 16, name: 'Flats' }, { cap: 40, name: 'Tower' }, { cap: 110, name: 'Highrise' },
+];
+const NEWVALLEY_POP = 1500;
+const starsFor = p => p < NEWVALLEY_POP ? 0 : Math.floor(Math.pow(p / 500, 0.85));
+const starMul = s => 1 + 0.12 * s;
+
+const VALLEY_NAMES = ['Larkdale', 'Hollin Vale', 'Brackenford', 'Wythe Bottom', 'Cobble Combe', 'Thistlewick', 'Marrowby', 'Pendle Reach', 'Fennick Dale', 'Owlsworth', 'Kettlemere', 'Drover\'s Gap'];
+const SITE_NAMES = {
+  farm: ['Dunmore', 'Haybarrow', 'Oatlands', 'Cowslip', 'Barleyhurst', 'Pikestaff'],
+  forest: ['Copsey', 'Rookhanger', 'Blackthorn', 'Fernhollow', 'Owlet'],
+  quarry: ['Greyscar', 'Flintcliff', 'Gritstone', 'Ravensnab', 'Slatehead'],
+};
+const STREET_A = ['Mill', 'Church', 'Station', 'Market', 'Bridge', 'Chapel', 'School', 'Kiln', 'Well', 'Orchard', 'Tanners', 'Weavers', 'Castle', 'Cross', 'Fore', 'Pound', 'Green', 'Bell', 'Ropewalk', 'Maltings', 'Packhorse', 'Cooper', 'Hay', 'Fleece', 'Hatters', 'Beck', 'Brewery', 'Kings', 'Queens', 'Abbey'];
+const STREET_B = ['Street', 'Lane', 'Road', 'Row', 'Hill', 'Way', 'Walk', 'Gate'];
+
+// ==== MAP: valley generation, road geometry and junction movements (no DOM) ====
+// A map is built from a seed, so the same valley comes back after a reload.
+function genMap(seed) {
+  const R = mulb(seed * 7919 + 17);
+  const rr = (a, b) => a + (b - a) * R();
+  const W = 1500, H = 960;
+  const M = { W, H, seed, nodes: [], edges: [], links: [], sites: [], plots: [], river: [], fields: [], trees: [], rocks: [], ponds: [] };
+  const addNode = (x, y, kind) => { const n = { id: M.nodes.length, x, y, kind, edges: [], ctrl: { type: 'none' }, R: 0 }; M.nodes.push(n); return n; };
+  const addEdge = (a, b, kind) => { const e = { id: M.edges.length, a: a.id, b: b.id, kind, lvl: 0, dead: false }; M.edges.push(e); a.edges.push(e.id); b.edges.push(e.id); return e; };
+  const killEdge = e => { e.dead = true; for (const nid of [e.a, e.b]) { const n = M.nodes[nid]; n.edges = n.edges.filter(x => x !== e.id); } };
+  const other = (e, nid) => e.a === nid ? e.b : e.a;
+
+  // ---- town grid ----
+  const COLS = 7, ROWS = 5, SX = 112, SY = 102;
+  const x0 = W / 2 - SX * (COLS - 1) / 2, y0 = H / 2 - SY * (ROWS - 1) / 2;
+  const grid = [];
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+    const n = addNode(x0 + i * SX + rr(-20, 20), y0 + j * SY + rr(-18, 18), 'town');
+    n.gi = i; n.gj = j; grid[j * COLS + i] = n;
+  }
+  const tE = [];
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < COLS; i++) {
+    if (i + 1 < COLS) tE.push(addEdge(grid[j * COLS + i], grid[j * COLS + i + 1], 'town'));
+    if (j + 1 < ROWS) tE.push(addEdge(grid[j * COLS + i], grid[(j + 1) * COLS + i], 'town'));
+  }
+  const connected = () => {
+    const seen = new Set([0]), st = [0];
+    while (st.length) { const n = M.nodes[st.pop()]; for (const eid of n.edges) { const o = other(M.edges[eid], n.id); if (!seen.has(o)) { seen.add(o); st.push(o); } } }
+    return seen.size === M.nodes.length;
+  };
+  const shuf = tE.slice().sort(() => R() - 0.5);
+  let removed = 0;
+  for (const e of shuf) {
+    if (removed >= Math.round(tE.length * 0.16)) break;
+    const a = M.nodes[e.a], b = M.nodes[e.b];
+    if (a.edges.length <= 2 || b.edges.length <= 2) continue;
+    killEdge(e);
+    if (!connected()) { e.dead = false; a.edges.push(e.id); b.edges.push(e.id); continue; }
+    removed++;
+  }
+  const town = grid.slice();
+  const perim = town.filter(n => n.gi === 0 || n.gj === 0 || n.gi === COLS - 1 || n.gj === ROWS - 1);
+  const cx = W / 2, cy = H / 2;
+
+  // ---- producers round the edge of the valley ----
+  const PROD = [[0.0, 'quarry'], [0.62, 'quarry'], [1.28, 'farm'], [1.88, 'farm'], [2.5, 'farm'], [3.1, 'farm'], [3.72, 'forest'], [4.35, 'forest'], [4.98, 'forest'], [5.62, 'quarry']];
+  const segs = () => M.edges.filter(e => !e.dead).map(e => [M.nodes[e.a], M.nodes[e.b], e]);
+  const crossesAny = (ax, ay, bx, by, skipNodes) => {
+    for (const [p, q] of segs()) {
+      if (skipNodes.has(p.id) || skipNodes.has(q.id)) continue;
+      if (segCross(ax, ay, bx, by, p.x, p.y, q.x, q.y)) return true;
+      if (segDist(p.x, p.y, ax, ay, bx, by) < 30 || segDist(q.x, q.y, ax, ay, bx, by) < 30) return true;
+    }
+    for (const n of M.nodes) if (!skipNodes.has(n.id) && segDist(n.x, n.y, ax, ay, bx, by) < 34) return true;
+    return false;
+  };
+  const prodSites = [];
+  for (const [a0, type] of PROD) {
+    const a = a0 + rr(-0.12, 0.12);
+    let px = cx + Math.cos(a) * rr(0.86, 0.97) * (W / 2 - 70), py = cy + Math.sin(a) * rr(0.82, 0.95) * (H / 2 - 60);
+    px = clamp(px, 60, W - 60); py = clamp(py, 55, H - 55);
+    const n = addNode(px, py, 'site');
+    prodSites.push({ n, type, a });
+  }
+  // connect each producer to the town or to a country road already built, nearest first
+  prodSites.sort((p, q) => hyp(p.n.x - cx, p.n.y - cy) - hyp(q.n.x - cx, q.n.y - cy));
+  const country = [];
+  for (const ps of prodSites) {
+    const s = ps.n;
+    const cands = [];
+    for (const t of perim) cands.push({ kind: 'node', n: t, d: hyp(t.x - s.x, t.y - s.y) });
+    for (const t of country) cands.push({ kind: 'node', n: t, d: hyp(t.x - s.x, t.y - s.y) * 0.8 });
+    for (const e of M.edges) if (!e.dead && e.kind === 'country') {
+      const a = M.nodes[e.a], b = M.nodes[e.b]; const L = hyp(a.x - b.x, a.y - b.y);
+      if (L > 150) cands.push({ kind: 'split', e, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: hyp((a.x + b.x) / 2 - s.x, (a.y + b.y) / 2 - s.y) * 0.75 });
+    }
+    cands.sort((p, q) => p.d - q.d);
+    let done = false;
+    for (const c of cands.slice(0, 8)) {
+      const tx = c.kind === 'node' ? c.n.x : c.x, ty = c.kind === 'node' ? c.n.y : c.y;
+      const L = hyp(tx - s.x, ty - s.y);
+      if (L < 90) continue;
+      const nb = L > 220 ? 2 : 1;
+      const pts = [];
+      const ux = (tx - s.x) / L, uy = (ty - s.y) / L;
+      for (let k = 1; k <= nb; k++) {
+        const f = k / (nb + 1), off = rr(-0.16, 0.16) * L;
+        pts.push([s.x + (tx - s.x) * f - uy * off, s.y + (ty - s.y) * f + ux * off]);
+      }
+      const chain = [[s.x, s.y], ...pts, [tx, ty]];
+      const skip = new Set([s.id]);
+      if (c.kind === 'node') skip.add(c.n.id); else { skip.add(c.e.a); skip.add(c.e.b); }
+      let bad = false;
+      for (let k = 0; k + 1 < chain.length; k++) if (crossesAny(chain[k][0], chain[k][1], chain[k + 1][0], chain[k + 1][1], skip)) { bad = true; break; }
+      if (bad) continue;
+      let target = c.n;
+      if (c.kind === 'split') {
+        target = addNode(c.x, c.y, 'country');
+        const a = M.nodes[c.e.a], b = M.nodes[c.e.b];
+        killEdge(c.e); addEdge(a, target, 'country'); addEdge(target, b, 'country');
+        country.push(target);
+      }
+      let prev = s;
+      for (const [bx, by] of pts) { const bn = addNode(bx, by, 'country'); country.push(bn); addEdge(prev, bn, 'country'); prev = bn; }
+      addEdge(prev, target, 'country');
+      done = true; break;
+    }
+    if (!done) { // fall back to a straight road to the nearest edge-of-town junction
+      const t = perim.slice().sort((p, q) => hyp(p.x - s.x, p.y - s.y) - hyp(q.x - s.x, q.y - s.y))[0];
+      addEdge(s, t, 'country');
+    }
+  }
+
+  // ---- places: producers, factories, sinks, depot ----
+  const used = new Set();
+  const named = {};
+  const nameOff = { farm: Math.floor(R() * 6), forest: Math.floor(R() * 5), quarry: Math.floor(R() * 5) };
+  const nameFor = type => { const L = SITE_NAMES[type]; const i = (named[type] = (named[type] || 0) + 1) - 1; return L[(i + nameOff[type]) % L.length] + ' ' + SITE_T[type].word; };
+  const addSite = (type, n, name) => { const s = { id: M.sites.length, type, node: n.id, name: name || SITE_T[type].word }; M.sites.push(s); used.add(n.id); n.site = s.id; return s; };
+  const centroid = t => { const L = prodSites.filter(p => p.type === t); return [L.reduce((a, p) => a + p.n.x, 0) / L.length, L.reduce((a, p) => a + p.n.y, 0) / L.length]; };
+  const nearest = (list, x, y) => list.filter(n => !used.has(n.id)).sort((p, q) => hyp(p.x - x, p.y - y) - hyp(q.x - x, q.y - y))[0];
+  const byDistC = town.slice().sort((p, q) => hyp(p.x - cx, p.y - cy) - hyp(q.x - cx, q.y - cy));
+  const facs = [['mill', 'farm'], ['sawmill', 'forest'], ['brickworks', 'quarry']];
+  addSite('market', byDistC[0], 'Market Square');
+  const yardN = byDistC.slice(1).find(n => !used.has(n.id) && !n.edges.some(eid => other(M.edges[eid], n.id) === byDistC[0].id)) || byDistC[1];
+  addSite('yard', yardN, "Builders' Yard");
+  for (const [f, p] of facs) { const [x, y] = centroid(p); const n = nearest(perim, x, y); addSite(f, n, n.gj === 0 ? 'Top ' + SITE_T[f].word : SITE_T[f].word); }
+  addSite('depot', nearest(perim, cx, H), 'Haulage Depot');
+  // producers sorted by distance to their factory so the first is the closest
+  for (const t of ['farm', 'forest', 'quarry']) {
+    const fac = M.sites.find(s => s.type === FACTORY_FOR[SITE_T[t].out]);
+    const fn = M.nodes[fac.node];
+    prodSites.filter(p => p.type === t).sort((p, q) => hyp(p.n.x - fn.x, p.n.y - fn.y) - hyp(q.n.x - fn.x, q.n.y - fn.y))
+      .forEach(p => addSite(t, p.n, nameFor(t)));
+  }
+
+  // ---- river from the north-west hills down to the south-east ----
+  {
+    let x = rr(0.15, 0.3) * W, y = -20;
+    const tx = rr(0.7, 0.85) * W;
+    const ph = R() * 6;
+    for (let k = 0; k <= 60; k++) {
+      const f = k / 60;
+      const bx = lerp(x, tx, f) + Math.sin(f * 9 + ph) * 46 + Math.sin(f * 23 + ph * 2) * 12;
+      const by = lerp(y, H + 20, f);
+      M.river.push([bx, by]);
+    }
+  }
+
+  finishMap(M);
+
+  // ---- road names ----
+  const SN = STREET_A.slice().sort(() => R() - 0.5);
+  let si = 0;
+  for (const e of M.edges) if (!e.dead) e.name = e.kind === 'town' ? SN[si++ % SN.length] + ' ' + STREET_B[Math.floor(R() * STREET_B.length)] : null;
+  for (const e of M.edges) if (!e.dead && e.kind === 'country') {
+    const ends = [M.nodes[e.a], M.nodes[e.b]];
+    const site = ends.map(n => n.site != null ? M.sites[n.site] : null).find(Boolean);
+    e.name = site ? site.name.split(' ')[0] + ' Lane' : ['Old', 'Long', 'Drovers', 'Moor', 'High', 'Back'][Math.floor(R() * 6)] + ' Road';
+  }
+
+  // ---- site drawing spots: in the widest gap between roads ----
+  for (const s of M.sites) {
+    const n = M.nodes[s.node];
+    const angs = n.arms.map(a => a.ang).sort((a, b) => a - b);
+    let best = 0, bestA = Math.PI / 2;
+    if (angs.length === 1) bestA = angs[0] + Math.PI;
+    else for (let i = 0; i < angs.length; i++) {
+      const a = angs[i], b = i + 1 < angs.length ? angs[i + 1] : angs[0] + TAU;
+      if (b - a > best) { best = b - a; bestA = (a + b) / 2; }
+    }
+    const d = SITE_T[s.type].kind === 'prod' ? 20 : 30;
+    s.x = n.x + Math.cos(bestA) * d; s.y = n.y + Math.sin(bestA) * d; s.ang = bestA;
+  }
+
+  // ---- building plots beside town roads ----
+  const roadSegs = M.edges.filter(e => !e.dead).map(e => [M.nodes[e.a], M.nodes[e.b]]);
+  const nearRoad = (x, y, d) => roadSegs.some(([a, b]) => segDist(x, y, a.x, a.y, b.x, b.y) < d);
+  const tb = { x0: x0 - 90, y0: y0 - 90, x1: x0 + SX * (COLS - 1) + 90, y1: y0 + SY * (ROWS - 1) + 90 };
+  for (const e of M.edges) {
+    if (e.dead) continue;
+    const a = M.nodes[e.a], b = M.nodes[e.b];
+    const L = hyp(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+    for (let side = -1; side <= 1; side += 2) {
+      for (let d = 17; d < L - 17; d += 15) {
+        const x = a.x + ux * d + uy * side * 15.5, y = a.y + uy * d - ux * side * 15.5;
+        if (x < tb.x0 || x > tb.x1 || y < tb.y0 || y > tb.y1) continue;
+        if (nearRoad(x, y, 12.5)) continue;
+        if (M.sites.some(s => hyp(s.x - x, s.y - y) < (SITE_T[s.type].kind === 'prod' ? 26 : 30))) continue;
+        if (M.plots.some(p => hyp(p.x - x, p.y - y) < 13.5)) continue;
+        if (riverDist(M, x, y) < 16) continue;
+        if (M.nodes.some(n => n.arms.length >= 3 && hyp(n.x - x, n.y - y) < 30)) continue;
+        const nid = d < L / 2 ? a.id : b.id;
+        M.plots.push({ id: M.plots.length, x, y, ang: Math.atan2(uy, ux), node: nid, edge: e.id, t: 0, rank: 0, hue: R(), r: hyp(x - cx, y - cy) + rr(-25, 25) });
+      }
+    }
+  }
+  M.plots.sort((p, q) => p.r - q.r).forEach((p, i, arr) => { p.rank = i / arr.length; });
+  M.plots.forEach((p, i) => p.id = i);
+
+  // ---- countryside: fields, trees, rocks ----
+  const free = (x, y, d) => !nearRoad(x, y, d) && !M.sites.some(s => hyp(s.x - x, s.y - y) < 24) && riverDist(M, x, y) > 10;
+  const inTown = (x, y) => x > tb.x0 + 30 && x < tb.x1 - 30 && y > tb.y0 + 30 && y < tb.y1 - 30;
+  for (const s of M.sites) {
+    const n = M.nodes[s.node];
+    if (s.type === 'farm') for (let k = 0; k < 14; k++) {
+      const x = n.x + rr(-120, 120), y = n.y + rr(-100, 100);
+      const w = rr(40, 80), h = rr(28, 60), a = rr(-0.6, 0.6);
+      if (!free(x, y, Math.max(w, h) * 0.55) || x < 10 || y < 10 || x > W - 10 || y > H - 10) continue;
+      if (M.fields.some(f => hyp(f.x - x, f.y - y) < (f.w + w) * 0.42)) continue;
+      M.fields.push({ x, y, w, h, a, c: Math.floor(R() * 4) });
+    }
+    if (s.type === 'forest') for (let k = 0; k < 260; k++) {
+      const r = Math.sqrt(R()) * 130, t = R() * TAU;
+      const x = n.x + Math.cos(t) * r * 1.2, y = n.y + Math.sin(t) * r * 0.9;
+      if (free(x, y, 8)) M.trees.push([x, y, rr(4, 7.5), R()]);
+    }
+    if (s.type === 'quarry') for (let k = 0; k < 30; k++) {
+      const x = n.x + rr(-70, 70), y = n.y + rr(-60, 60);
+      if (free(x, y, 9)) M.rocks.push([x, y, rr(2.5, 6), R()]);
+    }
+  }
+  for (let k = 0; k < 900; k++) {
+    const x = R() * W, y = R() * H;
+    const edge = Math.min(y, H - y) < 120 ? 0.85 : 0.25;
+    if (R() > edge || inTown(x, y)) continue;
+    if (free(x, y, 9) && !M.fields.some(f => hyp(f.x - x, f.y - y) < Math.max(f.w, f.h) * 0.6)) M.trees.push([x, y, rr(3.5, 6.5), R()]);
+  }
+  for (let k = 0; k < 4; k++) {
+    const x = rr(80, W - 80), y = rr(80, H - 80);
+    if (!inTown(x, y) && free(x, y, 30)) M.ponds.push([x, y, rr(10, 20), R()]);
+  }
+  M.townBox = tb;
+  return M;
+}
+
+function riverDist(M, x, y) {
+  let d = 1e9;
+  for (let i = 0; i + 1 < M.river.length; i++) { const a = M.river[i], b = M.river[i + 1]; d = Math.min(d, segDist(x, y, a[0], a[1], b[0], b[1])); }
+  return d;
+}
+
+// Arms, links and movements. Run after the map is made and again whenever a junction changes shape.
+function finishMap(M) {
+  // drop dead edges and renumber everything so ids are tight
+  const live = M.edges.filter(e => !e.dead);
+  const remap = new Map(); live.forEach((e, i) => { remap.set(e.id, i); e.id = i; });
+  M.edges = live;
+  for (const n of M.nodes) n.edges = n.edges.filter(id => remap.has(id)).map(id => remap.get(id));
+  M.links = [];
+  for (const e of M.edges) {
+    const mk = (f, t) => { const l = { id: M.links.length, edge: e.id, from: f, to: t, v: [], inb: 0, tt: 1, ttm: 0, ff: 1 }; M.links.push(l); return l; };
+    e.ab = mk(e.a, e.b); e.ba = mk(e.b, e.a);
+  }
+  for (const n of M.nodes) {
+    n.arms = n.edges.map(eid => {
+      const e = M.edges[eid], o = M.nodes[e.a === n.id ? e.b : e.a];
+      return { edge: eid, ang: Math.atan2(o.y - n.y, o.x - n.x), lin: e.a === n.id ? e.ba : e.ab, lout: e.a === n.id ? e.ab : e.ba };
+    }).sort((a, b) => a.ang - b.ang);
+    n.arms.forEach((a, i) => a.i = i);
+    n.inL = n.arms.map(a => a.lin); n.outL = n.arms.map(a => a.lout);
+    const deg = n.arms.length;
+    n.ctrl = deg === 1 ? { type: 'end' } : deg === 2 ? { type: 'bend' } : (n.ctrl && n.ctrl.type !== 'end' && n.ctrl.type !== 'bend' ? n.ctrl : { type: 'none' });
+    n.box = []; n.resv = []; n.wait = 0; n.flow = 0; n.lastG = 0; n.waitNow = 0;
+  }
+  for (const n of M.nodes) setNodeRadius(M, n);
+  for (const l of M.links) linkGeom(M, l);
+  for (const n of M.nodes) buildMoves(M, n);
+  M.rev = M.links.map(() => []);
+  for (const n of M.nodes) for (const m of n.mlist) M.rev[m.out.id].push(m);
+}
+
+function setNodeRadius(M, n) {
+  const deg = n.arms.length;
+  n.R = deg === 1 ? 7 : deg === 2 ? 3 : n.ctrl.type === 'round' ? 22 : 9.5;
+  n.ringR = n.ctrl.type === 'round' ? 14.5 : 0;
+}
+
+function linkGeom(M, l) {
+  const a = M.nodes[l.from], b = M.nodes[l.to];
+  const L = hyp(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+  const lx = uy, ly = -ux; // left of travel (screen y points down)
+  l.ux = ux; l.uy = uy;
+  l.x0 = a.x + ux * a.R + lx * LANE; l.y0 = a.y + uy * a.R + ly * LANE;
+  l.x1 = b.x - ux * b.R + lx * LANE; l.y1 = b.y - uy * b.R + ly * LANE;
+  l.len = Math.max(4, L - a.R - b.R);
+  const e = M.edges[l.edge];
+  l.vmax = SPEEDS[e.kind][e.lvl] * MPH;
+  l.ff = l.len / (l.vmax * 0.92);
+  if (!l.tt || l.tt < l.ff) l.tt = l.ff;
+  for (const v of l.v) if (v.s > l.len) v.s = l.len;
+}
+
+// sample a cubic bezier into a polyline with cumulative length
+function bez3(p0, p1, p2, p3, n, out) {
+  for (let i = out.length ? 1 : 0; i <= n; i++) {
+    const t = i / n, u = 1 - t;
+    out.push([u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0],
+              u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1]]);
+  }
+  return out;
+}
+function polyCum(pts) { const c = [0]; for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + hyp(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return c; }
+
+function buildMoves(M, n) {
+  n.moves = new Map(); n.mlist = [];
+  if (n.arms.length < 2) return;
+  const round = n.ctrl.type === 'round';
+  for (const ai of n.arms) for (const ao of n.arms) {
+    if (ai === ao) continue;
+    const li = ai.lin, lo = ao.lout;
+    const p0 = [li.x1, li.y1], p3 = [lo.x0, lo.y0];
+    const turn = sAng(Math.atan2(lo.uy, lo.ux) - Math.atan2(li.uy, li.ux));
+    let pts, ring = null;
+    if (!round) {
+      const k = Math.max(2, hyp(p3[0] - p0[0], p3[1] - p0[1]) * 0.42);
+      pts = bez3(p0, [p0[0] + li.ux * k, p0[1] + li.uy * k], [p3[0] - lo.ux * k, p3[1] - lo.uy * k], p3, 10, []);
+    } else {
+      const rR = n.ringR, d = 0.4;
+      let tin = wrapA(ai.ang + d), tout = wrapA(ao.ang - d);
+      while (tout <= tin + 0.35) tout += TAU;
+      const rp = t => [n.x + Math.cos(t) * rR, n.y + Math.sin(t) * rR];
+      const tg = t => [-Math.sin(t), Math.cos(t)];
+      const a = rp(tin), ta = tg(tin), b = rp(tout), tb = tg(tout);
+      const k = 5;
+      pts = bez3(p0, [p0[0] + li.ux * k, p0[1] + li.uy * k], [a[0] - ta[0] * k, a[1] - ta[1] * k], a, 6, []);
+      const sIn = polyCum(pts).pop();
+      const steps = Math.max(3, Math.ceil((tout - tin) * rR / 2.5));
+      for (let i = 1; i <= steps; i++) pts.push(rp(tin + (tout - tin) * i / steps));
+      const sOut = polyCum(pts).pop();
+      const e0 = pts.length;
+      bez3(b, [b[0] + tb[0] * k, b[1] + tb[1] * k], [p3[0] - lo.ux * k, p3[1] - lo.uy * k], p3, 6, pts);
+      ring = { tin, tout, sIn, sOut };
+    }
+    const cum = polyCum(pts), len = cum[cum.length - 1];
+    const ta = Math.abs(turn);
+    const radius = round ? n.ringR : ta < 0.2 ? 999 : n.arms.length === 2 ? 30 / ta : len / ta;
+    const vmax = Math.min(li.vmax, ao.lout.vmax, Math.sqrt(3.2 * radius), round ? 8.5 : 99);
+    const m = { key: li.id + '>' + lo.id, node: n.id, in: li, out: lo, pts, cum, len, vmax, turn, tr: ta < 0.5 ? 'S' : turn > 0 ? 'R' : 'L', ring, vs: [], res: 0, conf: [], ai: ai.i, ao: ao.i };
+    n.moves.set(m.key, m); n.mlist.push(m);
+  }
+  if (round) return;
+  // which movements cross each other (or end on the same road)
+  const L = n.mlist;
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+    const a = L[i], b = L[j];
+    if (a.in === b.in) continue;
+    let c = a.out === b.out;
+    if (!c) {
+      outer: for (let p = 0; p + 1 < a.pts.length; p++) for (let q = 0; q + 1 < b.pts.length; q++) {
+        if (segCross(a.pts[p][0], a.pts[p][1], a.pts[p + 1][0], a.pts[p + 1][1], b.pts[q][0], b.pts[q][1], b.pts[q + 1][0], b.pts[q + 1][1])) { c = true; break outer; }
+      }
+      if (!c) for (const pa of a.pts) { for (const pb of b.pts) if (hyp(pa[0] - pb[0], pa[1] - pb[1]) < 2.4) { c = true; break; } if (c) break; }
+    }
+    if (c) { a.conf.push(b); b.conf.push(a); }
+  }
+}
+
+// Make a junction into a roundabout or back. Needs room: every arm must be long enough.
+function canRoundabout(M, n) {
+  if (n.arms.length < 3) return false;
+  for (const a of n.arms) {
+    const o = M.nodes[a.lin.from];
+    if (hyp(o.x - n.x, o.y - n.y) - o.R - 22 < 26) return false;
+  }
+  return true;
+}
+function reshapeNode(M, n) {
+  setNodeRadius(M, n);
+  for (const a of n.arms) { linkGeom(M, a.lin); linkGeom(M, a.lout); }
+  buildMoves(M, n);
+  M.rev = M.links.map(() => []);
+  for (const x of M.nodes) for (const m of x.mlist) M.rev[m.out.id].push(m);
+}
+
+// Traffic-light phases: opposite arms share a green.
+function lightPhases(n) {
+  const arms = n.arms.map(a => a.i), used = new Set(), ph = [];
+  const pairs = [];
+  for (let i = 0; i < n.arms.length; i++) for (let j = i + 1; j < n.arms.length; j++) {
+    const d = Math.abs(Math.abs(sAng(n.arms[i].ang - n.arms[j].ang)) - Math.PI);
+    if (d < 0.75) pairs.push([d, i, j]);
+  }
+  pairs.sort((a, b) => a[0] - b[0]);
+  for (const [, i, j] of pairs) if (!used.has(i) && !used.has(j)) { used.add(i); used.add(j); ph.push([i, j]); }
+  for (const i of arms) if (!used.has(i)) ph.push([i]);
+  return ph;
+}
+// Default main road for give-way: the straightest pair of arms.
+function defaultMajor(n) {
+  let best = null, bd = 9;
+  for (let i = 0; i < n.arms.length; i++) for (let j = i + 1; j < n.arms.length; j++) {
+    const d = Math.abs(Math.abs(sAng(n.arms[i].ang - n.arms[j].ang)) - Math.PI);
+    if (d < bd) { bd = d; best = [i, j]; }
+  }
+  return best || [0, 1];
+}
+
+// ==== SIM: vehicles, junction rules and route-finding (no DOM) ====
+const SIM = { M: null, T: 0, vid: 1, V: [], D: [], tabT: 0, statT: 0, flow: 0.92, flowN: 0, gave: 0, arrived: 0 };
+const TMAX_WAIT_CAR = 45, TMAX_WAIT_TRUCK = 80;
+
+function simInit(M) {
+  SIM.M = M; SIM.T = 0; SIM.V = []; SIM.vid = 1; SIM.tabT = 0;
+  for (const l of M.links) { l.v = []; l.inb = 0; l.ttm = 0; }
+  for (const n of M.nodes) { n.box = []; n.resv = []; for (const m of n.mlist) { m.vs = []; m.res = 0; } }
+  linkMoves(M);
+  computeTables();
+}
+function linkMoves(M) {
+  for (const l of M.links) l.mo = [];
+  for (const n of M.nodes) for (const m of n.mlist) { m.in.mo.push(m); m.confSet = new Set(m.conf); }
+}
+
+// ---- route tables: for every destination node, the time from the start of each road to get there ----
+function computeTables() {
+  const M = SIM.M, L = M.links, nL = L.length;
+  for (const l of L) {
+    let stopped = 0; for (const v of l.v) if (v.v < 1) stopped++;
+    if (l.ttm > l.ff) l.ttm -= (l.ttm - l.ff) * 0.06;
+    l.tt = Math.max(l.ff, (l.ttm || l.ff) * 0.6 + (l.ff + stopped * 2.2) * 0.4);
+  }
+  for (const n of M.nodes) {
+    const D = SIM.D[n.id] && SIM.D[n.id].length === nL ? SIM.D[n.id] : (SIM.D[n.id] = new Float32Array(nL));
+    D.fill(Infinity);
+    const done = new Uint8Array(nL);
+    for (const l of n.inL) D[l.id] = l.tt;
+    for (;;) {
+      let bi = -1, bd = Infinity;
+      for (let i = 0; i < nL; i++) if (!done[i] && D[i] < bd) { bd = D[i]; bi = i; }
+      if (bi < 0) break;
+      done[bi] = 1;
+      for (const m of M.rev[bi]) {
+        const p = m.in; if (p.to === n.id) continue;
+        const c = p.tt + m.len / m.vmax + bd;
+        if (c < D[p.id]) D[p.id] = c;
+      }
+    }
+  }
+}
+const pnoise = (a, b) => (((a * 73856093) ^ (b * 19349663)) >>> 0) % 1000 / 1000;
+function chooseNext(v, l, avoid) {
+  const D = SIM.D[v.dest]; if (!D) return null;
+  let best = null, bc = Infinity;
+  for (const m of l.mo) {
+    if (m === avoid) continue;
+    const d = D[m.out.id]; if (d === Infinity) continue;
+    const c = (m.len / m.vmax + d) * (1 + 0.12 * pnoise(v.id, m.out.id));
+    if (c < bc) { bc = c; best = m; }
+  }
+  if (avoid && best) { const c0 = (avoid.len / avoid.vmax + D[avoid.out.id]); if (bc > c0 * 1.9) return null; }
+  return best;
+}
+function nodeTime(a, b) { // rough drive time between two nodes
+  if (a === b) return 0;
+  const D = SIM.D[b]; if (!D) return Infinity;
+  let t = Infinity; for (const l of SIM.M.nodes[a].outL) t = Math.min(t, D[l.id]);
+  return t;
+}
+
+// ---- spawning and removing ----
+const tailOf = l => l.v.length ? l.v[l.v.length - 1] : null;
+function freeAt(l) { const t = tailOf(l); return (t ? t.s - t.len : l.len) - l.inb; }
+function spawnVehicle(nodeId, dest, o) {
+  const M = SIM.M, n = M.nodes[nodeId], D = SIM.D[dest];
+  if (!D || nodeId === dest) return null;
+  let best = null, bc = Infinity;
+  for (const l of n.outL) if (D[l.id] < bc) { bc = D[l.id]; best = l; }
+  if (!best) return null;
+  const len = o.len || 4.4;
+  if (freeAt(best) < len + 3) return null;
+  const v = { id: SIM.vid++, kind: o.kind || 'car', len, col: o.col || '#c33', acc: o.acc || 2, vf: o.vf || 1, link: best, move: null, next: null,
+    s: 0, v: o.v0 || 3, a: 0, dest, granted: false, atT: -1, waitT: 0, born: SIM.T, lt: SIM.T, ff: 0, blk: null, pi: 0, data: o.data || null,
+    onArrive: o.onArrive || null, onGone: o.onGone || null, gone: false, br: 0 };
+  best.v.push(v); SIM.V.push(v);
+  v.next = best.to === dest ? null : chooseNext(v, best);
+  return v;
+}
+function unreserve(v) {
+  if (!v.granted || v.move) return;
+  const n = SIM.M.nodes[v.link.to], m = v.next;
+  if (m) { m.res--; m.out.inb -= v.len + 2; }
+  const i = n.resv.indexOf(v); if (i >= 0) n.resv.splice(i, 1);
+  v.granted = false;
+}
+function removeVehicle(v, why) {
+  if (v.gone) return;
+  v.gone = true;
+  if (v.move) {
+    const m = v.move, n = SIM.M.nodes[m.node];
+    let i = m.vs.indexOf(v); if (i >= 0) m.vs.splice(i, 1);
+    i = n.box.indexOf(v); if (i >= 0) n.box.splice(i, 1);
+    m.res--; m.out.inb -= v.len + 2;
+  } else {
+    unreserve(v);
+    const i = v.link.v.indexOf(v); if (i >= 0) v.link.v.splice(i, 1);
+  }
+  const k = SIM.V.indexOf(v); if (k >= 0) SIM.V.splice(k, 1);
+  if (why === 'arrive') { tripDone(v); if (v.onArrive) v.onArrive(v); }
+  else if (v.onGone) v.onGone(v, why);
+}
+
+// ---- junction control ----
+function setControl(n, type, opt) {
+  opt = opt || {};
+  const M = SIM.M, was = n.ctrl.type;
+  const c = { type };
+  if (type === 'give') c.major = new Set(opt.major || defaultMajor(n));
+  if (type === 'lights') {
+    c.phases = lightPhases(n); c.g = opt.g && opt.g.length === c.phases.length ? opt.g.slice() : c.phases.map(() => 14);
+    c.ph = 0; c.st = 'g'; c.t = 0; c.nx = 0; c.smart = !!opt.smart;
+    c.armPh = []; c.phases.forEach((p, i) => p.forEach(a => c.armPh[a] = i));
+  }
+  n.ctrl = c;
+  if ((was === 'round') !== (type === 'round')) {
+    reshapeNode(M, n);
+    linkMoves(M);
+    rebind(n);
+  }
+}
+function rebind(n) {
+  for (const m of n.mlist) { m.vs = []; m.res = 0; }
+  for (const a of n.arms) a.lout.inb = 0;
+  for (const u of n.box.slice()) {
+    const m = n.moves.get(u.move.key);
+    if (!m) { removeVehicle(u, 'stuck'); continue; }
+    u.move = m; u.s = Math.min(u.s, m.len - 0.1); u.pi = 0; m.vs.push(u); m.res++; m.out.inb += u.len + 2;
+  }
+  for (const m of n.mlist) m.vs.sort((a, b) => b.s - a.s);
+  for (const u of n.resv.slice()) {
+    const m = n.moves.get(u.next.key);
+    if (!m) { u.granted = false; u.next = null; n.resv.splice(n.resv.indexOf(u), 1); continue; }
+    u.next = m; m.res++; m.out.inb += u.len + 2;
+  }
+  for (const l of n.inL) for (const u of l.v) if (!u.granted && u.next) u.next = n.moves.get(u.next.key) || chooseNext(u, l);
+  // inbound reservations onto this junction's exits also come from vehicles spawning; those are counted on arrival, so nothing else to fix
+}
+
+function exitOK(m, v) {
+  const o = m.out, t = tailOf(o), f = freeAt(o), need = v.len + 2.5;
+  if (f >= need) return true;
+  // the queue ahead is moving off: it will have made room by the time we get there
+  return !!t && t.v > 4 && f + t.v * 1.4 >= need && f > 0;
+}
+function confFree(m) { for (const c of m.conf) if (c.res > 0) return false; return true; }
+function firstFree(l) { for (const u of l.v) if (!u.granted) return u; return null; }
+// a vehicle on another road that would hit this movement soon, and has the right of way
+function approaching(n, m, arms, yieldOnly, win) {
+  for (const a of n.arms) {
+    if (a.i === m.ai || (arms && !arms(a.i))) continue;
+    const l = a.lin, u = firstFree(l);
+    if (!u || u.dest === n.id) continue;
+    const d = l.len - u.s, ta = d / Math.max(u.v, 1.5);
+    if (ta > (win || 3.4) || d > 70) continue;
+    const mu = u.next; if (!mu || !m.confSet.has(mu)) continue;
+    if (yieldOnly && !(m.tr === 'R' && mu.tr !== 'R')) continue;
+    return true;
+  }
+  return false;
+}
+function ringAngle(u, m, d) {
+  const r = m.ring, rR = SIM.M.nodes[m.node].ringR;
+  if (d != null) return r.tin - (r.sIn + d) / rR;
+  const s = u.s;
+  if (s < r.sIn) return r.tin - (r.sIn - s) / rR;
+  if (s <= r.sOut) return r.tin + (s - r.sIn) / rR;
+  return r.tout + (s - r.sOut) / rR;
+}
+function ringClear(n, m, v) {
+  const tin = m.ring.tin;
+  const chk = (u, mu, d) => {
+    const th = ringAngle(u, mu, d);
+    const del = wrapA(tin - th), rem = mu.ring.tout - th;
+    if (del < 1.0 && del < rem + 0.05) return false;
+    const ahead = wrapA(th - tin);
+    if (ahead < 0.36 && th < mu.ring.tout + 0.2) return false;
+    return true;
+  };
+  for (const u of n.box) if (!chk(u, u.move)) return false;
+  for (const u of n.resv) if (u !== v && !chk(u, u.next, u.link.len - u.s)) return false;
+  return true;
+}
+
+function decide(n, v, l, d, failed) {
+  if (!v.next) v.next = chooseNext(v, l);
+  const m = v.next; if (!m) return false;
+  if (!exitOK(m, v)) {
+    v.blk = 'exit';
+    if (v.waitT > 4 && !v.tried) { v.tried = true; const alt = chooseNext(v, l, m); if (alt && exitOK(alt, v)) { v.next = alt; } }
+    return false;
+  }
+  const c = n.ctrl;
+  let ok = false;
+  switch (c.type) {
+    case 'bend': ok = true; break;
+    case 'none':
+      if (d > 3.2 || v.v > 2.2) return false;
+      ok = confFree(m) && !failed.some(f => m.confSet.has(f)) && !approaching(n, m, null, false, 1.6);
+      break;
+    case 'give': {
+      const major = c.major.has(m.ai);
+      if (!major) {
+        if (d > 5 || v.v > 5.2) return false;
+        ok = confFree(m) && !failed.some(f => m.confSet.has(f)) && !approaching(n, m, i => c.major.has(i), false);
+      } else ok = confFree(m) && !approaching(n, m, i => c.major.has(i), true);
+      break;
+    }
+    case 'lights': {
+      const p = c.armPh[m.ai];
+      const green = p === c.ph && c.st === 'g';
+      const amberGo = p === c.ph && c.st === 'a' && c.t < 1.2 && d < v.v * 1.1 && v.v > 4;
+      if (!green && !amberGo) return false;
+      ok = confFree(m) && (m.tr !== 'R' || !approaching(n, m, i => c.armPh[i] === c.ph, true));
+      break;
+    }
+    case 'round':
+      if (d > 7 || v.v > 8) return false;
+      ok = ringClear(n, m, v);
+      break;
+  }
+  if (!ok) { v.blk = 'conf'; failed.push(m); }
+  return ok;
+}
+
+function stepLights(n, dt) {
+  const c = n.ctrl, P = c.phases.length;
+  c.t += dt;
+  const demand = (ph, dist) => c.phases[ph].some(ai => { const l = n.arms[ai].lin; const u = firstFree(l); return u && u.dest !== n.id && l.len - u.s < dist; });
+  if (c.st === 'g') {
+    if (c.smart) {
+      if (c.t >= 5) {
+        let nx = -1; for (let k = 1; k < P; k++) { const p = (c.ph + k) % P; if (demand(p, 80)) { nx = p; break; } }
+        if (nx >= 0 && (!demand(c.ph, 42) || c.t >= c.g[c.ph] * 1.6)) { c.st = 'a'; c.t = 0; c.nx = nx; }
+      }
+    } else if (c.t >= c.g[c.ph]) { c.st = 'a'; c.t = 0; c.nx = (c.ph + 1) % P; }
+  } else if (c.st === 'a') { if (c.t >= 2.6) { c.st = 'r'; c.t = 0; } }
+  else if (c.t >= 1.3) { c.ph = c.nx; c.st = 'g'; c.t = 0; }
+}
+
+function nodeDecide(n) {
+  const T = SIM.T, heads = [];
+  let waitNow = 0;
+  for (const l of n.inL) {
+    const v = firstFree(l);
+    if (!v || v.dest === n.id) continue;
+    const d = l.len - v.s;
+    const dd = Math.max(8, v.v * v.v / 5 + 2);
+    if (d > dd) continue;
+    if (v.atT < 0) v.atT = T;
+    if (v.v < 0.5) waitNow = Math.max(waitNow, T - v.atT);
+    heads.push([v, l, d]);
+  }
+  n.waitNow = waitNow;
+  if (!heads.length) return;
+  heads.sort((a, b) => a[0].atT - b[0].atT);
+  const failed = [];
+  for (const [v, l, d] of heads) {
+    if (decide(n, v, l, d, failed)) {
+      v.granted = true; v.blk = null; v.tried = false;
+      const m = v.next; m.res++; m.out.inb += v.len + 2; n.resv.push(v);
+      if (n.ctrl.type !== 'bend') { const w = T - v.atT; n.wait = n.wait * 0.9 + w * 0.1; n.cnt = (n.cnt || 0) + 1; n.lastG = T; }
+    }
+  }
+}
+
+// ---- car following (IDM) ----
+function idm(v, v0, gap, dv) {
+  const s0 = 1.8, Th = 1.0, a = v.acc, b = 2.6;
+  const vv = v.v;
+  let free = 1 - Math.pow(vv / Math.max(v0, 0.1), 4);
+  if (vv > v0) free = Math.max(-3, 1 - vv / Math.max(v0, 0.1) * 1.5 + 0.5);
+  if (gap >= 1e8) return a * free;
+  const ss = s0 + Math.max(0, vv * Th + vv * dv / (2 * Math.sqrt(a * b)));
+  const g = Math.max(gap, 0.05);
+  return a * (free - (ss / g) * (ss / g));
+}
+function ringLeader(n, v, th, thEnd) {
+  let best = null, bd = Infinity;
+  for (const u of n.box) {
+    if (u === v) continue;
+    const d = wrapA(ringAngle(u, u.move) - th);
+    if (d > 0.005 && d < bd && d < thEnd - th + 0.5) { bd = d; best = u; }
+  }
+  return best ? [bd * n.ringR - best.len, best] : null;
+}
+function accelAll() {
+  const M = SIM.M;
+  for (const l of M.links) {
+    const n = M.nodes[l.to];
+    for (let i = 0; i < l.v.length; i++) {
+      const v = l.v[i];
+      let v0 = l.vmax * v.vf, gap = 1e9, dv = 0;
+      const d = l.len - v.s;
+      if (i > 0) { const u = l.v[i - 1]; gap = u.s - u.len - v.s; dv = v.v - u.v; }
+      if (v.dest === n.id) v0 = Math.min(v0, Math.sqrt(30 + 4 * d));
+      else if (v.granted && v.next) {
+        const m = v.next;
+        v0 = Math.min(v0, Math.sqrt(m.vmax * m.vmax + 4.4 * d));
+        if (i === 0) {
+          if (m.ring) {
+            const th = ringAngle(v, m, d), rl = ringLeader(n, v, th, m.ring.tout);
+            if (rl && rl[0] + 0 < gap) { gap = rl[0]; dv = v.v - rl[1].v; }
+          } else if (m.vs.length) { const u = m.vs[m.vs.length - 1]; const g = d + u.s - u.len; if (g < gap) { gap = g; dv = v.v - u.v; } }
+          else { const t = tailOf(m.out); if (t) { const g = d + m.len + t.s - t.len; if (g < gap) { gap = g; dv = v.v - t.v; } } }
+        }
+      } else {
+        // not allowed through yet: be ready to stop at the line
+        const ct = n.ctrl.type;
+        const crawl = ct === 'none' ? 1.8 : ct === 'round' ? 6.5 : ct === 'give' && v.next && !n.ctrl.major.has(v.next.ai) ? 4.2 : 0;
+        if (crawl) v0 = Math.min(v0, Math.sqrt(crawl * crawl + 3.2 * Math.max(0, d - 1)));
+        const ds = d - 0.6;
+        if (ds < gap) {
+          const need = v.v * v.v / (2 * Math.max(ds, 0.05));
+          if (ds < 0.3) { v.a = -6; v.br = 1; continue; }
+          if (need > 1.6 || ds < 4) { gap = ds; dv = v.v; }
+        }
+      }
+      v.a = idm(v, v0, gap, dv);
+      v.br = v.a < -1.2 ? 1 : 0;
+    }
+  }
+  for (const n of M.nodes) {
+    if (!n.box.length) continue;
+    for (const v of n.box) {
+      const m = v.move;
+      let gap = 1e9, dv = 0;
+      if (m.ring) {
+        const th = ringAngle(v, m), rl = ringLeader(n, v, th, m.ring.tout);
+        if (rl) { gap = rl[0]; dv = v.v - rl[1].v; }
+      } else {
+        const i = m.vs.indexOf(v);
+        if (i > 0) { const u = m.vs[i - 1]; gap = u.s - u.len - v.s; dv = v.v - u.v; }
+      }
+      const t = tailOf(m.out);
+      if (t) { const g = m.len - v.s + t.s - t.len; if (g < gap) { gap = g; dv = v.v - t.v; } }
+      v.a = idm(v, m.vmax * Math.min(1, v.vf + 0.05), gap, dv);
+      v.br = v.a < -1.2 ? 1 : 0;
+    }
+  }
+}
+
+function moveAll(dt) {
+  const M = SIM.M, T = SIM.T;
+  for (const v of SIM.V) {
+    const a = Math.max(-7, v.a);
+    v.v = Math.max(0, v.v + a * dt);
+    v.s += v.v * dt;
+  }
+  // keep order on each road (no overtaking) and handle the end of each road
+  for (const l of M.links) {
+    for (let i = 1; i < l.v.length; i++) { const u = l.v[i - 1], v = l.v[i]; const lim = u.s - u.len - 0.3; if (v.s > lim) { v.s = Math.max(lim, 0); if (v.v > u.v) v.v = u.v; } }
+    while (l.v.length) {
+      const v = l.v[0];
+      if (v.s < l.len) break;
+      const n = M.nodes[l.to];
+      if (v.dest === n.id) { l.v.shift(); finishLink(v, l); v.ff += 0; removeVehicle(v, 'arrive'); continue; }
+      if (!v.granted || !v.next) { v.s = l.len; v.v = 0; break; }
+      const m = v.next;
+      l.v.shift(); finishLink(v, l);
+      const r = n.resv.indexOf(v); if (r >= 0) n.resv.splice(r, 1);
+      v.s -= l.len; v.move = m; v.pi = 0; m.vs.push(v); n.box.push(v);
+    }
+  }
+  for (const n of M.nodes) {
+    if (!n.box.length) continue;
+    for (let k = n.box.length - 1; k >= 0; k--) {
+      const v = n.box[k], m = v.move;
+      if (v.s < m.len) continue;
+      const o = m.out, t = tailOf(o);
+      const room = t ? t.s - t.len - 0.3 : o.len;
+      if (room < 0.05) { v.s = m.len - 0.01; v.v = Math.min(v.v, t ? t.v : 0); continue; }
+      n.box.splice(k, 1);
+      const i = m.vs.indexOf(v); if (i >= 0) m.vs.splice(i, 1);
+      m.res--; o.inb -= v.len + 2;
+      v.ff += m.len / m.vmax;
+      v.s = Math.min(v.s - m.len, room); v.move = null; v.link = o; v.granted = false; v.atT = -1; v.lt = T; v.blk = null;
+      o.v.push(v);
+      v.next = o.to === v.dest ? null : chooseNext(v, o);
+    }
+  }
+}
+function finishLink(v, l) {
+  const tm = SIM.T - v.lt;
+  l.ttm = l.ttm ? l.ttm * 0.8 + tm * 0.2 : tm;
+  v.ff += l.len / (l.vmax * Math.min(1, v.vf)) + 1.2;
+}
+
+function simStep(dt) {
+  const M = SIM.M;
+  SIM.T += dt;
+  for (const n of M.nodes) if (n.ctrl.type === 'lights') stepLights(n, dt);
+  for (const n of M.nodes) if (n.arms.length >= 2) nodeDecide(n);
+  accelAll();
+  moveAll(dt);
+  // waiting, and giving up when stuck far too long
+  for (let i = SIM.V.length - 1; i >= 0; i--) {
+    const v = SIM.V[i];
+    if (v.v < 0.4) v.waitT += dt; else v.waitT = Math.max(0, v.waitT - dt * 3);
+    const lim = v.kind === 'truck' ? TMAX_WAIT_TRUCK : TMAX_WAIT_CAR;
+    if (v.waitT > lim) { SIM.gave++; flowSample(0.15); removeVehicle(v, 'stuck'); FX.gaveUp(v); }
+  }
+  SIM.tabT += dt;
+  if (SIM.tabT >= 2.5) { SIM.tabT = 0; computeTables(); }
+  SIM.statT += dt;
+  if (SIM.statT >= 10) {
+    SIM.statT = 0;
+    for (const n of M.nodes) { n.flow = (n.flow || 0) * 0.5 + (n.cnt || 0) * 6 * 0.5; n.cnt = 0; if (SIM.T - n.lastG > 20 && !n.waitNow) n.wait *= 0.6; }
+  }
+}
+function nodeSeverity(n) { return Math.max(n.wait, n.waitNow * 0.85); }
+function flowSample(x) {
+  SIM.flowN++;
+  const a = SIM.flowN < 30 ? 1 / SIM.flowN : 0.025;
+  SIM.flow = SIM.flow * (1 - a) + clamp(x, 0, 1) * a;
+}
+function tripDone(v) {
+  const t = SIM.T - v.born;
+  if (t > 3) flowSample(Math.min(1, (v.ff + 1) / t));
+  SIM.arrived++;
+}
+
+// where a vehicle is, and which way it faces
+function vehPos(v) {
+  if (!v.move) {
+    const l = v.link, f = v.s;
+    return [l.x0 + l.ux * f, l.y0 + l.uy * f, Math.atan2(l.uy, l.ux)];
+  }
+  const m = v.move, P = m.pts, C = m.cum;
+  let i = Math.min(v.pi, P.length - 2);
+  while (i > 0 && C[i] > v.s) i--;
+  while (i < P.length - 2 && C[i + 1] < v.s) i++;
+  v.pi = i;
+  const seg = C[i + 1] - C[i] || 1, f = clamp((v.s - C[i]) / seg, 0, 1);
+  const x = P[i][0] + (P[i + 1][0] - P[i][0]) * f, y = P[i][1] + (P[i + 1][1] - P[i][1]) * f;
+  return [x, y, Math.atan2(P[i + 1][1] - P[i][1], P[i + 1][0] - P[i][0])];
+}
+
+// ==== ECONOMY: places, lorries, jobs, money, town growth, saves (no DOM) ====
+let S = null;          // the save
+let MAP = null;        // the valley
+const RT = { trucks: [], commAcc: 0, inc: [], dispT: 0, saveT: 0, tid: 1, growT: 0, cars: 0, sentPop: 0, lastBuild: -1 };
+const ST = () => MAP.sites.map(s => S.sites[s.id]);
+
+function newSave(seed, carry) {
+  seed = seed || (Math.floor(Math.random() * 1e9) + 1);
+  const R = mulb(seed);
+  const s = {
+    v: 1, seed, valley: carry ? carry.valley + 1 : 1, vname: VALLEY_NAMES[Math.floor(R() * VALLEY_NAMES.length)],
+    money: 150, earned: 0, life: carry ? carry.life : 0, stars: carry ? carry.stars : 0, best: carry ? carry.best : 0,
+    pop: 20, growth: 0, nTrucks: 1, upg: { cap: 0, eng: 0, load: 0, plan: 0 }, trades: { grain: true }, sites: {}, ctrl: {}, roads: {}, plots: '',
+    t: 0, stats: { loads: 0, deliv: 0, gave: 0, trips: 0 }, seen: {}, lastT: Date.now(), rate: 0, sound: carry ? carry.sound : true, overlay: carry ? carry.overlay : false,
+    sentPop: carry ? carry.sentPop : 0,
+  };
+  return s;
+}
+
+// ---- places ----
+function siteState(id) { return S.sites[id] || (S.sites[id] = { on: false, lvl: 0, stock: 0, inS: 0, outS: 0 }); }
+function siteOn(s) { return siteState(s.id).on; }
+function sitesOf(type) { return MAP.sites.filter(s => s.type === type); }
+function siteByType(type) { return MAP.sites.find(s => s.type === type); }
+function openTrade(key, free) {
+  const tr = TRADES.find(t => t.key === key);
+  if (!free) { if (S.money < tr.cost || S.pop < tr.pop) return false; S.money -= tr.cost; }
+  S.trades[key] = true;
+  for (const t of tr.sites) siteState(siteByType(t).id).on = true;
+  siteState(sitesOf(tr.prod)[0].id).on = true;
+  return true;
+}
+function prodIndex(s) { return sitesOf(s.type).indexOf(s); }
+function siteOpenCost(s) { return (SITE_OPEN_COST[s.type] || [])[prodIndex(s)] ?? Infinity; }
+function canOpenSite(s) {
+  const st = siteState(s.id);
+  if (st.on || SITE_T[s.type].kind !== 'prod' || !S.trades[PROD_TRADE[s.type]]) return false;
+  const i = prodIndex(s); return i === 0 || siteState(sitesOf(s.type)[i - 1].id).on;
+}
+function openSite(s) {
+  const c = siteOpenCost(s);
+  if (!canOpenSite(s) || S.money < c) return false;
+  S.money -= c; siteState(s.id).on = true; return true;
+}
+function upgradeSite(s) {
+  const st = siteState(s.id), c = siteUpCost(s.type, st.lvl);
+  if (!st.on || S.money < c || st.lvl >= 15) return false;
+  S.money -= c; st.lvl++; return true;
+}
+
+// ---- money ----
+function incomeMul() { return (0.45 + 0.55 * SIM.flow) * starMul(S.stars); }
+function earn(x, where) {
+  x *= incomeMul();
+  S.money += x; S.earned += x; S.life += x;
+  RT.inc.push([SIM.T, x]);
+  FX.cash(x, where);
+  return x;
+}
+function incomeRate() { // £ per minute over the last 90 s
+  const T = SIM.T; while (RT.inc.length && RT.inc[0][0] < T - 90) RT.inc.shift();
+  const span = Math.min(90, Math.max(20, T));
+  return RT.inc.reduce((a, b) => a + b[1], 0) / span * 60;
+}
+
+// ---- lorries ----
+function truckSpec() { return { kind: 'truck', len: 7.5 + Math.min(4, S.upg.cap * 0.5), acc: 1.25 + S.upg.eng * 0.08, vf: truckSpd(S.upg.eng) }; }
+function addTruck(at) {
+  const tr = { id: RT.tid++, st: 'idle', at: at ?? siteByType('depot').node, job: null, cargo: null, amt: 0, t: 0, veh: null, idleT: 0, gT: 0 };
+  RT.trucks.push(tr); return tr;
+}
+function buyTruck() {
+  const c = truckCost(S.nTrucks + 1);
+  if (S.money < c || S.nTrucks >= MAX_TRUCKS) return false;
+  S.money -= c; S.nTrucks++; addTruck(); return true;
+}
+const loadTime = amt => (2 + 0.5 * amt) * loadMul(S.upg.load);
+function cargoVal(c) { return CARGO[c].val * (CARGO[c].val >= 20 ? priceMul(S.pop) : 1); }
+
+function findJob(tr) {
+  const cap = truckCap(S.upg.cap);
+  let best = null, bs = 0;
+  for (const s of MAP.sites) {
+    const st = S.sites[s.id]; if (!st || !st.on) continue;
+    const T = SITE_T[s.type];
+    let cargo, avail, dest, room = Infinity;
+    if (T.kind === 'prod') {
+      cargo = T.out; dest = siteByType(FACTORY_FOR[cargo]);
+      const ds = S.sites[dest.id]; if (!ds || !ds.on) continue;
+      avail = st.stock - (st.claim || 0);
+      room = siteCap(dest.type, ds.lvl) - ds.inS - (ds.claimIn || 0);
+    } else if (T.kind === 'fact') {
+      cargo = T.out; dest = siteByType(SINK_FOR[cargo]);
+      const ds = S.sites[dest.id]; if (!ds || !ds.on) continue;
+      avail = st.outS - (st.claim || 0);
+    } else continue;
+    const amt = Math.floor(Math.min(cap, avail, room));
+    if (amt < 1) continue;
+    const t1 = nodeTime(tr.at, s.node), t2 = nodeTime(s.node, dest.node);
+    if (t1 === Infinity || t2 === Infinity) continue;
+    const full = amt >= cap || avail >= (T.kind === 'prod' ? siteCap(s.type, st.lvl) : siteCap(s.type, st.lvl)) * 0.9;
+    const score = amt * cargoVal(cargo) / (t1 + t2 + loadTime(amt) * 2 + 6) * (full ? 1 : 0.55 + 0.45 * amt / cap);
+    if (score > bs) { bs = score; best = { from: s.id, to: dest.id, cargo, amt }; }
+  }
+  return best;
+}
+function startJob(tr, job) {
+  tr.job = job; tr.cargo = null; tr.amt = 0;
+  const a = S.sites[job.from], b = S.sites[job.to];
+  a.claim = (a.claim || 0) + job.amt;
+  if (SITE_T[MAP.sites[job.to].type].kind === 'fact') b.claimIn = (b.claimIn || 0) + job.amt;
+  driveTo(tr, MAP.sites[job.from].node, 'go');
+}
+function dropJob(tr) {
+  const job = tr.job; if (!job) return;
+  const a = S.sites[job.from], b = S.sites[job.to];
+  if (!tr.cargo) a.claim = Math.max(0, (a.claim || 0) - job.amt);
+  if (SITE_T[MAP.sites[job.to].type].kind === 'fact') b.claimIn = Math.max(0, (b.claimIn || 0) - (tr.cargo ? tr.amt : job.amt));
+  tr.job = null; tr.cargo = null; tr.amt = 0;
+}
+function driveTo(tr, node, st) {
+  tr.st = st; tr.dest = node;
+  if (tr.at === node) { arriveTruck(tr); return; }
+  tr.wantSpawn = true; trySpawnTruck(tr);
+}
+function trySpawnTruck(tr) {
+  const sp = truckSpec();
+  const v = spawnVehicle(tr.at, tr.dest, Object.assign(sp, {
+    col: '#2d5f9a', data: tr,
+    onArrive: () => { tr.veh = null; tr.at = tr.dest; arriveTruck(tr); },
+    onGone: () => { tr.veh = null; tr.ghost = 18; S.stats.gave++; },
+  }));
+  if (v) { tr.veh = v; tr.wantSpawn = false; tr.gT = 0; }
+}
+function arriveTruck(tr) {
+  const job = tr.job;
+  if (!job) { tr.st = 'idle'; tr.home = false; tr.idleT = 0; return; }
+  if (tr.st === 'go') { tr.st = 'load'; tr.t = loadTime(job.amt); }
+  else if (tr.st === 'haul') { tr.st = 'unload'; tr.t = loadTime(tr.amt); }
+}
+function truckTick(tr, dt) {
+  if (tr.ghost > 0) { // stuck lorry found a farm track: turns up a little later
+    tr.ghost -= dt;
+    if (tr.ghost <= 0) { tr.ghost = 0; tr.at = tr.dest; arriveTruck(tr); }
+    return;
+  }
+  if (tr.wantSpawn) { tr.gT += dt; trySpawnTruck(tr); return; }
+  if (tr.st === 'load') {
+    tr.t -= dt;
+    if (tr.t <= 0) {
+      const job = tr.job, a = S.sites[job.from], T = SITE_T[MAP.sites[job.from].type];
+      a.claim = Math.max(0, (a.claim || 0) - job.amt);
+      const have = T.kind === 'prod' ? a.stock : a.outS;
+      const got = Math.min(job.amt, Math.floor(have));
+      if (T.kind === 'prod') a.stock -= got; else a.outS -= got;
+      if (got < job.amt && SITE_T[MAP.sites[job.to].type].kind === 'fact') { const b = S.sites[job.to]; b.claimIn = Math.max(0, (b.claimIn || 0) - (job.amt - got)); }
+      if (got < 1) { tr.job = null; tr.st = 'idle'; return; }
+      tr.cargo = job.cargo; tr.amt = got; S.stats.loads++;
+      driveTo(tr, MAP.sites[job.to].node, 'haul');
+    }
+  } else if (tr.st === 'unload') {
+    tr.t -= dt;
+    if (tr.t <= 0) deliver(tr);
+  } else if (tr.st === 'idle') {
+    tr.idleT += dt;
+  }
+}
+function deliver(tr) {
+  const job = tr.job, site = MAP.sites[job.to], st = S.sites[job.to], T = SITE_T[site.type];
+  const amt = tr.amt, cargo = tr.cargo;
+  let got;
+  if (T.kind === 'fact') {
+    st.claimIn = Math.max(0, (st.claimIn || 0) - amt);
+    st.inS += amt;
+    got = earn(amt * cargoVal(cargo), site);
+  } else {
+    got = earn(amt * cargoVal(cargo), site);
+    S.growth += amt * (1 + 0.12 * S.upg.plan);
+    S.stats.deliv += amt;
+  }
+  S.stats.trips++;
+  FX.popUp(site, '+' + fmtM(got), CARGO[cargo].icon);
+  tr.job = null; tr.cargo = null; tr.amt = 0; tr.st = 'idle'; tr.idleT = 0;
+}
+function dispatch() {
+  for (const tr of RT.trucks) {
+    if (tr.st !== 'idle' || tr.ghost > 0 || tr.wantSpawn) continue;
+    const job = findJob(tr);
+    if (job) startJob(tr, job);
+    else if (tr.idleT > 25 && tr.at !== siteByType('depot').node && !tr.home) { tr.home = true; tr.job = null; driveTo(tr, siteByType('depot').node, 'home'); }
+  }
+  for (const tr of RT.trucks) if (tr.st === 'home' && !tr.veh && !tr.wantSpawn && !tr.ghost) { tr.st = 'idle'; tr.home = false; tr.idleT = 0; }
+}
+
+// ---- production ----
+function produce(dt) {
+  for (const s of MAP.sites) {
+    const st = S.sites[s.id]; if (!st || !st.on) continue;
+    const T = SITE_T[s.type];
+    if (T.kind === 'prod') st.stock = Math.min(siteCap(s.type, st.lvl), st.stock + siteRate(s.type, st.lvl) * dt / 60);
+    else if (T.kind === 'fact') {
+      const cap = siteCap(s.type, st.lvl);
+      const n = Math.min(st.inS, siteRate(s.type, st.lvl) * dt / 60, cap - st.outS);
+      if (n > 0) { st.inS -= n; st.outS += n; }
+    }
+  }
+}
+
+// ---- townsfolk driving about ----
+const CAR_COLS = ['#d8443a', '#e88b2c', '#f2c94c', '#5fae4e', '#3a8fd1', '#7a5bc4', '#e0e4e8', '#2c3138', '#c2477f', '#2aa39a', '#8a8f96', '#b5623a'];
+function maxCars() { return Math.round(Math.min(210, 10 + Math.pow(S.pop, 0.8) * 0.5)); }
+function commuters(dt) {
+  const built = RT.built;
+  if (!built || !built.length) return;
+  RT.commAcc += dt * 0.0085 * Math.pow(S.pop, 0.78);
+  let tries = 0;
+  while (RT.commAcc >= 1 && tries++ < 4) {
+    RT.commAcc -= 1;
+    if (RT.cars >= maxCars()) { RT.commAcc = 0; break; }
+    const R = Math.random;
+    const a = MAP.plots[built[Math.floor(R() * built.length)]];
+    let dest;
+    const r = R();
+    if (r < 0.35) dest = MAP.sites.filter(s => SITE_T[s.type].kind !== 'prod')[Math.floor(R() * 6) % 6].node;
+    else if (r < 0.55) { const ts = MAP.nodes.filter(n => n.kind === 'town'); dest = ts[Math.floor(R() * ts.length)].id; }
+    else dest = MAP.plots[built[Math.floor(R() * built.length)]].node;
+    if (dest === a.node) continue;
+    const v = spawnVehicle(a.node, dest, { kind: 'car', len: 4.3, col: CAR_COLS[Math.floor(R() * CAR_COLS.length)], acc: 1.8 + R() * 0.8, vf: 0.9 + R() * 0.14,
+      onArrive: () => { RT.cars--; }, onGone: () => { RT.cars--; S.stats.gave++; } });
+    if (v) RT.cars++;
+  }
+}
+
+// ---- town growth: cottages first, then terraces, flats and towers in the middle ----
+function plotTiers() { return MAP.plots.map((p, i) => +(S.plots[i] || 0)); }
+function allowedTier(p, pop) {
+  if (pop >= 5000 && p.rank < 0.08) return 5;
+  if (pop >= 1700 && p.rank < 0.2) return 4;
+  if (pop >= 550 && p.rank < 0.4) return 3;
+  if (pop >= 140 && p.rank < 0.7) return 2;
+  return 1;
+}
+function townCap(t) { let c = 0; for (const x of t) if (x) c += BLD[x].cap; return c; }
+function growTown(maxSteps) {
+  const t = plotTiers();
+  let cap = townCap(t), steps = 0, changed = -1;
+  const pop = S.pop;
+  while (cap < pop && steps++ < maxSteps) {
+    let up = -1;
+    for (let i = 0; i < t.length; i++) if (t[i] && t[i] < allowedTier(MAP.plots[i], pop)) { up = i; break; }
+    let fresh = -1;
+    for (let i = 0, seen = 0; i < t.length; i++) if (!t[i]) { if (fresh < 0 || Math.random() < 0.3) fresh = i; if (++seen >= 4) break; }
+    let i = -1;
+    if (up >= 0 && (fresh < 0 || Math.random() < 0.3)) i = up; else if (fresh >= 0) i = fresh; else if (up >= 0) i = up;
+    if (i < 0) break;
+    cap -= t[i] ? BLD[t[i]].cap : 0; t[i]++; cap += BLD[t[i]].cap; changed = i;
+    FX.built(MAP.plots[i], t[i]);
+  }
+  S.plots = t.join('');
+  RT.built = []; t.forEach((x, i) => { if (x) RT.built.push(i); });
+  return changed;
+}
+
+// ---- controls and roads (cost and refunds) ----
+function ctrlCost(n, type) { return CTRL[type].cost; }
+function canCtrl(n, type) {
+  if (n.arms.length < 3) return 'Only junctions of three or more roads.';
+  if (S.pop < CTRL[type].pop) return 'Opens when the town reaches ' + CTRL[type].pop + ' people.';
+  if (type === 'round' && n.ctrl.type !== 'round' && !canRoundabout(MAP, n)) return 'Not enough room here for a roundabout.';
+  if (type === 'round' && n.site != null) return 'There\'s a ' + SITE_T[MAP.sites[n.site].type].word.toLowerCase() + ' in the way.';
+  return null;
+}
+function buyCtrl(n, type, opt) {
+  if (n.ctrl.type === type && type !== 'give' && type !== 'lights') return false;
+  const why = canCtrl(n, type); if (why) return false;
+  const cost = n.ctrl.type === type ? 0 : ctrlCost(n, type);
+  if (S.money < cost) return false;
+  S.money -= cost;
+  if (n.ctrl.type !== type) S.money += Math.round(ctrlCost(n, n.ctrl.type) * 0.5);
+  setControl(n, type, opt);
+  saveCtrl(n);
+  return true;
+}
+function saveCtrl(n) {
+  const c = n.ctrl;
+  if (c.type === 'none') delete S.ctrl[n.id];
+  else S.ctrl[n.id] = { type: c.type, major: c.major ? [...c.major] : undefined, g: c.g ? c.g.slice() : undefined, smart: c.smart || undefined };
+}
+function roadCost(e) { return ROAD_COST[e.kind]; }
+function upgradeRoad(e) {
+  if (e.lvl >= SPEEDS[e.kind].length - 1 || S.money < roadCost(e)) return false;
+  S.money -= roadCost(e); e.lvl++; S.roads[e.id] = e.lvl;
+  linkGeom(MAP, e.ab); linkGeom(MAP, e.ba);
+  for (const nid of [e.a, e.b]) { const n = MAP.nodes[nid]; buildMoves(MAP, n); }
+  MAP.rev = MAP.links.map(() => []); for (const x of MAP.nodes) for (const m of x.mlist) MAP.rev[m.out.id].push(m);
+  linkMoves(MAP); for (const nid of [e.a, e.b]) rebind(MAP.nodes[nid]);
+  return true;
+}
+function buyUpg(k) {
+  const l = S.upg[k]; if (l >= UPG[k].max) return false;
+  const c = upgCost(k, l); if (S.money < c) return false;
+  S.money -= c; S.upg[k]++;
+  if (k === 'eng') for (const tr of RT.trucks) if (tr.veh) { tr.veh.vf = truckSpd(S.upg.eng); tr.veh.acc = truckSpec().acc; }
+  return true;
+}
+
+// ---- start, load and the main tick ----
+function startValley(save) {
+  S = save;
+  MAP = genMap(S.seed);
+  for (const [id, l] of Object.entries(S.roads)) { const e = MAP.edges[+id]; if (e) { e.lvl = l; linkGeom(MAP, e.ab); linkGeom(MAP, e.ba); } }
+  for (const n of MAP.nodes) buildMoves(MAP, n);
+  MAP.rev = MAP.links.map(() => []); for (const x of MAP.nodes) for (const m of x.mlist) MAP.rev[m.out.id].push(m);
+  simInit(MAP);
+  for (const [id, c] of Object.entries(S.ctrl)) { const n = MAP.nodes[+id]; if (n && n.arms.length >= 3) setControl(n, c.type, c); }
+  computeTables();
+  if (!Object.keys(S.sites).length) openTrade('grain', true);
+  for (const k of Object.keys(S.trades)) if (S.trades[k]) for (const t of TRADES.find(x => x.key === k).sites) siteState(siteByType(t).id).on = true;
+  siteState(siteByType('depot').id).on = true;
+  for (const st of Object.values(S.sites)) { st.claim = 0; st.claimIn = 0; }
+  RT.trucks = []; RT.inc = []; RT.cars = 0; RT.commAcc = 0; RT.built = [];
+  const fresh = S.t < 1;
+  for (let i = 0; i < S.nTrucks; i++) addTruck(fresh && i === 0 ? sitesOf('farm')[0].node : undefined);
+  if (fresh) siteState(sitesOf('farm')[0].id).stock = 24;
+  RT.trucks.forEach((tr, i) => { tr.idleT = 0; tr.delay = i * 0.7; });
+  growTown(5000);
+}
+function offlineCatchUp(sec) {
+  sec = Math.min(sec, 4 * 3600);
+  if (sec < 60) return null;
+  const gain = Math.max(0, S.rate) * sec * 0.35;
+  S.money += gain; S.earned += gain; S.life += gain;
+  for (const s of MAP.sites) { const st = S.sites[s.id]; if (st && st.on && SITE_T[s.type].kind === 'prod') st.stock = siteCap(s.type, st.lvl); }
+  return { sec, gain };
+}
+function econTick(dt) {
+  S.t += dt;
+  produce(dt);
+  for (const tr of RT.trucks) {
+    if (tr.delay > 0) { tr.delay -= dt; continue; }
+    truckTick(tr, dt);
+  }
+  RT.dispT += dt;
+  if (RT.dispT >= 0.5) { RT.dispT = 0; dispatch(); }
+  commuters(dt);
+  const target = 20 + S.growth;
+  if (target > S.pop) S.pop = Math.min(target, S.pop + Math.max(0.5, (target - S.pop) * 0.5) * dt);
+  RT.growT += dt;
+  if (RT.growT > 0.7) { RT.growT = 0; growTown(3); }
+  S.rate = S.rate * 0.995 + incomeRate() / 60 * 0.005;
+  if (S.pop > S.best) S.best = S.pop;
+}
+function newValley() {
+  const got = starsFor(S.pop);
+  if (!got) return 0;
+  const carry = Object.assign({}, S, { stars: S.stars + got, best: Math.max(S.best, S.pop) });
+  const ns = newSave(0, carry);
+  startValley(ns);
+  return got;
+}
+function serialise() {
+  S.lastT = Date.now();
+  const sites = {};
+  for (const [k, v] of Object.entries(S.sites)) sites[k] = { on: v.on, lvl: v.lvl, stock: +v.stock.toFixed(2), inS: +v.inS.toFixed(2), outS: +v.outS.toFixed(2) };
+  return JSON.stringify(Object.assign({}, S, { sites }));
+}
+
+// ==== RENDER: the map, roads, buildings and traffic on one canvas ====
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const CAM = { x: 750, y: 480, z: 1.5, tx: null, ty: null, tz: null };
+let DPR = 1, VW = 0, VH = 0;
+let BG = null, BGS = 2;
+const POPS = [];       // floating money text
+const BUILT_AT = {};   // plot id -> time it was built (for the pop-in)
+let SEL = null;        // { kind: 'node'|'edge'|'site', id }
+let FOLLOW = null;
+const COL = {
+  land: '#cbd79c', land2: '#bfcf8d', hill: '#a3b97c', town: '#dcdcc0', casing: '#3a3e45', road: '#62676f', road2: '#6c7178', fast: '#4b4f57',
+  paint: '#f3efe2', river: '#6aa5c6', river2: '#88bdd8', bank: '#9bb877',
+};
+
+function resize() {
+  DPR = Math.min(2, window.devicePixelRatio || 1);
+  VW = window.innerWidth; VH = window.innerHeight;
+  cv.width = Math.round(VW * DPR); cv.height = Math.round(VH * DPR);
+  cv.style.width = VW + 'px'; cv.style.height = VH + 'px';
+}
+const zMin = () => Math.min(VW / MAP.W, VH / MAP.H) * 0.92;
+const zMax = 9;
+function w2s(x, y) { return [(x - CAM.x) * CAM.z + VW / 2, (y - CAM.y) * CAM.z + VH / 2]; }
+function s2w(x, y) { return [(x - VW / 2) / CAM.z + CAM.x, (y - VH / 2) / CAM.z + CAM.y]; }
+function clampCam() {
+  CAM.z = clamp(CAM.z, zMin(), zMax);
+  const hw = VW / 2 / CAM.z, hh = VH / 2 / CAM.z;
+  CAM.x = MAP.W > hw * 2 ? clamp(CAM.x, hw - 10, MAP.W - hw + 10) : MAP.W / 2;
+  CAM.y = MAP.H > hh * 2 - 60 ? clamp(CAM.y, hh - 40, MAP.H - hh + 40) : MAP.H / 2;
+}
+function flyTo(x, y, z) { CAM.tx = x; CAM.ty = y; CAM.tz = z || Math.max(CAM.z, 2.6); }
+
+// ---- the countryside, painted once ----
+function paintBG() {
+  const small = Math.min(VW, VH) < 700;
+  BGS = small ? 1.35 : 2;
+  const c = document.createElement('canvas');
+  c.width = Math.round(MAP.W * BGS); c.height = Math.round(MAP.H * BGS);
+  const g = c.getContext('2d');
+  g.scale(BGS, BGS);
+  const R = mulb(MAP.seed + 99);
+  g.fillStyle = COL.land; g.fillRect(0, 0, MAP.W, MAP.H);
+  // soft patches so the grass isn't flat
+  for (let i = 0; i < 260; i++) {
+    const x = R() * MAP.W, y = R() * MAP.H, r = 30 + R() * 90;
+    g.fillStyle = R() < 0.5 ? 'rgba(160,190,110,.18)' : 'rgba(225,230,170,.16)';
+    g.beginPath(); g.ellipse(x, y, r, r * (0.5 + R() * 0.5), R() * 3, 0, TAU); g.fill();
+  }
+  // valley sides: darker, with contour lines
+  for (const top of [true, false]) {
+    const gr = g.createLinearGradient(0, top ? 0 : MAP.H, 0, top ? 170 : MAP.H - 170);
+    gr.addColorStop(0, 'rgba(120,150,85,.75)'); gr.addColorStop(1, 'rgba(120,150,85,0)');
+    g.fillStyle = gr; g.fillRect(0, top ? 0 : MAP.H - 170, MAP.W, 170);
+    g.strokeStyle = 'rgba(80,100,55,.18)'; g.lineWidth = 1.2;
+    for (let k = 0; k < 5; k++) {
+      g.beginPath();
+      const base = top ? 18 + k * 30 : MAP.H - 18 - k * 30, ph = R() * 9;
+      for (let x = 0; x <= MAP.W; x += 20) { const y = base + Math.sin(x / 90 + ph) * 9 + Math.sin(x / 37 + ph * 2) * 4; x ? g.lineTo(x, y) : g.moveTo(x, y); }
+      g.stroke();
+    }
+  }
+  // the town's built-up ground
+  const tb = MAP.townBox;
+  g.fillStyle = 'rgba(232,228,200,.55)';
+  roundRect(g, tb.x0 + 10, tb.y0 + 10, tb.x1 - tb.x0 - 20, tb.y1 - tb.y0 - 20, 60); g.fill();
+  // fields
+  const FC = [['#e3cf7c', '#d2bb62'], ['#a6c86e', '#93b75c'], ['#b9905f', '#a57d4e'], ['#e7da55', '#d6c744']];
+  for (const f of MAP.fields) {
+    g.save(); g.translate(f.x, f.y); g.rotate(f.a);
+    g.fillStyle = '#6f8f45'; roundRect(g, -f.w / 2 - 1.6, -f.h / 2 - 1.6, f.w + 3.2, f.h + 3.2, 4); g.fill();
+    g.fillStyle = FC[f.c][0]; roundRect(g, -f.w / 2, -f.h / 2, f.w, f.h, 3); g.fill();
+    g.strokeStyle = FC[f.c][1]; g.lineWidth = 1.1;
+    for (let y = -f.h / 2 + 3; y < f.h / 2; y += 4) { g.beginPath(); g.moveTo(-f.w / 2 + 1, y); g.lineTo(f.w / 2 - 1, y); g.stroke(); }
+    g.restore();
+  }
+  for (const [x, y, r] of MAP.ponds) {
+    g.fillStyle = '#8eb070'; g.beginPath(); g.ellipse(x, y, r + 2.5, r * 0.75 + 2.5, 0.3, 0, TAU); g.fill();
+    g.fillStyle = COL.river; g.beginPath(); g.ellipse(x, y, r, r * 0.75, 0.3, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.ellipse(x - r * 0.3, y - r * 0.2, r * 0.35, r * 0.15, 0.3, 0, TAU); g.fill();
+  }
+  // river
+  const rv = MAP.river;
+  const stroke = (w, col) => { g.strokeStyle = col; g.lineWidth = w; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); rv.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+  stroke(22, COL.bank); stroke(15, COL.river); stroke(7, COL.river2);
+  // quarry pits
+  for (const s of MAP.sites) if (s.type === 'quarry') {
+    const n = MAP.nodes[s.node];
+    g.fillStyle = '#b8b2a5'; g.beginPath(); g.ellipse(s.x + 22, s.y + 10, 36, 26, 0.4, 0, TAU); g.fill();
+    g.fillStyle = '#a39d90'; g.beginPath(); g.ellipse(s.x + 22, s.y + 10, 26, 18, 0.4, 0, TAU); g.fill();
+    g.fillStyle = '#8f897d'; g.beginPath(); g.ellipse(s.x + 22, s.y + 10, 14, 9, 0.4, 0, TAU); g.fill();
+  }
+  for (const [x, y, r, q] of MAP.rocks) {
+    g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.ellipse(x + 1, y + 1, r, r * 0.7, q * 3, 0, TAU); g.fill();
+    g.fillStyle = q < 0.5 ? '#9b9a94' : '#b1afa7'; g.beginPath(); g.ellipse(x, y, r, r * 0.7, q * 3, 0, TAU); g.fill();
+  }
+  // trees: shadow, crown, light side
+  const TC = ['#4c8538', '#3f7a33', '#5a9342', '#36702f', '#6a9c45'];
+  for (const [x, y, r] of MAP.trees) { g.fillStyle = 'rgba(30,50,20,.22)'; g.beginPath(); g.arc(x + r * 0.35, y + r * 0.45, r, 0, TAU); g.fill(); }
+  for (const [x, y, r, q] of MAP.trees) {
+    g.fillStyle = TC[Math.floor(q * TC.length)]; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    g.fillStyle = 'rgba(255,255,210,.16)'; g.beginPath(); g.arc(x - r * 0.3, y - r * 0.3, r * 0.55, 0, TAU); g.fill();
+  }
+  BG = c;
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// ---- bridges: where roads cross the river ----
+let BRIDGES = [];
+function findBridges() {
+  BRIDGES = [];
+  for (const e of MAP.edges) {
+    const a = MAP.nodes[e.a], b = MAP.nodes[e.b];
+    for (let i = 0; i + 1 < MAP.river.length; i++) {
+      const p = MAP.river[i], q = MAP.river[i + 1];
+      const c = segCross(a.x, a.y, b.x, b.y, p[0], p[1], q[0], q[1]);
+      if (c) BRIDGES.push({ x: c.x, y: c.y, ang: Math.atan2(b.y - a.y, b.x - a.x) });
+    }
+  }
+}
+
+// ---- buildings ----
+const ROOF = [['#c2683f', '#9e4f2e'], ['#b65a3a', '#8f4329'], ['#6f7d8c', '#55616e'], ['#a8714b', '#86573a'], ['#c9845a', '#a2653f']];
+const BSIZE = [null, [7, 6, 0], [11, 6, 0.6], [10.5, 10, 4], [11.5, 11.5, 9], [12.5, 12.5, 16]];
+function drawBuilding(g, p, tier, z) {
+  const [w0, h0, ht0] = BSIZE[tier];
+  const age = BUILT_AT[p.id] != null ? clamp((SIM.T - BUILT_AT[p.id]) / 0.6, 0, 1) : 1;
+  const k = age < 1 ? 0.4 + 0.6 * (1 - Math.pow(1 - age, 3)) : 1;
+  const w = w0 * k, h = h0 * k, ht = ht0 * k;
+  const c = Math.cos(p.ang), s = Math.sin(p.ang);
+  const pts = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([u, v]) => [p.x + u * c - v * s, p.y + u * s + v * c]);
+  const up = ht * 0.55;
+  // shadow
+  g.fillStyle = 'rgba(40,40,20,.2)';
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x + 1.2 + ht * 0.35, y + 1.2 + ht * 0.25) : g.moveTo(x + 1.2 + ht * 0.35, y + 1.2 + ht * 0.25)); g.closePath(); g.fill();
+  let roof, wall, trim;
+  if (tier <= 2) { const r = ROOF[Math.floor(p.hue * ROOF.length)]; roof = r[0]; wall = r[1]; trim = 'rgba(255,255,255,.18)'; }
+  else if (tier === 3) { roof = p.hue < 0.5 ? '#d8cdb4' : '#cbbfa6'; wall = '#a8977a'; trim = '#8d7f67'; }
+  else if (tier === 4) { roof = p.hue < 0.5 ? '#b7c2c9' : '#c7c0b4'; wall = '#7d8a94'; trim = '#5f6b74'; }
+  else { roof = p.hue < 0.5 ? '#9fb7c9' : '#a9b3bd'; wall = '#5c7182'; trim = '#3f5262'; }
+  if (up > 0.2) {
+    // walls facing the viewer
+    for (let i = 0; i < 4; i++) {
+      const a = pts[i], b = pts[(i + 1) % 4];
+      const nx = b[1] - a[1], ny = -(b[0] - a[0]);
+      if (ny < -0.01) continue;
+      g.fillStyle = nx > 0 ? wall : shade(wall, -12);
+      g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(b[0], b[1] - up); g.lineTo(a[0], a[1] - up); g.closePath(); g.fill();
+      if (tier >= 3 && z > 2.2) { // windows
+        g.fillStyle = tier >= 4 ? 'rgba(210,235,255,.55)' : 'rgba(255,245,215,.5)';
+        const rows = Math.max(1, Math.floor(up / 2.4)), cols = 3;
+        for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+          const f0 = (q + 0.25) / cols, f1 = (q + 0.7) / cols, h0 = up * (r + 0.3) / rows, h1 = up * (r + 0.75) / rows;
+          g.beginPath();
+          g.moveTo(lerp(a[0], b[0], f0), lerp(a[1], b[1], f0) - h0); g.lineTo(lerp(a[0], b[0], f1), lerp(a[1], b[1], f1) - h0);
+          g.lineTo(lerp(a[0], b[0], f1), lerp(a[1], b[1], f1) - h1); g.lineTo(lerp(a[0], b[0], f0), lerp(a[1], b[1], f0) - h1); g.closePath(); g.fill();
+        }
+      }
+    }
+  }
+  g.fillStyle = roof;
+  g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y - up) : g.moveTo(x, y - up)); g.closePath(); g.fill();
+  if (tier <= 2 && z > 1.4) { // roof ridge
+    g.strokeStyle = trim; g.lineWidth = 0.6;
+    g.beginPath(); g.moveTo((pts[0][0] + pts[3][0]) / 2, (pts[0][1] + pts[3][1]) / 2 - up); g.lineTo((pts[1][0] + pts[2][0]) / 2, (pts[1][1] + pts[2][1]) / 2 - up); g.stroke();
+  } else if (tier >= 3 && z > 1.4) {
+    g.strokeStyle = trim; g.lineWidth = 0.7;
+    g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y - up) : g.moveTo(x, y - up)); g.closePath(); g.stroke();
+    if (tier >= 4) { g.fillStyle = trim; const cx = p.x, cy = p.y - up; g.fillRect(cx - 1.5, cy - 1.5, 3, 3); }
+  }
+}
+function shade(hex, d) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = clamp((n >> 16) + d, 0, 255), g = clamp((n >> 8 & 255) + d, 0, 255), b = clamp((n & 255) + d, 0, 255);
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+
+// ---- places ----
+function drawSite(g, s, z) {
+  const st = S.sites[s.id], on = st && st.on, T = SITE_T[s.type];
+  const x = s.x, y = s.y;
+  g.save();
+  g.globalAlpha = on ? 1 : 0.55;
+  const big = T.kind !== 'prod';
+  const W = big ? 26 : 20, H = big ? 18 : 15;
+  g.translate(x, y);
+  // yard
+  g.fillStyle = 'rgba(40,40,30,.18)'; roundRect(g, -W / 2 + 1.5, -H / 2 + 2, W, H, 3); g.fill();
+  g.fillStyle = big ? '#e9e3d2' : '#e2d6b4'; roundRect(g, -W / 2, -H / 2, W, H, 3); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,.25)'; g.lineWidth = 0.6; g.stroke();
+  // main building
+  g.fillStyle = shade(T.col, -25); g.fillRect(-W / 2 + 2.5, -H / 2 + 3.5, W * 0.55, H * 0.55);
+  g.fillStyle = T.col; g.fillRect(-W / 2 + 2.5, -H / 2 + 2, W * 0.55, H * 0.55);
+  if (s.type === 'farm') { g.fillStyle = '#dcdcd2'; g.beginPath(); g.arc(W / 2 - 5, -H / 2 + 5, 3.2, 0, TAU); g.fill(); g.strokeStyle = '#999'; g.stroke(); }
+  if (s.type === 'mill' || s.type === 'brickworks') { g.fillStyle = '#7a6f66'; g.fillRect(W / 2 - 6, -H / 2 - 4, 3, 9); }
+  if (s.type === 'forest' || s.type === 'sawmill') { g.fillStyle = '#9a6a3c'; for (let i = 0; i < 3; i++) g.fillRect(W / 2 - 9, H / 2 - 4 - i * 2, 7, 1.6); }
+  // stock: little stacks in the yard
+  if (on && z > 1.2) {
+    const have = T.kind === 'prod' ? st.stock / siteCap(s.type, st.lvl) : T.kind === 'fact' ? st.outS / siteCap(s.type, st.lvl) : 0;
+    const col = CARGO[T.out] ? CARGO[T.out].col : '#ccc';
+    const n = Math.round(have * 6);
+    g.fillStyle = col; g.strokeStyle = 'rgba(0,0,0,.3)'; g.lineWidth = 0.4;
+    for (let i = 0; i < n; i++) { const px = -W / 2 + 3 + (i % 3) * 3.4, py = H / 2 - 4.5 - Math.floor(i / 3) * 3; g.fillRect(px, py, 2.8, 2.4); g.strokeRect(px, py, 2.8, 2.4); }
+  }
+  g.restore();
+}
+function drawSiteLabels(g, z) {
+  for (const s of MAP.sites) {
+    const st = S.sites[s.id], on = st && st.on, T = SITE_T[s.type];
+    const [sx, sy] = w2s(s.x, s.y);
+    if (sx < -100 || sy < -60 || sx > VW + 100 || sy > VH + 60) continue;
+    const fs = clamp(9 + z * 1.6, 10, 15);
+    const off = (T.kind === 'prod' ? 10 : 12) * z + 6;
+    g.font = `800 ${fs}px Overpass, Arial, sans-serif`;
+    const label = (on ? T.icon + ' ' : '🔒 ') + s.name;
+    if (z < 0.9 && T.kind === 'prod' && !on) continue;
+    const w = g.measureText(label).width + 10;
+    g.fillStyle = on ? (T.kind === 'prod' ? 'rgba(255,255,255,.92)' : '#00703c') : 'rgba(255,255,255,.7)';
+    roundRect(g, sx - w / 2, sy + off, w, fs + 6, 4); g.fill();
+    if (on && T.kind !== 'prod') { g.strokeStyle = '#fff'; g.lineWidth = 1.2; roundRect(g, sx - w / 2 + 1.5, sy + off + 1.5, w - 3, fs + 3, 3); g.stroke(); }
+    g.fillStyle = on ? (T.kind === 'prod' ? '#1b1b1b' : '#fff') : '#555';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(label, sx, sy + off + fs / 2 + 3.5);
+    if (on && (T.kind === 'prod' || T.kind === 'fact')) {
+      const frac = T.kind === 'prod' ? st.stock / siteCap(s.type, st.lvl) : st.outS / siteCap(s.type, st.lvl);
+      const bw = Math.min(w - 8, 60), by = sy + off + fs + 8;
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(sx - bw / 2, by, bw, 4);
+      g.fillStyle = frac > 0.92 ? '#e8553d' : CARGO[T.out].col; g.fillRect(sx - bw / 2, by, bw * frac, 4);
+    }
+  }
+}
+
+// ---- roads ----
+function edgePts(e) { const a = MAP.nodes[e.a], b = MAP.nodes[e.b]; return [a.x, a.y, b.x, b.y]; }
+function drawRoads(g, z) {
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  // casing
+  g.strokeStyle = COL.casing; g.lineWidth = ROAD_W + 1.8;
+  g.beginPath(); for (const e of MAP.edges) { const [ax, ay, bx, by] = edgePts(e); g.moveTo(ax, ay); g.lineTo(bx, by); } g.stroke();
+  g.fillStyle = COL.casing;
+  for (const n of MAP.nodes) if (n.arms.length >= 3) { g.beginPath(); g.arc(n.x, n.y, n.ctrl.type === 'round' ? n.R + 0.9 : n.R * 0.85 + 0.9, 0, TAU); g.fill(); }
+  // asphalt
+  for (const e of MAP.edges) {
+    const [ax, ay, bx, by] = edgePts(e);
+    g.strokeStyle = e.lvl ? COL.fast : e.kind === 'town' ? COL.road : COL.road2; g.lineWidth = ROAD_W;
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();
+  }
+  for (const n of MAP.nodes) if (n.arms.length >= 3) {
+    g.fillStyle = COL.road; g.beginPath(); g.arc(n.x, n.y, n.ctrl.type === 'round' ? n.R : n.R * 0.85, 0, TAU); g.fill();
+  }
+  // bridges
+  for (const b of BRIDGES) {
+    g.save(); g.translate(b.x, b.y); g.rotate(b.ang);
+    g.fillStyle = '#d8d2c2'; g.fillRect(-9, -ROAD_W / 2 - 1.6, 18, 1.4); g.fillRect(-9, ROAD_W / 2 + 0.2, 18, 1.4);
+    g.restore();
+  }
+  // centre lines
+  if (z > 1.3) {
+    g.strokeStyle = 'rgba(243,239,226,.75)'; g.lineWidth = 0.35; g.setLineDash([3, 4]);
+    g.beginPath();
+    for (const e of MAP.edges) {
+      const a = MAP.nodes[e.a], b = MAP.nodes[e.b], L = hyp(b.x - a.x, b.y - a.y), ux = (b.x - a.x) / L, uy = (b.y - a.y) / L;
+      g.moveTo(a.x + ux * (a.R + 2), a.y + uy * (a.R + 2)); g.lineTo(b.x - ux * (b.R + 2), b.y - uy * (b.R + 2));
+    }
+    g.stroke(); g.setLineDash([]);
+  }
+  // roundabouts: island in the middle
+  for (const n of MAP.nodes) if (n.ctrl.type === 'round') {
+    const ir = n.ringR - 3.2;
+    g.fillStyle = '#f3efe2'; g.beginPath(); g.arc(n.x, n.y, ir + 0.6, 0, TAU); g.fill();
+    g.fillStyle = '#7fae55'; g.beginPath(); g.arc(n.x, n.y, ir, 0, TAU); g.fill();
+    g.fillStyle = '#5f9640'; g.beginPath(); g.arc(n.x - 2, n.y - 1, ir * 0.45, 0, TAU); g.arc(n.x + 3, n.y + 2, ir * 0.35, 0, TAU); g.fill();
+    if (z > 1.6) { // arrows on the ring
+      g.strokeStyle = 'rgba(243,239,226,.7)'; g.lineWidth = 0.5;
+      for (let k = 0; k < 4; k++) { const t = k * TAU / 4 + 0.3; g.beginPath(); g.arc(n.x, n.y, n.ringR + 0.5, t, t + 0.5); g.stroke(); }
+    }
+  }
+  // junction markings
+  if (z > 0.9) for (const n of MAP.nodes) {
+    const c = n.ctrl;
+    if (c.type === 'give' || c.type === 'lights' || c.type === 'round') {
+      for (const a of n.arms) {
+        const l = a.lin;
+        const major = c.type === 'give' && c.major.has(a.i);
+        if (major) continue;
+        const px = l.x1, py = l.y1, nx = l.uy, ny = -l.ux;
+        g.strokeStyle = COL.paint; g.lineWidth = 0.6;
+        if (c.type !== 'lights') g.setLineDash([1.2, 1]);
+        g.beginPath(); g.moveTo(px + nx * 1.7, py + ny * 1.7); g.lineTo(px - nx * 1.7, py - ny * 1.7); g.stroke();
+        g.setLineDash([]);
+        if (c.type === 'give' && z > 2.2) { // painted triangle
+          const bx = px - l.ux * 5, by = py - l.uy * 5;
+          g.beginPath(); g.moveTo(bx + l.ux * 1.6, by + l.uy * 1.6); g.lineTo(bx - l.ux * 1.2 + nx * 1, by - l.uy * 1.2 + ny * 1); g.lineTo(bx - l.ux * 1.2 - nx * 1, by - l.uy * 1.2 - ny * 1); g.closePath(); g.stroke();
+        }
+      }
+    }
+  }
+}
+function drawSignals(g, z) {
+  const t = SIM.T;
+  for (const n of MAP.nodes) {
+    const c = n.ctrl;
+    if (c.type === 'lights') {
+      for (const a of n.arms) {
+        const l = a.lin, p = c.armPh[a.i];
+        const col = p === c.ph ? (c.st === 'g' ? '#3ee06a' : c.st === 'a' ? '#ffc21a' : '#ff3b30') : '#ff3b30';
+        const px = l.x1 + l.uy * 3.6, py = l.y1 - l.ux * 3.6;
+        g.fillStyle = '#1b1d20'; g.beginPath(); g.arc(px, py, 1.6, 0, TAU); g.fill();
+        g.fillStyle = col; g.beginPath(); g.arc(px, py, 1.05, 0, TAU); g.fill();
+        if (z > 2) { g.globalAlpha = 0.25; g.beginPath(); g.arc(px, py, 2.6, 0, TAU); g.fill(); g.globalAlpha = 1; }
+      }
+      if (c.smart && z > 2.2) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '700 3px Overpass, Arial'; g.textAlign = 'center'; g.fillText('📡', n.x, n.y + 1); }
+    } else if (c.type === 'give' && z > 1.6) {
+      for (const a of n.arms) if (!c.major.has(a.i)) {
+        const l = a.lin, px = l.x1 - l.ux * 3 + l.uy * 4.8, py = l.y1 - l.uy * 3 - l.ux * 4.8;
+        g.fillStyle = '#fff'; g.strokeStyle = '#d0202a'; g.lineWidth = 0.6;
+        g.beginPath(); g.moveTo(px, py + 1.6); g.lineTo(px - 1.6, py - 1.1); g.lineTo(px + 1.6, py - 1.1); g.closePath(); g.fill(); g.stroke();
+      }
+    }
+  }
+}
+function jamCol(w) { return w < 3 ? '#4cc36a' : w < 7 ? '#f2c230' : w < 14 ? '#f07b2c' : '#e2332b'; }
+function drawJams(g, z, all) {
+  const pulse = 0.5 + 0.5 * Math.sin(SIM.T * 4);
+  for (const n of MAP.nodes) {
+    if (n.arms.length < 3) continue;
+    const w = nodeSeverity(n);
+    if (!all && w < 8) continue;
+    const r = (n.ctrl.type === 'round' ? n.R + 4 : n.R + 5) + (w >= 8 ? pulse * 2 : 0);
+    g.strokeStyle = jamCol(w); g.globalAlpha = all ? 0.85 : 0.5 + pulse * 0.4; g.lineWidth = all ? 2.2 : 1.8 + (w > 14 ? 0.8 : 0);
+    g.beginPath(); g.arc(n.x, n.y, r, 0, TAU); g.stroke(); g.globalAlpha = 1;
+    if (all && z > 1.2) {
+      g.fillStyle = 'rgba(20,20,20,.75)'; const tx = n.x, ty = n.y - r - 3.4;
+      g.font = `800 ${clamp(9 / z * 1.1, 2.6, 5)}px Overpass, Arial`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const s = w.toFixed(w < 10 ? 1 : 0) + 's'; const tw = g.measureText(s).width + 2;
+      roundRect(g, tx - tw / 2, ty - 2.4, tw, 4.8, 1.2); g.fill();
+      g.fillStyle = '#fff'; g.fillText(s, tx, ty + 0.2);
+    }
+  }
+}
+
+// ---- vehicles ----
+function drawVehicles(g, z, vis) {
+  for (const v of SIM.V) {
+    const [x, y, a] = vehPos(v);
+    if (x < vis[0] || x > vis[2] || y < vis[1] || y > vis[3]) continue;
+    v.px = x; v.py = y;
+    g.save(); g.translate(x, y); g.rotate(a);
+    const L = v.len, Wd = v.kind === 'truck' ? 2.5 : 2.05;
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-L + 0.5, -Wd / 2 + 0.6, L, Wd);
+    if (v.kind === 'truck') {
+      const tr = v.data, cargo = tr && tr.cargo;
+      const cab = 2.2;
+      g.fillStyle = cargo ? CARGO[cargo].col : '#c9cdd2';
+      g.fillRect(-L, -Wd / 2, L - cab - 0.3, Wd);
+      if (cargo && z > 2.2) { g.fillStyle = 'rgba(0,0,0,.18)'; for (let k = 1; k < 4; k++) g.fillRect(-L + k * (L - cab) / 4, -Wd / 2, 0.25, Wd); }
+      g.fillStyle = v.col; roundRect(g, -cab, -Wd / 2, cab, Wd, 0.5); g.fill();
+      g.fillStyle = '#bfe0f5'; g.fillRect(-0.55, -Wd / 2 + 0.25, 0.45, Wd - 0.5);
+    } else {
+      g.fillStyle = v.col; roundRect(g, -L, -Wd / 2, L, Wd, 0.7); g.fill();
+      if (z > 1.8) {
+        g.fillStyle = 'rgba(30,40,55,.75)'; g.fillRect(-1.7, -Wd / 2 + 0.25, 0.9, Wd - 0.5); g.fillRect(-L + 0.5, -Wd / 2 + 0.3, 0.6, Wd - 0.6);
+        g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(-L + 1.2, -Wd / 2 + 0.25, L - 3, 0.5);
+      }
+    }
+    if (v.br && z > 1.5) { g.fillStyle = '#ff2d20'; g.fillRect(-L - 0.15, -Wd / 2 + 0.1, 0.35, 0.5); g.fillRect(-L - 0.15, Wd / 2 - 0.6, 0.35, 0.5); }
+    g.restore();
+  }
+}
+// lorries waiting at a place to load or unload
+function drawParked(g, z) {
+  const at = {};
+  for (const tr of RT.trucks) if (!tr.veh && !tr.ghost && (tr.st === 'load' || tr.st === 'unload' || tr.st === 'idle' || tr.wantSpawn)) (at[tr.at] = at[tr.at] || []).push(tr);
+  for (const [nid, list] of Object.entries(at)) {
+    const n = MAP.nodes[+nid]; const s = n.site != null ? MAP.sites[n.site] : null;
+    const bx = s ? s.x : n.x, by = s ? s.y : n.y;
+    list.slice(0, 6).forEach((tr, i) => {
+      const x = bx + 5 - (i % 3) * 3.4, y = by - 3 + Math.floor(i / 3) * 6.5;
+      g.save(); g.translate(x, y); g.rotate(Math.PI / 2);
+      g.fillStyle = tr.cargo ? CARGO[tr.cargo].col : '#c9cdd2'; g.fillRect(-3, -1.1, 4.2, 2.2);
+      g.fillStyle = '#2d5f9a'; g.fillRect(1.4, -1.1, 1.6, 2.2);
+      if (tr.st === 'load' || tr.st === 'unload') { g.fillStyle = '#ffd200'; g.fillRect(-3, 1.3, 6 * clamp(1 - tr.t / Math.max(0.1, loadTime(tr.st === 'load' ? tr.job.amt : tr.amt)), 0, 1), 0.6); }
+      g.restore();
+    });
+  }
+}
+
+// ---- one frame ----
+function render() {
+  if (CAM.tx != null) {
+    const k = 0.12;
+    CAM.x += (CAM.tx - CAM.x) * k; CAM.y += (CAM.ty - CAM.y) * k; CAM.z += (CAM.tz - CAM.z) * k;
+    if (Math.abs(CAM.tx - CAM.x) < 0.5 && Math.abs(CAM.tz - CAM.z) < 0.01) CAM.tx = CAM.ty = CAM.tz = null;
+  }
+  if (FOLLOW && !FOLLOW.gone) { const [x, y] = vehPos(FOLLOW); CAM.x += (x - CAM.x) * 0.15; CAM.y += (y - CAM.y) * 0.15; }
+  else FOLLOW = null;
+  clampCam();
+  const z = CAM.z, g = ctx;
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.fillStyle = '#a9bd84'; g.fillRect(0, 0, VW, VH);
+  g.setTransform(DPR * z, 0, 0, DPR * z, DPR * (VW / 2 - CAM.x * z), DPR * (VH / 2 - CAM.y * z));
+  g.imageSmoothingEnabled = true;
+  g.drawImage(BG, 0, 0, MAP.W, MAP.H);
+  const [vx0, vy0] = s2w(-30, -30), [vx1, vy1] = s2w(VW + 30, VH + 30);
+  const vis = [vx0, vy0, vx1, vy1];
+  // places sit under the traffic
+  for (const s of MAP.sites) drawSite(g, s, z);
+  drawRoads(g, z);
+  // selection glow
+  if (SEL) {
+    g.strokeStyle = '#ffd200'; g.lineWidth = 2.2 / Math.min(z, 3) * 1.4; g.globalAlpha = 0.6 + 0.3 * Math.sin(performance.now() / 180);
+    if (SEL.kind === 'node') { const n = MAP.nodes[SEL.id]; g.beginPath(); g.arc(n.x, n.y, n.R + 7, 0, TAU); g.stroke(); }
+    if (SEL.kind === 'edge') { const [ax, ay, bx, by] = edgePts(MAP.edges[SEL.id]); g.lineWidth = ROAD_W + 4; g.globalAlpha *= 0.45; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke(); }
+    if (SEL.kind === 'site') { const s = MAP.sites[SEL.id]; g.beginPath(); g.arc(s.x, s.y, 20, 0, TAU); g.stroke(); }
+    g.globalAlpha = 1;
+  }
+  drawParked(g, z);
+  drawVehicles(g, z, vis);
+  drawSignals(g, z);
+  // buildings over the traffic so tall ones lean over the street a little
+  const t = S.plots;
+  for (let i = 0; i < MAP.plots.length; i++) {
+    const tier = +(t[i] || 0); if (!tier) continue;
+    const p = MAP.plots[i];
+    if (p.x < vx0 - 20 || p.x > vx1 + 20 || p.y < vy0 - 20 || p.y > vy1 + 30) continue;
+    drawBuilding(g, p, tier, z);
+  }
+  drawJams(g, z, S.overlay);
+  // road names when close
+  if (z > 2.6) {
+    g.font = '700 3.2px Overpass, Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const e of MAP.edges) {
+      const [ax, ay, bx, by] = edgePts(e); const mx = (ax + bx) / 2, my = (ay + by) / 2;
+      if (mx < vx0 || mx > vx1 || my < vy0 || my > vy1 || !e.name) continue;
+      let a = Math.atan2(by - ay, bx - ax); if (a > Math.PI / 2 || a < -Math.PI / 2) a += Math.PI;
+      g.save(); g.translate(mx, my); g.rotate(a);
+      g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(e.name + (e.lvl ? ' · ' + SPEEDS[e.kind][e.lvl] : ''), 0, 0.2);
+      g.restore();
+    }
+  }
+  // screen space: labels and pop-ups
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawSiteLabels(g, z);
+  const now = performance.now();
+  for (let i = POPS.length - 1; i >= 0; i--) {
+    const p = POPS[i], age = (now - p.t) / 1400;
+    if (age >= 1) { POPS.splice(i, 1); continue; }
+    const [sx, sy] = w2s(p.x, p.y);
+    g.globalAlpha = 1 - age * age;
+    g.font = '900 14px Overpass, Arial'; g.textAlign = 'center';
+    g.lineWidth = 3; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(p.txt, sx, sy - 18 - age * 34);
+    g.fillStyle = '#ffd200'; g.fillText(p.txt, sx, sy - 18 - age * 34);
+    g.globalAlpha = 1;
+  }
+}
+
+// ==== UI: panels, the junction card, hints, sound, input ====
+const $ = id => document.getElementById(id);
+let TAB = null, SPEED = 1, TESTED = false;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---- sound: small Web Audio blips, no files ----
+const SND = {
+  ac: null, last: {},
+  init() { if (this.ac) return; try { this.ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } },
+  play(kind) {
+    if (!S || !S.sound || !this.ac) return;
+    const now = this.ac.currentTime;
+    if (this.last[kind] && now - this.last[kind] < (kind === 'cash' ? 0.18 : 0.08)) return;
+    this.last[kind] = now;
+    const ac = this.ac, o = ac.createOscillator(), g = ac.createGain();
+    o.connect(g); g.connect(ac.destination);
+    const env = (a, d, v) => { g.gain.setValueAtTime(0.0001, now); g.gain.exponentialRampToValueAtTime(v, now + a); g.gain.exponentialRampToValueAtTime(0.0001, now + a + d); };
+    if (kind === 'cash') { o.type = 'triangle'; o.frequency.setValueAtTime(1320, now); o.frequency.setValueAtTime(1760, now + 0.06); env(0.01, 0.22, 0.05); }
+    else if (kind === 'buy') { o.type = 'square'; o.frequency.setValueAtTime(520, now); o.frequency.exponentialRampToValueAtTime(1040, now + 0.12); env(0.01, 0.18, 0.04); }
+    else if (kind === 'click') { o.type = 'sine'; o.frequency.setValueAtTime(700, now); env(0.005, 0.05, 0.05); }
+    else if (kind === 'honk') { o.type = 'sawtooth'; o.frequency.setValueAtTime(330, now); env(0.01, 0.25, 0.025); const o2 = ac.createOscillator(); o2.type = 'sawtooth'; o2.frequency.value = 415; o2.connect(g); o2.start(now); o2.stop(now + 0.3); }
+    else if (kind === 'build') { o.type = 'sine'; o.frequency.setValueAtTime(180, now); o.frequency.exponentialRampToValueAtTime(90, now + 0.15); env(0.005, 0.18, 0.06); }
+    else if (kind === 'no') { o.type = 'square'; o.frequency.setValueAtTime(160, now); env(0.01, 0.15, 0.03); }
+    o.start(now); o.stop(now + 0.5);
+  },
+};
+
+// ---- the screen's side of the FX hooks ----
+FX.cash = (x) => { if (x > 0) SND.play('cash'); };
+FX.popUp = (site, txt) => { POPS.push({ x: site.x, y: site.y, txt, t: performance.now() }); if (POPS.length > 30) POPS.shift(); };
+FX.gaveUp = (v) => { if (v.kind === 'car' && Math.random() < 0.3) SND.play('honk'); };
+FX.built = (p) => { BUILT_AT[p.id] = SIM.T; };
+
+function toast(msg, btn, fn, ms) {
+  const t = document.createElement('div'); t.className = 'toast'; t.innerHTML = msg;
+  if (btn) { const b = document.createElement('button'); b.textContent = btn; b.onclick = () => { fn(); t.remove(); }; t.appendChild(b); }
+  $('toasts').appendChild(t);
+  setTimeout(() => t.remove(), ms || (btn ? 7000 : 3200));
+  while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
+}
+FX.toast = toast;
+
+// ---- HUD ----
+function updateHUD() {
+  $('hMoney').textContent = fmtM(S.money);
+  $('hRate').textContent = fmtM(incomeRate()) + ' a min';
+  $('hPop').textContent = fmtN(S.pop);
+  $('hTier').textContent = TIERS[tierOf(S.pop)].name;
+  const f = Math.round(SIM.flow * 100);
+  $('hFlow').textContent = f + '%';
+  $('hMul').textContent = 'pay ×' + incomeMul().toFixed(2);
+  $('hFlowBox').classList.toggle('flowbad', f < 60);
+}
+
+// ---- tabs ----
+function setTab(k) {
+  TAB = TAB === k ? null : k;
+  if (TAB) closeCard();
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === TAB));
+  renderPanel(true);
+  SND.play('click');
+}
+let panelHTML = '';
+function renderPanel(force) {
+  const P = $('panel');
+  if (!TAB) { P.classList.add('hide'); panelHTML = ''; document.body.classList.toggle('sheetopen', !$('card').classList.contains('hide')); return; }
+  P.classList.remove('hide'); document.body.classList.add('sheetopen');
+  const html = { fleet: fleetHTML, places: placesHTML, jams: jamsHTML, town: townHTML, more: moreHTML }[TAB]();
+  if (html === panelHTML && !force) return;
+  const bd = P.querySelector('.bd'), top = bd ? bd.scrollTop : 0;
+  P.innerHTML = html; panelHTML = html;
+  const nb = P.querySelector('.bd'); if (nb && !force) nb.scrollTop = top;
+}
+const hd = (t, cls) => `<div class="hd ${cls || ''}">${t}<button class="x" data-act="closeTab">✕</button></div>`;
+const buyBtn = (label, cost, act, extra, disabled) => `<button class="buy" data-act="${act}" ${extra || ''} ${disabled || S.money < cost ? 'disabled' : ''}>${label}</button>`;
+
+function fleetHTML() {
+  const n = S.nTrucks, c = truckCost(n + 1);
+  const busy = RT.trucks.filter(t => t.st !== 'idle').length;
+  let h = hd('🚚 Lorries', 'blue') + '<div class="bd">';
+  h += `<div class="stat"><div><b>${n}</b><small>lorries</small></div><div><b>${busy}</b><small>on a job</small></div><div><b>${truckCap(S.upg.cap)}</b><small>loads a trip</small></div></div>`;
+  h += n >= MAX_TRUCKS ? '<p class="note">The depot is full: that\'s the biggest fleet the valley can take.</p>'
+    : `<button class="buy big" data-act="buyTruck" ${S.money < c ? 'disabled' : ''}>Buy a lorry · ${fmtM(c)}</button>`;
+  const idle = RT.trucks.filter(t => t.st === 'idle' && !t.wantSpawn).length;
+  if (idle >= 2 && n > 2) h += `<p class="note">${idle} lorries are waiting for work. More places to collect from (🏭 Places) or faster sites will keep them busy.</p>`;
+  h += '<div class="sec">Upgrades</div>';
+  for (const k of ['cap', 'eng', 'load']) {
+    const U = UPG[k], l = S.upg[k], max = l >= U.max, cost = upgCost(k, l);
+    h += `<div class="row"><div class="ic">${U.icon}</div><div class="tx"><b>${U.name} <span class="tag">${l}/${U.max}</span></b><small>${max ? 'All done!' : U.desc(l)}</small></div>${max ? '' : buyBtn(fmtM(cost), cost, 'upg', `data-k="${k}"`)}</div>`;
+  }
+  h += '<div class="sec">The fleet</div>';
+  const jobs = {};
+  for (const t of RT.trucks) { const k = t.ghost ? 'Lost down a farm track' : t.st === 'idle' ? 'Waiting for work' : t.st === 'home' ? 'Heading back to the depot' : t.job ? (t.cargo ? CARGO[t.cargo].icon + ' ' + CARGO[t.cargo].name + ' to ' + MAP.sites[t.job.to].name : '↪ Collecting from ' + MAP.sites[t.job.from].name) : 'On the road'; jobs[k] = (jobs[k] || 0) + 1; }
+  for (const [k, v] of Object.entries(jobs).sort((a, b) => b[1] - a[1])) h += `<div class="row"><div class="tx"><small style="color:#222">${esc(k)}</small></div><span class="tag">${v}</span></div>`;
+  return h + '</div>';
+}
+function placesHTML() {
+  let h = hd('🏭 Places', 'blue') + '<div class="bd">';
+  for (const tr of TRADES) {
+    if (S.trades[tr.key]) continue;
+    const ok = S.pop >= tr.pop;
+    h += `<div class="row"><div class="ic">${tr.key === 'timber' ? '🌲' : '⛏️'}</div><div class="tx"><b>Open the ${tr.name.toLowerCase()} trade</b><small>${ok ? 'Opens the ' + tr.sites.map(t => SITE_T[t].word).join(' and ') + ' and your first ' + SITE_T[tr.prod].word.toLowerCase() + '.' : 'Needs a town of ' + tr.pop + ' people (now ' + fmtN(S.pop) + ').'}</small></div>${buyBtn(fmtM(tr.cost), tr.cost, 'trade', `data-k="${tr.key}"`, !ok)}</div>`;
+  }
+  const groups = [['Making goods', ['farm', 'forest', 'quarry']], ['Factories', ['mill', 'sawmill', 'brickworks']], ['In town', ['market', 'yard', 'depot']]];
+  for (const [title, types] of groups) {
+    h += `<div class="sec">${title}</div>`;
+    for (const t of types) for (const s of sitesOf(t)) {
+      const st = siteState(s.id), T = SITE_T[t];
+      if (!st.on && T.kind === 'prod' && !canOpenSite(s) && !S.trades[PROD_TRADE[t]]) continue;
+      let info = '', btn = '';
+      if (st.on) {
+        if (T.kind === 'prod') info = `${Math.floor(st.stock)}/${siteCap(t, st.lvl)} ${CARGO[T.out].name.toLowerCase()} · makes ${siteRate(t, st.lvl).toFixed(0)} a min`;
+        else if (T.kind === 'fact') info = `${Math.floor(st.inS)} in · ${Math.floor(st.outS)} ${CARGO[T.out].name.toLowerCase()} ready · ${siteRate(t, st.lvl).toFixed(0)} a min`;
+        else if (T.kind === 'sink') info = 'Buys ' + T.takes.map(c => CARGO[c].name.toLowerCase()).join(' and ') + ' at ' + T.takes.map(c => fmtM(cargoVal(c))).join(' / ') + ' a load';
+        else info = 'New lorries start here.';
+        if (T.kind === 'prod' || T.kind === 'fact') { const c = siteUpCost(t, st.lvl); btn = buyBtn('⬆ ' + fmtM(c), c, 'siteUp', `data-id="${s.id}"`); }
+      } else if (T.kind === 'prod') {
+        const c = siteOpenCost(s);
+        info = canOpenSite(s) ? 'For sale' : 'Open the one before first';
+        btn = buyBtn('Open · ' + fmtM(c), c, 'siteOpen', `data-id="${s.id}"`, !canOpenSite(s));
+      } else info = 'Opens with its trade';
+      h += `<div class="row"><div class="ic" data-act="fly" data-id="${s.id}" style="cursor:pointer">${st.on ? T.icon : '🔒'}</div><div class="tx" data-act="fly" data-id="${s.id}" style="cursor:pointer"><b>${esc(s.name)}${st.lvl ? ' <span class="tag">Lv ' + (st.lvl + 1) + '</span>' : ''}</b><small>${info}</small></div>${btn}</div>`;
+    }
+  }
+  return h + '</div>';
+}
+function jamsHTML() {
+  let h = hd('🚦 Jams', 'blue') + '<div class="bd">';
+  const f = Math.round(SIM.flow * 100);
+  h += `<div class="stat"><div><b>${f}%</b><small>traffic flow</small></div><div><b>×${incomeMul().toFixed(2)}</b><small>pay</small></div><div><b>${SIM.V.length}</b><small>on the road</small></div></div>`;
+  h += `<p class="note">Flow is how close trips are to an empty road. Every jam costs you money: at 100% you'd be paid ×${starMul(S.stars).toFixed(2)}.</p>`;
+  h += `<button class="buy ghost big" data-act="overlay">${S.overlay ? '🙈 Hide waits on the map' : '👀 Show waits at every junction'}</button>`;
+  h += '<div class="sec">Worst junctions now</div>';
+  const list = MAP.nodes.filter(n => n.arms.length >= 3).map(n => [n, nodeSeverity(n)]).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  for (const [n, w] of list) {
+    const tag = w < 3 ? 'g' : w < 8 ? 'y' : 'r';
+    h += `<div class="row" data-act="selNode" data-id="${n.id}" style="cursor:pointer"><div class="ic">${CTRL[n.ctrl.type].icon}</div><div class="tx"><b>${esc(junctionName(n))}</b><small>${CTRL[n.ctrl.type].name} · ${Math.round(n.flow || 0)} a min</small></div><span class="tag ${tag}">${w.toFixed(1)} s</span></div>`;
+  }
+  h += '<p class="note">Tap a junction on the map (or here) to change it.</p>';
+  return h + '</div>';
+}
+function townHTML() {
+  const ti = tierOf(S.pop), next = TIERS[ti + 1];
+  const t = plotTiers(), counts = [0, 0, 0, 0, 0, 0]; for (const x of t) counts[x]++;
+  let h = hd('🏘️ ' + esc(S.vname), 'blue') + '<div class="bd">';
+  h += `<div class="stat"><div><b>${fmtN(S.pop)}</b><small>people</small></div><div><b>${TIERS[ti].name}</b><small>${next ? fmtN(next.pop) + ' for ' + next.name : 'as big as it gets'}</small></div><div><b>×${priceMul(S.pop).toFixed(2)}</b><small>prices</small></div></div>`;
+  if (next) h += `<div class="bar"><i style="width:${clamp((S.pop - TIERS[ti].pop) / (next.pop - TIERS[ti].pop), 0, 1) * 100}%"></i></div>`;
+  h += `<p class="note">The town grows with every load of flour, planks and bricks you bring in. Bigger towns pay more for goods, and have more people driving about.</p>`;
+  h += `<p class="note">${counts.slice(1).map((c, i) => c ? `<span class="tag">${c} ${BLD[i + 1].name.toLowerCase()}${c > 1 && i < 2 ? 's' : ''}</span>` : '').join(' ')}</p>`;
+  const U = UPG.plan, l = S.upg.plan, cost = upgCost('plan', l);
+  h += `<div class="row"><div class="ic">${U.icon}</div><div class="tx"><b>${U.name} <span class="tag">${l}/${U.max}</span></b><small>${l >= U.max ? 'All done!' : U.desc(l)}</small></div>${l >= U.max ? '' : buyBtn(fmtM(cost), cost, 'upg', 'data-k="plan"')}</div>`;
+  h += '<div class="sec">Unlocks</div>';
+  for (const k of ['lights', 'round']) h += `<div class="row"><div class="ic">${CTRL[k].icon}</div><div class="tx"><b>${CTRL[k].name}</b><small>${S.pop >= CTRL[k].pop ? 'Unlocked: tap a junction to build.' : 'At ' + CTRL[k].pop + ' people.'}</small></div></div>`;
+  for (const tr of TRADES.slice(1)) h += `<div class="row"><div class="ic">${tr.key === 'timber' ? '🌲' : '⛏️'}</div><div class="tx"><b>${tr.name} trade</b><small>${S.trades[tr.key] ? 'Open.' : S.pop >= tr.pop ? 'Ready to open in 🏭 Places.' : 'At ' + tr.pop + ' people.'}</small></div></div>`;
+  h += '</div>';
+  // the new-valley reset lives on a brown tourist sign
+  const got = starsFor(S.pop);
+  h += `<div class="hd brown">⭐ A new valley</div><div class="bd">`;
+  h += `<p class="note">Hand ${esc(S.vname)} over to the council and start again somewhere new. You keep your stars: each one is +12% pay for ever.</p>`;
+  h += `<div class="stat"><div><b>${S.stars}</b><small>stars now</small></div><div><b>+${got}</b><small>if you move</small></div><div><b>${S.valley}</b><small>valley no.</small></div></div>`;
+  h += got ? `<button class="buy big" data-act="newValley">Move to a new valley (+${got} ⭐)</button>` : `<p class="note">Grow the town to ${fmtN(NEWVALLEY_POP)} people to earn your first star.</p>`;
+  return h + '</div>';
+}
+function moreHTML() {
+  let h = hd('☰ More', 'ink') + '<div class="bd">';
+  h += `<div class="row"><div class="ic">🏆</div><div class="tx"><b>High scores</b><small>Biggest towns grown</small></div><button class="buy ghost" data-act="scores">Open</button></div>`;
+  h += `<div class="row"><div class="ic">❓</div><div class="tx"><b>How to play</b></div><button class="buy ghost" data-act="help">Read</button></div>`;
+  h += `<div class="row"><div class="ic">${S.sound ? '🔊' : '🔇'}</div><div class="tx"><b>Sound</b></div><button class="buy ghost" data-act="sound">${S.sound ? 'On' : 'Off'}</button></div>`;
+  h += '<div class="sec">This valley</div>';
+  const st = S.stats;
+  h += `<div class="stat"><div><b>${fmtN(st.trips)}</b><small>deliveries</small></div><div><b>${fmtM(S.earned)}</b><small>earned here</small></div><div><b>${fmtN(st.gave)}</b><small>gave up in jams</small></div></div>`;
+  h += `<div class="stat"><div><b>${fmtM(S.life)}</b><small>earned ever</small></div><div><b>${fmtN(S.best)}</b><small>biggest town</small></div><div><b>${fmtTime(S.t)}</b><small>played here</small></div></div>`;
+  h += `<button class="buy red big" data-act="reset">Start this valley again</button>`;
+  return h + '</div>';
+}
+function fmtTime(s) { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? h + 'h ' + m + 'm' : m + 'm'; }
+function junctionName(n) {
+  const names = [...new Set(n.arms.map(a => MAP.edges[a.edge].name).filter(Boolean))];
+  if (n.site != null) return MAP.sites[n.site].name + ' corner';
+  return names.length >= 2 ? names[0] + ' / ' + names[1] : (names[0] || 'Junction') + ' junction';
+}
+
+// ---- the card for whatever you tapped ----
+let cardHTML = '';
+function closeCard() { SEL = null; $('card').classList.add('hide'); cardHTML = ''; document.body.classList.toggle('sheetopen', !!TAB); }
+function select(kind, id) {
+  SEL = { kind, id };
+  if (TAB && window.innerWidth <= 760) { TAB = null; document.querySelectorAll('#tabs button').forEach(b => b.classList.remove('on')); renderPanel(); }
+  renderCard(true);
+  SND.play('click');
+}
+function renderCard(force) {
+  const C = $('card');
+  if (!SEL) { C.classList.add('hide'); return; }
+  C.classList.remove('hide'); document.body.classList.add('sheetopen');
+  let html = '';
+  if (SEL.kind === 'node') html = nodeHTML(MAP.nodes[SEL.id]);
+  else if (SEL.kind === 'edge') html = edgeHTML(MAP.edges[SEL.id]);
+  else if (SEL.kind === 'site') html = siteHTML(MAP.sites[SEL.id]);
+  if (html === cardHTML && !force) return;
+  const bd = C.querySelector('.bd'), top = bd ? bd.scrollTop : 0;
+  C.innerHTML = html; cardHTML = html;
+  const nb = C.querySelector('.bd'); if (nb) nb.scrollTop = top;
+  const jd = C.querySelector('canvas.jd'); if (jd) drawJD(jd, MAP.nodes[SEL.id]);
+}
+const hdc = (t, cls) => `<div class="hd ${cls || ''}">${t}<button class="x" data-act="closeCard">✕</button></div>`;
+function nodeHTML(n) {
+  const c = n.ctrl, w = nodeSeverity(n);
+  let h = hdc(CTRL[c.type].icon + ' ' + esc(junctionName(n))) + '<div class="bd">';
+  h += `<div class="stat"><div><b style="color:${jamCol(w)}">${w.toFixed(1)} s</b><small>average wait</small></div><div><b>${Math.round(n.flow || 0)}</b><small>vehicles a min</small></div><div><b>${n.arms.length}</b><small>roads meet</small></div></div>`;
+  h += '<div class="ctrls">';
+  for (const k of ['none', 'give', 'lights', 'round']) {
+    const cur = c.type === k, why = canCtrl(n, k), cost = ctrlCost(n, k);
+    const sub = cur ? 'Here now' : why ? (S.pop < CTRL[k].pop ? '🔒 ' + CTRL[k].pop + ' people' : 'No room') : cost ? fmtM(cost) : 'Free';
+    h += `<button data-act="ctrl" data-k="${k}" class="${cur ? 'cur' : ''}" ${!cur && (why || S.money < cost) ? 'disabled' : ''} title="${esc(why || CTRL[k].tip)}"><i>${CTRL[k].icon}</i><b>${CTRL[k].name}</b><small>${sub}</small></button>`;
+  }
+  h += '</div>';
+  if (c.type === 'none') h += `<p class="note">No signs: everyone slows right down, looks both ways and takes turns. Fine when quiet.</p>`;
+  if (c.type === 'give') {
+    h += `<p class="note"><b>Tap a road</b> to make it main road (thick) or give way. Main roads don't stop; the others wait for a gap.</p><canvas class="jd" width="150" height="150" style="width:150px;height:150px"></canvas>`;
+  }
+  if (c.type === 'lights') {
+    h += '<div class="sec">Green time for each way</div>';
+    c.phases.forEach((p, i) => {
+      const names = [...new Set(p.map(ai => MAP.edges[n.arms[ai].edge].name || 'Road'))].join(' & ');
+      const col = i === c.ph ? (c.st === 'g' ? '#3ee06a' : c.st === 'a' ? '#ffc21a' : '#ff3b30') : '#ff3b30';
+      h += `<div class="ph"><span class="sw" style="background:${col}"></span><span class="tx">${esc(names)}</span><button class="st" data-act="green" data-i="${i}" data-d="-2">−</button><b>${c.g[i]} s</b><button class="st" data-act="green" data-i="${i}" data-d="2">+</button></div>`;
+    });
+    h += c.smart ? `<p class="note">📡 Sensors fitted: the lights skip empty roads and stay green while traffic keeps coming.</p>`
+      : `<div class="row"><div class="ic">📡</div><div class="tx"><b>Sensor loops</b><small>Skip empty roads, hold green for a stream of traffic.</small></div>${buyBtn(fmtM(SMART_COST), SMART_COST, 'smart')}</div>`;
+    h += `<p class="note">Give busy roads more green. Right turns wait for a gap in oncoming traffic.</p>`;
+  }
+  if (c.type === 'round') h += `<p class="note">Roundabout: give way to traffic coming from the right, then go round clockwise. Lots of turning traffic flows well here.</p>`;
+  if (n.site != null) h += `<p class="note">${SITE_T[MAP.sites[n.site].type].icon} ${esc(MAP.sites[n.site].name)} is on this corner.</p>`;
+  return h + '</div>';
+}
+function drawJD(cvs, n) {
+  const g = cvs.getContext('2d'), W = 150, d = window.devicePixelRatio || 1;
+  cvs.width = W * d; cvs.height = W * d; g.scale(d, d);
+  g.clearRect(0, 0, W, W);
+  const c = n.ctrl;
+  for (const a of n.arms) {
+    const major = c.major.has(a.i);
+    const x = W / 2 + Math.cos(a.ang) * 70, y = W / 2 + Math.sin(a.ang) * 70;
+    g.lineCap = 'round';
+    g.strokeStyle = '#3a3e45'; g.lineWidth = major ? 26 : 18; g.beginPath(); g.moveTo(W / 2, W / 2); g.lineTo(x, y); g.stroke();
+    g.strokeStyle = major ? '#62676f' : '#7b8088'; g.lineWidth = major ? 22 : 14; g.beginPath(); g.moveTo(W / 2, W / 2); g.lineTo(x, y); g.stroke();
+    if (!major) { // give-way triangle
+      const tx = W / 2 + Math.cos(a.ang) * 44, ty = W / 2 + Math.sin(a.ang) * 44;
+      g.fillStyle = '#fff'; g.strokeStyle = '#d0202a'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(tx, ty + 8); g.lineTo(tx - 8.5, ty - 6); g.lineTo(tx + 8.5, ty - 6); g.closePath(); g.fill(); g.stroke();
+    } else {
+      g.strokeStyle = '#ffd200'; g.lineWidth = 2; g.setLineDash([5, 5]);
+      g.beginPath(); g.moveTo(W / 2, W / 2); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+    }
+  }
+  g.fillStyle = '#62676f'; g.beginPath(); g.arc(W / 2, W / 2, 12, 0, TAU); g.fill();
+}
+function jdClick(e, cvs) {
+  const n = MAP.nodes[SEL.id]; if (!n || n.ctrl.type !== 'give') return;
+  const r = cvs.getBoundingClientRect();
+  const a = Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
+  let best = null, bd = 9; for (const arm of n.arms) { const d = Math.abs(sAng(arm.ang - a)); if (d < bd) { bd = d; best = arm; } }
+  if (!best) return;
+  const M = new Set(n.ctrl.major);
+  if (M.has(best.i)) { if (M.size <= 1) { toast('Keep at least one main road.'); return; } M.delete(best.i); }
+  else { if (M.size >= n.arms.length - 1) { toast('At least one road has to give way.'); return; } M.add(best.i); }
+  n.ctrl.major = M; saveCtrl(n); SND.play('click'); renderCard(true);
+}
+function edgeHTML(e) {
+  const sp = SPEEDS[e.kind], lvl = e.lvl;
+  let h = hdc('🛣️ ' + esc(e.name || 'Road'), 'ink') + '<div class="bd">';
+  const l1 = e.ab, l2 = e.ba;
+  h += `<div class="stat"><div><b>${sp[lvl]} mph</b><small>speed limit</small></div><div><b>${l1.v.length + l2.v.length}</b><small>on it now</small></div><div><b>${Math.round(hyp(MAP.nodes[e.a].x - MAP.nodes[e.b].x, MAP.nodes[e.a].y - MAP.nodes[e.b].y))} m</b><small>long</small></div></div>`;
+  if (lvl < sp.length - 1) {
+    const c = roadCost(e);
+    h += `<div class="row"><div class="ic">🚧</div><div class="tx"><b>Resurface to ${sp[lvl + 1]} mph</b><small>Smooth new tarmac and a higher limit. Lorries get through faster.</small></div>${buyBtn(fmtM(c), c, 'road')}</div>`;
+  } else h += '<p class="note">Freshly resurfaced. This is as fast as the council allows.</p>';
+  return h + '</div>';
+}
+function siteHTML(s) {
+  const st = siteState(s.id), T = SITE_T[s.type];
+  let h = hdc((st.on ? T.icon : '🔒') + ' ' + esc(s.name), T.kind === 'prod' ? 'ink' : '') + '<div class="bd">';
+  if (!st.on) {
+    if (T.kind === 'prod') {
+      const c = siteOpenCost(s);
+      if (!S.trades[PROD_TRADE[s.type]]) h += `<p class="note">Open the ${TRADES.find(t => t.key === PROD_TRADE[s.type]).name.toLowerCase()} trade in 🏭 Places first.</p>`;
+      else if (!canOpenSite(s)) h += '<p class="note">Open the nearer ' + T.word.toLowerCase() + ' first.</p>';
+      h += `<button class="buy big" data-act="siteOpen" data-id="${s.id}" ${!canOpenSite(s) || S.money < c ? 'disabled' : ''}>Open · ${fmtM(c)}</button>`;
+    } else h += '<p class="note">Opens with its trade in 🏭 Places.</p>';
+    return h + '</div>';
+  }
+  if (T.kind === 'prod') {
+    const cap = siteCap(s.type, st.lvl);
+    h += `<div class="stat"><div><b>${Math.floor(st.stock)}</b><small>of ${cap} ready</small></div><div><b>${siteRate(s.type, st.lvl).toFixed(0)}</b><small>a min</small></div><div><b>${fmtM(CARGO[T.out].val)}</b><small>a load at the ${SITE_T[FACTORY_FOR[T.out]].word.toLowerCase()}</small></div></div>`;
+    h += `<div class="bar"><i style="width:${st.stock / cap * 100}%;background:${CARGO[T.out].col}"></i></div>`;
+    if (st.stock >= cap * 0.95) h += '<p class="note">⚠️ Full up! Lorries can\'t collect fast enough. Buy more lorries or clear the jams on the way.</p>';
+  } else if (T.kind === 'fact') {
+    const cap = siteCap(s.type, st.lvl);
+    h += `<div class="stat"><div><b>${Math.floor(st.inS)}</b><small>${CARGO[T.in].name.toLowerCase()} in</small></div><div><b>${Math.floor(st.outS)}</b><small>${CARGO[T.out].name.toLowerCase()} ready</small></div><div><b>${siteRate(s.type, st.lvl).toFixed(0)}</b><small>made a min</small></div></div>`;
+    h += `<div class="bar"><i style="width:${st.outS / cap * 100}%;background:${CARGO[T.out].col}"></i></div>`;
+    h += `<p class="note">Turns ${CARGO[T.in].name.toLowerCase()} into ${CARGO[T.out].name.toLowerCase()}, which sells for ${fmtM(cargoVal(T.out))} a load at the ${SITE_T[SINK_FOR[T.out]].word}.</p>`;
+  } else if (T.kind === 'sink') {
+    h += `<p class="note">Buys ${T.takes.map(c => CARGO[c].icon + ' ' + CARGO[c].name.toLowerCase() + ' at ' + fmtM(cargoVal(c))).join(', ')} a load. Every load here grows the town.</p>`;
+  } else {
+    const here = RT.trucks.filter(t => t.at === s.node && !t.veh && t.st === 'idle').length;
+    h += `<p class="note">New lorries start here. ${here} parked up now.</p>`;
+    const c = truckCost(S.nTrucks + 1);
+    h += `<button class="buy big" data-act="buyTruck" ${S.money < c ? 'disabled' : ''}>Buy a lorry · ${fmtM(c)}</button>`;
+  }
+  if (T.kind === 'prod' || T.kind === 'fact') {
+    const c = siteUpCost(s.type, st.lvl);
+    h += `<div class="row"><div class="ic">⬆️</div><div class="tx"><b>Expand to level ${st.lvl + 2}</b><small>${siteRate(s.type, st.lvl).toFixed(0)} → ${siteRate(s.type, st.lvl + 1).toFixed(0)} a min, room for ${siteCap(s.type, st.lvl + 1)}</small></div>${st.lvl >= 15 ? '' : buyBtn(fmtM(c), c, 'siteUp', `data-id="${s.id}"`)}</div>`;
+  }
+  const coming = RT.trucks.filter(t => t.job && (t.job.from === s.id || t.job.to === s.id)).length;
+  if (coming) h += `<p class="note">🚚 ${coming} lorr${coming > 1 ? 'ies' : 'y'} on ${coming > 1 ? 'their' : 'its'} way.</p>`;
+  return h + '</div>';
+}
+
+// ---- hints: one at a time, a yellow roadworks sign ----
+const HINTS = [
+  { id: 'start', when: () => S.t > 2, text: () => `Your first lorry is loading grain at ${sitesOf('farm')[0].name}, for the mill. Drag to look round; scroll or pinch to zoom.` },
+  { id: 'truck2', when: () => S.nTrucks === 1 && S.money >= truckCost(2), text: () => 'You can afford a second lorry!', go: ['Buy one', () => { if (buyTruck()) { SND.play('buy'); toast('🚚 A new lorry leaves the depot.'); } }] },
+  { id: 'jam', when: () => S.t > 60 && MAP.nodes.some(n => n.arms.length >= 3 && n.ctrl.type === 'none' && nodeSeverity(n) > 5), text: () => 'Traffic is backing up at a junction (the flashing ring). Tap it and put up give-way signs: the main road keeps moving.', go: ['Show me', () => { const n = MAP.nodes.filter(n => n.arms.length >= 3).sort((a, b) => nodeSeverity(b) - nodeSeverity(a))[0]; flyTo(n.x, n.y, 3.2); select('node', n.id); }] },
+  { id: 'flow', when: () => S.t > 120 && SIM.flow < 0.62, text: () => `Traffic flow is down to ${Math.round(SIM.flow * 100)}%, and that cuts your pay. Open 🚦 Jams to find the worst junctions.`, go: ['Open Jams', () => setTab('jams')] },
+  { id: 'timber', when: () => S.pop >= 70 && !S.trades.timber, text: () => 'The town has grown enough for the timber trade! Planks pay better than flour.', go: ['Open Places', () => setTab('places')] },
+  { id: 'lights', when: () => S.pop >= CTRL.lights.pop, text: () => '🚦 Traffic lights are unlocked. They suit a busy crossroads, but slow down a quiet one.' },
+  { id: 'round', when: () => S.pop >= CTRL.round.pop, text: () => '🔄 Roundabouts are unlocked! Brilliant for junctions where lots of traffic turns.' },
+  { id: 'full', when: () => MAP.sites.some(s => { const st = S.sites[s.id]; return st && st.on && SITE_T[s.type].kind === 'prod' && st.stock >= siteCap(s.type, st.lvl) * 0.98; }) && S.t > 150, text: () => 'A farm or wood is full up and wasting goods. More lorries, or faster roads, will help.' },
+  { id: 'road', when: () => S.money > 600 && S.t > 240, text: () => 'Tip: tap a stretch of road to resurface it for a higher speed limit.' },
+  { id: 'stone', when: () => S.pop >= 260 && !S.trades.stone, text: () => 'The stone trade can open now: bricks are the best-paying load in the valley.', go: ['Open Places', () => setTab('places')] },
+  { id: 'valley', when: () => S.pop >= NEWVALLEY_POP, text: () => '⭐ You can hand this town over and move to a new valley for a permanent pay bonus. See 🏘️ Town.' },
+];
+let HINT = null, hintT = 0;
+function updateHint(dt) {
+  hintT -= dt;
+  if (HINT) return;
+  if (hintT > 0) return;
+  for (const h of HINTS) if (!S.seen[h.id] && h.when()) { showHint(h); return; }
+}
+function showHint(h) {
+  HINT = h;
+  const el = $('hint');
+  el.innerHTML = `${h.text()}${h.go ? `<br><button class="go">${h.go[0]} ›</button>` : ''}<button class="x">✕</button>`;
+  el.classList.remove('hide');
+  el.querySelector('.x').onclick = () => doneHint();
+  if (h.go) el.querySelector('.go').onclick = () => { h.go[1](); doneHint(); };
+  const dur = h.go ? 25000 : 14000;
+  clearTimeout(showHint.tm); showHint.tm = setTimeout(() => { if (HINT === h) doneHint(); }, dur);
+}
+function doneHint() { if (HINT) S.seen[HINT.id] = 1; HINT = null; hintT = 6; $('hint').classList.add('hide'); }
+
+// ---- modals ----
+function modal(html) { const m = $('modal'); m.innerHTML = `<div class="sheet">${html}</div>`; m.classList.remove('hide'); }
+function closeModal() { $('modal').classList.add('hide'); $('modal').innerHTML = ''; if (S && !S.seen.welcome) { S.seen.welcome = 1; saveNow(); } }
+function helpHTML(first) {
+  return `<div class="bd"><div class="title"><span class="logo">TAILBACK<small>VALLEY HAULAGE</small></span></div>
+  ${first ? `<p>Welcome to <b>${esc(S.vname)}</b>, a sleepy hamlet with one lorry and a lot of potential.</p>` : ''}
+  <ul class="howto">
+  <li><i>🚚</i><span>Lorries fetch <b>grain, logs and stone</b> to the mill, sawmill and brickworks, then carry <b>flour, planks and bricks</b> into town. They pick their own jobs.</span></li>
+  <li><i>🏘️</i><span>Every load into town makes it <b>grow</b>: cottages, then flats, then towers. Bigger towns pay more, and have more people driving about.</span></li>
+  <li><i>🚦</i><span>The roads are fixed. <b>Tap a junction</b> to add give-way signs, traffic lights or a roundabout. <b>Tap a road</b> to resurface it.</span></li>
+  <li><i>📉</i><span><b>Traffic flow</b> (top of the screen) multiplies your pay. Jams cost money, so keep things moving!</span></li>
+  <li><i>⭐</i><span>Grow a big town, then move to a new valley for a permanent bonus.</span></li>
+  </ul>
+  <p class="note">We drive on the left here, and roundabouts go clockwise. Drag to move about, scroll or pinch to zoom, Space to pause.</p>
+  <button class="buy big" data-act="closeModal">${first ? 'Start hauling' : 'Back to the valley'}</button></div>`;
+}
+function awayHTML(r) {
+  return `<div class="hd">🌙 While you were away</div><div class="bd"><p>You were gone ${fmtTime(r.sec)}. The lorries kept going (slowly, without you shouting at them) and brought in <b>${fmtM(r.gain)}</b>.</p><p class="note">Farms, woods and quarries are full and ready to collect.</p><button class="buy big" data-act="closeModal">Lovely</button></div>`;
+}
+
+// ---- actions ----
+function act(a, el) {
+  const id = el.dataset.id != null ? +el.dataset.id : null, k = el.dataset.k;
+  const ok = r => { SND.play(r ? 'buy' : 'no'); renderPanel(true); renderCard(true); return r; };
+  switch (a) {
+    case 'closeTab': setTab(TAB); break;
+    case 'closeCard': closeCard(); break;
+    case 'closeModal': closeModal(); SND.init(); break;
+    case 'buyTruck': if (ok(buyTruck())) toast('🚚 A new lorry leaves the depot.'); break;
+    case 'upg': ok(buyUpg(k)); break;
+    case 'trade': if (ok(openTrade(k))) toast(`🎉 The ${k} trade is open!`); break;
+    case 'siteOpen': { const s = MAP.sites[id]; if (ok(openSite(s))) { toast(`${SITE_T[s.type].icon} ${s.name} is open for business.`); flyTo(s.x, s.y, 2.4); } break; }
+    case 'siteUp': ok(upgradeSite(MAP.sites[id])); break;
+    case 'fly': { const s = MAP.sites[id]; flyTo(s.x, s.y, 2.6); select('site', id); break; }
+    case 'selNode': { const n = MAP.nodes[id]; flyTo(n.x, n.y, 3); select('node', id); break; }
+    case 'overlay': S.overlay = !S.overlay; renderPanel(true); break;
+    case 'ctrl': {
+      const n = MAP.nodes[SEL.id];
+      if (n.ctrl.type === k) break;
+      if (ok(buyCtrl(n, k))) { SND.play('build'); toast(`${CTRL[k].icon} ${CTRL[k].name}${k === 'none' ? ': signs taken down' : ' put in'} at ${junctionName(n)}.`); }
+      break;
+    }
+    case 'green': { const n = MAP.nodes[SEL.id], c = n.ctrl, i = +el.dataset.i; c.g[i] = clamp(c.g[i] + +el.dataset.d, 4, 40); saveCtrl(n); renderCard(true); SND.play('click'); break; }
+    case 'smart': { const n = MAP.nodes[SEL.id]; if (S.money >= SMART_COST) { S.money -= SMART_COST; n.ctrl.smart = true; saveCtrl(n); ok(true); } else ok(false); break; }
+    case 'road': { const e = MAP.edges[SEL.id]; if (ok(upgradeRoad(e))) toast(`🚧 ${e.name} resurfaced: ${SPEEDS[e.kind][e.lvl]} mph.`); break; }
+    case 'scores':
+      if (!window.KGScores) { toast('High scores work on kevarcade.uk.'); break; }
+      KGScores.show(GAME, 'pop', { title: '🏆 Tailback', sub: 'Biggest towns grown', label: 'People', fmt: s => fmtN(s) + ' people', extra: r => r.meta && r.meta.valley > 1 ? '⭐' + (r.meta.stars || 0) : '' });
+      break;
+    case 'help': modal(helpHTML(false)); break;
+    case 'sound': S.sound = !S.sound; SND.init(); renderPanel(true); break;
+    case 'newValley': {
+      const got = starsFor(S.pop);
+      modal(`<div class="hd brown">⭐ Move to a new valley?</div><div class="bd"><p>You'll start again in a new valley with one lorry and £150. You keep <b>${S.stars + got} stars</b> (+${Math.round(starMul(S.stars + got) * 100 - 100)}% pay for ever).</p><button class="buy big" data-act="doNewValley">Pack up and go</button><p></p><button class="buy ghost big" data-act="closeModal">Not yet</button></div>`);
+      break;
+    }
+    case 'doNewValley': {
+      sendScore(true);
+      const got = newValley(); closeModal(); afterNewMap(); setTab(TAB);
+      toast(`⭐ +${got} stars! Welcome to ${S.vname}.`); saveNow();
+      break;
+    }
+    case 'reset':
+      modal(`<div class="hd" style="background:var(--red)">Start ${esc(S.vname)} again?</div><div class="bd"><p>Everything in this valley goes: money, lorries, the town. Your stars stay.</p><button class="buy red big" data-act="doReset">Yes, start again</button><p></p><button class="buy ghost big" data-act="closeModal">No, keep it</button></div>`);
+      break;
+    case 'doReset': {
+      const carry = Object.assign({}, S, { valley: S.valley - 1 });
+      startValley(newSave(S.seed, carry)); closeModal(); afterNewMap(); TAB = null; renderPanel(); saveNow();
+      break;
+    }
+  }
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act],[data-tab],[data-speed]');
+  if (!t) return;
+  if (t.dataset.tab) { setTab(t.dataset.tab); return; }
+  if (t.dataset.speed != null) { setSpeed(+t.dataset.speed); return; }
+  if (t.disabled) return;
+  act(t.dataset.act, t);
+});
+document.addEventListener('pointerdown', e => { const c = e.target.closest('canvas.jd'); if (c) jdClick(e, c); SND.init(); });
+function setSpeed(s) {
+  SPEED = s;
+  document.querySelectorAll('#speed button').forEach(b => b.classList.toggle('on', +b.dataset.speed === s));
+}
+
+// ---- map input: drag, pinch, wheel, tap ----
+const PTR = new Map();
+let drag = null, pinch = null;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId);
+  PTR.set(e.pointerId, [e.clientX, e.clientY]);
+  if (PTR.size === 1) drag = { x: e.clientX, y: e.clientY, cx: CAM.x, cy: CAM.y, moved: false };
+  if (PTR.size === 2) { const [a, b] = [...PTR.values()]; pinch = { d: hyp(a[0] - b[0], a[1] - b[1]), z: CAM.z, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2, cx: CAM.x, cy: CAM.y }; drag = null; }
+  CAM.tx = null;
+});
+cv.addEventListener('pointermove', e => {
+  if (!PTR.has(e.pointerId)) return;
+  PTR.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pinch && PTR.size >= 2) {
+    const [a, b] = [...PTR.values()];
+    const d = hyp(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const [wx, wy] = [(pinch.mx - VW / 2) / pinch.z + pinch.cx, (pinch.my - VH / 2) / pinch.z + pinch.cy];
+    CAM.z = clamp(pinch.z * d / pinch.d, zMin(), zMax);
+    CAM.x = wx - (mx - VW / 2) / CAM.z; CAM.y = wy - (my - VH / 2) / CAM.z;
+    FOLLOW = null;
+  } else if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && hyp(dx, dy) > 7) { drag.moved = true; cv.classList.add('drag'); FOLLOW = null; }
+    if (drag.moved) { CAM.x = drag.cx - dx / CAM.z; CAM.y = drag.cy - dy / CAM.z; }
+  }
+});
+const endPtr = e => {
+  if (!PTR.has(e.pointerId)) return;
+  PTR.delete(e.pointerId);
+  if (drag && !drag.moved && PTR.size === 0 && e.type === 'pointerup') tap(e.clientX, e.clientY);
+  if (PTR.size < 2) pinch = null;
+  if (PTR.size === 0) { drag = null; cv.classList.remove('drag'); }
+  else if (PTR.size === 1) { const [p] = [...PTR.values()]; drag = { x: p[0], y: p[1], cx: CAM.x, cy: CAM.y, moved: true }; }
+};
+cv.addEventListener('pointerup', endPtr); cv.addEventListener('pointercancel', endPtr);
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  const [wx, wy] = s2w(e.clientX, e.clientY);
+  CAM.z = clamp(CAM.z * Math.pow(1.0018, -e.deltaY * (e.deltaMode ? 30 : 1)), zMin(), zMax);
+  CAM.x = wx - (e.clientX - VW / 2) / CAM.z; CAM.y = wy - (e.clientY - VH / 2) / CAM.z;
+  CAM.tx = null;
+}, { passive: false });
+function tap(sx, sy) {
+  SND.init();
+  const [x, y] = s2w(sx, sy), z = CAM.z, tol = 16 / z;
+  // junctions first, then places, roads, vehicles
+  let best = null, bd = Infinity;
+  for (const n of MAP.nodes) if (n.arms.length >= 3) { const d = hyp(n.x - x, n.y - y) - n.R; if (d < Math.max(tol, 6) && d < bd) { bd = d; best = ['node', n.id]; } }
+  if (!best) for (const s of MAP.sites) { const d = hyp(s.x - x, s.y - y); if (d < Math.max(16, tol * 1.2) && d < bd) { bd = d; best = ['site', s.id]; } }
+  if (!best) for (const v of SIM.V) { if (v.px == null) continue; const d = hyp(v.px - x, v.py - y); if (d < Math.max(5, tol * 0.6) && d < bd) { bd = d; best = ['veh', v]; } }
+  if (!best) for (const e of MAP.edges) { const [ax, ay, bx, by] = edgePts(e); const d = segDist(x, y, ax, ay, bx, by); if (d < Math.max(6, tol * 0.8) && d < bd) { bd = d; best = ['edge', e.id]; } }
+  if (!best) { closeCard(); return; }
+  if (best[0] === 'veh') {
+    const v = best[1]; FOLLOW = v;
+    const tr = v.data;
+    const msg = v.kind === 'truck' && tr ? (tr.cargo ? `🚚 ${tr.amt} ${CARGO[tr.cargo].name.toLowerCase()} for ${MAP.sites[tr.job.to].name}` : tr.job ? `🚚 On the way to ${MAP.sites[tr.job.from].name}` : '🚚 Heading back to the depot')
+      : ['🚗 Off to the shops', '🚗 Late for work', '🚗 Visiting Nan', '🚗 Popping out for milk', '🚗 School run', '🚗 Going to the market', '🚗 Lost, but won\'t admit it'][v.id % 7];
+    toast(msg + ' · tap the map to stop following');
+    return;
+  }
+  FOLLOW = null;
+  select(best[0], best[1]);
+}
+window.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === ' ') { e.preventDefault(); setSpeed(SPEED ? 0 : 1); }
+  else if (e.key === '1') setSpeed(1); else if (e.key === '2') setSpeed(2); else if (e.key === '3') setSpeed(4);
+  else if (e.key === '+' || e.key === '=') CAM.z = clamp(CAM.z * 1.2, zMin(), zMax);
+  else if (e.key === '-') CAM.z = clamp(CAM.z / 1.2, zMin(), zMax);
+  else if (e.key === 'Escape') { if (!$('modal').classList.contains('hide')) closeModal(); else if (SEL) closeCard(); else if (TAB) setTab(TAB); }
+  else if (e.key.startsWith('Arrow')) { const d = 60 / CAM.z; if (e.key === 'ArrowLeft') CAM.x -= d; if (e.key === 'ArrowRight') CAM.x += d; if (e.key === 'ArrowUp') CAM.y -= d; if (e.key === 'ArrowDown') CAM.y += d; }
+});
+
+// ==== MAIN: start-up, the loop, saving and high scores ====
+function saveNow() { try { localStorage.setItem(SAVE_KEY, serialise()); } catch (e) { } }
+function loadSave() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return null;
+    const s = JSON.parse(raw);
+    if (!s || s.v !== 1 || !s.seed) return null;
+    const d = newSave(s.seed);
+    for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = d[k];
+    s.upg = Object.assign({ cap: 0, eng: 0, load: 0, plan: 0 }, s.upg);
+    s.stats = Object.assign(d.stats, s.stats);
+    return s;
+  } catch (e) { return null; }
+}
+function afterNewMap() {
+  paintBG(); findBridges();
+  SEL = null; FOLLOW = null; closeCard();
+  const tb = MAP.townBox;
+  CAM.x = (tb.x0 + tb.x1) / 2; CAM.y = (tb.y0 + tb.y1) / 2;
+  CAM.z = clamp(Math.min(VW / (tb.x1 - tb.x0 + 120), VH / (tb.y1 - tb.y0 + 160)), zMin(), zMax);
+  if (VW < 700) CAM.z = Math.max(CAM.z, 0.85);
+  CAM.tx = null;
+  for (const k of Object.keys(BUILT_AT)) delete BUILT_AT[k];
+  updateHUD();
+}
+
+// ---- high scores: the biggest town grown ----
+let ASKED = false;
+function sendScore(force) {
+  if (TESTED || !window.KGScores) return;
+  const p = Math.floor(S.pop);
+  if (p < 120 || (!force && p < (S.sentPop || 0) * 1.08 + 5)) return;
+  const meta = { valley: S.valley, stars: S.stars, lorries: S.nTrucks, flow: Math.round(SIM.flow * 100) };
+  if (KGScores.getName()) { KGScores.submit(GAME, 'pop', p, meta); S.sentPop = p; }
+  else if (!ASKED && p >= 150) { ASKED = true; toast(`🏆 ${fmtN(p)} people in ${esc(S.vname)}!`, 'Add to high scores', () => { KGScores.submit(GAME, 'pop', Math.floor(S.pop), meta); S.sentPop = Math.floor(S.pop); }); }
+}
+
+// ---- the loop ----
+let lastF = performance.now(), acc = 0, uiT = 0, slowT = 0;
+const STEP = 1 / 30;
+function frame(now) {
+  requestAnimationFrame(frame);
+  let dt = Math.min(0.1, (now - lastF) / 1000); lastF = now;
+  if (!$('modal').classList.contains('hide') && !S.seen.welcome) dt = 0;
+  acc += dt * SPEED;
+  let n = 0;
+  while (acc >= STEP && n < 12) { simStep(STEP); econTick(STEP); acc -= STEP; n++; }
+  if (n >= 12) acc = 0;
+  render();
+  uiT += dt;
+  if (uiT > 0.35) {
+    uiT = 0;
+    updateHUD(); renderPanel(); renderCard(); updateHint(0.35);
+    const dot = MAP.nodes.some(nd => nd.arms.length >= 3 && nodeSeverity(nd) > 10);
+    const jb = document.querySelector('#tabs [data-tab="jams"]');
+    const d = jb.querySelector('.dot');
+    if (dot && !d) jb.insertAdjacentHTML('beforeend', '<span class="dot"></span>'); else if (!dot && d) d.remove();
+  }
+  RT.saveT += dt;
+  if (RT.saveT > 10) { RT.saveT = 0; saveNow(); sendScore(false); }
+}
+
+function boot() {
+  resize();
+  const s = loadSave();
+  const first = !s;
+  startValley(s || newSave());
+  afterNewMap();
+  if (first) { modal(helpHTML(true)); S.seen.welcome = 0; }
+  else {
+    S.seen.welcome = 1;
+    const away = (Date.now() - (S.lastT || Date.now())) / 1000;
+    const r = offlineCatchUp(away);
+    if (r && r.gain > 1) modal(awayHTML(r));
+  }
+  $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && S.seen.welcome) closeModal(); });
+  window.addEventListener('resize', () => { const oz = CAM.z; resize(); CAM.z = clamp(oz, zMin(), zMax); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { saveNow(); RT.hiddenAt = Date.now(); }
+    else if (RT.hiddenAt) {
+      const r = offlineCatchUp((Date.now() - RT.hiddenAt) / 1000); RT.hiddenAt = 0;
+      if (r && r.gain > 1) modal(awayHTML(r));
+    }
+  });
+  window.addEventListener('pagehide', saveNow);
+  if (window.KGScores && KGScores.getName() && S.pop >= 120) setTimeout(() => sendScore(false), 4000);
+  requestAnimationFrame(t => { lastF = t; frame(t); });
+}
+
+// test hook: reading it switches off high scores for this page
+Object.defineProperty(window, 'TB', { get() { TESTED = true; return { S, SIM, MAP, RT, step: (n) => { for (let i = 0; i < n; i++) { simStep(STEP); econTick(STEP); } }, setControl, buyCtrl, select, setTab, flyTo, CAM, act, render }; } });
+boot();
+
+</script>
+</body>
+</html>
