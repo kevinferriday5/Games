@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'alieninvasion', when: '2026-12-17 12:00', kind: 'update', title: 'The end of the intro: the Siege of Ember, and a new base to build', notes: [
+    'Win all three operations and finish all the research, and the aliens find Outpost Ember. The Siege of Ember: hold the yard, keep the blast doors standing through three waves and the Warden, then evacuate.',
+    'After that, a short story and a world map: pick one of seven sites for the new base, each with its own bonus.',
+    'The new base is mostly empty rock: dig and build Generators, Barracks, a Lab, a Workshop (for the squad\'s upgrades), an Infirmary, a Training room, a second Hangar and a Radar on the surface. Rooms cost credits, need power and take days.',
+    'A day clock starts: press ⏩ Next day or fly a patrol to pass time. The world map, UFOs and interceptors are the next step.',
+  ] },
   { game: 'alieninvasion', when: '2026-12-17 10:00', kind: 'update', title: 'An ops commander who can run the fight', notes: [
     'Major Kessler now rides in a command vehicle parked by the landing zone. Press 🎖️ COMMANDER (or K) and she moves the squad from objective to objective, picks targets, sets formation and stance, and calls the specials and grenades.',
     'Give any order yourself and she lets you have the field for 12 seconds, then takes over again.',
