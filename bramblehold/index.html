@@ -2362,23 +2362,31 @@ function updateHUD(force) {
 }
 // ------------------------------------------------------------------ input
 let PTR = { x: 0, y: 0, in: false };
-function onPointer(ev, down) {
-  PTR.x = ev.clientX; PTR.y = ev.clientY; PTR.in = true;
-  if (!GAME || GAME.paused || GAME.S.result) return;
+// Pointer: a tap plants (or digs/waters/sends); holding and dragging sweeps up every dew drop the finger or mouse passes over.
+let DRAG = null;
+function grabDrop(q) {
+  if (!q || (DRAG && DRAG.got.has(q.id))) return false;
+  if (DRAG) DRAG.got.add(q.id);
+  doCmd({ a: 'grab', id: q.id });
+  if (GAME.net === 'client') { const V = R3.views.d.get(q.id); if (V) { flyDew(V.x, V.y, V.z); AU.play('dew'); CL.pend.add(q.id); R3.scene.remove(V.g); R3.views.d.delete(q.id); } }
+  return true;
+}
+// drops whose screen position lies within r px of the segment a→b
+function sweepDrops(ax, ay, bx, by, r) {
+  const S = GAME.S, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy || 1;
+  let n = 0;
+  for (const q of S.drops.slice()) {
+    const V = R3.views.d.get(q.id); if (!V || !V.g.visible) continue;
+    const [sx, sy] = toScreen(V.x, V.y + .1, V.z);
+    const t = clamp(((sx - ax) * dx + (sy - ay) * dy) / L2, 0, 1), px = ax + dx * t - sx, py = ay + dy * t - sy;
+    if (px * px + py * py < r * r && grabDrop(q)) n++;
+  }
+  return n;
+}
+function tapAction(ev) {
   const P = myP(); if (!P) return;
   const swarm = P.side === 'swarm';
-  const h = pickAt(ev.clientX, ev.clientY, GAME.S, down && !swarm);
-  if (!down) { // hover preview (mouse only)
-    if (ev.pointerType === 'mouse' && h && h.lawn && GAME.sel) {
-      const ex = GAME.S.grid[h.r] && GAME.S.grid[h.r][h.c];
-      const ok = swarm ? true : GAME.sel === 'dig' || GAME.sel === 'water' ? !!ex : !ex || (ex.t === GAME.sel && ex.lvl < 2 && ex.t !== 'gourd');
-      if (swarm) setGhost(null, h.r, 8, true); else setGhost(GAME.sel, h.r, h.c, ok);
-    } else setGhost(null);
-    return;
-  }
-  AU.init();
-  if (ev.button === 2) { GAME.sel = null; setGhost(null); updateHUD(true); return; }
-  if (h && h.drop) { doCmd({ a: 'grab', id: h.drop.id }); if (GAME.net === 'client') { const V = R3.views.d.get(h.drop.id); if (V) { flyDew(V.x, V.y, V.z); AU.play('dew'); CL.pend.add(h.drop.id); R3.scene.remove(V.g); R3.views.d.delete(h.drop.id); } } return; }
+  const h = pickAt(ev.clientX, ev.clientY, GAME.S, false);
   if (!h || !h.lawn) { if (swarm && h && h.r >= 0 && h.r < ROWS && GAME.sel) { doCmd({ a: 'send', t: GAME.sel, r: h.r }); GAME.sel = null; } return; }
   const sel = GAME.sel;
   if (!sel) { const ex = GAME.S.grid[h.r][h.c]; if (ex && !swarm) UI_tip(`${PLANTS[ex.t].n}${ex.lvl ? ' ★'.repeat(ex.lvl) : ''}: ${PLANTS[ex.t].d}`, 2.5); return; }
@@ -2388,15 +2396,58 @@ function onPointer(ev, down) {
   else { doCmd({ a: 'plant', t: sel, r: h.r, c: h.c }); GAME.sel = null; }
   setGhost(null); updateHUD(true);
 }
+function ready() { return GAME && !GAME.paused && !GAME.S.result && myP(); }
+function onDown(ev) {
+  PTR.x = ev.clientX; PTR.y = ev.clientY; PTR.in = true;
+  AU.init();
+  if (!ready()) return;
+  if (ev.button === 2) { GAME.sel = null; setGhost(null); updateHUD(true); return; }
+  const touch = ev.pointerType !== 'mouse';
+  DRAG = { id: ev.pointerId, sx: ev.clientX, sy: ev.clientY, x: ev.clientX, y: ev.clientY, moved: false, grabbed: false, got: new Set(), r: touch ? 46 : 36, trailT: 0 };
+  try { ev.target.setPointerCapture(ev.pointerId); } catch (e) { }
+  if (myP().side === 'garden') { const h = pickAt(ev.clientX, ev.clientY, GAME.S, true); if (h && h.drop && grabDrop(h.drop)) DRAG.grabbed = true; }
+}
+function onMove(ev) {
+  PTR.x = ev.clientX; PTR.y = ev.clientY; PTR.in = true;
+  if (!ready()) return;
+  const P = myP(), swarm = P.side === 'swarm';
+  if (DRAG && DRAG.id === ev.pointerId) {
+    if (Math.hypot(ev.clientX - DRAG.sx, ev.clientY - DRAG.sy) > 14) { if (!DRAG.moved) { DRAG.moved = true; setGhost(null); } }
+    if (DRAG.moved && !swarm) {
+      if (sweepDrops(DRAG.x, DRAG.y, ev.clientX, ev.clientY, DRAG.r)) DRAG.grabbed = true;
+      // a little sparkly trail so the sweep feels good
+      const now = performance.now();
+      if (now - DRAG.trailT > 30) { DRAG.trailT = now; const h = pickAt(ev.clientX, ev.clientY, GAME.S, false); if (h) PA({ x: h.x, y: .25, z: h.z, spread: .15, vr: .5, vy: .6, life: .45, size: .2, col: 0xbff0ff, cell: 1 }); }
+    }
+    DRAG.x = ev.clientX; DRAG.y = ev.clientY;
+    return;
+  }
+  // hover preview (mouse only)
+  const h = pickAt(ev.clientX, ev.clientY, GAME.S, false);
+  if (ev.pointerType === 'mouse' && h && h.lawn && GAME.sel) {
+    const ex = GAME.S.grid[h.r] && GAME.S.grid[h.r][h.c];
+    const ok = swarm ? true : GAME.sel === 'dig' || GAME.sel === 'water' ? !!ex : !ex || (ex.t === GAME.sel && ex.lvl < 2 && ex.t !== 'gourd');
+    if (swarm) setGhost(null, h.r, 8, true); else setGhost(GAME.sel, h.r, h.c, ok);
+  } else setGhost(null);
+}
+function onUp(ev) {
+  const D = DRAG; if (!D || D.id !== ev.pointerId) return;
+  DRAG = null;
+  if (!ready()) return;
+  if (!D.moved && !D.grabbed) tapAction(ev);
+  else if (D.got.size >= 3) popWord(D.got.size >= 6 ? 'DEW-LICIOUS!' : 'SWOOSH!', ...(() => { const h = pickAt(ev.clientX, ev.clientY, GAME.S, false); return h ? [h.x, .8, h.z] : [4, .8, 2]; })(), '#bff0ff', 24);
+}
 function doCmd(d) {
   if (!GAME) return;
   if (GAME.net === 'client') clientCmd(d); else cmd(GAME.S, GAME.me, d);
 }
 function setupInput() {
   const cv = $('gl');
-  cv.addEventListener('pointerdown', e => onPointer(e, true));
-  cv.addEventListener('pointermove', e => onPointer(e, false));
-  cv.addEventListener('pointerleave', () => { PTR.in = false; setGhost(null); });
+  cv.addEventListener('pointerdown', onDown);
+  cv.addEventListener('pointermove', onMove);
+  cv.addEventListener('pointerup', onUp);
+  cv.addEventListener('pointercancel', () => { DRAG = null; });
+  cv.addEventListener('pointerleave', () => { PTR.in = false; if (!DRAG) setGhost(null); });
   cv.addEventListener('contextmenu', e => e.preventDefault());
   $('tDig').addEventListener('pointerdown', e => { e.stopPropagation(); if (!GAME) return; GAME.sel = GAME.sel === 'dig' ? null : 'dig'; AU.play('card'); updateHUD(true); });
   $('tCan').addEventListener('pointerdown', e => { e.stopPropagation(); if (!GAME) return; const P = myP(); if (!P || P.can < 1) { UI_tip('The watering can is refilling…', 1.4); AU.play('no'); return; } GAME.sel = GAME.sel === 'water' ? null : 'water'; AU.play('card'); updateHUD(true); });
@@ -2541,7 +2592,7 @@ function openHelp(tab = 'basics') {
   for (const b of document.querySelectorAll('#help [data-h]')) b.classList.toggle('on', b.dataset.h === tab);
   let h = '';
   if (tab === 'basics') h = `<p>The Rotters have climbed out of the compost heap and they want your garden. They shuffle in from the right. If one reaches the cottage door it knocks a heart off; lose all your hearts and they've got in.</p>
-    <table class="tbl"><tr><td>💧</td><td><b>Dew</b> is what plants cost. Tap the drops that fall from the sky and the ones your Dewcups tip out.</td></tr>
+    <table class="tbl"><tr><td>💧</td><td><b>Dew</b> is what plants cost. Tap the drops that fall from the sky and the ones your Dewcups tip out, or hold and swipe (or drag the mouse) across the lawn to sweep lots up at once.</td></tr>
     <tr><td>🌱</td><td>Tap a card, then tap the lawn. Each card needs a moment to grow back before you can plant another.</td></tr>
     <tr><td>⭐</td><td><b>Grow them bigger:</b> plant the same kind on top of a plant to level it up (twice). Bigger plants hit harder and get a gold ring, then a crown.</td></tr>
     <tr><td>🚿</td><td><b>Watering can:</b> makes a plant bloom for 6 seconds: shooters go wild, Dewcups pour at once, Burlstumps heal. It refills slowly.</td></tr>
@@ -2617,7 +2668,7 @@ function simTick() {
 }
 function tutorial(S) {
   const P = S.players.me, has = t => S.plants.some(p => p.t === t);
-  if (GAME.tut === 0 && has('dewcup')) { GAME.tut = 1; UI_tip('Lovely! Tap the 💧 dew drops when they land to collect them.', 99); }
+  if (GAME.tut === 0 && has('dewcup')) { GAME.tut = 1; UI_tip('Lovely! Tap the 💧 dew drops to collect them, or swipe across lots at once.', 99); }
   if (GAME.tut === 1 && P.dew >= 100 && S.t > 8) { GAME.tut = 2; UI_tip('Now plant a 🌶️ Pip Pepper. Rotters walk in from the compost heap on the right!', 99); }
   if (GAME.tut === 2 && has('pipper')) { GAME.tut = 3; UI_tip('Keep planting: a few Dewcups at the back, Pip Peppers in front of them.', 6); }
   if (GAME.tut === 3 && S.wave >= 2) { GAME.tut = 4; UI_tip('Tip: plant a Pip Pepper on top of another to grow it bigger and stronger! ⭐', 6); }

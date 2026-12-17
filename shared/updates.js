@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'bramblehold', when: '2026-12-17 20:46', kind: 'update', title: 'Swipe to collect dew', notes: [
+    'Hold and swipe your finger (or drag the mouse) across the lawn to sweep up every dew drop you pass over. Grab six in one go for a DEW-LICIOUS!',
+    'A quick tap still plants, digs or waters like before.',
+  ] },
   { game: 'alieninvasion', when: '2026-12-17 12:00', kind: 'update', title: 'The end of the intro: the Siege of Ember, and a new base to build', notes: [
     'Win all three operations and finish all the research, and the aliens find Outpost Ember. The Siege of Ember: hold the yard, keep the blast doors standing through three waves and the Warden, then evacuate.',
     'After that, a short story and a world map: pick one of seven sites for the new base, each with its own bonus.',
