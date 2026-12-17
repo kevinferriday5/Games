@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'alieninvasion', when: '2026-12-17 10:00', kind: 'update', title: 'An ops commander who can run the fight', notes: [
+    'Major Kessler now rides in a command vehicle parked by the landing zone. Press 🎖️ COMMANDER (or K) and she moves the squad from objective to objective, picks targets, sets formation and stance, and calls the specials and grenades.',
+    'Give any order yourself and she lets you have the field for 12 seconds, then takes over again.',
+    'Pick her style in the Command room: Careful, Steady or Bold, and whether she is in charge from the landing.',
+    'XP and perks now come slower: ranks need 150 / 400 / 800 / 1,400 XP. Your soldiers keep the ranks they already have.',
+    'Fixed: some houses, the barn and the church had their roofs on sideways.',
+  ] },
   { game: 'alieninvasion', when: '2026-12-16 19:15', kind: 'fix', title: 'Downed soldiers are much easier to save', notes: [
     'The medic now launches the med-drone for anyone who is down even in the middle of a close fight (she used to miss it when skitters were near), and revives come before small heals.',
     'When someone goes down, the med-drone fast-charges for the revive.',
