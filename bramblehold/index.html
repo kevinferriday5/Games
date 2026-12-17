@@ -2252,6 +2252,9 @@ const OVS = ['title', 'levels', 'seeds', 'shed', 'help', 'online', 'lobby', 'pau
 function showOv(id) { for (const o of OVS) $(o).classList.toggle('hidden', o !== id); }
 function hideOvs() { for (const o of OVS) $(o).classList.add('hidden'); }
 function maxLevel() { let m = 0; for (let i = 0; i < LEVELS.length; i++) if (i === 0 || SAVE.stars[i - 1] > 0) m = i; return m; }
+// which campaign garden gives each plant (the first two you start with)
+function unlockFrom(t) { const i = LEVELS.findIndex(l => l.unlock === t); return i; }
+function unlockText(t) { const i = unlockFrom(t); return i < 0 ? 'you start with it' : `win garden ${i + 1}, ${LEVELS[i].n}`; }
 function totalStars() { return SAVE.stars.reduce((a, b) => a + (b || 0), 0); }
 let TIPT = 0;
 function UI_tip(msg, secs = 3) { const e = $('tip'); e.textContent = msg; e.classList.remove('hidden'); e.style.opacity = 1; TIPT = secs; }
@@ -2312,8 +2315,10 @@ function updateTitle() {
 
 // ------------------------------------------------------------------ cards
 function myP() { return GAME && GAME.S.players[GAME.me]; }
+function cardKeyOf(P) { return P ? P.side + ':' + P.seeds.join(',') : ''; }
 function buildCards() {
   const P = myP(), box = $('cards'); box.innerHTML = '';
+  GAME.cardKey = cardKeyOf(P);
   if (!P) return;
   const swarm = P.side === 'swarm';
   $('bank').classList.toggle('swarm', swarm); $('bankI').textContent = swarm ? '🦴' : '💧';
@@ -2340,6 +2345,7 @@ function selectCard(t) {
 }
 function updateHUD(force) {
   if (!GAME) return; const P = myP(), S = GAME.S; if (!P) return;
+  if (GAME.cardKey !== cardKeyOf(P)) buildCards();
   const swarm = P.side === 'swarm', money = Math.floor(swarm ? P.oil : P.dew);
   if ($('bankN').textContent !== String(money)) $('bankN').textContent = money;
   for (const e of $('cards').children) {
@@ -2528,7 +2534,7 @@ function openLevels() {
   LEVELS.forEach((lv, i) => {
     const lock = i > maxLevel(), st = SAVE.stars[i] || 0;
     const e = document.createElement('button'); e.className = 'lv' + (lock ? ' lock' : '') + (lv.boss ? ' boss' : '');
-    e.innerHTML = `<span class="num">${i + 1}</span><b>${lock ? '🔒 ' : ''}${esc(lv.n)}</b><small>${WEATHER[lv.wx].n} · ${lv.waves} waves${lv.intro ? ' · new: ' + ROTTERS[lv.intro].n : ''}</small><div class="st">${'★'.repeat(st)}<span style="opacity:.25">${'★'.repeat(3 - st)}</span></div>`;
+    e.innerHTML = `<span class="num">${i + 1}</span><b>${lock ? '🔒 ' : ''}${esc(lv.n)}</b><small>${WEATHER[lv.wx].n} · ${lv.waves} waves${lv.intro ? ' · new: ' + ROTTERS[lv.intro].n : ''}</small>${lv.unlock ? `<small style="display:block;color:#2f6a1f">🎁 Win it: ${PLANTS[lv.unlock].e} ${PLANTS[lv.unlock].n}${SAVE.unlocked.includes(lv.unlock) ? ' ✓' : ''}</small>` : ''}<div class="st">${'★'.repeat(st)}<span style="opacity:.25">${'★'.repeat(3 - st)}</span></div>`;
     if (!lock) e.onclick = () => { AU.play('click'); openLevel(i); };
     g.appendChild(e);
   });
@@ -2548,7 +2554,8 @@ function openLevel(L) {
 }
 function renderPicks() {
   const box = $('sdList'); box.innerHTML = '';
-  for (const t of PLANT_ORDER.filter(t => SAVE.unlocked.includes(t))) {
+  for (const t of PLANT_ORDER) {
+    if (!SAVE.unlocked.includes(t)) { const e = document.createElement('div'); e.className = 'cp'; e.style.opacity = .45; e.innerHTML = `<img src="${THUMB[t]}" width="72" style="filter:grayscale(1) brightness(.6)"><div><b>🔒 ${PLANTS[t].n}</b></div><div class="note" style="font-size:11px">${esc(unlockText(t))}</div>`; box.appendChild(e); continue; }
     const e = document.createElement('div'); e.className = 'cp' + (PICKS.includes(t) ? ' on' : '');
     e.innerHTML = `<img src="${THUMB[t]}" width="72"><div><b>${PLANTS[t].n}</b></div><div class="c">💧${PLANTS[t].cost}</div>`;
     e.title = PLANTS[t].d;
@@ -2599,9 +2606,9 @@ function openHelp(tab = 'basics') {
     <tr><td>🪏</td><td><b>Trowel:</b> dig a plant up to make room.</td></tr>
     <tr><td>🌦️</td><td>Weather changes things: rain brings more dew and slows Rotters, nights have no falling dew, and in storms lightning strikes the lawn (Lantern Lilies catch it).</td></tr>
     <tr><td>⌨️</td><td>Keys: 1–0 pick cards, D trowel, W can, Space grabs the dew nearest the pointer, F speeds up, Esc pauses. Right-click cancels.</td></tr></table>`;
-  else if (tab === 'plants') h = '<table class="tbl">' + PLANT_ORDER.map(t => `<tr><td><img src="${THUMB[t]}" width="54"></td><td><b>${PLANTS[t].n}</b> · 💧${PLANTS[t].cost}${SAVE.unlocked.includes(t) ? '' : ' · 🔒 not found yet'}<br>${esc(PLANTS[t].d)}</td></tr>`).join('') + '</table>';
+  else if (tab === 'plants') h = '<p class="note">You start with the Dewcup and Pip Pepper. Each of the first 8 campaign gardens you win gives you a new one (the level cards show which). Online, everyone gets all 10 so friends can play together.</p><table class="tbl">' + PLANT_ORDER.map(t => `<tr><td><img src="${THUMB[t]}" width="54"></td><td><b>${PLANTS[t].n}</b> · 💧${PLANTS[t].cost}${SAVE.unlocked.includes(t) ? '' : ' · 🔒 ' + esc(unlockText(t))}<br>${esc(PLANTS[t].d)}</td></tr>`).join('') + '</table>';
   else if (tab === 'rotters') h = '<table class="tbl">' + Object.keys(ROTTERS).filter(t => !ROTTERS[t].sub).map(t => `<tr><td><img src="${THUMB['r_' + t]}" width="54"></td><td><b>${ROTTERS[t].n}</b><br>${esc(ROTTERS[t].d)}</td></tr>`).join('') + '</table>';
-  else h = `<p><b>Co-op:</b> up to 4 gardeners share one lawn. Everyone has their own dew, cards and watering can, so talk about who plants where! More gardeners means more Rotters. The host picks any garden they have unlocked, or Endless.</p>
+  else h = `<p><b>Co-op:</b> up to 4 gardeners share one lawn. Everyone has their own dew, cards (all 10 Garden Folk, even ones you haven't won yet) and watering can, so talk about who plants where! More gardeners means more Rotters. The host picks any garden they have unlocked, or Endless.</p>
     <p><b>Garden vs Rotters:</b> split into two sides. The Rotter side earns 🦴 rot over time and spends it to send Rotters down any row (tap a card, then tap a row). The garden has to hold out for 5 minutes; the Rotters win if they knock on the door 3 times.</p>
     <p class="note">Online play uses kevarcade.uk's game rooms. Garden Shed upgrades only count in solo games, so online is fair.</p>`;
   $('helpBody').innerHTML = h; showOv('help');
@@ -2630,7 +2637,7 @@ function renderLobby() {
     for (const [k, n] of [['coop', '🌱 Co-op garden'], ['endless', '♾️ Co-op Endless'], ['versus', '⚔️ Garden vs Rotters']]) { const b = document.createElement('button'); b.className = 'btn sm' + (NET.lobby.mode === k ? ' on' : ''); b.textContent = n; b.onclick = () => { NET.lobby.mode = k; LOBBYKEY = ''; renderLobby(); }; mb.appendChild(b); }
     $('lbLevelRow').classList.toggle('hidden', NET.lobby.mode !== 'coop');
     $('lbLevel').textContent = `${NET.lobby.level + 1}. ${LEVELS[NET.lobby.level].n}`;
-    $('lbNote').textContent = NET.members.length < 2 ? 'Waiting for friends… share the room code. You can also start on your own.' : NET.lobby.mode === 'versus' ? 'Tap ⇄ to put people on a side, then Start.' : 'Press Start when everyone is in.';
+    $('lbNote').textContent = NET.members.length < 2 ? 'Waiting for friends… share the room code. You can also start on your own.' : NET.lobby.mode === 'versus' ? 'Tap ⇄ to put people on a side, then Start.' : 'Press Start when everyone is in. Online, everyone gets all 10 Garden Folk.';
   } else $('lbNote').textContent = 'Waiting for the host to start… (' + ({ coop: 'Co-op: ' + (LEVELS[L.level] || LEVELS[0]).n, endless: 'Co-op Endless', versus: 'Garden vs Rotters' }[L.mode] || '') + ')';
 }
 // ------------------------------------------------------------------ the loop

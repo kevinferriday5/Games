@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'bramblehold', when: '2026-12-17 21:13', kind: 'fix', title: 'Online fixed: everyone gets their cards', notes: [
+    'Fixed online games where only the host had plant cards. Everyone who joins now gets all 10 Garden Folk (or the Rotter cards in Garden vs Rotters).',
+    'Each campaign garden now shows the new plant you win for beating it, and the seed picker shows locked plants and where to win them.',
+  ] },
   { game: 'bramblehold', when: '2026-12-17 20:46', kind: 'update', title: 'Swipe to collect dew', notes: [
     'Hold and swipe your finger (or drag the mouse) across the lawn to sweep up every dew drop you pass over. Grab six in one go for a DEW-LICIOUS!',
     'A quick tap still plants, digs or waters like before.',
