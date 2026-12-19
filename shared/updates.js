@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'bramblehold', when: '2026-12-19 09:14', kind: 'update', title: 'Hose reels, more ways to spend dew, and seed picking', notes: [
+    'Every row now has a hose reel by the cottage. If a Rotter gets that far, it bursts and washes the whole row back to the compost heap. Each one works once; tap the empty reel to refill it for 250 dew.',
+    'Too much dew? Buy extra watering-can water (the +💧150 badge under the can, or B), refill hoses, or grow plants bigger. Dew left at the end goes in the rain barrel for Garden Shed cogs.',
+    'You now pick your seeds before every garden and before Endless, with the Rotters you will meet and the plant you win shown on the same screen.',
+    'Gardens 3 and up have slightly bigger waves to make up for the hoses.',
+  ] },
   { game: 'bramblehold', when: '2026-12-17 21:13', kind: 'fix', title: 'Online fixed: everyone gets their cards', notes: [
     'Fixed online games where only the host had plant cards. Everyone who joins now gets all 10 Garden Folk (or the Rotter cards in Garden vs Rotters).',
     'Each campaign garden now shows the new plant you win for beating it, and the seed picker shows locked plants and where to win them.',

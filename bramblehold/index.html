@@ -69,6 +69,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1d3a17;font-family:Fr
 .tool{width:58px;height:58px;border:3px solid var(--ink);border-radius:50%;background:linear-gradient(#fff6df,#e8d39b);font-size:28px;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 3px 0 var(--ink);pointer-events:auto;position:relative;flex:none}
 .tool.sel{outline:4px solid #fff;background:linear-gradient(#d9ffbf,#9de06c)}
 .tool .n{position:absolute;right:-4px;bottom:-4px;background:var(--dew);border:2px solid var(--ink);border-radius:10px;font-size:12px;font-weight:700;padding:0 5px}
+#canBuy{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);background:var(--gold);border:2px solid var(--ink);border-radius:10px;font-size:12px;font-weight:700;padding:1px 6px;white-space:nowrap;cursor:pointer;box-shadow:0 2px 0 var(--ink);animation:wob 1.6s ease-in-out infinite}
+.hlab{position:absolute;transform:translate(-50%,-100%);background:#fff;border:2.5px solid var(--ink);border-radius:12px;padding:2px 7px;font-weight:700;font-size:13px;white-space:nowrap;pointer-events:none;box-shadow:0 2px 0 var(--ink)}
+.hlab.ok{background:linear-gradient(#d9f6ff,#8fdcff);animation:bump 1.2s infinite}
+.hlab.no{opacity:.75}
 #tools{display:flex;gap:6px;margin-left:auto;align-items:flex-start;pointer-events:auto}
 #waveBox{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(10px + env(safe-area-inset-bottom));z-index:10;pointer-events:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 #hearts{font-size:24px;filter:drop-shadow(0 2px 0 rgba(0,0,0,.4));letter-spacing:2px}
@@ -135,7 +139,7 @@ input.tx{font-family:Fredoka;font-size:18px;border:3px solid var(--ink);border-r
     <div id="bank"><i id="bankI">💧</i><span id="bankN">0</span></div>
     <div id="cards"></div>
     <div id="tools">
-      <div class="tool" id="tCan" title="Watering can (W)">🚿<span class="n" id="canN">1</span></div>
+      <div class="tool" id="tCan" title="Watering can (W)">🚿<span class="n" id="canN">1</span><span class="buy hidden" id="canBuy" title="Buy a can of water for 150 dew (B)">+💧150</span></div>
       <div class="tool" id="tDig" title="Trowel: dig up a plant (D)">🪏</div>
     </div>
   </div>
@@ -348,6 +352,8 @@ const SHED = [
   { id: 'heart', n: 'Garden Gate',  e: '❤️', d: 'One more heart: the house can take one more Rotter knock.', costs: [150] },
 ];
 const upg = id => SAVE.upg[id] || 0;
+// Hose reels: one per row by the cottage. A Rotter reaching HOSE_X sets it off; the jet washes the whole row away.
+const HOSE_X = -0.3, HOSE_COST = 250, CAN_COST = 150, CAN_EXTRA = 2, DEW_PER_COG = 50, DEW_COG_CAP = 30;
 // ==================================================================== SIM
 // No DOM here. One step = DT seconds. Everything the screen needs to show a moment (a shot, a pop, a boom)
 // goes into S.fx as [seq, time, kind, ...args]; the renderer plays the ones it hasn't seen.
@@ -361,7 +367,7 @@ function newGame(o) {
   const S = {
     mode, level: L, lv, solo, seed, rng: mulberry(seed), t: 0, nid: 1, gid: o.gid || seed,
     plants: [], grid: Array.from({ length: ROWS }, () => Array(COLS).fill(null)),
-    rotters: [], shots: [], drops: [], blobs: [], bolts: [], fx: [], fxSeq: 0,
+    rotters: [], shots: [], drops: [], blobs: [], bolts: [], jets: [], hoses: Array(ROWS).fill(1), fx: [], fxSeq: 0,
     players: {}, np: 0, ng: 0, hearts: 3, maxHearts: 3,
     wave: 0, waves: lv ? lv.waves : (mode === 'endless' ? 9999 : 0), spawnQ: [], waveT: lv && lv.tutor ? 32 : 30, waveHP: 0,
     nextSky: 4, nextBolt: 18, weather: lv ? lv.wx : 'day', result: null, endT: 0,
@@ -419,6 +425,15 @@ function cmd(S, uid, d) {
     const i = S.drops.findIndex(q => q.id === d.id); if (i < 0) return;
     const q = S.drops[i]; if (P.side !== 'garden') return;
     S.drops.splice(i, 1); P.dew += q.v; emit(S, 'grab', q.id, uid, q.v);
+  } else if (d.a === 'hose' && P.side === 'garden') {
+    if (r < 0 || r >= ROWS) return;
+    if (S.hoses[r]) return no('That hose is already full');
+    if (P.dew < HOSE_COST) return no(`Refilling a hose costs ${HOSE_COST} dew`);
+    P.dew -= HOSE_COST; S.hoses[r] = 1; emit(S, 'hoseFill', r, uid);
+  } else if (d.a === 'buycan' && P.side === 'garden') {
+    if (P.can >= P.canMax + CAN_EXTRA) return no('The can is brimming!');
+    if (P.dew < CAN_COST) return no(`A can of water costs ${CAN_COST} dew`);
+    P.dew -= CAN_COST; P.can++; emit(S, 'canBuy', uid);
   } else if (d.a === 'send' && P.side === 'swarm') {
     const t = d.t, D = SWARM[t]; if (!D || r < 0 || r >= ROWS) return;
     if ((P.cd[t] || 0) > 0) return no('Not ready yet');
@@ -497,7 +512,7 @@ function startWave(S) {
     budget = 1.5 + 1.05 * i + .06 * Math.pow(i, 1.6); types = endlessTypes(i);
     if ((i - 1) % 6 === 0 && i > 1) { S.weather = ['dusk', 'rain', 'night', 'frost', 'storm', 'day'][((i - 1) / 6 - 1) % 6]; emit(S, 'weather', S.weather); }
   } else {
-    const L = S.level; budget = (1.0 + .85 * i + .07 * L * i) * (L === 0 ? .75 : 1); types = S.lv.rot.slice(); intro = S.lv.intro;
+    const L = S.level; budget = (1.0 + .85 * i + .07 * L * i) * (L === 0 ? .75 : L === 1 ? 1 : 1.15); types = S.lv.rot.slice(); intro = S.lv.intro;
     if (S.lv.boss) budget *= .7;
   }
   if (big) budget *= 2.4;
@@ -653,7 +668,7 @@ function step(S, dt) {
     if (R.st === 'fly') {
       if (R.t === 'bird') { birdStep(S, R, dt); continue; }
       R.x -= R.spd * mult * dt;
-      if (R.x < HOUSE_X) houseHit(S, R);
+      nearHouse(S, R);
       continue;
     }
     if (R.daze > 0) { R.daze -= dt; continue; }
@@ -703,9 +718,10 @@ function step(S, dt) {
     if (touching && p.t !== 'thistle' && p.t !== 'gourd') { R.st = 'eat'; R.eat = p.id; R.chomp = 0; continue; }
     if (R.st !== 'pant') R.x += R.dir * R.spd * mult * dt;
     else R.x += R.dir * .05 * dt;
-    if (R.x < HOUSE_X) houseHit(S, R);
+    nearHouse(S, R);
     if (R.dir > 0 && R.x > SPAWN_X + .3) { R.dead = true; emit(S, 'gone', R.id); }
   }
+  stepJets(S, dt);
   // ---- shots
   for (let i = S.shots.length - 1; i >= 0; i--) {
     const s = S.shots[i];
@@ -762,6 +778,25 @@ function step(S, dt) {
   // keep ~3 s of effects for late joiners and slow screens
   if (S.fx.length > 400 || (S.fx.length && S.fx[0][1] < S.t - 3)) { const cut = S.t - 3; let k = 0; while (k < S.fx.length && S.fx[k][1] < cut) k++; if (S.fx.length - k > 400) k = S.fx.length - 400; S.fx.splice(0, k); }
 }
+function nearHouse(S, R) {
+  if (R.dead || R.dir > 0) return;
+  if (R.x < HOSE_X && S.hoses[R.row] === 1) fireHose(S, R.row);
+  if (R.x < HOUSE_X) houseHit(S, R);
+}
+function fireHose(S, row) { S.hoses[row] = 0; S.jets.push({ row, x: -0.55 }); emit(S, 'hose', row); }
+function stepJets(S, dt) {
+  for (let i = S.jets.length - 1; i >= 0; i--) {
+    const j = S.jets[i], x0 = j.x; j.x += 7.5 * dt;
+    for (const R of S.rotters) {
+      if (R.dead || R.st === 'under') continue;
+      if (R.t === 'king') { if (!j.kh && Math.abs(row2(R) - j.row) <= 1 && j.x > R.x - 1) { j.kh = 1; hurt(S, R, 2500, 'wash'); } continue; }
+      if (Math.abs(R.z - j.row) > .5 || R.x < x0 - .4 || R.x > j.x + .3) continue;
+      killRotter(S, R, 'wash');
+    }
+    if (j.x > 10.3) S.jets.splice(i, 1);
+  }
+}
+function row2(R) { return R.t === 'king' ? 2 : R.row; }
 function houseHit(S, R) {
   R.dead = true; S.hearts--; emit(S, 'bonk', R.id, R.row, S.hearts);
 }
@@ -891,6 +926,9 @@ function botThink(S, uid, o = {}) {
   // grow the shooters
   if (can('pipper') && P.dew > 160 && shooters >= ROWS * 2) { const p = S.plants.filter(q => q.t === 'pipper' && q.lvl < 2).sort((a, b) => a.lvl - b.lvl)[0]; if (p) return go('pipper', p.r, p.c); }
   if (needCup === false && cups < wantCups && can('dewcup') && P.dew > 150) for (const c of [0, 1]) for (let r = 0; r < ROWS; r++) if (free(r, c)) return go('dewcup', r, c);
+  // spare dew: refill hoses, then buy water
+  if (P.dew > 450) { const r = S.hoses.indexOf(0); if (r >= 0) return cmd(S, uid, { a: 'hose', r }); }
+  if (P.dew > 650 && P.can < P.canMax + CAN_EXTRA) cmd(S, uid, { a: 'buycan' });
   // water a busy shooter
   if (P.can > 0) { const p = S.plants.filter(q => (q.t === 'pipper' || q.t === 'frost') && q.bloom <= 0).sort((a, b) => threat[b.r] - threat[a.r])[0]; if (p && threat[p.r] > 700) cmd(S, uid, { a: 'water', r: p.r, c: p.c }); }
 }
@@ -968,6 +1006,7 @@ const AU = {
       case 'fuse': this.noise(.7, .12, { f: 5000, q: 1 }); break;
       case 'gust': this.noise(.9, .3, { f: 400, f1: 1600, q: 1.5, a: .15 }); break;
       case 'zap': if (this.ok('zap', 40)) { this.tone('sawtooth', 2000, 300, .2, .1, { lp: 5000 }); this.noise(.15, .2, { f: 6000 }); } break;
+      case 'hose': this.noise(1.6, .6, { f: 1800, f1: 900, q: .8, a: .03 }); this.noise(.25, .5, { f: 400, type: 'lowpass' }); this.tone('sine', 200, 600, .3, .2); break;
       case 'thunder': this.noise(2.2, .8, { f: 500, f1: 60, type: 'lowpass', a: .02 }); this.noise(.2, .6, { f: 3000, q: .5 }); break;
       case 'bonk': this.tone('sine', 300, 100, .3, .5); this.noise(.2, .5, { f: 400, type: 'lowpass' }); this.tone('triangle', 900, 0, .4, .1, { delay: .1, verb: 1 }); break;
       case 'die': if (this.ok('die', 60)) { this.tone('sine', 500, 150, .25, .2); this.noise(.25, .25, { f: 300, type: 'lowpass' }); } break;
@@ -1555,6 +1594,22 @@ function buildWorld() {
   for (const z of [-1.1, 1.3]) { add(ho, 'box', R3.winM, [1.11, 1.25, z], [.05, .55, .55], { ink: .02 }); add(ho, 'box', 0xffffff, [1.13, 1.25, z], [.03, .6, .05], { ink: false }); add(ho, 'box', 0xffffff, [1.13, 1.25, z], [.03, .05, .6], { ink: false }); add(ho, 'box', 0x8a5a2a, [1.2, .92, z], [.18, .14, .62], { ink: .015 }); for (let k = 0; k < 3; k++) add(ho, 'sph', [0xff6a9a, 0xffd23a, 0xff8a3a][k], [1.25, 1.02, z - .2 + k * .2], .07, { ink: .01 }); }
   add(ho, 'box', 0xb0a898, [1.5, .03, .2], [.8, .06, .9], { ink: .015 });
   R3.smokeAt = new THREE.Vector3(-3.15, 3.7, .9);
+  // hose reels: one per row on the path in front of the cottage
+  R3.hoses = [];
+  for (let r = 0; r < ROWS; r++) {
+    const g = grp(sc, [-0.62, 0, r]);
+    add(g, 'box', 0x8a5a2a, [0, .1, 0], [.34, .06, .3], { ink: .012 });
+    for (const sz of [-1, 1]) { const w = add(g, 'cyl', 0x333333, [-.08, .1, sz * .17], [.08, .03, .08], { r: [1.57, 0, 0], ink: false }); }
+    const drum = grp(g, [0, .32, 0]); drum.rotation.x = Math.PI / 2;
+    add(drum, 'cyl', 0xd8282a, [0, 0, 0], [.04, .3, .04], { ink: false });
+    for (const sz of [-.14, .14]) add(drum, 'cyl', 0xd8282a, [0, sz, 0], [.16, .02, .16], { ink: .012 });
+    const coil = grp(drum);
+    for (let k = 0; k < 4; k++) add(coil, 'tor', 0x3fa83a, [0, -.09 + k * .06, 0], [.11, .11, .12], { r: [Math.PI / 2, 0, 0], ink: .01 });
+    add(g, 'cylL', 0x3fa83a, [.2, .2, 0], [.025, .32, .025], { r: [0, 0, -1.1], ink: false });
+    const noz = add(g, 'cone', 0xe8b84a, [.36, .1, 0], [.04, .12, .04], { r: [0, 0, -1.57], ink: .01 });
+    const tap = add(g, 'cylL', 0x9a9a9a, [-.16, .42, 0], [.02, .2, .02], { ink: false });
+    R3.hoses.push({ g, coil, drum, noz, used: false, spin: 0 });
+  }
   // fence and hedges
   for (let x = -1.4; x < 10.6; x += .42) add(sc, 'box', 0xfaf6ea, [x, .45, -.95], [.12, .9, .05], { ink: .015, shadow: x % 2 < .5 });
   for (const y of [.3, .7]) add(sc, 'box', 0xefe8d6, [4.6, y, -.98], [12, .07, .04], { ink: .012, shadow: false });
@@ -1766,7 +1821,27 @@ function syncViews(S, dt) {
     if (!V) { V = new THREE.Mesh(GEO.tor, new THREE.MeshBasicMaterial({ color: 0xffee44, transparent: true, opacity: .8, depthWrite: false })); V.rotation.x = -Math.PI / 2; V.position.set(b.c, .05, b.r); R3.scene.add(V); R3.views.w.set(key, V); }
     SEEN.add(key); V.scale.set(.4 + Math.sin(t * 18) * .05, .4 + Math.sin(t * 18) * .05, .6); V.material.opacity = .4 + .5 * (Math.sin(t * 22) > 0 ? 1 : 0);
   }
-  for (const [k, V] of R3.views.w) if (!SEEN.has(k)) { R3.scene.remove(V); R3.views.w.delete(k); }
+  for (const [k, V] of R3.views.w) if (typeof k === 'number' && !SEEN.has(k)) { R3.scene.remove(V); R3.views.w.delete(k); }
+  // hose reels and jets
+  const hs = S.hoses || [];
+  for (let r = 0; r < R3.hoses.length; r++) {
+    const H = R3.hoses[r], ready = hs[r] !== 0;
+    H.coil.visible = ready; H.spin = Math.max(0, H.spin - dt);
+    H.drum.rotation.y += H.spin * dt * 30;
+    H.g.position.y = ready ? Math.max(0, Math.sin(t * 2 + r) * .01) : 0;
+    if (H.spin > 0 && Math.random() < .6) PN({ x: -.3, y: .15, z: r, vx: 2, vr: 1.2, vy: 1, g: 6, life: .4, size: .12, col: 0x9ad8ff, cell: 4 });
+  }
+  SEEN.clear();
+  for (const j of S.jets || []) {
+    let V = R3.views.w.get('j' + j.row);
+    if (!V) { V = new THREE.Mesh(GEO.cyl, toon(0x8fdcff, { own: true, mo: { emis: 0x3aa0e0, ei: .5, mat: { transparent: true, opacity: .75 } } })); V.rotation.z = Math.PI / 2; R3.scene.add(V); R3.views.w.set('j' + j.row, V); V.ox = -0.5; }
+    SEEN.add('j' + j.row);
+    const x1 = Math.max(-.3, j.x), x0 = Math.max(-0.5, x1 - 3.5), len = x1 - x0;
+    V.position.set((x0 + x1) / 2, .35, j.row); V.scale.set(.09 + Math.sin(t * 40) * .01, Math.max(.05, len), .09);
+    R3.pNorm.burst(3, { x: x1, y: .4, z: j.row, spread: .2, vx: 2, vr: 3, vy: 2, g: 9, life: .5, size: .16, col: 0xbff0ff, cell: 4 });
+    if (Math.random() < .5) R3.pNorm.emit({ x: x1, y: .35, z: j.row, spread: .3, vr: 1, vy: .6, life: .6, size: .35, grow: 1.5, col: 0xffffff, cell: 5, a: .5 });
+  }
+  for (const [k, V] of R3.views.w) if (typeof k === 'string' && k[0] === 'j' && !SEEN.has(k)) { R3.scene.remove(V); R3.views.w.delete(k); }
   // dying plants and corpses
   for (let i = R3.dying.length - 1; i >= 0; i--) {
     const D = R3.dying[i]; D.t += dt; const g = D.V.g;
@@ -1906,6 +1981,7 @@ function makeCorpse(V, kind) {
 }
 function corpseStep(C, dt) {
   C.t += dt; const V = C.V, g = V.g;
+  if (C.kind === 'wash' && C.t < 1.1) { g.position.x += dt * 7 * (1.1 - C.t); g.rotation.y += dt * 8; if (Math.random() < .5) PN({ x: g.position.x, y: .3, z: g.position.z, vr: 1.5, vy: 1.5, g: 8, life: .4, size: .1, col: 0xbff0ff, cell: 4 }); }
   for (const p of C.parts) {
     p.vy -= 12 * dt; p.o.position.x += p.vx * dt; p.o.position.y += p.vy * dt; p.o.position.z += p.vz * dt; p.o.rotation.z += p.spin * dt; p.o.rotation.x += p.spin * .4 * dt;
     if (p.o.position.y < .18 && p.vy < 0) { p.o.position.y = .18; p.vy *= -.45; p.vx *= .6; p.spin *= .6; p.b++; if (p.b < 3) { dirt(p.o.position.x, p.o.position.z, 3); } }
@@ -2006,6 +2082,9 @@ function playFx(S, me) {
       case 'belch': { const V = RV(a[0]); if (V) V.mouthT = 1.2; const c = a[1]; for (let r = 0; r < ROWS; r++) R3.pNorm.burst(10, { x: c, y: .6, z: r, spread: .6, vr: 1, vy: .6, life: 1.4, size: .4, grow: 1.5, col: 0x9aaa5a, cell: 5, a: .55 }); popWord('BUUURP!', 7, 2.6, 2, '#c6f5a0', 36); AU.play('belch'); break; }
       case 'roar': { R3.shake = .8; popWord('RAAARGH!', 7.6, 3, 2, '#ff8a5a', 46); AU.play('roar'); MUS.set('boss'); break; }
       case 'boss': { if (me !== null) UI_banner('THE COMPOST KING!', 'He has come for the garden'); AU.play('roar'); MUS.set('boss'); R3.shake = 1; break; }
+      case 'hose': { const r = a[0]; if (R3.hoses[r]) R3.hoses[r].spin = 1.4; R3.shake = Math.max(R3.shake, .45); popWord('SPLOOSH!', .4, 1.2, r, '#8fdcff', 40); AU.play('hose'); if (me !== null && !UI_hoseTold) { UI_hoseTold = true; UI_tip(`The hose saved that row! Tap the empty reel by the cottage to refill it for 💧${HOSE_COST}.`, 6); } break; }
+      case 'hoseFill': { const r = a[0]; sparkle(-.6, .4, r, 14, 0x8fdcff); AU.play('water'); if (R3.hoses[r]) R3.hoses[r].spin = .5; break; }
+      case 'canBuy': if (a[0] === me) { AU.play('water'); const b = $('tCan').getBoundingClientRect(); } break;
       case 'warn': AU.play('fuse'); break;
       case 'bolt': { const [r, c, rod] = a; R3.flash = 1; boltMesh(c, r); R3.pAdd.burst(30, { x: c, y: .4, z: r, vr: 5, vy: 3, life: .5, size: .3, col: 0xd8e8ff, cell: 6 }); if (!rod) dirt(c, r, 16); else popWord('ZAP!', c, 1.6, r, '#bfe0ff', 40); AU.play('thunder'); AU.play('zap'); break; }
       case 'zap': { const [r, c, id] = a; const V = RV(id); if (V) zapLine(c, 1, r, V.x, .7, V.z); break; }
@@ -2068,6 +2147,7 @@ function setQuality(q) {
   R3.renderer.setPixelRatio(q >= 2 ? Math.min(devicePixelRatio || 1, 2) : 1); resize();
 }
 let INK_VIS = true;
+let UI_hoseTold = false;
 // pick: dew drops first (screen distance), then the lawn tile under the pointer
 const _ray = new THREE.Raycaster(), _ndc = new THREE.Vector2(), _plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), _hit = new THREE.Vector3();
 function pickAt(cx, cy, S, wantDrops) {
@@ -2205,7 +2285,7 @@ const PT = PLANT_ORDER, RT = Object.keys(ROTTERS), STS = ['walk', 'eat', 'under'
 const r2 = v => Math.round(v * 100);
 function encodeSnap(S) {
   return {
-    t: 's', gid: S.gid, T: Math.round(S.t * 1000) / 1000, mode: S.mode, lvl: S.level, h: S.hearts, mh: S.maxHearts, wv: [S.wave, S.waves === 9999 ? -1 : S.waves], wt: Math.round(S.waveT), sq: S.spawnQ.length, wx: S.weather, res: S.result, vs: S.vsTime, bc: S.bossCame ? 1 : 0,
+    t: 's', gid: S.gid, T: Math.round(S.t * 1000) / 1000, mode: S.mode, lvl: S.level, h: S.hearts, mh: S.maxHearts, wv: [S.wave, S.waves === 9999 ? -1 : S.waves], wt: Math.round(S.waveT), sq: S.spawnQ.length, wx: S.weather, res: S.result, vs: S.vsTime, bc: S.bossCame ? 1 : 0, hs: S.hoses.slice(), j: S.jets.map(j => [j.row, r2(j.x)]),
     st: [S.stats.kills, S.stats.score, Math.round(S.stats.cogs), S.stats.plantings, S.stats.waves],
     p: S.plants.map(p => [p.id, PT.indexOf(p.t), p.r, p.c, p.lvl, Math.round(p.hp), p.mhp, Math.round(p.cd * 10), Math.round(p.bloom * 10), p.burn > 0 ? 1 : 0, Math.round(p.stun * 10), p.shotN, Math.round(p.fuse * 100)]),
     r: S.rotters.map(R => [R.id, RT.indexOf(R.t), r2(R.x), r2(R.z), r2(R.y), R.row, Math.round(R.hp), R.mhp, Math.round(R.ar), STS.indexOf(R.st), R.dir, R.slow > 0 ? 1 : 0, R.out ? 1 : 0, R.conk ? 1 : 0, R.boost ? 1 : 0, Math.round(R.daze * 10), R.leave ? 1 : 0, R.w]),
@@ -2230,7 +2310,7 @@ function clientMsg(d) {
   }
 }
 function decodeSnap(S, d) {
-  S.t = d.T; S.mode = d.mode; S.level = d.lvl; S.hearts = d.h; S.maxHearts = d.mh; S.wave = d.wv[0]; S.waves = d.wv[1] < 0 ? 9999 : d.wv[1]; S.waveT = d.wt; S.spawnQL = d.sq; S.vsTime = d.vs; S.bossCame = !!d.bc;
+  S.t = d.T; S.mode = d.mode; S.level = d.lvl; S.hearts = d.h; S.maxHearts = d.mh; S.wave = d.wv[0]; S.waves = d.wv[1] < 0 ? 9999 : d.wv[1]; S.waveT = d.wt; S.spawnQL = d.sq; S.vsTime = d.vs; S.bossCame = !!d.bc; S.hoses = d.hs || Array(ROWS).fill(1); S.jets = (d.j || []).map(a => ({ row: a[0], x: a[1] / 100 }));
   if (S.weather !== d.wx) { S.weather = d.wx; setWeatherLook(d.wx); }
   S.stats = { kills: d.st[0], score: d.st[1], cogs: d.st[2], plantings: d.st[3], waves: d.st[4] };
   S.plants = d.p.map(a => ({ id: a[0], t: PT[a[1]], r: a[2], c: a[3], lvl: a[4], hp: a[5], mhp: a[6], cd: a[7] / 10, bloom: a[8] / 10, burn: a[9], stun: a[10] / 10, shotN: a[11], fuse: a[12] / 100 }));
@@ -2354,7 +2434,9 @@ function updateHUD(force) {
     e.lastChild.style.height = (cd > 0 ? clamp(cd / D.cd, 0, 1) * 100 : 0) + '%';
   }
   $('tDig').classList.toggle('sel', GAME.sel === 'dig'); $('tCan').classList.toggle('sel', GAME.sel === 'water');
-  $('canN').textContent = P.can; $('tCan').style.opacity = P.can > 0 ? 1 : .55;
+  $('canN').textContent = P.can; $('tCan').style.opacity = P.can > 0 || P.dew >= CAN_COST ? 1 : .55;
+  $('canBuy').classList.toggle('hidden', swarm || P.dew < CAN_COST || P.can >= P.canMax + CAN_EXTRA);
+  hoseLabels(S, P, swarm);
   UI_hearts();
   // wave meter / timer
   const W = $('wfill'), lab = $('wlab'), tm = $('timer');
@@ -2364,6 +2446,19 @@ function updateHUD(force) {
   if (GAME.flagKey !== S.waves + S.mode) {
     GAME.flagKey = S.waves + S.mode; const bar = $('wbar'); for (const f of [...bar.querySelectorAll('.flag')]) f.remove();
     if (S.mode === 'campaign') for (let i = 1; i <= S.waves; i++) if (i === S.waves || i === Math.ceil(S.waves / 2)) { const f = document.createElement('span'); f.className = 'flag'; f.textContent = '💀'; f.style.right = (i / S.waves * 100) + '%'; bar.appendChild(f); }
+  }
+}
+// labels over empty hose reels: tap to refill
+const HLAB = [];
+function hoseLabels(S, P, swarm) {
+  const hs = S.hoses || [];
+  for (let r = 0; r < ROWS; r++) {
+    let e = HLAB[r]; const show = !swarm && hs[r] === 0 && !S.result;
+    if (!e) { e = HLAB[r] = document.createElement('div'); e.className = 'hlab'; $('fxl').appendChild(e); }
+    if (!e.isConnected) $('fxl').appendChild(e);
+    e.style.display = show ? '' : 'none'; if (!show) continue;
+    const [sx, sy] = toScreen(-.62, .75, r); e.style.left = sx + 'px'; e.style.top = sy + 'px';
+    const ok = P.dew >= HOSE_COST; e.className = 'hlab ' + (ok ? 'ok' : 'no'); e.textContent = `🔄 💧${HOSE_COST}`;
   }
 }
 // ------------------------------------------------------------------ input
@@ -2393,6 +2488,12 @@ function tapAction(ev) {
   const P = myP(); if (!P) return;
   const swarm = P.side === 'swarm';
   const h = pickAt(ev.clientX, ev.clientY, GAME.S, false);
+  if (h && !swarm && h.c === -1 && h.r >= 0 && h.r < ROWS && h.x > -1.1) {
+    const hs = GAME.S.hoses || [];
+    if (hs[h.r] === 0) doCmd({ a: 'hose', r: h.r });
+    else UI_tip(`This row's hose reel is ready. If a Rotter gets this far, it sprays the whole row. 💧`, 3);
+    GAME.sel = null; updateHUD(true); return;
+  }
   if (!h || !h.lawn) { if (swarm && h && h.r >= 0 && h.r < ROWS && GAME.sel) { doCmd({ a: 'send', t: GAME.sel, r: h.r }); GAME.sel = null; } return; }
   const sel = GAME.sel;
   if (!sel) { const ex = GAME.S.grid[h.r][h.c]; if (ex && !swarm) UI_tip(`${PLANTS[ex.t].n}${ex.lvl ? ' ★'.repeat(ex.lvl) : ''}: ${PLANTS[ex.t].d}`, 2.5); return; }
@@ -2457,6 +2558,7 @@ function setupInput() {
   cv.addEventListener('contextmenu', e => e.preventDefault());
   $('tDig').addEventListener('pointerdown', e => { e.stopPropagation(); if (!GAME) return; GAME.sel = GAME.sel === 'dig' ? null : 'dig'; AU.play('card'); updateHUD(true); });
   $('tCan').addEventListener('pointerdown', e => { e.stopPropagation(); if (!GAME) return; const P = myP(); if (!P || P.can < 1) { UI_tip('The watering can is refilling…', 1.4); AU.play('no'); return; } GAME.sel = GAME.sel === 'water' ? null : 'water'; AU.play('card'); updateHUD(true); });
+  $('canBuy').addEventListener('pointerdown', e => { e.stopPropagation(); AU.init(); doCmd({ a: 'buycan' }); });
   $('pauseB').addEventListener('click', () => pauseGame());
   $('speedB').addEventListener('click', () => { if (!GAME) return; GAME.speed = GAME.speed === 1 ? 2 : 1; $('speedB').textContent = GAME.speed === 2 ? '⏩' : '▶️'; $('speedB').classList.toggle('sel', GAME.speed === 2); });
   addEventListener('keydown', e => {
@@ -2468,6 +2570,7 @@ function setupInput() {
     if (/^[0-9]$/.test(e.key)) { const i = (+e.key + 9) % 10; if (P.seeds[i]) selectCard(P.seeds[i]); }
     else if (e.key === 'd' || e.key === 'D' || e.key === 's' || e.key === 'S') { GAME.sel = GAME.sel === 'dig' ? null : 'dig'; updateHUD(true); }
     else if (e.key === 'w' || e.key === 'W') { if (P.can > 0) { GAME.sel = GAME.sel === 'water' ? null : 'water'; updateHUD(true); } }
+    else if (e.key === 'b' || e.key === 'B') doCmd({ a: 'buycan' });
     else if (e.key === 'f' || e.key === 'F') { if (GAME.net === 'solo') $('speedB').click(); }
     else if (e.key === ' ') { // grab the nearest dew to the pointer
       const S = GAME.S; let best = null, bd = 1e9; for (const q of S.drops) { const V = R3.views.d.get(q.id); if (!V) continue; const [sx, sy] = toScreen(V.x, V.y, V.z); const d = Math.hypot(sx - PTR.x, sy - PTR.y); if (d < bd) { bd = d; best = q; } }
@@ -2509,7 +2612,7 @@ function showEnd() {
     title = 'Endless garden'; const sc = S.stats.score;
     body += `<p style="font-size:22px"><b>${sc.toLocaleString()}</b> points · wave ${S.wave}</p><p class="note">${S.stats.kills} Rotters sent back to the heap</p>`;
     if (GAME.net === 'solo') { if (sc > (SAVE.best.endless || 0)) { SAVE.best.endless = sc; body += '<p>🏆 New best!</p>'; } if (window.KGScores && !TESTED && sc > 0) try { KGScores.submit('bramblehold', 'endless', sc, { wave: S.wave, kills: S.stats.kills }); } catch (e) { } }
-    if (GAME.net === 'solo') btns.push(['', '🔄 Go again', () => startSolo('endless', 0)]);
+    if (GAME.net === 'solo') { const sd = GAME.S.players.me.seeds; btns.push(['', '🔄 Go again', () => startSolo('endless', 0, sd)]); }
   } else if (S.mode === 'versus') {
     title = win ? 'You win!' : 'You lose!';
     body += `<p>${S.result === 'win' ? 'The garden held out for 5 minutes. 🌻' : 'The Rotters knocked down the door! 🧟'}</p>`;
@@ -2517,6 +2620,7 @@ function showEnd() {
     body += `<p>${win ? 'Teamwork makes the garden grow.' : 'Regroup and try again!'}</p>`;
   }
   if (cogs > 0) { SAVE.cogs += cogs; body += `<p>⚙️ +${cogs} cogs for the Garden Shed</p>`; }
+  if (GAME.net === 'solo' && P && S.mode !== 'versus') { const dc = Math.min(DEW_COG_CAP, Math.floor((P.dew || 0) / DEW_PER_COG)); if (dc > 0) { SAVE.cogs += dc; body += `<p>💧 ${Math.floor(P.dew)} spare dew went into the rain barrel: ⚙️ +${dc} more cogs</p>`; } }
   save();
   if (NET.on) { btns.push(['b', NET.host === ME ? 'Back to the gate' : 'Back to the gate', () => { if (NET.host === ME) { NET.phase = 'lobby'; endGameQuiet(); showLobby(); } else { endGameQuiet(); showLobby(); } }]); }
   btns.push(['r', 'Menu', () => toTitle()]);
@@ -2544,12 +2648,20 @@ function seedSlots() { return 6 + upg('slots'); }
 let PICKS = [], PICK_FOR = null;
 function openLevel(L) {
   const un = PLANT_ORDER.filter(t => SAVE.unlocked.includes(t));
-  if (un.length <= seedSlots()) return beginLevel(L, un);
-  PICK_FOR = L;
+  if (L === 0 && un.length <= 2) return beginLevel(L, un);
+  openPicker({ mode: 'campaign', L });
+}
+function openPicker(o) {
+  const un = PLANT_ORDER.filter(t => SAVE.unlocked.includes(t));
+  PICK_FOR = o;
   PICKS = (SAVE.picks || []).filter(t => un.includes(t)).slice(0, seedSlots());
+  for (const t of un) if (PICKS.length < seedSlots() && !PICKS.includes(t) && !(SAVE.picks || []).length) PICKS.push(t);
   if (!PICKS.length) PICKS = un.slice(0, seedSlots());
-  $('sdTitle').textContent = 'Pick your seeds'; $('sdNote').textContent = `${LEVELS[L].n}: choose up to ${seedSlots()} Garden Folk to bring.`;
-  $('sdRot').textContent = 'Rotters here: ' + LEVELS[L].rot.map(t => ROTTERS[t].n).join(', ') + (LEVELS[L].boss ? ', The Compost King' : '');
+  if (o.mode === 'campaign') {
+    const lv = LEVELS[o.L];
+    $('sdTitle').textContent = `${o.L + 1}. ${lv.n}: pick your seeds`;
+    $('sdRot').innerHTML = `${WEATHER[lv.wx].n} · ${lv.waves} waves. Rotters here: ` + lv.rot.map(t => ROTTERS[t].n).join(', ') + (lv.boss ? ', and The Compost King' : '') + (lv.unlock && !SAVE.unlocked.includes(lv.unlock) ? `<br>🎁 Win it to get: <b>${PLANTS[lv.unlock].e} ${PLANTS[lv.unlock].n}</b>` : '');
+  } else { $('sdTitle').textContent = 'Endless: pick your seeds'; $('sdRot').textContent = 'Every Rotter turns up sooner or later, and the waves never stop.'; }
   renderPicks(); showOv('seeds');
 }
 function renderPicks() {
@@ -2563,6 +2675,7 @@ function renderPicks() {
     box.appendChild(e);
   }
   $('sdGo').disabled = !PICKS.length;
+  $('sdNote').textContent = `Tap to choose up to ${seedSlots()} Garden Folk (${PICKS.length} picked). You can carry more with the Seed Pouch in the Garden Shed.`;
 }
 function beginLevel(L, seeds) {
   const lv = LEVELS[L];
@@ -2578,7 +2691,8 @@ function showIntro(list, then) {
   $('inGo').onclick = () => { AU.play('click'); if (list.length) showIntro(list, then); else then(); };
   showOv('intro');
 }
-function startSolo(mode, L) {
+function startSolo(mode, L, seeds) {
+  if (mode === 'endless' && seeds) return startGame({ mode: 'endless', level: 0, players: [{ uid: 'me', name: 'You', side: 'garden', seeds: PLANT_ORDER.filter(t => seeds.includes(t)) }], net: 'solo' });
   if (mode === 'endless') { const un = PLANT_ORDER.filter(t => SAVE.unlocked.includes(t)); startGame({ mode: 'endless', level: 0, players: [{ uid: 'me', name: 'You', side: 'garden', seeds: un.slice(0, Math.max(seedSlots(), 6)) }], net: 'solo' }); if (un.length > seedSlots()) UI_tip('Endless uses your last seed picks. Change them from any campaign garden.', 4); }
 }
 function openShed() {
@@ -2603,9 +2717,11 @@ function openHelp(tab = 'basics') {
     <tr><td>🌱</td><td>Tap a card, then tap the lawn. Each card needs a moment to grow back before you can plant another.</td></tr>
     <tr><td>⭐</td><td><b>Grow them bigger:</b> plant the same kind on top of a plant to level it up (twice). Bigger plants hit harder and get a gold ring, then a crown.</td></tr>
     <tr><td>🚿</td><td><b>Watering can:</b> makes a plant bloom for 6 seconds: shooters go wild, Dewcups pour at once, Burlstumps heal. It refills slowly.</td></tr>
+    <tr><td>🧯</td><td><b>Hose reels:</b> every row has a hose by the cottage. If a Rotter gets that far, it bursts and washes the whole row back to the compost heap. Each one works once; tap an empty reel to refill it for 💧${HOSE_COST}.</td></tr>
+    <tr><td>🛢️</td><td><b>Too much dew?</b> Spend it: grow plants bigger by planting on top, refill hoses, or buy a can of water (+💧${CAN_COST} badge under the can, or B). Whatever's left at the end goes in the rain barrel: 1 cog for every ${DEW_PER_COG} dew (up to ${DEW_COG_CAP}).</td></tr>
     <tr><td>🪏</td><td><b>Trowel:</b> dig a plant up to make room.</td></tr>
     <tr><td>🌦️</td><td>Weather changes things: rain brings more dew and slows Rotters, nights have no falling dew, and in storms lightning strikes the lawn (Lantern Lilies catch it).</td></tr>
-    <tr><td>⌨️</td><td>Keys: 1–0 pick cards, D trowel, W can, Space grabs the dew nearest the pointer, F speeds up, Esc pauses. Right-click cancels.</td></tr></table>`;
+    <tr><td>⌨️</td><td>Keys: 1–0 pick cards, D trowel, W can, B buy water, Space grabs the dew nearest the pointer, F speeds up, Esc pauses. Right-click cancels.</td></tr></table>`;
   else if (tab === 'plants') h = '<p class="note">You start with the Dewcup and Pip Pepper. Each of the first 8 campaign gardens you win gives you a new one (the level cards show which). Online, everyone gets all 10 so friends can play together.</p><table class="tbl">' + PLANT_ORDER.map(t => `<tr><td><img src="${THUMB[t]}" width="54"></td><td><b>${PLANTS[t].n}</b> · 💧${PLANTS[t].cost}${SAVE.unlocked.includes(t) ? '' : ' · 🔒 ' + esc(unlockText(t))}<br>${esc(PLANTS[t].d)}</td></tr>`).join('') + '</table>';
   else if (tab === 'rotters') h = '<table class="tbl">' + Object.keys(ROTTERS).filter(t => !ROTTERS[t].sub).map(t => `<tr><td><img src="${THUMB['r_' + t]}" width="54"></td><td><b>${ROTTERS[t].n}</b><br>${esc(ROTTERS[t].d)}</td></tr>`).join('') + '</table>';
   else h = `<p><b>Co-op:</b> up to 4 gardeners share one lawn. Everyone has their own dew, cards (all 10 Garden Folk, even ones you haven't won yet) and watering can, so talk about who plants where! More gardeners means more Rotters. The host picks any garden they have unlocked, or Endless.</p>
@@ -2685,14 +2801,14 @@ function tutorial(S) {
 function wire() {
   const B = (id, f) => $(id).addEventListener('click', () => { AU.init(); AU.play('click'); f(); });
   B('mPlay', openLevels); B('lvBack', () => showOv('title'));
-  B('mEndless', () => startSolo('endless', 0));
+  B('mEndless', () => openPicker({ mode: 'endless' }));
   B('mShed', openShed); B('shBack', () => { updateTitle(); showOv('title'); });
   B('mHelp', () => openHelp('basics')); B('hpBack', () => GAME ? showOv('pause') : showOv('title'));
   for (const b of document.querySelectorAll('#help [data-h]')) b.addEventListener('click', () => openHelp(b.dataset.h));
   B('mScores', () => { if (window.KGScores) KGScores.show('bramblehold', 'stars', { title: 'Bramblehold', sub: 'Most campaign stars', label: 'Stars', fmt: s => s + ' ★' }); else UI_tip('High scores work on kevarcade.uk.', 3); });
   B('mSound', () => { SAVE.sound = !SAVE.sound; save(); AU.setVol(); updateTitle(); });
   B('mGfx', () => { SAVE.gfx = { auto: 'fancy', fancy: 'fast', fast: 'auto' }[SAVE.gfx]; save(); applyGfx(); updateTitle(); });
-  B('sdBack', () => showOv('levels')); B('sdGo', () => { SAVE.picks = PICKS.slice(); save(); beginLevel(PICK_FOR, PICKS); });
+  B('sdBack', () => PICK_FOR && PICK_FOR.mode === 'endless' ? showOv('title') : openLevels()); B('sdGo', () => { SAVE.picks = PICKS.slice(); save(); if (PICK_FOR.mode === 'endless') startSolo('endless', 0, PICKS); else beginLevel(PICK_FOR.L, PICKS); });
   B('mOnline', () => { $('onName').value = (window.KGScores && KGScores.getName && KGScores.getName()) || $('onName').value || ''; showOv('online'); netInfo(); });
   B('oBack', () => showOv('title')); B('oQuick', () => netJoin('quick')); B('oCreate', () => netJoin('create'));
   B('oJoin', () => { const c = $('oCode').value.trim().toUpperCase(); if (c.length !== 4) { $('oStatus').textContent = 'Room codes are 4 letters.'; return; } netJoin('code', c); });
@@ -2700,7 +2816,7 @@ function wire() {
   B('lbPrev', () => { NET.lobby.level = Math.max(0, NET.lobby.level - 1); LOBBYKEY = ''; renderLobby(); });
   B('lbNext', () => { NET.lobby.level = Math.min(maxLevel(), NET.lobby.level + 1); LOBBYKEY = ''; renderLobby(); });
   B('pResume', resumeGame); B('pQuit', () => toTitle());
-  B('pRestart', () => { if (!GAME) return; const g = GAME; if (g.mode === 'campaign') beginLevel(g.level, g.S.players.me.seeds); else startSolo('endless', 0); });
+  B('pRestart', () => { if (!GAME) return; const g = GAME; if (g.mode === 'campaign') beginLevel(g.level, g.S.players.me.seeds); else startSolo('endless', 0, g.S.players.me.seeds); });
   B('pSound', () => { SAVE.sound = !SAVE.sound; save(); AU.setVol(); pauseGame(); });
   B('pMusic', () => { SAVE.music = !SAVE.music; save(); AU.setVol(); pauseGame(); });
   B('pGfx', () => { SAVE.gfx = { auto: 'fancy', fancy: 'fast', fast: 'auto' }[SAVE.gfx]; save(); applyGfx(); pauseGame(); });
