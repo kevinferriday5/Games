@@ -8,7 +8,7 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
-  { game: 'bramblehold', when: '2026-12-19 12:55', kind: 'update', title: 'Tips on screen when something new turns up', notes: [
+  { game: 'bramblehold', when: '2026-12-19 11:55', kind: 'update', title: 'Tips on screen when something new turns up', notes: [
     'The first time a new Rotter walks on, a tip pops up saying what it does and which Garden Folk beat it, with an arrow over the Rotter and those seed cards bouncing.',
     'Tips also show when something catches you out: a Brolly Nan floating over your peppers, pips splatting on a barrow, a pigeon splat, a burnt plant, a worm coming up behind you, lightning about to strike, new weather, or a Rotter getting in.',
     'Tap a plant in a tip to read its full card. Each tip shows twice at most. Turn them off with 💡 Tips in the pause menu.',
