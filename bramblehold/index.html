@@ -15,6 +15,23 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1d3a17;font-family:Fr
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #fxl{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
 .hidden{display:none!important}
+#coach{position:fixed;left:50%;top:96px;transform:translateX(-50%);z-index:13;display:flex;gap:10px;align-items:flex-start;width:min(560px,94vw);background:rgba(255,248,222,.97);border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 var(--ink),0 10px 24px rgba(0,0,0,.35);padding:8px 34px 8px 8px;font-size:14px;line-height:1.3;pointer-events:auto}
+#coach.cin{animation:cin .45s cubic-bezier(.2,1.6,.4,1)}
+@keyframes cin{0%{transform:translateX(-50%) translateY(-24px) scale(.8);opacity:0}100%{transform:translateX(-50%);opacity:1}}
+#coach .cpic{width:58px;height:58px;flex:none;border:2px solid var(--ink);border-radius:12px;background:radial-gradient(#fff9e0,#e9d79f)}
+#coach .cpic.e{display:flex;align-items:center;justify-content:center;font-size:30px}
+#coach b{font-family:'Luckiest Guy',Fredoka,sans-serif;font-size:19px;letter-spacing:.4px;display:block;margin-bottom:1px}
+#coach .ctries{margin-top:5px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-weight:600}
+#coach .ctry{display:inline-flex;align-items:center;gap:3px;background:#fff;border:2px solid var(--ink);border-radius:10px;padding:1px 6px 1px 2px;cursor:pointer;font-size:13px}
+#coach .ctry img{width:24px;height:24px}
+#coach .ctry.have{background:#c9f5a8}
+#coach .ctry small{opacity:.6}
+#coach .cx{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:2px solid var(--ink);background:#fff;font:700 13px Fredoka,sans-serif;padding:0;cursor:pointer}
+#coachPin{position:fixed;z-index:14;pointer-events:none;font-size:34px;transform:translate(-50%,-100%);filter:drop-shadow(0 3px 0 rgba(0,0,0,.45));animation:pinb .7s ease-in-out infinite alternate}
+@keyframes pinb{0%{margin-top:-14px}100%{margin-top:0}}
+.card.hint{animation:hintp .8s ease-in-out infinite alternate;outline:4px solid #ffd93a}
+@keyframes hintp{0%{transform:translateY(0)}100%{transform:translateY(-6px)}}
+@media (max-width:620px){#coach{font-size:13px;gap:7px}#coach .cpic{width:44px;height:44px}#coach b{font-size:16px}}
 #pinfo{position:fixed;inset:0;z-index:26;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(10,20,5,.5)}
 .pi{display:flex;gap:14px;align-items:flex-start;text-align:left}
 .pi>img{width:128px;flex:none;border:3px solid var(--ink);border-radius:18px;background:radial-gradient(#fff9e0,#e9d79f)}
@@ -231,6 +248,7 @@ input.tx{font-family:Fredoka;font-size:18px;border:3px solid var(--ink);border-r
     <button class="btn" id="pRestart">🔄 Restart</button>
     <button class="btn w" id="pSound">🔊 Sound</button>
     <button class="btn w" id="pMusic">🎵 Music</button>
+    <button class="btn w" id="pTips">💡 Tips on</button>
     <button class="btn w" id="pGfx">✨ Graphics</button>
     <button class="btn r" id="pQuit">🚪 Back to menu</button>
   </div>
@@ -243,6 +261,7 @@ input.tx{font-family:Fredoka;font-size:18px;border:3px solid var(--ink);border-r
   <div class="row" style="margin-top:10px"><button class="btn g" id="inGo">Bring it on!</button></div>
 </div></div>
 
+<div id="coach" class="hidden"></div><div id="coachPin" class="hidden">⬇️</div>
 <div id="pinfo" class="hidden"><div class="panel" style="width:560px">
   <div id="piBody"></div>
   <div class="row" style="margin-top:10px"><button class="btn g" id="piClose">Got it!</button></div>
@@ -287,7 +306,7 @@ function loadSave() {
   s.unlocked = Array.isArray(s.unlocked) ? s.unlocked : ['dewcup', 'pipper'];
   s.cogs = +s.cogs || 0; s.upg = s.upg || {}; s.best = s.best || {};
   s.seen = s.seen || {}; s.sound = s.sound !== false; s.music = s.music !== false;
-  s.gfx = s.gfx || 'auto'; s.sentStars = +s.sentStars || 0; s.picks = s.picks || null; if (!s.metP) { s.metP = {}; for (const t of s.unlocked) s.metP[t] = 1; } s.tipP = s.tipP || {}; s.erows = [5, 7, 9].includes(s.erows) ? s.erows : 5;
+  s.gfx = s.gfx || 'auto'; s.sentStars = +s.sentStars || 0; s.picks = s.picks || null; if (!s.metP) { s.metP = {}; for (const t of s.unlocked) s.metP[t] = 1; } s.tipP = s.tipP || {}; s.coach = s.coach || {}; s.coachOff = !!s.coachOff; s.erows = [5, 7, 9].includes(s.erows) ? s.erows : 5;
   return s;
 }
 let SAVE = loadSave();
@@ -2117,6 +2136,7 @@ function playFx(S, me) {
     if (S.t - f[1] > 2.5) continue; // too old to show
     const k = f[2], a = f.slice(3);
     const PV = id => R3.views.p.get(id), RV = id => R3.views.r.get(id);
+    if (me !== null) coachFx(k, a, S);
     switch (k) {
       case 'plant': { dirt(a[3], a[2], 14); AU.play('plant'); break; }
       case 'merge': { sparkle(a[2], .6, a[1], 24, 0xffd54a); AU.play('merge'); popWord(a[3] === 2 ? 'MAXED!' : 'LEVEL UP!', a[2], 1.2, a[1], '#ffd54a'); break; }
@@ -2729,6 +2749,7 @@ function pauseGame() {
   $('pNote').textContent = GAME.net === 'solo' ? '' : 'Online games keep going while this is open.';
   $('pRestart').classList.toggle('hidden', GAME.net !== 'solo');
   $('pSound').textContent = SAVE.sound ? '🔊 Sound on' : '🔇 Sound off'; $('pMusic').textContent = SAVE.music ? '🎵 Music on' : '🎵 Music off';
+  $('pTips').textContent = SAVE.coachOff ? '💡 Tips off' : '💡 Tips on';
   $('pGfx').textContent = { auto: '✨ Graphics: auto', fancy: '✨ Graphics: fancy', fast: '⚡ Graphics: fast' }[SAVE.gfx];
   showOv('pause');
 }
@@ -2925,6 +2946,7 @@ function frame(now) {
     if (GAME.net === 'client') { S.t += dt; } // drift between snapshots so drop ages tick
     if (S.result && !GAME.ended && (GAME.net === 'client' || S.endT > 1.6)) showEnd();
     HUDT -= dt; if (HUDT <= 0) { HUDT = .08; updateHUD(); }
+    if (!GAME.paused) coachTick(S, dt);
   } else if (DEMO) {
     view = DEMO; step(DEMO, Math.min(dt, .05));
     DEMO.players.demo.dew = Math.max(DEMO.players.demo.dew, 400);
@@ -2934,6 +2956,7 @@ function frame(now) {
   const me = GAME ? GAME.me : null;
   if (view) { renderFrame(view, dt); playFx(view, GAME ? me : null); }
   else renderFrame(null, dt);
+  if (GAME) coachPin(GAME.S); else if (COACH.cur) coachReset();
 }
 // the sim runs on real time; the host also ticks it from the network loop so a hidden tab keeps the room going
 let SIMT = performance.now();
@@ -2975,11 +2998,127 @@ function wire() {
   B('pRestart', () => { if (!GAME) return; const g = GAME; if (g.mode === 'campaign') beginLevel(g.level, g.S.players.me.seeds); else startSolo('endless', 0, g.S.players.me.seeds); });
   B('pSound', () => { SAVE.sound = !SAVE.sound; save(); AU.setVol(); pauseGame(); });
   B('pMusic', () => { SAVE.music = !SAVE.music; save(); AU.setVol(); pauseGame(); });
+  B('pTips', () => { SAVE.coachOff = !SAVE.coachOff; if (SAVE.coachOff) coachReset(); else SAVE.coach = {}; save(); pauseGame(); });
   B('pGfx', () => { SAVE.gfx = { auto: 'fancy', fancy: 'fast', fast: 'auto' }[SAVE.gfx]; save(); applyGfx(); pauseGame(); });
   addEventListener('pointerdown', () => AU.init(), { once: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden && GAME && GAME.net === 'solo' && !GAME.S.result) pauseGame(); });
 }
 function applyGfx() { setQuality(SAVE.gfx === 'fast' ? 0 : 2); }
+// ==================================================================== COACH
+// On-screen tips the moment something new happens: a new Rotter walks on, a Rotter your plants can't hit, lightning
+// about to strike, new weather. A card under the HUD (picture, what it is, what beats it, with those seed cards pulsing)
+// and a bouncing arrow over the thing itself. Each tip shows twice per save at most (SAVE.coach[key] counts),
+// once per game, and never when you're on the Rotter side. Off with the 💡 button in the pause menu (SAVE.coachOff).
+const COACH_TIPS = {
+  'r:jogger':  { t: 'Jogger!', d: 'He sprints, then has to stop and wheeze. Slow him down and he never gets going.', try: ['frost', 'pipper'] },
+  'r:teapot':  { t: 'Teapot Head!', d: 'The teapot soaks up hits. Keep shooting: when it breaks he\'s dizzy for a moment.', try: ['snap', 'pipper'] },
+  'r:barrow':  { t: 'Barrow Bloke!', d: 'Pips and lashes just splat on his wheelbarrow. Bees fly over it, a boom wrecks it, and thistles sting his feet.', try: ['skep', 'gourd', 'thistle'] },
+  'r:brolly':  { t: 'Brolly Nan floats in!', d: 'Peppers can\'t reach her up there. Bees go for her first, and a gust knocks her out of the sky. Once she\'s down, peppers can hit her.', try: ['skep', 'gust'] },
+  'r:gnome':   { t: 'Gnome Gang!', d: 'Always three of them: quick but weak. Catch them all in one boom.', try: ['gourd', 'pipper'] },
+  'r:bbq':     { t: 'Barbecue Dad!', d: 'He chars the plants in front of him. Ice shards put his grill out.', try: ['frost', 'burl'] },
+  'r:worm':    { t: 'Something\'s tunnelling!', d: 'A Worm Rider is going under this row. He pops up by the cottage and eats your plants from behind. A Thistle Mat in his row pops him up early.', try: ['thistle'] },
+  'r:piper':   { t: 'Bagpiper!', d: 'His piping makes every Rotter near him faster and hungrier. Take him out first.', try: ['gourd', 'snap'] },
+  'r:pigeon':  { t: 'Pigeon Fancier!', d: 'He lets pigeons out. They splat your plants and stop them working for a bit. Bees and gusts get the pigeons.', try: ['skep', 'gust'] },
+  'r:mower':   { t: 'Mower Man!', d: 'He flattens a plant in one go, three times, then the mower conks out. Make him waste his crushes on stumps, or boom him.', try: ['burl', 'gourd'] },
+  'r:king':    { t: 'The Compost King!', d: 'He lobs compost at your plants, burps to stun a whole column and calls up more Rotters. Shooters in the middle rows hit him, and booms and lightning hurt him too.', try: ['gourd', 'pipper', 'lily'] },
+  'm:flip':    { t: 'She\'s down!', d: 'Her brolly flipped inside out. On the ground, your peppers can hit her now.', pic: 'r_brolly' },
+  'm:popup':   { t: 'Behind you!', d: 'The Worm Rider came up by the cottage and is eating back the other way. Plants facing the heap can\'t shoot behind them.', try: ['gourd', 'thistle'], pic: 'r_worm' },
+  'm:splat':   { t: 'Splat!', d: 'A pigeon got that plant: it stops for a few seconds. Bees and gusts knock pigeons out of the air.', try: ['skep', 'gust'], pic: 'r_pigeon' },
+  'm:burnt':   { t: 'Charred!', d: 'Barbecue Dad burnt that plant. One hit of frost puts his grill out for good.', try: ['frost'], pic: 'r_bbq' },
+  'm:mow':     { t: 'Flattened!', d: 'Mower Man squashes plants in one go. After three, the mower conks out and he has to walk.', try: ['burl', 'gourd'], pic: 'r_mower' },
+  'm:warn':    { t: 'Lightning!', d: 'It strikes where the yellow ring flashes and hurts whatever\'s there. A Lantern Lily within 2 patches catches it and zaps Rotters instead.', try: ['lily'] },
+  'm:bonk':    { t: 'A Rotter got in!', d: 'That cost a heart. Put more Garden Folk in that row, and keep its hose reel filled.', try: ['pipper', 'burl'] },
+  'p:fly':     { t: 'Out of reach!', d: 'That Brolly Nan is floating over your peppers and nothing can touch her. Plant a Bee Skep in her row or the row next to it.', try: ['skep', 'gust'], pic: 'r_brolly', max: 3 },
+  'p:barrow':  { t: 'Pips won\'t get through!', d: 'Your pips are splatting on the barrow. Bees, a boom or a Thistle Mat will deal with him.', try: ['skep', 'gourd', 'thistle'], pic: 'r_barrow', max: 3 },
+  'w:night':   { t: 'Night garden', d: 'Hardly any dew falls from the sky at night, so plant Dewcups early.', try: ['dewcup', 'lily'] },
+  'w:rain':    { t: 'Rain', d: 'Lots of dew falls, Rotters are slowed down and fires burn out quicker.', try: ['dewcup'] },
+  'w:storm':   { t: 'Thunderstorm', d: 'Lightning strikes the lawn now and then. Watch for the flashing yellow rings.', try: ['lily'] },
+  'w:frost':   { t: 'Frosty morning', d: 'Rotters are a bit slower in the cold, but less dew falls.', try: ['dewcup'] },
+  'w:dusk':    { t: 'Dusk', d: 'Less dew falls as the light goes. Get your Dewcups in early.', try: ['dewcup'] },
+};
+const COACH = { q: [], cur: null, t: 0, pin: null, gameKey: null, seen: new Set(), last: 0, tickT: 0 };
+function coachOn() { return GAME && !SAVE.coachOff && myP() && myP().side === 'garden' && !GAME.S.result; }
+// key, world point or Rotter id for the arrow
+function coach(key, at) {
+  if (!coachOn()) return;
+  const T = COACH_TIPS[key]; if (!T) return;
+  SAVE.coach = SAVE.coach || {};
+  if ((SAVE.coach[key] || 0) >= (T.max || 2) || COACH.seen.has(key)) return;
+  if (COACH.cur && COACH.cur.key === key) return;
+  if (COACH.q.some(c => c.key === key)) return;
+  COACH.seen.add(key);
+  COACH.q.push({ key, at });
+  if (COACH.q.length > 3) COACH.q.shift();
+  if (!COACH.cur) coachNext();
+}
+function coachNext() {
+  const c = COACH.q.shift(); COACH.cur = c || null;
+  const box = $('coach'); clearHints();
+  if (!c) { box.classList.add('hidden'); $('coachPin').classList.add('hidden'); return; }
+  const T = COACH_TIPS[c.key]; SAVE.coach[c.key] = (SAVE.coach[c.key] || 0) + 1; save();
+  const pic = T.pic || (c.key.startsWith('r:') ? 'r_' + c.key.slice(2) : null);
+  const P = myP(), tryHtml = (T.try || []).map(t => {
+    const have = P && P.seeds.includes(t), won = SAVE.unlocked.includes(t) || GAME.net !== 'solo';
+    return `<span class="ctry${have ? ' have' : ''}" data-pi="${t}"><img src="${THUMB[t]}" alt="">${esc(PLANTS[t].n)}${have ? '' : won ? ' <small>(not packed)</small>' : ' <small>🔒</small>'}</span>`;
+  }).join('');
+  box.innerHTML = `${pic && THUMB[pic] ? `<img class="cpic" src="${THUMB[pic]}" alt="">` : '<div class="cpic e">💡</div>'}<div class="cbody"><b>${esc(T.t)}</b><div>${esc(T.d)}</div>${tryHtml ? `<div class="ctries">👉 ${tryHtml}</div>` : ''}</div><button class="cx" aria-label="Close">✕</button>`;
+  box.classList.remove('hidden'); box.classList.remove('cin'); void box.offsetWidth; box.classList.add('cin');
+  for (const e of box.querySelectorAll('[data-pi]')) e.onclick = ev => { ev.stopPropagation(); openPlantInfo(e.dataset.pi); };
+  box.querySelector('.cx').onclick = ev => { ev.stopPropagation(); AU.play('click'); coachNext(); };
+  // pulse the seed cards that help
+  for (const e of $('cards').children) if ((T.try || []).includes(e.dataset.t)) e.classList.add('hint');
+  COACH.t = 9 + T.d.length / 40; COACH.pin = c.at || null;
+  AU.play('card');
+  layoutCoach();
+}
+function clearHints() { for (const e of $('cards').children) e.classList.remove('hint'); }
+// under the HUD; on tall screens (Rotters come in at the top) it sits at the bottom instead, above the tip line
+function layoutCoach() {
+  const c = $('coach'), h = $('hud');
+  if (R3.portrait) { c.style.top = 'auto'; c.style.bottom = 'calc(118px + env(safe-area-inset-bottom))'; }
+  else { c.style.bottom = 'auto'; c.style.top = Math.round((h ? h.getBoundingClientRect().bottom : 90) + 6) + 'px'; }
+}
+function coachReset() { COACH.q.length = 0; COACH.cur = null; COACH.seen.clear(); COACH.pin = null; $('coach').classList.add('hidden'); $('coachPin').classList.add('hidden'); clearHints(); }
+// called from playFx for every effect the screen plays
+function coachFx(k, a, S) {
+  if (!GAME || !coachOn()) return;
+  const R = id => S.rotters.find(o => o.id === id);
+  switch (k) {
+    case 'spawn': { const t = a[1]; if (COACH_TIPS['r:' + t]) coach('r:' + t, { id: a[0] }); break; }
+    case 'flip': { const r = R(a[0]); if (r && r.t === 'brolly') coach('m:flip', { id: a[0] }); break; }
+    case 'popup': if (a[1] === 0) coach('m:popup', { id: a[0] }); break;
+    case 'splat': coach('m:splat', { x: a[2], y: .5, z: a[1] }); break;
+    case 'plantDie': if (a[4] === 'burnt') coach('m:burnt', { x: a[3], y: .5, z: a[2] }); break;
+    case 'mow': coach('m:mow', { id: a[0] }); break;
+    case 'warn': coach('m:warn', { x: a[1], y: .1, z: a[0] }); break;
+    case 'bonk': coach('m:bonk', { x: -.6, y: .6, z: a[1] }); break;
+    case 'weather': coach('w:' + a[0]); break;
+  }
+}
+// once a second: spot trouble the effects don't show
+function coachTick(S, dt) {
+  if (!coachOn()) { if (COACH.cur) coachReset(); return; }
+  const key = S.gid; if (COACH.gameKey !== key) { coachReset(); COACH.gameKey = key; COACH.start = S.t; }
+  const now = performance.now(), rdt = Math.min(.5, (now - (COACH.lt || now)) / 1000); COACH.lt = now;
+  if (COACH.cur) { COACH.t -= rdt; if (COACH.t <= 0) coachNext(); }
+  if ((COACH.tickT -= rdt) > 0) return; COACH.tickT = 1;
+  if (S.t - (COACH.start || 0) > 2.5 && S.weather && S.weather !== 'day') coach('w:' + S.weather);
+  // a floating Brolly Nan over your shooters with nothing that can reach her
+  const anti = S.plants.some(p => p.t === 'skep' || p.t === 'gust');
+  if (!anti && !COACH.seen.has('r:brolly')) for (const r of S.rotters) if (r.t === 'brolly' && r.st === 'fly' && r.x < 6.5 && S.plants.some(p => p.r === r.row && (p.t === 'pipper' || p.t === 'frost') && p.c < r.x)) { coach('p:fly', { id: r.id }); break; }
+  // a Barrow Bloke soaking up pips in a row with no bees nearby
+  if (!COACH.seen.has('r:barrow')) for (const r of S.rotters) if (r.t === 'barrow' && r.ar > 0 && r.x < 7 && !S.plants.some(p => p.t === 'skep' && Math.abs(p.r - r.row) <= 1) && S.plants.some(p => p.r === r.row && p.t === 'pipper')) { coach('p:barrow', { id: r.id }); break; }
+}
+// the bouncing arrow follows the Rotter or spot the tip is about
+function coachPin(S) {
+  const el = $('coachPin');
+  if (!COACH.cur || !COACH.pin || GAME.paused) { el.classList.add('hidden'); return; }
+  let x, y, z; const p = COACH.pin;
+  if (p.id != null) { const V = R3.views.r.get(p.id); if (!V) { el.classList.add('hidden'); return; } x = V.g.position.x; y = V.g.position.y + (V.t === 'king' ? 3.6 : V.t === 'brolly' ? 1.9 : V.t === 'mower' ? 1.8 : 1.5); z = V.g.position.z; }
+  else { x = p.x; y = (p.y || 0) + 1; z = p.z; }
+  const s = toScreen(x, y, z); if (!s[2]) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden'); el.style.left = s[0] + 'px'; el.style.top = s[1] + 'px';
+}
 // ==================================================================== MAIN
 function boot() {
   initGL();

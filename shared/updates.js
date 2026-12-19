@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'bramblehold', when: '2026-12-19 12:55', kind: 'update', title: 'Tips on screen when something new turns up', notes: [
+    'The first time a new Rotter walks on, a tip pops up saying what it does and which Garden Folk beat it, with an arrow over the Rotter and those seed cards bouncing.',
+    'Tips also show when something catches you out: a Brolly Nan floating over your peppers, pips splatting on a barrow, a pigeon splat, a burnt plant, a worm coming up behind you, lightning about to strike, new weather, or a Rotter getting in.',
+    'Tap a plant in a tip to read its full card. Each tip shows twice at most. Turn them off with 💡 Tips in the pause menu.',
+  ] },
   { game: 'bramblehold', when: '2026-12-19 10:58', kind: 'update', title: 'Plant info cards, and bigger gardens', notes: [
     'Every Garden Folk now has an info card: what it does, how far it reaches, what it\'s good and bad against, a tip, and what growing it bigger does. Tap ⓘ in the seed picker, hold a seed card in a game (or right-click it), or tap one in How to play.',
     'When you win a new plant you get its card on the win screen, it goes straight into your seed pouch with a NEW! badge, and you see the card again before your first garden with it.',
