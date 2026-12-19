@@ -15,6 +15,20 @@ html,body{margin:0;height:100%;overflow:hidden;background:#1d3a17;font-family:Fr
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #fxl{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:5}
 .hidden{display:none!important}
+#pinfo{position:fixed;inset:0;z-index:26;display:flex;align-items:center;justify-content:center;padding:14px;background:rgba(10,20,5,.5)}
+.pi{display:flex;gap:14px;align-items:flex-start;text-align:left}
+.pi>img{width:128px;flex:none;border:3px solid var(--ink);border-radius:18px;background:radial-gradient(#fff9e0,#e9d79f)}
+.pi h3{margin:0;font-family:'Luckiest Guy',Fredoka,sans-serif;font-size:26px;letter-spacing:.5px}
+.pchips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.pchip{background:#fff;border:2px solid var(--ink);border-radius:10px;padding:2px 7px;font-size:13px;font-weight:600}
+.pl{margin:5px 0;font-size:14px;line-height:1.35}
+.pl b{display:inline-block;min-width:0}
+.cp{position:relative}
+.cp .ib{position:absolute;top:-7px;right:-7px;width:28px;height:28px;border-radius:50%;border:2px solid var(--ink);background:#8fdcff;font:700 16px Fredoka,sans-serif;line-height:22px;padding:0;cursor:pointer;color:var(--ink)}
+.cp .nw{position:absolute;top:-9px;left:-7px;background:#ff5a3a;color:#fff;border:2px solid var(--ink);border-radius:8px;font-size:11px;font-weight:700;padding:0 5px;transform:rotate(-8deg)}
+.hrow{cursor:pointer}.hrow:hover{background:rgba(255,255,255,.45)}
+@media (max-width:560px){.pi{flex-direction:column;align-items:center}.pi>img{width:96px}.pi h3{text-align:center}}
+
 .btn{font-family:Fredoka,sans-serif;font-weight:700;font-size:18px;border:3px solid var(--ink);border-radius:16px;padding:10px 18px;background:linear-gradient(#ffe68a,#ffc23a);color:var(--ink);box-shadow:0 4px 0 var(--ink);cursor:pointer;transition:transform .08s,box-shadow .08s;white-space:nowrap}
 .btn:hover{transform:translateY(-1px)}
 .btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
@@ -229,6 +243,11 @@ input.tx{font-family:Fredoka;font-size:18px;border:3px solid var(--ink);border-r
   <div class="row" style="margin-top:10px"><button class="btn g" id="inGo">Bring it on!</button></div>
 </div></div>
 
+<div id="pinfo" class="hidden"><div class="panel" style="width:560px">
+  <div id="piBody"></div>
+  <div class="row" style="margin-top:10px"><button class="btn g" id="piClose">Got it!</button></div>
+</div></div>
+
 <div id="end" class="ov hidden"><div class="panel" style="text-align:center;width:480px">
   <h2 id="enTitle"></h2>
   <div class="endstars" id="enStars"></div>
@@ -256,7 +275,10 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const ease = { outBack: t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); }, outElastic: t => t <= 0 ? 0 : t >= 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - .75) * 2.094) + 1 };
 
-const ROWS = 5, COLS = 9, SPAWN_X = 9.7, HOUSE_X = -0.85;
+// ROWS changes per game (5, 7 or 9 lanes); newGame() and the client's snapshot set it. MIDR = the middle lane.
+let ROWS = 5; const COLS = 9, SPAWN_X = 9.7, HOUSE_X = -0.85;
+function setRows(n) { ROWS = n === 7 || n === 9 ? n : 5; }
+const MIDR = () => (ROWS - 1) >> 1;
 const SAVE_KEY = 'bramblehold-v1';
 function loadSave() {
   let s = null; try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { }
@@ -265,7 +287,7 @@ function loadSave() {
   s.unlocked = Array.isArray(s.unlocked) ? s.unlocked : ['dewcup', 'pipper'];
   s.cogs = +s.cogs || 0; s.upg = s.upg || {}; s.best = s.best || {};
   s.seen = s.seen || {}; s.sound = s.sound !== false; s.music = s.music !== false;
-  s.gfx = s.gfx || 'auto'; s.sentStars = +s.sentStars || 0; s.picks = s.picks || null;
+  s.gfx = s.gfx || 'auto'; s.sentStars = +s.sentStars || 0; s.picks = s.picks || null; if (!s.metP) { s.metP = {}; for (const t of s.unlocked) s.metP[t] = 1; } s.tipP = s.tipP || {}; s.erows = [5, 7, 9].includes(s.erows) ? s.erows : 5;
   return s;
 }
 let SAVE = loadSave();
@@ -333,12 +355,12 @@ const LEVELS = [
   { n: 'Frosty Barrows',     waves: 7,  rot: ['shambler', 'jogger', 'teapot', 'barrow'], wx: 'frost', intro: 'barrow', unlock: 'skep', par: 34 },
   { n: 'Nan Takes Flight',   waves: 8,  rot: ['shambler', 'jogger', 'teapot', 'barrow', 'brolly'], wx: 'day', intro: 'brolly', unlock: 'snap', par: 36 },
   { n: 'Rainy Gnome Day',    waves: 8,  rot: ['shambler', 'teapot', 'barrow', 'brolly', 'gnome'], wx: 'rain', intro: 'gnome', unlock: 'lily', par: 39 },
-  { n: 'Night Grill',        waves: 9,  rot: ['shambler', 'jogger', 'teapot', 'gnome', 'bbq', 'brolly'], wx: 'night', intro: 'bbq', unlock: 'thistle', par: 34 },
-  { n: 'Something Below',    waves: 9,  rot: ['shambler', 'jogger', 'barrow', 'gnome', 'bbq', 'worm'], wx: 'dusk', intro: 'worm', unlock: 'gust', par: 48 },
-  { n: 'Pipes and Pigeons',  waves: 10, rot: ['shambler', 'teapot', 'brolly', 'worm', 'piper', 'pigeon'], wx: 'day', intro: 'piper', intro2: 'pigeon', par: 46 },
-  { n: 'Storm Mowers',       waves: 10, rot: ['shambler', 'jogger', 'teapot', 'barrow', 'bbq', 'piper', 'mower'], wx: 'storm', intro: 'mower', par: 46 },
-  { n: 'The Long Night',     waves: 12, rot: WAVE_TYPES, wx: 'night', par: 56 },
-  { n: 'The Compost King',   waves: 8,  rot: WAVE_TYPES, wx: 'storm', boss: true, intro: 'king', par: 48 },
+  { n: 'Night Grill',        rows: 7, waves: 9,  rot: ['shambler', 'jogger', 'teapot', 'gnome', 'bbq', 'brolly'], wx: 'night', intro: 'bbq', unlock: 'thistle', par: 45 },
+  { n: 'Something Below',    rows: 7, ease: .84, waves: 9,  rot: ['shambler', 'jogger', 'barrow', 'gnome', 'bbq', 'worm'], wx: 'dusk', intro: 'worm', unlock: 'gust', par: 57 },
+  { n: 'Pipes and Pigeons',  rows: 7, waves: 10, rot: ['shambler', 'teapot', 'brolly', 'worm', 'piper', 'pigeon'], wx: 'day', intro: 'piper', intro2: 'pigeon', par: 60 },
+  { n: 'Storm Mowers',       rows: 9, waves: 10, rot: ['shambler', 'jogger', 'teapot', 'barrow', 'bbq', 'piper', 'mower'], wx: 'storm', intro: 'mower', par: 80 },
+  { n: 'The Long Night',     rows: 9, waves: 12, rot: WAVE_TYPES, wx: 'night', par: 80 },
+  { n: 'The Compost King',   rows: 9, waves: 8,  rot: WAVE_TYPES, wx: 'storm', boss: true, intro: 'king', par: 76 },
 ];
 
 // Garden Shed (solo only). costs per level in cogs
@@ -354,6 +376,20 @@ const SHED = [
 const upg = id => SAVE.upg[id] || 0;
 // Hose reels: one per row by the cottage. A Rotter reaching HOSE_X sets it off; the jet washes the whole row away.
 const HOSE_X = -0.3, HOSE_COST = 250, CAN_COST = 150, CAN_EXTRA = 2, DEW_PER_COG = 50, DEW_COG_CAP = 30;
+// What each plant is for, shown on its info card (seed picker ⓘ, holding a seed card in a game, Garden Folk help, and the
+// "New Garden Folk!" card before the first garden you can use it in). does/reach are short; good/weak/tip are a line each.
+const PINFO = {
+  dewcup:  { does: 'Makes 💧25 dew every 11 s', reach: 'Pours next to itself', good: 'Your dew supply. Everything else is paid for with it.', weak: 'Can\'t fight at all, so keep it at the back.', tip: 'Plant two straight away, then keep adding them in the first two columns. More cups early means more Garden Folk later.', up: 'Bigger pours: 💧40, then 💧60.' },
+  pipper:  { does: '14 damage a second', reach: 'Its own row, all the way to the heap', good: 'Shamblers, Joggers and most walkers.', weak: 'Can\'t hit flyers (Brolly Nan, pigeons). Pips just splat on the Barrow Bloke\'s barrow.', tip: 'Your main shooter. One in every row with Rotters in it, two or three in busy rows.', up: 'Hits harder and faster. At the top size it fires two pips.' },
+  burl:    { does: 'Blocks the row', reach: 'Its own patch', good: 'Holding Rotters still so the shooters behind can work. A Mower Man uses one of his three crushes on it.', weak: 'Barbecue Dad chars it. Worm Riders come up behind it.', tip: 'Plant it in front of your shooters (columns 6 to 8). It grows its bark back when nothing is chewing.', up: 'Much tougher, and heals faster.' },
+  gourd:   { does: '1,800 damage in one boom', reach: 'The 3 × 3 patch around it', good: 'Emergencies: a crowd, a Bagpiper and his band, a Mower Man.', weak: 'One use, and it takes 32 s to be ready again.', tip: 'Plant it right where the Rotters are. It goes off after a moment.', up: 'Can\'t grow bigger.' },
+  frost:   { does: '14 damage a second, and slows Rotters down for 4 s', reach: 'Its own row, all the way to the heap', good: 'Joggers and anything fast. Puts out Barbecue Dad\'s grill.', weak: 'Costs more than a Pip Pepper and still can\'t hit flyers.', tip: 'Put one in each busy row behind your Pip Peppers: slow Rotters get hit more times.', up: 'Like the Pip Pepper: harder and faster, then two shards.' },
+  skep:    { does: '13 damage a second from bees that chase', reach: 'Its row and the rows either side', good: 'Brolly Nan and pigeons (bees go for flyers first). Bees fly over the Barrow Bloke\'s barrow.', weak: 'Not a lot of damage by itself.', tip: 'One skep covers three rows, so plant it in the middle one.', up: 'Stronger bees. At the top size it sends two.' },
+  snap:    { does: '59 damage a second', reach: 'Close up: about 1¾ patches in front', good: 'Big tough Rotters, Teapot Heads and the Mower Man, once they get close.', weak: 'Only hits what\'s right in front of it, and nothing in the air.', tip: 'Plant it near the front, just behind a Burlstump, so Rotters stand still inside its reach.', up: 'Lashes harder and faster.' },
+  lily:    { does: 'The plants around it work 35% faster', reach: 'The 8 patches around it', good: 'Shooters and Dewcups packed round it. In storms it catches the lightning and zaps up to 4 Rotters.', weak: 'Can\'t fight by itself, and Rotters eat it like anything else.', tip: 'Plant it in the middle of a block of shooters or Dewcups.', up: 'Zaps more Rotters, harder, when lightning hits it.' },
+  thistle: { does: '26 damage a second to anything walking over it', reach: 'Its own patch', good: 'Worm Riders: it pops them out of the ground early. Crowds walking over it.', weak: 'Rotters don\'t stop on it, so on its own it doesn\'t hold them up.', tip: 'Lay it just in front of a Burlstump, so Rotters stand on it while they chew. They can\'t eat a Thistle Mat.', up: 'Stings harder.' },
+  gust:    { does: 'Blows Rotters back every 5 s', reach: 'Its own row, about 4½ patches in front', good: 'Brolly Nan (she drops out of the sky) and pigeons. Buys time in a busy row.', weak: 'Hardly any damage (pigeons are the exception).', tip: 'Great with Frostfern and Snapvine: blown-back Rotters have to walk through it all again.', up: 'Blows them further.' },
+};
 // ==================================================================== SIM
 // No DOM here. One step = DT seconds. Everything the screen needs to show a moment (a shot, a pop, a boom)
 // goes into S.fx as [seq, time, kind, ...args]; the renderer plays the ones it hasn't seen.
@@ -364,8 +400,9 @@ function newGame(o) {
   const mode = o.mode, L = o.level | 0, lv = mode === 'campaign' ? LEVELS[L] : null;
   const seed = o.seed || ((Math.random() * 1e9) | 0);
   const solo = !!o.solo;
+  setRows(o.rows || (lv && lv.rows) || 5);
   const S = {
-    mode, level: L, lv, solo, seed, rng: mulberry(seed), t: 0, nid: 1, gid: o.gid || seed,
+    mode, level: L, lv, solo, seed, rows: ROWS, rowMul: 1 + .62 * (ROWS - 5) / 5, rng: mulberry(seed), t: 0, nid: 1, gid: o.gid || seed,
     plants: [], grid: Array.from({ length: ROWS }, () => Array(COLS).fill(null)),
     rotters: [], shots: [], drops: [], blobs: [], bolts: [], jets: [], hoses: Array(ROWS).fill(1), fx: [], fxSeq: 0,
     players: {}, np: 0, ng: 0, hearts: 3, maxHearts: 3,
@@ -374,7 +411,7 @@ function newGame(o) {
     stats: { kills: 0, score: 0, cogs: 0, plantings: 0, waves: 0 }, boss: null, vsTime: 300, paused: false,
   };
   if (solo) { S.maxHearts = S.hearts = 3 + upg('heart'); }
-  const startDew = (lv && lv.start) || 150;
+  const startDew = ((lv && lv.start) || 150) + 25 * (ROWS - 5);
   for (const p of o.players) {
     S.players[p.uid] = {
       uid: p.uid, name: p.name, side: p.side || 'garden', dew: startDew + (solo ? 25 * upg('start') : 0), oil: 150,
@@ -462,7 +499,7 @@ function spawnOne(S, t, row, x, w) {
     w: w == null ? S.wave : w, sayT: 3 + rr() * 14, ph: rr() * 6, birdT: 4, crush: 0, out: false, arm: false, boost: 0, act: 6, chomp: 0,
   };
   if (t === 'brolly') R.y = 1.7;
-  if (t === 'king') { R.x = 8.35; R.row = R.z = 2; R.st = 'boss'; S.boss = R; R.act = 5; R.rage = 0; }
+  if (t === 'king') { R.x = 8.35; R.row = R.z = MIDR(); R.st = 'boss'; S.boss = R; R.act = 5; R.rage = 0; }
   S.rotters.push(R); S.waveHP += R.hp + R.ar;
   emit(S, 'spawn', R.id, t, row);
   return R;
@@ -514,9 +551,10 @@ function startWave(S) {
   } else {
     const L = S.level; budget = (1.0 + .85 * i + .07 * L * i) * (L === 0 ? .75 : L === 1 ? 1 : 1.15); types = S.lv.rot.slice(); intro = S.lv.intro;
     if (S.lv.boss) budget *= .7;
+    if (S.lv.ease) budget *= S.lv.ease;
   }
   if (big) budget *= 2.4;
-  budget *= S.mul;
+  budget *= S.mul * (S.rowMul || 1);
   const plan = [];
   if (i === 1) plan.push('shambler'), budget -= 1;
   let guard = 0;
@@ -551,7 +589,7 @@ function step(S, dt) {
     if (P.side === 'swarm') P.oil += (9 + S.t / 60 * 2.2) * dt;
   }
   // dew from the sky
-  if (W.sky > 0) { S.nextSky -= dt; if (S.nextSky <= 0) { S.nextSky = (6.5 + S.rng() * 4) / W.sky; skyDrop(S); } }
+  if (W.sky > 0) { S.nextSky -= dt; if (S.nextSky <= 0) { S.nextSky = (6.5 + S.rng() * 4) / W.sky / (1 + .8 * (ROWS - 5) / 5); skyDrop(S); } }
   // waves
   if (S.mode !== 'versus') {
     if (S.wave < S.waves) {
@@ -561,7 +599,7 @@ function step(S, dt) {
       if (S.waveT <= 0) startWave(S);
     }
     while (S.spawnQ.length && S.spawnQ[0].at <= S.t) { const q = S.spawnQ.shift(); spawnRotter(S, q.t, q.row, SPAWN_X, q.w); }
-    if (S.lv && S.lv.boss && !S.bossCame && S.wave >= 3 && S.t > 80) { S.bossCame = true; spawnRotter(S, 'king', 2, 8.35, 0); emit(S, 'boss'); }
+    if (S.lv && S.lv.boss && !S.bossCame && S.wave >= 3 && S.t > 80) { S.bossCame = true; spawnRotter(S, 'king', MIDR(), 8.35, 0); emit(S, 'boss'); }
   }
   // storms
   if (W.bolts) { S.nextBolt -= dt; if (S.nextBolt <= 0) { S.nextBolt = 15 + S.rng() * 10; const b = { r: (S.rng() * ROWS) | 0, c: (S.rng() * COLS) | 0, t: 1.5 }; S.bolts.push(b); emit(S, 'warn', b.r, b.c); } }
@@ -640,7 +678,7 @@ function step(S, dt) {
         if (p.fuse <= 0) {
           removePlant(S, p); emit(S, 'boom', p.r, p.c);
           for (const R of S.rotters.slice()) {
-            const rr = R.t === 'king' ? (Math.abs(p.r - 2) <= 2) : Math.abs(R.row - p.r) <= 1;
+            const rr = R.t === 'king' ? (Math.abs(p.r - R.row) <= 2) : Math.abs(R.row - p.r) <= 1;
             if (!R.dead && rr && Math.abs(R.x - p.c) <= (R.t === 'king' ? 1.9 : 1.5)) hurt(S, R, D.dmg * sharp * (R.t === 'king' ? .6 : 1), 'boom');
           }
         }
@@ -730,7 +768,7 @@ function step(S, dt) {
       if (!tg) { tg = nearTarget(S, s.x, Math.round(s.z), 2.5); if (tg) s.tgt = tg.id; }
       s.life -= dt;
       if (!tg || s.life <= 0) { S.shots.splice(i, 1); emit(S, 'fizzle', s.x, s.z, s.y); continue; }
-      const ty = tg.t === 'king' ? 1.6 : tg.y + .65, tz = tg.t === 'king' ? 2 : tg.z;
+      const ty = tg.t === 'king' ? 1.6 : tg.y + .65, tz = tg.t === 'king' ? tg.row : tg.z;
       const dx = tg.x - s.x, dz = tz - s.z, dy = ty - s.y, d = Math.hypot(dx, dz, dy) || 1, v = 4.6 * dt;
       if (d < (tg.t === 'king' ? .9 : .28)) { hurt(S, tg, s.dmg, 'bee'); S.shots.splice(i, 1); emit(S, 'sting', tg.id); continue; }
       s.x += dx / d * v; s.z += dz / d * v; s.y += dy / d * v;
@@ -740,7 +778,7 @@ function step(S, dt) {
     let hit = null;
     for (const R of S.rotters) {
       if (R.dead) continue;
-      if (R.t === 'king') { if (Math.abs(s.row - 2) <= 1 && s.x > R.x - .75) { hit = R; break; } continue; }
+      if (R.t === 'king') { if (Math.abs(s.row - R.row) <= 1 && s.x > R.x - .75) { hit = R; break; } continue; }
       if (R.row !== s.row || R.st === 'under' || R.st === 'fly' || R.st === 'drop' && R.y > .6) continue;
       if (s.x > R.x - .22 && s.x < R.x + .3) { if (!hit || R.x < hit.x) hit = R; }
     }
@@ -796,7 +834,7 @@ function stepJets(S, dt) {
     if (j.x > 10.3) S.jets.splice(i, 1);
   }
 }
-function row2(R) { return R.t === 'king' ? 2 : R.row; }
+function row2(R) { return R.row; }
 function houseHit(S, R) {
   R.dead = true; S.hearts--; emit(S, 'bonk', R.id, R.row, S.hearts);
 }
@@ -804,7 +842,7 @@ function rowTarget(S, row, x0, x1, groundOnly) {
   let best = null;
   for (const R of S.rotters) {
     if (R.dead || R.st === 'under') continue;
-    if (R.t === 'king') { if (Math.abs(row - 2) <= 1 && R.x - .8 <= x1 && R.x >= x0) best = best || R; continue; }
+    if (R.t === 'king') { if (Math.abs(row - R.row) <= 1 && R.x - .8 <= x1 && R.x >= x0) best = best || R; continue; }
     if (R.row !== row || R.st === 'fly' || R.st === 'drop' || R.x < x0 || R.x > x1 || R.x > 9.7) continue;
     if (groundOnly && R.y > .3) continue;
     if (!best || R.x < best.x) best = R;
@@ -815,14 +853,14 @@ function nearTarget(S, x, row, rows) {
   let best = null, bd = 1e9;
   for (const R of S.rotters) {
     if (R.dead || R.st === 'under' || R.x > 9.7) continue;
-    const rz = R.t === 'king' ? 2 : R.z;
+    const rz = R.t === 'king' ? R.row : R.z;
     if (Math.abs(rz - row) > rows + (R.t === 'king' ? 2 : 0) || R.x < x - .4) continue;
     const d = Math.abs(R.x - x) + Math.abs(rz - row) * .6 - (R.st === 'fly' || R.st === 'drop' ? 6 : 0);
     if (d < bd) { bd = d; best = R; }
   }
   return best;
 }
-function skyDrop(S) { makeDrop(S, .3 + S.rng() * 8, S.rng() * 4.4, 6.5, 25, 'sky'); }
+function skyDrop(S) { makeDrop(S, .3 + S.rng() * 8, S.rng() * (ROWS - .6), 6.5, 25, 'sky'); }
 function makeDrop(S, x, z, y, v, src) {
   const q = { id: S.nid++, x, z, y, vy: src === 'cup' ? 2.6 : 0, vx: src === 'cup' ? (S.rng() - .5) * .8 : 0, ty: .3, v, src, land: 0 };
   S.drops.push(q); emit(S, 'drop', q.id, src); return q;
@@ -844,7 +882,7 @@ function strike(S, b) {
   for (const p of S.plants) if (p.t === 'lily') { const d = Math.max(Math.abs(p.r - b.r), Math.abs(p.c - b.c)); if (d <= 2 && d < bd) { bd = d; lily = p; } }
   if (lily) {
     emit(S, 'bolt', lily.r, lily.c, 1);
-    const near = S.rotters.filter(R => !R.dead && R.st !== 'under' && Math.hypot(R.x - lily.c, (R.t === 'king' ? 2 : R.z) - lily.r) < 3.8).sort((a, c) => Math.abs(a.x - lily.c) - Math.abs(c.x - lily.c)).slice(0, 4 + lily.lvl);
+    const near = S.rotters.filter(R => !R.dead && R.st !== 'under' && Math.hypot(R.x - lily.c, (R.t === 'king' ? R.row : R.z) - lily.r) < 3.8).sort((a, c) => Math.abs(a.x - lily.c) - Math.abs(c.x - lily.c)).slice(0, 4 + lily.lvl);
     for (const R of near) { emit(S, 'zap', lily.r, lily.c, R.id); hurt(S, R, 330 * (1 + .5 * lily.lvl), 'zap'); }
     return;
   }
@@ -888,7 +926,7 @@ function botThink(S, uid, o = {}) {
   const threat = Array(ROWS).fill(0), def = Array(ROWS).fill(0), near = Array(ROWS).fill(99), fly = Array(ROWS).fill(0), under = Array(ROWS).fill(0);
   for (const R of S.rotters) {
     if (R.dead) continue;
-    if (R.t === 'king') { for (let r = 1; r <= 3; r++) threat[r] += 900; continue; }
+    if (R.t === 'king') { for (let r = R.row - 1; r <= R.row + 1; r++) threat[r] += 900; continue; }
     threat[R.row] += (R.hp + R.ar) * (R.x < 9.6 ? 1 : .5); near[R.row] = Math.min(near[R.row], R.x);
     if (R.st === 'fly' || R.t === 'bird') fly[R.row]++; if (R.st === 'under') under[R.row]++;
   }
@@ -899,12 +937,12 @@ function botThink(S, uid, o = {}) {
     if (p.t === 'skep') for (let d = -1; d <= 1; d++) if (p.r + d >= 0 && p.r + d < ROWS) def[p.r + d] += 7 * LVL_DMG[p.lvl];
     if (p.t === 'snap') def[p.r] += 18 * LVL_DMG[p.lvl];
   }
-  const cups = S.plants.filter(p => p.t === 'dewcup').length, wantCups = o.cups != null ? o.cups : 8;
+  const cups = S.plants.filter(p => p.t === 'dewcup').length, wantCups = o.cups != null ? o.cups : 8 + Math.round((ROWS - 5) * 1.5);
   // panic button
   for (let r = 0; r < ROWS; r++) if (near[r] < 5 && threat[r] > 1100 && can('gourd')) { const c = clamp(Math.round(near[r]) - (near[r] % 1 > .5 ? 0 : 0), 0, 8); if (!S.grid[r][c] || S.grid[r][c].t !== 'gourd') { if (S.grid[r][c]) continue; return go('gourd', r, c); } }
   // a couple of dewcups first, then shooters as threat shows, then more cups
   const needCup = cups < Math.min(wantCups, 2 + Math.floor(S.t / 9));
-  if (needCup && can('dewcup') && (cups < 3 || shooters >= cups - 2)) { for (const c of [0, 1]) for (const r of [2, 1, 3, 0, 4]) if (free(r, c)) return go('dewcup', r, c); }
+  if (needCup && can('dewcup') && (cups < 3 || shooters >= cups - 2)) { for (const c of [0, 1]) for (const r of [...Array(ROWS).keys()].sort((a, b) => Math.abs(a - MIDR()) - Math.abs(b - MIDR()))) if (free(r, c)) return go('dewcup', r, c); }
   // worms: thistles near the house
   if (has('thistle') && can('thistle')) for (let r = 0; r < ROWS; r++) if (under[r] && !S.plants.some(p => p.t === 'thistle' && p.r === r)) for (const c of [3, 4, 2]) if (free(r, c)) return go('thistle', r, c);
   // rows sorted by how badly they need help
@@ -922,7 +960,7 @@ function botThink(S, uid, o = {}) {
   // walls for busy rows
   if (can('burl')) for (const r of order) if (threat[r] > 600 && !S.plants.some(p => p.t === 'burl' && p.r === r)) for (const c of [6, 7, 5]) if (free(r, c)) return go('burl', r, c);
   // lanterns between shooters
-  if (can('lily') && P.dew > 300 && shooters > 6) for (const r of [1, 3]) for (const c of [3, 2, 4]) if (free(r, c)) return go('lily', r, c);
+  if (can('lily') && P.dew > 300 && shooters > 6) for (let r = 1; r < ROWS; r += 2) for (const c of [3, 2, 4]) if (free(r, c)) return go('lily', r, c);
   // grow the shooters
   if (can('pipper') && P.dew > 160 && shooters >= ROWS * 2) { const p = S.plants.filter(q => q.t === 'pipper' && q.lvl < 2).sort((a, b) => a.lvl - b.lvl)[0]; if (p) return go('pipper', p.r, p.c); }
   if (needCup === false && cups < wantCups && can('dewcup') && P.dew > 150) for (const c of [0, 1]) for (let r = 0; r < ROWS; r++) if (free(r, c)) return go('dewcup', r, c);
@@ -1526,10 +1564,12 @@ function resize() {
 // fit the lawn (plus the house edge and the heap) on screen, leaving room for the HUD at the top
 function fitCamera() {
   const cam = R3.cam, P = R3.portrait;
-  const dir = P ? new THREE.Vector3(-.62, 1, .12).normalize() : new THREE.Vector3(0, .78, .62).normalize();
-  const pts = [[-1.3, 0, -.6], [10.1, 0, -.6], [-1.3, 0, 4.6], [10.1, 0, 4.6], [-1, 1.3, -.5], [9.8, 1.4, -.5]].map(a => new THREE.Vector3(...a));
-  const hudFrac = clamp((P ? 150 : 104) / innerHeight, .08, .3), botFrac = clamp(54 / innerHeight, .04, .12);
-  let target = new THREE.Vector3(P ? 4.6 : 4.4, 0, P ? 2 : 2.15);
+  // short landscape screens (phones on their side) fit just the lawn, a bit more from above, so the tiles stay big enough to tap
+  const short = !P && innerHeight < 560;
+  const dir = P ? new THREE.Vector3(-.62, 1, .12).normalize() : new THREE.Vector3(0, .78 + (ROWS - 5) * .035 + (short ? .12 : 0), .62).normalize();
+  const B = ROWS - .4, pts = (short ? [[-.95, 0, -.55], [9.7, 0, -.55], [-.95, 0, B - .1], [9.7, 0, B - .1], [9.4, .7, -.5]] : [[-1.3, 0, -.6], [10.1, 0, -.6], [-1.3, 0, B], [10.1, 0, B], [-1, 1.3, -.5], [9.8, 1.4, -.5]]).map(a => new THREE.Vector3(...a));
+  const hudFrac = clamp((P ? 150 : short ? 78 : 104) / innerHeight, .08, .3), botFrac = clamp((short ? 8 : 54) / innerHeight, .01, .12);
+  let target = new THREE.Vector3(P ? 4.6 : 4.4, 0, (ROWS - 1) / 2 + (P ? 0 : .15));
   const test = (d) => { cam.position.copy(target).addScaledVector(dir, d); cam.up.set(P ? 1 : 0, P ? 0 : 1, 0); cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); let mnx = 9, mxx = -9, mny = 9, mxy = -9; for (const p of pts) { const v = p.clone().project(cam); mnx = Math.min(mnx, v.x); mxx = Math.max(mxx, v.x); mny = Math.min(mny, v.y); mxy = Math.max(mxy, v.y); } return { mnx, mxx, mny, mxy }; };
   for (let pass = 0; pass < 3; pass++) {
     let lo = 4, hi = 60;
@@ -1564,25 +1604,50 @@ function buildWorld() {
   const grassTex = canvasTex(256, 256, (x) => { x.fillStyle = '#5a9a38'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 1400; i++) { x.fillStyle = ['#4d8a2f', '#68aa42', '#558f34', '#73b54a'][i % 4]; const X = Math.random() * 256, Y = Math.random() * 256; x.fillRect(X, Y, 2, 5 + Math.random() * 4); } }, [26, 26]);
   R3.groundM = new THREE.MeshToonMaterial({ color: 0xffffff, map: grassTex, gradientMap: GRAD });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), R3.groundM); ground.rotation.x = -Math.PI / 2; ground.position.set(4, -.02, 2); ground.receiveShadow = true; sc.add(ground);
+  // fence and hedges
+  for (let x = -1.4; x < 10.6; x += .42) add(sc, 'box', 0xfaf6ea, [x, .45, -.95], [.12, .9, .05], { ink: .015, shadow: x % 2 < .5 });
+  for (const y of [.3, .7]) add(sc, 'box', 0xefe8d6, [4.6, y, -.98], [12, .07, .04], { ink: .012, shadow: false });
+  R3.lamps = [];
+  for (const x of [-1.2, 2.2, 5.6, 9]) { add(sc, 'cylL', 0x3a3a3a, [x, .6, -1.05], [.03, 1.2, .03], { ink: false }); const l = add(sc, 'sph', toon(0xffe0a0, { own: true, mo: { emis: 0xffb040, ei: 0 } }), [x, 1.28, -1.05], .1, { ink: .015 }); R3.lamps.push(l); }
+  // trees and hills
+  for (let i = 0; i < 9; i++) { const x = -4 + i * 2.2 + Math.random(), z = -3.2 - Math.random() * 3; const tg = grp(sc, [x, 0, z]); add(tg, 'cyl', 0x6a4424, [0, .8, 0], [.16, 1.6, .16], { ink: .02 }); const s = .9 + Math.random() * .6; for (let k = 0; k < 3; k++) add(tg, 'sph', [0x3f8a2a, 0x4a9a32, 0x55a83a][k], [(k - 1) * .4 * s, 1.8 + (k % 2) * .4, (k % 2) * .2], .7 * s, { ink: .03 }); }
+  for (let i = 0; i < 6; i++) { const m = add(sc, 'sph', [0x6aa84a, 0x5a9a3a, 0x78b458][i % 3], [-12 + i * 7, -4, -22 - (i % 2) * 6], [9, 7, 6], { ink: false, shadow: false }); m.receiveShadow = false; }
+  // drifting clouds
+  R3.clouds = [];
+  for (let i = 0; i < 6; i++) { const c = grp(sc, [-10 + i * 5, 11 + Math.random() * 3, -14 - Math.random() * 8]); for (let k = 0; k < 4; k++) add(c, 'sph', toon(0xffffff, { mo: { emis: 0xffffff, ei: .25 } }), [k * .9 - 1.3, (k % 2) * .4, 0], [.9 + Math.random() * .5, .7, .7], { ink: false, shadow: false }); R3.clouds.push(c); }
+  // rain
+  { const n = 900, p = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const x = -3 + Math.random() * 15, y = Math.random() * 9, z = -2 + Math.random() * 12; p.set([x, y, z, x - .05, y - .35, z], i * 6); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    R3.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc8dcff, transparent: true, opacity: .45 })); R3.rain.visible = false; R3.rain.frustumCulled = false; sc.add(R3.rain); }
+  // night spill light by the house
+  R3.porch = new THREE.PointLight(0xffb050, 0, 7, 1.6); R3.porch.position.set(-1.3, 1.6, 2.2); sc.add(R3.porch);
+  buildRowWorld();
+  setWeatherLook('day', true);
+}
+// Everything that depends on the number of lanes (5, 7 or 9). Rebuilt by applyRows() when a game with another size starts.
+function buildRowWorld() {
+  const sc = R3.scene, MZ = (ROWS - 1) / 2;
+  if (R3.rowG) { sc.remove(R3.rowG); R3.rowG.traverse(o => { if (o.geometry && o.geometry !== GEO[o.geometry.name] && !Object.values(GEO).includes(o.geometry)) o.geometry.dispose(); }); }
+  const G = grp(sc); R3.rowG = G; R3.rows = ROWS;
   // the lawn: painted checker tiles with mown stripes and little flowers
-  const lawnTex = canvasTex(1152, 640, (x, w, h) => {
-    const tw = w / 9, th = h / 5;
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 9; c++) {
+  const lawnTex = canvasTex(1152, 128 * ROWS, (x, w, h) => {
+    const tw = w / 9, th = h / ROWS;
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < 9; c++) {
       const a = (r + c) % 2; x.fillStyle = a ? '#7cc44e' : '#69b23f'; x.fillRect(c * tw, r * th, tw + 1, th + 1);
       x.fillStyle = a ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.05)'; x.fillRect(c * tw, r * th, tw, th * .5);
     }
-    for (let i = 0; i < 6000; i++) { x.strokeStyle = ['rgba(40,90,20,.35)', 'rgba(150,220,100,.35)', 'rgba(60,120,30,.3)'][i % 3]; x.lineWidth = 2; const X = Math.random() * w, Y = Math.random() * h; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + (Math.random() - .5) * 4, Y - 6 - Math.random() * 6); x.stroke(); }
-    for (let i = 0; i < 40; i++) { const X = Math.random() * w, Y = Math.random() * h; x.fillStyle = ['#fff', '#ffe25a', '#ff9ad0'][i % 3]; for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(X + Math.cos(k * 1.26) * 4, Y + Math.sin(k * 1.26) * 4, 3, 0, 7); x.fill(); } x.fillStyle = '#ffcc33'; x.beginPath(); x.arc(X, Y, 2.5, 0, 7); x.fill(); }
-    x.strokeStyle = 'rgba(30,70,15,.35)'; x.lineWidth = 3; for (let c = 1; c < 9; c++) { x.beginPath(); x.moveTo(c * tw, 0); x.lineTo(c * tw, h); x.stroke(); } for (let r = 1; r < 5; r++) { x.beginPath(); x.moveTo(0, r * th); x.lineTo(w, r * th); x.stroke(); }
+    for (let i = 0; i < 1200 * ROWS; i++) { x.strokeStyle = ['rgba(40,90,20,.35)', 'rgba(150,220,100,.35)', 'rgba(60,120,30,.3)'][i % 3]; x.lineWidth = 2; const X = Math.random() * w, Y = Math.random() * h; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + (Math.random() - .5) * 4, Y - 6 - Math.random() * 6); x.stroke(); }
+    for (let i = 0; i < 8 * ROWS; i++) { const X = Math.random() * w, Y = Math.random() * h; x.fillStyle = ['#fff', '#ffe25a', '#ff9ad0'][i % 3]; for (let k = 0; k < 5; k++) { x.beginPath(); x.arc(X + Math.cos(k * 1.26) * 4, Y + Math.sin(k * 1.26) * 4, 3, 0, 7); x.fill(); } x.fillStyle = '#ffcc33'; x.beginPath(); x.arc(X, Y, 2.5, 0, 7); x.fill(); }
+    x.strokeStyle = 'rgba(30,70,15,.35)'; x.lineWidth = 3; for (let c = 1; c < 9; c++) { x.beginPath(); x.moveTo(c * tw, 0); x.lineTo(c * tw, h); x.stroke(); } for (let r = 1; r < ROWS; r++) { x.beginPath(); x.moveTo(0, r * th); x.lineTo(w, r * th); x.stroke(); }
   });
-  R3.lawnM = new THREE.MeshToonMaterial({ color: 0xffffff, map: lawnTex, gradientMap: GRAD });
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(9, 5), R3.lawnM); lawn.rotation.x = -Math.PI / 2; lawn.position.set(4, .005, 2); lawn.receiveShadow = true; sc.add(lawn); R3.lawn = lawn;
+  if (R3.lawnM) { R3.lawnM.map.dispose(); R3.lawnM.map = lawnTex; R3.lawnM.needsUpdate = true; } else R3.lawnM = new THREE.MeshToonMaterial({ color: 0xffffff, map: lawnTex, gradientMap: GRAD });
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(9, ROWS), R3.lawnM); lawn.rotation.x = -Math.PI / 2; lawn.position.set(4, .005, MZ); lawn.receiveShadow = true; G.add(lawn); R3.lawn = lawn;
   // soil edging with stones
   const soil = toon(0x6b4622);
-  for (const [x, z, w, d] of [[4, -.62, 9.3, .24], [4, 4.62, 9.3, .24]]) { const m = add(sc, 'box', soil, [x, .02, z], [w, .1, d], { ink: false }); m.receiveShadow = true; }
-  for (let i = 0; i < 30; i++) add(sc, 'sph', i % 2 ? 0xb0a898 : 0x989080, [-.4 + i * .32, .06, 4.7 + Math.random() * .08], [.13, .07, .1], { ink: .012, shadow: false });
+  for (const [x, z, w, d] of [[4, -.62, 9.3, .24], [4, ROWS - .38, 9.3, .24]]) { const m = add(G, 'box', soil, [x, .02, z], [w, .1, d], { ink: false }); m.receiveShadow = true; }
+  for (let i = 0; i < 30; i++) add(G, 'sph', i % 2 ? 0xb0a898 : 0x989080, [-.4 + i * .32, .06, ROWS - .3 + Math.random() * .08], [.13, .07, .1], { ink: .012, shadow: false });
   // cottage
-  const ho = grp(sc, [-2.75, 0, 2]); R3.house = ho;
+  const ho = grp(G, [-2.75, 0, MZ]); R3.house = ho;
   add(ho, 'rbox', 0xf6ecd2, [0, 1.05, 0], [2.2, 2.1, 3.6], { ink: .04 });
   const roof = toon(0xc0482e);
   for (const s of [-1, 1]) add(ho, 'box', roof, [s * .62, 2.45, 0], [1.6, .16, 4.0], { r: [0, 0, s * -.72], ink: .03 });
@@ -1593,11 +1658,11 @@ function buildWorld() {
   R3.winM = toon(0x6aa0c8, { own: true, mo: { emis: 0xffc860, ei: 0 } });
   for (const z of [-1.1, 1.3]) { add(ho, 'box', R3.winM, [1.11, 1.25, z], [.05, .55, .55], { ink: .02 }); add(ho, 'box', 0xffffff, [1.13, 1.25, z], [.03, .6, .05], { ink: false }); add(ho, 'box', 0xffffff, [1.13, 1.25, z], [.03, .05, .6], { ink: false }); add(ho, 'box', 0x8a5a2a, [1.2, .92, z], [.18, .14, .62], { ink: .015 }); for (let k = 0; k < 3; k++) add(ho, 'sph', [0xff6a9a, 0xffd23a, 0xff8a3a][k], [1.25, 1.02, z - .2 + k * .2], .07, { ink: .01 }); }
   add(ho, 'box', 0xb0a898, [1.5, .03, .2], [.8, .06, .9], { ink: .015 });
-  R3.smokeAt = new THREE.Vector3(-3.15, 3.7, .9);
+  R3.smokeAt = new THREE.Vector3(-3.15, 3.7, MZ - 1.1);
   // hose reels: one per row on the path in front of the cottage
   R3.hoses = [];
   for (let r = 0; r < ROWS; r++) {
-    const g = grp(sc, [-0.62, 0, r]);
+    const g = grp(G, [-0.62, 0, r]);
     add(g, 'box', 0x8a5a2a, [0, .1, 0], [.34, .06, .3], { ink: .012 });
     for (const sz of [-1, 1]) { const w = add(g, 'cyl', 0x333333, [-.08, .1, sz * .17], [.08, .03, .08], { r: [1.57, 0, 0], ink: false }); }
     const drum = grp(g, [0, .32, 0]); drum.rotation.x = Math.PI / 2;
@@ -1610,35 +1675,56 @@ function buildWorld() {
     const tap = add(g, 'cylL', 0x9a9a9a, [-.16, .42, 0], [.02, .2, .02], { ink: false });
     R3.hoses.push({ g, coil, drum, noz, used: false, spin: 0 });
   }
-  // fence and hedges
-  for (let x = -1.4; x < 10.6; x += .42) add(sc, 'box', 0xfaf6ea, [x, .45, -.95], [.12, .9, .05], { ink: .015, shadow: x % 2 < .5 });
-  for (const y of [.3, .7]) add(sc, 'box', 0xefe8d6, [4.6, y, -.98], [12, .07, .04], { ink: .012, shadow: false });
-  R3.lamps = [];
-  for (const x of [-1.2, 2.2, 5.6, 9]) { add(sc, 'cylL', 0x3a3a3a, [x, .6, -1.05], [.03, 1.2, .03], { ink: false }); const l = add(sc, 'sph', toon(0xffe0a0, { own: true, mo: { emis: 0xffb040, ei: 0 } }), [x, 1.28, -1.05], .1, { ink: .015 }); R3.lamps.push(l); }
-  for (let i = 0; i < 14; i++) add(sc, 'sph', i % 2 ? 0x3f8a2a : 0x4a9a32, [-1 + i * .85, .12, 5.3 + Math.random() * .2], [.42, .26, .3], { ink: .02, shadow: false });
-  // trees and hills
-  for (let i = 0; i < 9; i++) { const x = -4 + i * 2.2 + Math.random(), z = -3.2 - Math.random() * 3; const tg = grp(sc, [x, 0, z]); add(tg, 'cyl', 0x6a4424, [0, .8, 0], [.16, 1.6, .16], { ink: .02 }); const s = .9 + Math.random() * .6; for (let k = 0; k < 3; k++) add(tg, 'sph', [0x3f8a2a, 0x4a9a32, 0x55a83a][k], [(k - 1) * .4 * s, 1.8 + (k % 2) * .4, (k % 2) * .2], .7 * s, { ink: .03 }); }
-  for (let i = 0; i < 6; i++) { const m = add(sc, 'sph', [0x6aa84a, 0x5a9a3a, 0x78b458][i % 3], [-12 + i * 7, -4, -22 - (i % 2) * 6], [9, 7, 6], { ink: false, shadow: false }); m.receiveShadow = false; }
+  for (let i = 0; i < 14; i++) add(G, 'sph', i % 2 ? 0x3f8a2a : 0x4a9a32, [-1 + i * .85, .12, ROWS + .3 + Math.random() * .2], [.42, .26, .3], { ink: .02, shadow: false });
   // the compost heap the Rotters come from
-  const hp = grp(sc, [11.4, 0, 2]); R3.heap = hp;
-  for (let k = 0; k < 9; k++) add(hp, 'sph', [0x5a3a1a, 0x6b4622, 0x4a3018][k % 3], [(Math.random() - .5) * 1.2, .3 + Math.random() * .4, -2 + k * .5], [.8, .6 + Math.random() * .4, .6], { ink: .03 });
-  for (let k = 0; k < 14; k++) add(hp, k % 2 ? 'sph' : 'box', [0xf08a24, 0x9cc93a, 0xe8e0d0, 0x7a3a6a][k % 4], [(Math.random() - .5) * 1.2, .7 + Math.random() * .5, -2.2 + Math.random() * 4.4], .12, { r: [Math.random() * 3, Math.random() * 3, 0], ink: .012 });
-  add(hp, 'cyl', 0x2f5a8a, [.9, .45, -2.6], [.3, .9, .3], { r: [.2, 0, .3], ink: .02 }); add(hp, 'cyl', 0x2a4a7a, [.9, .92, -2.7], [.33, .06, .33], { r: [.4, 0, .9], ink: .015 });
-  for (let k = 0; k < 4; k++) add(hp, 'box', 0x7a6a50, [-.7, .4, -2.4 + k * 1.6], [.08, .8, .08], { r: [0, 0, (Math.random() - .5) * .5], ink: .012 });
-  const sign = grp(hp, [-.5, 0, 3]); add(sign, 'cylL', 0x6a4a2a, [0, .5, 0], [.04, 1, .04], { ink: false });
+  const hp = grp(G, [11.4, 0, MZ]); R3.heap = hp; const HZ = ROWS * .44;
+  const NL = Math.round(ROWS * 1.8); for (let k = 0; k < NL; k++) add(hp, 'sph', [0x5a3a1a, 0x6b4622, 0x4a3018][k % 3], [(Math.random() - .5) * 1.2, .3 + Math.random() * .4, -HZ + .2 + k * (2 * HZ - .4) / (NL - 1)], [.8, .6 + Math.random() * .4, .6], { ink: .03 });
+  for (let k = 0; k < ROWS * 3; k++) add(hp, k % 2 ? 'sph' : 'box', [0xf08a24, 0x9cc93a, 0xe8e0d0, 0x7a3a6a][k % 4], [(Math.random() - .5) * 1.2, .7 + Math.random() * .5, (Math.random() - .5) * 2 * HZ], .12, { r: [Math.random() * 3, Math.random() * 3, 0], ink: .012 });
+  add(hp, 'cyl', 0x2f5a8a, [.9, .45, -HZ - .4], [.3, .9, .3], { r: [.2, 0, .3], ink: .02 }); add(hp, 'cyl', 0x2a4a7a, [.9, .92, -HZ - .5], [.33, .06, .33], { r: [.4, 0, .9], ink: .015 });
+  for (let k = 0; k < Math.round(ROWS * .8); k++) add(hp, 'box', 0x7a6a50, [-.7, .4, -HZ - .2 + k * 1.6], [.08, .8, .08], { r: [0, 0, (Math.random() - .5) * .5], ink: .012 });
+  const sign = grp(hp, [-.5, 0, HZ + .8]); add(sign, 'cylL', 0x6a4a2a, [0, .5, 0], [.04, 1, .04], { ink: false });
   const st = canvasTex(128, 48, (x) => { x.fillStyle = '#c8a878'; x.fillRect(0, 0, 128, 48); x.fillStyle = '#4a2a10'; x.font = 'bold 26px Fredoka, sans-serif'; x.textAlign = 'center'; x.fillText('KEEP OUT', 64, 33); });
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(.8, .3), new THREE.MeshToonMaterial({ map: st, gradientMap: GRAD })); sm.position.set(0, .95, 0); sm.rotation.set(0, -1.1, .15); sign.add(sm);
-  // drifting clouds
-  R3.clouds = [];
-  for (let i = 0; i < 6; i++) { const c = grp(sc, [-10 + i * 5, 11 + Math.random() * 3, -14 - Math.random() * 8]); for (let k = 0; k < 4; k++) add(c, 'sph', toon(0xffffff, { mo: { emis: 0xffffff, ei: .25 } }), [k * .9 - 1.3, (k % 2) * .4, 0], [.9 + Math.random() * .5, .7, .7], { ink: false, shadow: false }); R3.clouds.push(c); }
-  // rain
-  { const n = 900, p = new Float32Array(n * 6); for (let i = 0; i < n; i++) { const x = -3 + Math.random() * 15, y = Math.random() * 9, z = -2 + Math.random() * 8; p.set([x, y, z, x - .05, y - .35, z], i * 6); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    R3.rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xc8dcff, transparent: true, opacity: .45 })); R3.rain.visible = false; R3.rain.frustumCulled = false; sc.add(R3.rain); }
-  // night spill light by the house
-  R3.porch = new THREE.PointLight(0xffb050, 0, 7, 1.6); R3.porch.position.set(-1.3, 1.6, 2.2); sc.add(R3.porch);
-  setWeatherLook('day', true);
+  // bigger lawns: a potting shed by the top fence, then a greenhouse (9 lanes) or a water butt (7) at the bottom
+  if (ROWS >= 7) {
+    const sh = grp(G, [-2.85, 0, .15]);
+    add(sh, 'rbox', 0x9a6a3a, [0, .75, 0], [1.5, 1.5, 1.4], { ink: .03 });
+    for (let k = 0; k < 5; k++) add(sh, 'box', 0x7a5028, [.76, .75, -.56 + k * .28], [.03, 1.45, .04], { ink: false, shadow: false });
+    add(sh, 'box', 0x4a6a3a, [0, 1.62, 0], [1.8, .12, 1.7], { r: [0, 0, .18], ink: .025 });
+    add(sh, 'box', 0x5a8a4a, [.77, .62, .05], [.04, 1.1, .6], { ink: .015 });
+    add(sh, 'sph', 0xffd23a, [.81, .62, .26], .04, { ink: false });
+    add(sh, 'box', 0x8acaff, [.77, 1.15, -.42], [.03, .3, .3], { ink: .01 });
+    for (let k = 0; k < 3; k++) add(sh, 'cyl', 0xc0603a, [1.0, .1, -.5 + k * .22], [.08, .2, .08], { ink: .01 });
+    add(sh, 'cylL', 0x8a6a3a, [.95, .55, .55], [.02, 1.1, .02], { r: [0, 0, .15], ink: false });
+    add(sh, 'box', 0x9a9a9a, [1.0, .08, .62], [.22, .04, .14], { r: [0, 0, .15], ink: .01 });
+  }
+  if (ROWS >= 9) {
+    const gh = grp(G, [-2.85, 0, ROWS - 1.35]);
+    const glass = toon(0xbfe8ff, { own: true, mo: { mat: { transparent: true, opacity: .45 }, emis: 0x6fb0d0, ei: .2 } });
+    add(gh, 'box', glass, [0, .65, 0], [1.6, 1.3, 1.9], { ink: .02, shadow: false });
+    for (const s2 of [-1, 1]) add(gh, 'box', glass, [s2 * .42, 1.48, 0], [.95, .05, 1.95], { r: [0, 0, s2 * -.6], ink: .015, shadow: false });
+    for (const z of [-.95, -.3, .3, .95]) add(gh, 'box', 0xf4f4ee, [0, .65, z], [1.62, 1.32, .04], { ink: false });
+    for (let k = 0; k < 6; k++) add(gh, 'sph', [0x4aa83a, 0xff5a3a, 0x5aba4a][k % 3], [(k % 2) * .5 - .25, .35 + (k % 3 === 1 ? .1 : 0), -.7 + k * .28], k % 3 === 1 ? .08 : .17, { ink: .01 });
+    add(gh, 'box', 0x7a5028, [0, .2, 0], [1.4, .08, 1.7], { ink: .01 });
+  } else if (ROWS >= 7) {
+    const wb = grp(G, [-2.4, 0, ROWS - 1.1]);
+    add(wb, 'cyl', 0x2f6a3a, [0, .45, 0], [.38, .9, .38], { ink: .02 });
+    add(wb, 'cyl', 0x24502c, [0, .92, 0], [.4, .05, .4], { ink: .015 });
+    add(wb, 'cylL', 0x9a9a9a, [.38, .25, 0], [.02, .12, .02], { r: [0, 0, 1.57], ink: false });
+    for (let k = 0; k < 4; k++) add(wb, 'sph', [0xff6a9a, 0xffd23a, 0xaa66ff, 0xff8a3a][k], [.6 + (k % 2) * .25, .12, -.35 + k * .25], .1, { ink: .01, shadow: false });
+  }
+  // lights, shadows, rain and fog follow the lawn
+  R3.sun.target.position.set(4.5, 0, MZ); R3.sun.position.set(2, 14, MZ + 7);
+  const sh = R3.sun.shadow.camera, e = 7 + (ROWS - 5) * .8; sh.left = -8 - (ROWS - 5) * .5; sh.right = -sh.left; sh.top = e; sh.bottom = -e; sh.updateProjectionMatrix();
+  R3.porch.position.set(-1.3, 1.6, MZ + .2);
+  R3.sky.position.z = MZ;
+  R3.scene.fog.near = 26 + (ROWS - 5) * 3.5; R3.scene.fog.far = 60 + (ROWS - 5) * 6;
+  R3.rainZ = ROWS + 3;
+  for (const V of R3.views.w.values()) R3.scene.remove(V); R3.views.w.clear();
+  if (R3.renderer) R3.renderer.shadowMap.needsUpdate = true;
 }
+// called every frame: a game with a different lane count has started
+function applyRows() { if (R3.rows === ROWS) return; buildRowWorld(); fitCamera(); }
 function setWeatherLook(k, now) {
   const L = WX_LOOK[k] || WX_LOOK.day; R3.wx = k; R3.wxT = now ? 1 : 0; R3.wxFrom = R3.wxCur || L; R3.wxTo = L;
   R3.rain.visible = !!L.rain;
@@ -1962,8 +2048,8 @@ function animKing(V, R, dt, t) {
   V.mouth.scale.set(.25, .32 * (1 + (V.mouthT > 0 ? 1.2 : Math.max(0, Math.sin(t * 2)) * .2)), .55); if (V.mouthT > 0) V.mouthT -= dt;
   V.parts.crown.rotation.z = Math.sin(t * 1.5) * .08;
   animEyes(V.eyes, dt, t);
-  if (Math.random() < dt * 4) PN({ x: V.x + (Math.random() - .5) * 2, y: 2 + Math.random(), z: 2 + (Math.random() - .5) * 2, vy: .6, life: 1.6, size: .4, grow: 1.5, col: 0x8a9a6a, cell: 5, a: .35 });
-  if (Math.random() < dt * 3) PN({ x: V.x + .5, y: 1.4, z: 2 + (Math.random() - .5) * 2, vy: -.2, g: 3, life: .8, size: .1, col: 0x9cc93a, cell: 4 });
+  if (Math.random() < dt * 4) PN({ x: V.x + (Math.random() - .5) * 2, y: 2 + Math.random(), z: V.z + (Math.random() - .5) * 2, vy: .6, life: 1.6, size: .4, grow: 1.5, col: 0x8a9a6a, cell: 5, a: .35 });
+  if (Math.random() < dt * 3) PN({ x: V.x + .5, y: 1.4, z: V.z + (Math.random() - .5) * 2, vy: -.2, g: 3, life: .8, size: .1, col: 0x9cc93a, cell: 4 });
 }
 // ---- rotter deaths: the head pops off and bounces, the body flops over and turns into compost
 function makeCorpse(V, kind) {
@@ -2079,8 +2165,8 @@ function playFx(S, me) {
       case 'lob': { const V = RV(a[0]); if (V) { V.act = 1.2; V.mouthT = .5; } AU.play('lob'); break; }
       case 'blob': { const [r, c] = a; R3.pNorm.burst(24, { x: c, y: .3, z: r, spread: .3, vr: 4, vy: 3, g: 9, life: 1, size: .18, col: 0x5a3a1a, cj: .15, cell: 0 }); R3.pNorm.burst(8, { x: c, y: .3, z: r, vr: 4, vy: 3, g: 9, life: 1, size: .14, col: 0x9cc93a, cell: 2 }); R3.shake = Math.max(R3.shake, .35); popWord('SPLODGE!', c, 1.2, r, '#c89a5a'); AU.play('blob'); break; }
       case 'summon': { const V = RV(a[0]); if (V) { V.act = 1.5; V.mouthT = 1; } for (let i = 0; i < 5; i++) dirt(8.8, i, 10); AU.play('roar'); break; }
-      case 'belch': { const V = RV(a[0]); if (V) V.mouthT = 1.2; const c = a[1]; for (let r = 0; r < ROWS; r++) R3.pNorm.burst(10, { x: c, y: .6, z: r, spread: .6, vr: 1, vy: .6, life: 1.4, size: .4, grow: 1.5, col: 0x9aaa5a, cell: 5, a: .55 }); popWord('BUUURP!', 7, 2.6, 2, '#c6f5a0', 36); AU.play('belch'); break; }
-      case 'roar': { R3.shake = .8; popWord('RAAARGH!', 7.6, 3, 2, '#ff8a5a', 46); AU.play('roar'); MUS.set('boss'); break; }
+      case 'belch': { const V = RV(a[0]); if (V) V.mouthT = 1.2; const c = a[1]; for (let r = 0; r < ROWS; r++) R3.pNorm.burst(10, { x: c, y: .6, z: r, spread: .6, vr: 1, vy: .6, life: 1.4, size: .4, grow: 1.5, col: 0x9aaa5a, cell: 5, a: .55 }); popWord('BUUURP!', 7, 2.6, MIDR(), '#c6f5a0', 36); AU.play('belch'); break; }
+      case 'roar': { R3.shake = .8; popWord('RAAARGH!', 7.6, 3, MIDR(), '#ff8a5a', 46); AU.play('roar'); MUS.set('boss'); break; }
       case 'boss': { if (me !== null) UI_banner('THE COMPOST KING!', 'He has come for the garden'); AU.play('roar'); MUS.set('boss'); R3.shake = 1; break; }
       case 'hose': { const r = a[0]; if (R3.hoses[r]) R3.hoses[r].spin = 1.4; R3.shake = Math.max(R3.shake, .45); popWord('SPLOOSH!', .4, 1.2, r, '#8fdcff', 40); AU.play('hose'); if (me !== null && !UI_hoseTold) { UI_hoseTold = true; UI_tip(`The hose saved that row! Tap the empty reel by the cottage to refill it for 💧${HOSE_COST}.`, 6); } break; }
       case 'hoseFill': { const r = a[0]; sparkle(-.6, .4, r, 14, 0x8fdcff); AU.play('water'); if (R3.hoses[r]) R3.hoses[r].spin = .5; break; }
@@ -2114,16 +2200,17 @@ function renderFrame(S, dt) {
   R3.t += dt;
   const t = R3.t;
   if (R3.wxTo && R3.wxT < 1) { R3.wxT = Math.min(1, R3.wxT + dt / 3); applyLook(R3.wxFrom, R3.wxTo, R3.wxT); }
+  applyRows();
   if (S) syncViews(S, dt);
   // ambience
   const L = R3.wxTo || WX_LOOK.day;
   for (const c of R3.clouds) { c.position.x += dt * .25; if (c.position.x > 22) c.position.x = -14; }
   if (Math.random() < dt * 2.5) PN({ x: R3.smokeAt.x, y: R3.smokeAt.y, z: R3.smokeAt.z, vy: .5, vx: .15, life: 2.5, size: .35, grow: 2.5, col: 0xdddddd, cell: 5, a: .45 });
-  if (Math.random() < dt * 2) PN({ x: 11.2 + (Math.random() - .5), y: 1.1, z: 2 + (Math.random() - .5) * 4, vy: .4, life: 2, size: .4, grow: 2, col: 0xb0b898, cell: 5, a: .3 });
-  if (L.flies && Math.random() < dt * 4) PA({ x: Math.random() * 10 - 1, y: .4 + Math.random(), z: Math.random() * 5, vr: .4, life: 2.5, size: .12, col: 0xd8ff7a, cell: 0 });
+  if (Math.random() < dt * 2) PN({ x: 11.2 + (Math.random() - .5), y: 1.1, z: (ROWS - 1) / 2 + (Math.random() - .5) * ROWS * .8, vy: .4, life: 2, size: .4, grow: 2, col: 0xb0b898, cell: 5, a: .3 });
+  if (L.flies && Math.random() < dt * 4) PA({ x: Math.random() * 10 - 1, y: .4 + Math.random(), z: Math.random() * ROWS, vr: .4, life: 2.5, size: .12, col: 0xd8ff7a, cell: 0 });
   if (L.rain) {
     const p = R3.rain.geometry.attributes.position, a = p.array;
-    for (let i = 0; i < a.length; i += 6) { a[i + 1] -= dt * 14; a[i + 4] -= dt * 14; if (a[i + 1] < 0) { const x = -3 + Math.random() * 15, z = -2 + Math.random() * 8; a[i] = x; a[i + 1] = 9; a[i + 2] = z; a[i + 3] = x - .05; a[i + 4] = 8.65; a[i + 5] = z; if (Math.random() < .05) R3.pNorm.emit({ x, y: .05, z, vr: .6, vy: .6, g: 5, life: .3, size: .06, col: 0xc8dcff, cell: 0 }); } }
+    for (let i = 0; i < a.length; i += 6) { a[i + 1] -= dt * 14; a[i + 4] -= dt * 14; if (a[i + 1] < 0) { const x = -3 + Math.random() * 15, z = -2 + Math.random() * (R3.rainZ || 8); a[i] = x; a[i + 1] = 9; a[i + 2] = z; a[i + 3] = x - .05; a[i + 4] = 8.65; a[i + 5] = z; if (Math.random() < .05) R3.pNorm.emit({ x, y: .05, z, vr: .6, vy: .6, g: 5, life: .3, size: .06, col: 0xc8dcff, cell: 0 }); } }
     p.needsUpdate = true;
   }
   if (R3.flash > 0) { R3.flash -= dt * 3; R3.amb.intensity = (L.amb || .2) + Math.max(0, R3.flash) * 3; }
@@ -2274,7 +2361,7 @@ function hostStart() {
   const players = mem.map(m => ({ uid: m.uid, name: m.name, side: L.mode === 'versus' ? (L.sides[m.uid] || 'garden') : 'garden' }));
   if (L.mode === 'versus' && (!players.some(p => p.side === 'garden') || !players.some(p => p.side === 'swarm'))) { $('lbNote').textContent = 'Garden vs Rotters needs at least one person on each side.'; return; }
   NET.phase = 'play';
-  startGame({ mode: L.mode === 'coop' ? 'campaign' : L.mode, level: L.level, players, net: 'host' });
+  startGame({ mode: L.mode === 'coop' ? 'campaign' : L.mode, level: L.level, players, net: 'host', rows: L.mode === 'endless' ? [5, 7, 9, 9][players.length - 1] : L.mode === 'versus' ? 5 : undefined });
 }
 function hostOutgoing() {
   const now = performance.now();
@@ -2285,7 +2372,7 @@ const PT = PLANT_ORDER, RT = Object.keys(ROTTERS), STS = ['walk', 'eat', 'under'
 const r2 = v => Math.round(v * 100);
 function encodeSnap(S) {
   return {
-    t: 's', gid: S.gid, T: Math.round(S.t * 1000) / 1000, mode: S.mode, lvl: S.level, h: S.hearts, mh: S.maxHearts, wv: [S.wave, S.waves === 9999 ? -1 : S.waves], wt: Math.round(S.waveT), sq: S.spawnQ.length, wx: S.weather, res: S.result, vs: S.vsTime, bc: S.bossCame ? 1 : 0, hs: S.hoses.slice(), j: S.jets.map(j => [j.row, r2(j.x)]),
+    t: 's', gid: S.gid, rw: S.rows || 5, T: Math.round(S.t * 1000) / 1000, mode: S.mode, lvl: S.level, h: S.hearts, mh: S.maxHearts, wv: [S.wave, S.waves === 9999 ? -1 : S.waves], wt: Math.round(S.waveT), sq: S.spawnQ.length, wx: S.weather, res: S.result, vs: S.vsTime, bc: S.bossCame ? 1 : 0, hs: S.hoses.slice(), j: S.jets.map(j => [j.row, r2(j.x)]),
     st: [S.stats.kills, S.stats.score, Math.round(S.stats.cogs), S.stats.plantings, S.stats.waves],
     p: S.plants.map(p => [p.id, PT.indexOf(p.t), p.r, p.c, p.lvl, Math.round(p.hp), p.mhp, Math.round(p.cd * 10), Math.round(p.bloom * 10), p.burn > 0 ? 1 : 0, Math.round(p.stun * 10), p.shotN, Math.round(p.fuse * 100)]),
     r: S.rotters.map(R => [R.id, RT.indexOf(R.t), r2(R.x), r2(R.z), r2(R.y), R.row, Math.round(R.hp), R.mhp, Math.round(R.ar), STS.indexOf(R.st), R.dir, R.slow > 0 ? 1 : 0, R.out ? 1 : 0, R.conk ? 1 : 0, R.boost ? 1 : 0, Math.round(R.daze * 10), R.leave ? 1 : 0, R.w]),
@@ -2310,6 +2397,7 @@ function clientMsg(d) {
   }
 }
 function decodeSnap(S, d) {
+  setRows(d.rw || 5); S.rows = ROWS;
   S.t = d.T; S.mode = d.mode; S.level = d.lvl; S.hearts = d.h; S.maxHearts = d.mh; S.wave = d.wv[0]; S.waves = d.wv[1] < 0 ? 9999 : d.wv[1]; S.waveT = d.wt; S.spawnQL = d.sq; S.vsTime = d.vs; S.bossCame = !!d.bc; S.hoses = d.hs || Array(ROWS).fill(1); S.jets = (d.j || []).map(a => ({ row: a[0], x: a[1] / 100 }));
   if (S.weather !== d.wx) { S.weather = d.wx; setWeatherLook(d.wx); }
   S.stats = { kills: d.st[0], score: d.st[1], cogs: d.st[2], plantings: d.st[3], waves: d.st[4] };
@@ -2331,6 +2419,7 @@ let GAME = null, DEMO = null;
 const OVS = ['title', 'levels', 'seeds', 'shed', 'help', 'online', 'lobby', 'pause', 'intro', 'end'];
 function showOv(id) { for (const o of OVS) $(o).classList.toggle('hidden', o !== id); }
 function hideOvs() { for (const o of OVS) $(o).classList.add('hidden'); }
+let END_NEW = null;
 function maxLevel() { let m = 0; for (let i = 0; i < LEVELS.length; i++) if (i === 0 || SAVE.stars[i - 1] > 0) m = i; return m; }
 // which campaign garden gives each plant (the first two you start with)
 function unlockFrom(t) { const i = LEVELS.findIndex(l => l.unlock === t); return i; }
@@ -2351,7 +2440,7 @@ function clearViews() {
 function startGame(o) {
   DEMO = null; clearViews();
   const solo = o.net === 'solo';
-  const S = newGame({ mode: o.mode, level: o.level, players: o.players, solo, gid: (Math.random() * 1e9) | 0 });
+  const S = newGame({ mode: o.mode, level: o.level, players: o.players, solo, rows: o.rows, gid: (Math.random() * 1e9) | 0 });
   GAME = { S, net: o.net, me: o.net === 'solo' ? 'me' : ME, sel: null, speed: 1, acc: 0, botT: 0, tut: 0, ended: false, mode: o.mode, level: o.level };
   enterPlay();
 }
@@ -2365,6 +2454,8 @@ function startClientGame(d) {
 }
 function enterPlay() {
   const S = GAME.S;
+  if (ROWS > 5 && innerHeight < 560 && innerWidth > innerHeight && matchMedia('(pointer:coarse)').matches && !SAVE.seen['upright' + ROWS]) { SAVE.seen['upright' + ROWS] = 1; save(); setTimeout(() => UI_tip(`📱 ${ROWS} lanes is a lot for a phone on its side. Hold it upright for bigger patches to tap.`, 6), 7000); }
+  if (ROWS > 5 && S.mode === 'campaign' && !SAVE.seen['lanes' + ROWS]) { SAVE.seen['lanes' + ROWS] = 1; save(); setTimeout(() => { UI_banner('Bigger garden!', ROWS + ' lanes'); UI_tip(`The garden has grown to ${ROWS} lanes: more room, more hose reels, and more Rotters.`, 6); }, 900); }
   setWeatherLook(S.weather || 'day', true);
   R3.menuCam = false; fitCamera();
   hideOvs(); $('hud').classList.remove('hidden'); $('waveBox').classList.remove('hidden'); $('pauseB').classList.remove('hidden');
@@ -2395,6 +2486,57 @@ function updateTitle() {
 
 // ------------------------------------------------------------------ cards
 function myP() { return GAME && GAME.S.players[GAME.me]; }
+// ------------------------------------------------------------------ plant info cards
+const SECS = v => (Math.round(v * 10) / 10) + ' s';
+function plantChips(t) {
+  const D = PLANTS[t], c = [`💧 ${D.cost}`, `⏱️ ready again in ${SECS(D.cd)}`];
+  c.push(D.hp >= 9999 ? (t === 'gourd' ? '💥 goes off before they can bite' : '🛡️ Rotters can\'t eat it') : `🛡️ a Shambler eats it in ${Math.round(D.hp / ROTTERS.shambler.bite)} s`);
+  return c;
+}
+function plantInfoHtml(t, o = {}) {
+  const D = PLANTS[t], I = PINFO[t] || {}, have = SAVE.unlocked.includes(t);
+  return `<div class="pi"><img src="${THUMB[t]}" alt=""><div>
+    ${o.badge ? `<div class="note" style="font-weight:700;color:#c0402a">${o.badge}</div>` : ''}<h3>${D.e} ${esc(D.n)}</h3>
+    <div class="pchips">${plantChips(t).map(x => `<span class="pchip">${x}</span>`).join('')}</div>
+    <p class="pl">${esc(D.d)}</p>
+    <p class="pl">⚔️ <b>Does:</b> ${esc(I.does || '')}<br>📏 <b>Reach:</b> ${esc(I.reach || '')}</p>
+    <p class="pl">👍 <b>Good for:</b> ${esc(I.good || '')}</p>
+    <p class="pl">👎 <b>Watch out:</b> ${esc(I.weak || '')}</p>
+    <p class="pl">💡 <b>Tip:</b> ${esc(I.tip || '')}</p>
+    <p class="pl">⭐ <b>Plant another on top:</b> ${esc(I.up || '')}</p>
+    ${o.noGet ? '' : `<p class="note">${have ? (unlockFrom(t) < 0 ? 'You started with this one.' : `Won in garden ${unlockFrom(t) + 1}, ${esc(LEVELS[unlockFrom(t)].n)}.`) : `🔒 To get it: ${esc(unlockText(t))}. (Online, everyone can use it.)`}</p>`}
+  </div></div>`;
+}
+let PI_RESUME = false, PI_THEN = null;
+function openPlantInfo(t, o = {}) {
+  if (!PLANTS[t]) return;
+  $('piBody').innerHTML = plantInfoHtml(t, o);
+  $('piClose').textContent = o.btn || 'Got it!';
+  PI_THEN = o.then || null;
+  if (SAVE.unlocked.includes(t) && !SAVE.metP[t]) { SAVE.metP[t] = 1; save(); }
+  // a solo game waits while you read
+  PI_RESUME = !!(GAME && GAME.net === 'solo' && !GAME.paused && !GAME.S.result);
+  if (PI_RESUME) GAME.paused = true;
+  $('pinfo').classList.remove('hidden'); AU.play('card');
+}
+function closePlantInfo() {
+  if ($('pinfo').classList.contains('hidden')) return;
+  $('pinfo').classList.add('hidden'); AU.play('click');
+  if (PI_RESUME && GAME) { GAME.paused = false; SIMT = performance.now(); } PI_RESUME = false;
+  const f = PI_THEN; PI_THEN = null; if (f) f();
+}
+// press and hold a seed card in a game (or right-click it) to read about it
+function cardHold(e, t, swarm) {
+  let tm = null, sx = 0, sy = 0;
+  const show = () => { tm = null; if (GAME) GAME.sel = null; if (swarm) UI_tip(`${ROTTERS[t].n}: ${ROTTERS[t].d}`, 5); else openPlantInfo(t); };
+  e.addEventListener('pointerdown', ev => { sx = ev.clientX; sy = ev.clientY; clearTimeout(tm); tm = setTimeout(show, 520); });
+  const stop = () => { clearTimeout(tm); tm = null; };
+  e.addEventListener('pointerup', stop); e.addEventListener('pointercancel', stop); e.addEventListener('pointerleave', stop);
+  e.addEventListener('pointermove', ev => { if (tm && Math.hypot(ev.clientX - sx, ev.clientY - sy) > 12) stop(); });
+  e.addEventListener('contextmenu', ev => { ev.preventDefault(); stop(); show(); });
+}
+// the newest plant you've won but not read about yet
+function newPlants() { return PLANT_ORDER.filter(t => SAVE.unlocked.includes(t) && !SAVE.metP[t]); }
 function cardKeyOf(P) { return P ? P.side + ':' + P.seeds.join(',') : ''; }
 function buildCards() {
   const P = myP(), box = $('cards'); box.innerHTML = '';
@@ -2406,11 +2548,12 @@ function buildCards() {
   P.seeds.forEach((t, i) => {
     const D = swarm ? SWARM[t] : PLANTS[t];
     const e = document.createElement('div'); e.className = 'card' + (swarm ? ' swarm' : ''); e.dataset.t = t;
-    e.title = swarm ? ROTTERS[t].n + ' — ' + ROTTERS[t].d : PLANTS[t].n + ' — ' + PLANTS[t].d;
+    e.title = (swarm ? ROTTERS[t].n + ' — ' + ROTTERS[t].d : PLANTS[t].n + ' — ' + PLANTS[t].d) + '\n(Hold or right-click for more)';
     const img = new Image(); img.src = THUMB[swarm ? 'r_' + t : t] || ''; img.style.width = '100%'; img.draggable = false; img.style.pointerEvents = 'none';
     e.appendChild(img);
     e.insertAdjacentHTML('beforeend', `<span class="c">${D.cost}</span>${i < 10 ? `<span class="k">${(i + 1) % 10}</span>` : ''}<div class="cdv"></div>`);
     e.addEventListener('pointerdown', ev => { ev.stopPropagation(); AU.init(); selectCard(t); });
+    cardHold(e, t, swarm);
     box.appendChild(e);
   });
 }
@@ -2500,7 +2643,7 @@ function tapAction(ev) {
   if (swarm) { doCmd({ a: 'send', t: sel, r: h.r }); GAME.sel = null; }
   else if (sel === 'dig') { doCmd({ a: 'dig', r: h.r, c: h.c }); GAME.sel = null; }
   else if (sel === 'water') { doCmd({ a: 'water', r: h.r, c: h.c }); GAME.sel = null; }
-  else { doCmd({ a: 'plant', t: sel, r: h.r, c: h.c }); GAME.sel = null; }
+  else { const fresh = !GAME.S.grid[h.r][h.c]; doCmd({ a: 'plant', t: sel, r: h.r, c: h.c }); GAME.sel = null; if (fresh && PINFO[sel] && !SAVE.tipP[sel] && sel !== 'dewcup' && sel !== 'pipper') { SAVE.tipP[sel] = 1; save(); setTimeout(() => UI_tip(`${PLANTS[sel].e} ${PINFO[sel].tip}`, 6), 400); } }
   setGhost(null); updateHUD(true);
 }
 function ready() { return GAME && !GAME.paused && !GAME.S.result && myP(); }
@@ -2564,6 +2707,7 @@ function setupInput() {
   addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT') return;
     AU.init();
+    if (!$('pinfo').classList.contains('hidden')) { if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); closePlantInfo(); } return; }
     if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') { if (GAME && !GAME.S.result) { if (GAME.paused) resumeGame(); else pauseGame(); } return; }
     if (!GAME || GAME.paused) return;
     const P = myP(); if (!P) return;
@@ -2602,7 +2746,7 @@ function showEnd() {
       const was = SAVE.stars[L] || 0; SAVE.stars[L] = Math.max(was, n);
       stars = [0, 1, 2].map(i => `<span style="animation-delay:${.2 + i * .25}s" class="${i < n ? '' : 'dim'}">⭐</span>`).join('');
       body += `<p>${S.hearts === S.maxHearts ? '✅' : '❌'} No hearts lost<br>${S.stats.plantings <= lv.par ? '✅' : '❌'} Planted ${S.stats.plantings} (par ${lv.par})</p>`;
-      if (lv.unlock && !SAVE.unlocked.includes(lv.unlock)) { SAVE.unlocked.push(lv.unlock); body += `<p style="font-size:18px"><img src="${THUMB[lv.unlock]}" width="64" style="vertical-align:middle"> New Garden Folk: <b>${PLANTS[lv.unlock].n}</b>!<br><span class="note">${esc(PLANTS[lv.unlock].d)}</span></p>`; }
+      if (lv.unlock && !SAVE.unlocked.includes(lv.unlock)) { SAVE.unlocked.push(lv.unlock); const u = lv.unlock; body += `<div class="newp" style="margin:8px 0;padding:8px;border:3px dashed var(--ink);border-radius:16px;background:#fff6d0"><div style="font-size:18px"><img src="${THUMB[u]}" width="64" style="vertical-align:middle"> New Garden Folk: <b>${PLANTS[u].n}</b>!</div><div class="note">${esc(PINFO[u].does)} · ${esc(PINFO[u].reach)}</div><button class="btn sm b" id="enNew" style="margin-top:6px">🔍 What does it do?</button></div>`; END_NEW = u; }
       if (L === LEVELS.length - 1) { title = 'You beat the Compost King!'; body += '<p>The whole garden cheers. Try Endless, or go back for every star.</p>'; }
       if (L + 1 < LEVELS.length) btns.push(['g', 'Next garden ▶', () => openLevel(L + 1)]);
       sendStars();
@@ -2610,8 +2754,8 @@ function showEnd() {
     btns.push(['', '🔄 Try again', () => openLevel(L)]);
   } else if (S.mode === 'endless') {
     title = 'Endless garden'; const sc = S.stats.score;
-    body += `<p style="font-size:22px"><b>${sc.toLocaleString()}</b> points · wave ${S.wave}</p><p class="note">${S.stats.kills} Rotters sent back to the heap</p>`;
-    if (GAME.net === 'solo') { if (sc > (SAVE.best.endless || 0)) { SAVE.best.endless = sc; body += '<p>🏆 New best!</p>'; } if (window.KGScores && !TESTED && sc > 0) try { KGScores.submit('bramblehold', 'endless', sc, { wave: S.wave, kills: S.stats.kills }); } catch (e) { } }
+    body += `<p style="font-size:22px"><b>${sc.toLocaleString()}</b> points · wave ${S.wave} · ${ROWS} lanes</p><p class="note">${S.stats.kills} Rotters sent back to the heap</p>`;
+    if (GAME.net === 'solo') { if (sc > (SAVE.best.endless || 0)) { SAVE.best.endless = sc; body += '<p>🏆 New best!</p>'; } if (window.KGScores && !TESTED && sc > 0) try { KGScores.submit('bramblehold', 'endless', sc, { wave: S.wave, kills: S.stats.kills, lanes: ROWS }); } catch (e) { } }
     if (GAME.net === 'solo') { const sd = GAME.S.players.me.seeds; btns.push(['', '🔄 Go again', () => startSolo('endless', 0, sd)]); }
   } else if (S.mode === 'versus') {
     title = win ? 'You win!' : 'You lose!';
@@ -2625,6 +2769,7 @@ function showEnd() {
   if (NET.on) { btns.push(['b', NET.host === ME ? 'Back to the gate' : 'Back to the gate', () => { if (NET.host === ME) { NET.phase = 'lobby'; endGameQuiet(); showLobby(); } else { endGameQuiet(); showLobby(); } }]); }
   btns.push(['r', 'Menu', () => toTitle()]);
   $('enTitle').textContent = title; $('enStars').innerHTML = stars; $('enBody').innerHTML = body;
+  if ($('enNew') && END_NEW) { const u = END_NEW; $('enNew').onclick = () => openPlantInfo(u, { badge: '🌱 New Garden Folk!' }); } END_NEW = null;
   const bb = $('enBtns'); bb.innerHTML = ''; for (const [c, l, f] of btns) { const b = document.createElement('button'); b.className = 'btn ' + c; b.textContent = l; b.onclick = () => { AU.play('click'); f(); }; bb.appendChild(b); }
   showOv('end');
 }
@@ -2638,7 +2783,7 @@ function openLevels() {
   LEVELS.forEach((lv, i) => {
     const lock = i > maxLevel(), st = SAVE.stars[i] || 0;
     const e = document.createElement('button'); e.className = 'lv' + (lock ? ' lock' : '') + (lv.boss ? ' boss' : '');
-    e.innerHTML = `<span class="num">${i + 1}</span><b>${lock ? '🔒 ' : ''}${esc(lv.n)}</b><small>${WEATHER[lv.wx].n} · ${lv.waves} waves${lv.intro ? ' · new: ' + ROTTERS[lv.intro].n : ''}</small>${lv.unlock ? `<small style="display:block;color:#2f6a1f">🎁 Win it: ${PLANTS[lv.unlock].e} ${PLANTS[lv.unlock].n}${SAVE.unlocked.includes(lv.unlock) ? ' ✓' : ''}</small>` : ''}<div class="st">${'★'.repeat(st)}<span style="opacity:.25">${'★'.repeat(3 - st)}</span></div>`;
+    e.innerHTML = `<span class="num">${i + 1}</span><b>${lock ? '🔒 ' : ''}${esc(lv.n)}</b><small>${WEATHER[lv.wx].n} · ${lv.waves} waves${(lv.rows || 5) > 5 ? ` · <b>${lv.rows} lanes</b>` : ''}${lv.intro ? ' · new: ' + ROTTERS[lv.intro].n : ''}</small>${lv.unlock ? `<small style="display:block;color:#2f6a1f">🎁 Win it: ${PLANTS[lv.unlock].e} ${PLANTS[lv.unlock].n}${SAVE.unlocked.includes(lv.unlock) ? ' ✓' : ''}</small>` : ''}<div class="st">${'★'.repeat(st)}<span style="opacity:.25">${'★'.repeat(3 - st)}</span></div>`;
     if (!lock) e.onclick = () => { AU.play('click'); openLevel(i); };
     g.appendChild(e);
   });
@@ -2657,34 +2802,43 @@ function openPicker(o) {
   PICKS = (SAVE.picks || []).filter(t => un.includes(t)).slice(0, seedSlots());
   for (const t of un) if (PICKS.length < seedSlots() && !PICKS.includes(t) && !(SAVE.picks || []).length) PICKS.push(t);
   if (!PICKS.length) PICKS = un.slice(0, seedSlots());
+  // a plant you've just won goes in the pouch (in place of the last pick if it's full)
+  for (const t of newPlants()) if (!PICKS.includes(t)) { if (PICKS.length >= seedSlots()) PICKS.pop(); PICKS.push(t); }
   if (o.mode === 'campaign') {
     const lv = LEVELS[o.L];
     $('sdTitle').textContent = `${o.L + 1}. ${lv.n}: pick your seeds`;
-    $('sdRot').innerHTML = `${WEATHER[lv.wx].n} · ${lv.waves} waves. Rotters here: ` + lv.rot.map(t => ROTTERS[t].n).join(', ') + (lv.boss ? ', and The Compost King' : '') + (lv.unlock && !SAVE.unlocked.includes(lv.unlock) ? `<br>🎁 Win it to get: <b>${PLANTS[lv.unlock].e} ${PLANTS[lv.unlock].n}</b>` : '');
-  } else { $('sdTitle').textContent = 'Endless: pick your seeds'; $('sdRot').textContent = 'Every Rotter turns up sooner or later, and the waves never stop.'; }
+    $('sdRot').innerHTML = `${WEATHER[lv.wx].n} · ${lv.waves} waves · ${lv.rows || 5} lanes. Rotters here: ` + lv.rot.map(t => ROTTERS[t].n).join(', ') + (lv.boss ? ', and The Compost King' : '') + (lv.unlock && !SAVE.unlocked.includes(lv.unlock) ? `<br>🎁 Win it to get: <b>${PLANTS[lv.unlock].e} ${PLANTS[lv.unlock].n}</b>` : '');
+  } else {
+    $('sdTitle').textContent = 'Endless: pick your seeds';
+    $('sdRot').innerHTML = 'Every Rotter turns up sooner or later, and the waves never stop.<br>Lawn: ' + [5, 7, 9].map(n => `<button class="btn sm ${SAVE.erows === n ? 'g' : 'w'}" data-er="${n}">${n} lanes</button>`).join(' ') + '<br>Bigger lawns get more Rotters (and more points).';
+    for (const b of $('sdRot').querySelectorAll('[data-er]')) b.onclick = () => { SAVE.erows = +b.dataset.er; save(); AU.play('card'); openPicker(o); };
+  }
   renderPicks(); showOv('seeds');
 }
 function renderPicks() {
   const box = $('sdList'); box.innerHTML = '';
   for (const t of PLANT_ORDER) {
-    if (!SAVE.unlocked.includes(t)) { const e = document.createElement('div'); e.className = 'cp'; e.style.opacity = .45; e.innerHTML = `<img src="${THUMB[t]}" width="72" style="filter:grayscale(1) brightness(.6)"><div><b>🔒 ${PLANTS[t].n}</b></div><div class="note" style="font-size:11px">${esc(unlockText(t))}</div>`; box.appendChild(e); continue; }
+    if (!SAVE.unlocked.includes(t)) { const e = document.createElement('div'); e.className = 'cp'; e.innerHTML = `<div style="opacity:.5"><img src="${THUMB[t]}" width="72" style="filter:grayscale(1) brightness(.6)"><div><b>🔒 ${PLANTS[t].n}</b></div><div class="note" style="font-size:11px">${esc(unlockText(t))}</div></div><button class="ib" title="What does it do?">i</button>`; e.querySelector('.ib').onclick = ev => { ev.stopPropagation(); openPlantInfo(t); }; e.onclick = () => openPlantInfo(t); box.appendChild(e); continue; }
     const e = document.createElement('div'); e.className = 'cp' + (PICKS.includes(t) ? ' on' : '');
-    e.innerHTML = `<img src="${THUMB[t]}" width="72"><div><b>${PLANTS[t].n}</b></div><div class="c">💧${PLANTS[t].cost}</div>`;
+    e.innerHTML = `${!SAVE.metP[t] ? '<span class="nw">NEW!</span>' : ''}<img src="${THUMB[t]}" width="72"><div><b>${PLANTS[t].n}</b></div><div class="c">💧${PLANTS[t].cost}</div><button class="ib" title="What does it do?">i</button>`;
     e.title = PLANTS[t].d;
+    e.querySelector('.ib').onclick = ev => { ev.stopPropagation(); openPlantInfo(t, { then: renderPicks }); };
     e.onclick = () => { AU.play('card'); if (PICKS.includes(t)) PICKS = PICKS.filter(k => k !== t); else if (PICKS.length < seedSlots()) PICKS.push(t); else UI_tip('Your seed pouch is full. Take one out first.', 2); renderPicks(); };
     box.appendChild(e);
   }
   $('sdGo').disabled = !PICKS.length;
-  $('sdNote').textContent = `Tap to choose up to ${seedSlots()} Garden Folk (${PICKS.length} picked). You can carry more with the Seed Pouch in the Garden Shed.`;
+  $('sdNote').textContent = `Tap to choose up to ${seedSlots()} Garden Folk (${PICKS.length} picked). Tap ⓘ to see what one does. You can carry more with the Seed Pouch in the Garden Shed.`;
 }
 function beginLevel(L, seeds) {
   const lv = LEVELS[L];
-  const intros = [lv.intro, lv.intro2].filter(t => t && !SAVE.seen[t]);
+  const intros = [...seeds.filter(t => SAVE.unlocked.includes(t) && !SAVE.metP[t]).map(t => 'p:' + t), ...[lv.intro, lv.intro2].filter(t => t && !SAVE.seen[t])];
   const go = () => { startGame({ mode: 'campaign', level: L, players: [{ uid: 'me', name: 'You', side: 'garden', seeds: PLANT_ORDER.filter(t => seeds.includes(t)) }], net: 'solo' }); };
   if (intros.length) showIntro(intros, go); else go();
 }
 function showIntro(list, then) {
-  const t = list.shift(); SAVE.seen[t] = 1; save();
+  const t = list.shift();
+  if (t.startsWith('p:')) return openPlantInfo(t.slice(2), { badge: '🌱 New Garden Folk!', btn: list.length ? 'Next ▶' : 'Let\'s grow! 🌱', then: () => list.length ? showIntro(list, then) : then() });
+  SAVE.seen[t] = 1; save();
   const R = ROTTERS[t];
   $('inTitle').textContent = t === 'king' ? 'Boss!' : 'New Rotter!'; $('inName').textContent = R.n; $('inText').textContent = R.d;
   const cv = $('inCv'), x = cv.getContext('2d'); x.clearRect(0, 0, 150, 150); const im = new Image(); im.onload = () => x.drawImage(im, 3, 3, 144, 144); im.src = THUMB['r_' + t];
@@ -2692,8 +2846,8 @@ function showIntro(list, then) {
   showOv('intro');
 }
 function startSolo(mode, L, seeds) {
-  if (mode === 'endless' && seeds) return startGame({ mode: 'endless', level: 0, players: [{ uid: 'me', name: 'You', side: 'garden', seeds: PLANT_ORDER.filter(t => seeds.includes(t)) }], net: 'solo' });
-  if (mode === 'endless') { const un = PLANT_ORDER.filter(t => SAVE.unlocked.includes(t)); startGame({ mode: 'endless', level: 0, players: [{ uid: 'me', name: 'You', side: 'garden', seeds: un.slice(0, Math.max(seedSlots(), 6)) }], net: 'solo' }); if (un.length > seedSlots()) UI_tip('Endless uses your last seed picks. Change them from any campaign garden.', 4); }
+  if (mode === 'endless' && seeds) return startGame({ mode: 'endless', level: 0, rows: SAVE.erows, players: [{ uid: 'me', name: 'You', side: 'garden', seeds: PLANT_ORDER.filter(t => seeds.includes(t)) }], net: 'solo' });
+  if (mode === 'endless') { const un = PLANT_ORDER.filter(t => SAVE.unlocked.includes(t)); startGame({ mode: 'endless', level: 0, rows: SAVE.erows, players: [{ uid: 'me', name: 'You', side: 'garden', seeds: un.slice(0, Math.max(seedSlots(), 6)) }], net: 'solo' }); if (un.length > seedSlots()) UI_tip('Endless uses your last seed picks. Change them from any campaign garden.', 4); }
 }
 function openShed() {
   $('shCogs').textContent = Math.floor(SAVE.cogs);
@@ -2722,12 +2876,13 @@ function openHelp(tab = 'basics') {
     <tr><td>🪏</td><td><b>Trowel:</b> dig a plant up to make room.</td></tr>
     <tr><td>🌦️</td><td>Weather changes things: rain brings more dew and slows Rotters, nights have no falling dew, and in storms lightning strikes the lawn (Lantern Lilies catch it).</td></tr>
     <tr><td>⌨️</td><td>Keys: 1–0 pick cards, D trowel, W can, B buy water, Space grabs the dew nearest the pointer, F speeds up, Esc pauses. Right-click cancels.</td></tr></table>`;
-  else if (tab === 'plants') h = '<p class="note">You start with the Dewcup and Pip Pepper. Each of the first 8 campaign gardens you win gives you a new one (the level cards show which). Online, everyone gets all 10 so friends can play together.</p><table class="tbl">' + PLANT_ORDER.map(t => `<tr><td><img src="${THUMB[t]}" width="54"></td><td><b>${PLANTS[t].n}</b> · 💧${PLANTS[t].cost}${SAVE.unlocked.includes(t) ? '' : ' · 🔒 ' + esc(unlockText(t))}<br>${esc(PLANTS[t].d)}</td></tr>`).join('') + '</table>';
+  else if (tab === 'plants') h = '<p class="note">You start with the Dewcup and Pip Pepper. Each of the first 8 campaign gardens you win gives you a new one (the level cards show which). Online, everyone gets all 10 so friends can play together. Tap one to see everything it does; in a game, hold a seed card (or right-click it).</p><table class="tbl">' + PLANT_ORDER.map(t => `<tr class="hrow" data-pi="${t}"><td><img src="${THUMB[t]}" width="54"></td><td><b>${PLANTS[t].n}</b> · 💧${PLANTS[t].cost}${SAVE.unlocked.includes(t) ? '' : ' · 🔒 ' + esc(unlockText(t))}<br>⚔️ ${esc(PINFO[t].does)} · 📏 ${esc(PINFO[t].reach)}<br><span class="note">👍 ${esc(PINFO[t].good)}</span></td><td style="vertical-align:middle;font-size:20px">ⓘ</td></tr>`).join('') + '</table>';
   else if (tab === 'rotters') h = '<table class="tbl">' + Object.keys(ROTTERS).filter(t => !ROTTERS[t].sub).map(t => `<tr><td><img src="${THUMB['r_' + t]}" width="54"></td><td><b>${ROTTERS[t].n}</b><br>${esc(ROTTERS[t].d)}</td></tr>`).join('') + '</table>';
   else h = `<p><b>Co-op:</b> up to 4 gardeners share one lawn. Everyone has their own dew, cards (all 10 Garden Folk, even ones you haven't won yet) and watering can, so talk about who plants where! More gardeners means more Rotters. The host picks any garden they have unlocked, or Endless.</p>
     <p><b>Garden vs Rotters:</b> split into two sides. The Rotter side earns 🦴 rot over time and spends it to send Rotters down any row (tap a card, then tap a row). The garden has to hold out for 5 minutes; the Rotters win if they knock on the door 3 times.</p>
     <p class="note">Online play uses kevarcade.uk's game rooms. Garden Shed upgrades only count in solo games, so online is fair.</p>`;
   $('helpBody').innerHTML = h; showOv('help');
+  for (const r of document.querySelectorAll('#helpBody [data-pi]')) r.onclick = () => openPlantInfo(r.dataset.pi);
 }
 // ------------------------------------------------------------------ lobby
 function showLobby() { showOv('lobby'); LOBBYKEY = ''; renderLobby(); if (!DEMO) startDemo(); }
@@ -2752,8 +2907,8 @@ function renderLobby() {
     const mb = $('lbMode'); mb.innerHTML = '';
     for (const [k, n] of [['coop', '🌱 Co-op garden'], ['endless', '♾️ Co-op Endless'], ['versus', '⚔️ Garden vs Rotters']]) { const b = document.createElement('button'); b.className = 'btn sm' + (NET.lobby.mode === k ? ' on' : ''); b.textContent = n; b.onclick = () => { NET.lobby.mode = k; LOBBYKEY = ''; renderLobby(); }; mb.appendChild(b); }
     $('lbLevelRow').classList.toggle('hidden', NET.lobby.mode !== 'coop');
-    $('lbLevel').textContent = `${NET.lobby.level + 1}. ${LEVELS[NET.lobby.level].n}`;
-    $('lbNote').textContent = NET.members.length < 2 ? 'Waiting for friends… share the room code. You can also start on your own.' : NET.lobby.mode === 'versus' ? 'Tap ⇄ to put people on a side, then Start.' : 'Press Start when everyone is in. Online, everyone gets all 10 Garden Folk.';
+    $('lbLevel').textContent = `${NET.lobby.level + 1}. ${LEVELS[NET.lobby.level].n} · ${LEVELS[NET.lobby.level].rows || 5} lanes`;
+    $('lbNote').textContent = NET.members.length < 2 ? 'Waiting for friends… share the room code. You can also start on your own.' : NET.lobby.mode === 'versus' ? 'Tap ⇄ to put people on a side, then Start.' : 'Press Start when everyone is in. Online, everyone gets all 10 Garden Folk.' + (NET.lobby.mode === 'endless' ? ` The lawn grows with the team: ${[5, 7, 9, 9][Math.min(4, NET.members.length) - 1]} lanes for ${Math.min(4, NET.members.length)}.` : '');
   } else $('lbNote').textContent = 'Waiting for the host to start… (' + ({ coop: 'Co-op: ' + (LEVELS[L.level] || LEVELS[0]).n, endless: 'Co-op Endless', versus: 'Garden vs Rotters' }[L.mode] || '') + ')';
 }
 // ------------------------------------------------------------------ the loop
@@ -2815,6 +2970,7 @@ function wire() {
   B('lbLeave', () => toTitle()); B('lbStart', () => { if (NET.host === ME) hostStart(); });
   B('lbPrev', () => { NET.lobby.level = Math.max(0, NET.lobby.level - 1); LOBBYKEY = ''; renderLobby(); });
   B('lbNext', () => { NET.lobby.level = Math.min(maxLevel(), NET.lobby.level + 1); LOBBYKEY = ''; renderLobby(); });
+  B('piClose', closePlantInfo); $('pinfo').addEventListener('pointerdown', ev => { if (ev.target.id === 'pinfo') closePlantInfo(); });
   B('pResume', resumeGame); B('pQuit', () => toTitle());
   B('pRestart', () => { if (!GAME) return; const g = GAME; if (g.mode === 'campaign') beginLevel(g.level, g.S.players.me.seeds); else startSolo('endless', 0, g.S.players.me.seeds); });
   B('pSound', () => { SAVE.sound = !SAVE.sound; save(); AU.setVol(); pauseGame(); });

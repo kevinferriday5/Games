@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'bramblehold', when: '2026-12-19 10:58', kind: 'update', title: 'Plant info cards, and bigger gardens', notes: [
+    'Every Garden Folk now has an info card: what it does, how far it reaches, what it\'s good and bad against, a tip, and what growing it bigger does. Tap ⓘ in the seed picker, hold a seed card in a game (or right-click it), or tap one in How to play.',
+    'When you win a new plant you get its card on the win screen, it goes straight into your seed pouch with a NEW! badge, and you see the card again before your first garden with it.',
+    'The later gardens are bigger: gardens 7 to 9 have 7 lanes, and 10 to 12 have 9. More room, more hose reels, more Rotters, more dew from the sky.',
+    'Endless lets you pick a 5, 7 or 9 lane lawn. In online co-op Endless the lawn grows with the team (7 lanes for 2 gardeners, 9 for 3 or 4).',
+  ] },
   { game: 'bramblehold', when: '2026-12-19 09:14', kind: 'update', title: 'Hose reels, more ways to spend dew, and seed picking', notes: [
     'Every row now has a hose reel by the cottage. If a Rotter gets that far, it bursts and washes the whole row back to the compost heap. Each one works once; tap the empty reel to refill it for 250 dew.',
     'Too much dew? Buy extra watering-can water (the +💧150 badge under the can, or B), refill hoses, or grow plants bigger. Dew left at the end goes in the rain barrel for Garden Shed cogs.',
