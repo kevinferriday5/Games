@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-20 13:45', kind: 'update', title: 'Start again from scratch',
+    notes: ['New 🔄 Start again from scratch button in Settings and the pause menu',
+      'It asks twice before wiping anything, then puts you back at level 1 with the Dobbin',
+      'Your driver name, settings and online high scores are kept'] },
   { game: 'shoveoff', when: '2026-12-20 11:33', kind: 'update', title: 'Bigger arenas, three huge new ones, and bikes that stay upright', notes: [
     'Every arena is 30% bigger, and they keep growing as you level up (up to nearly twice the size by level 40).',
     'Three huge new arenas for fast vehicles: Sky Speedway (level 12), The Flyover (level 22) and Mega Plate (level 32), with 8 vehicles in each round.',

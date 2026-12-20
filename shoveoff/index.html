@@ -2920,7 +2920,7 @@ function openPause(fromMenu) {
     <button class="btn" id="pPaint">🖌️ Oil-paint look <em>${S.paint ? 'On' : 'Off'}</em></button>
     <button class="btn" id="pTags">🏷️ Name tags <em>${S.tags ? 'On' : 'Off'}</em></button>
     <button class="btn" id="pName">✏️ Driver name <em>${esc(SAVE.name || 'not set')}</em></button>
-    ${fromMenu ? `<button class="btn" data-back id="pBack">← Back</button>` : `<button class="btn" id="pGar">🔧 Garage (changes count next round)</button><button class="btn" id="pQuit">🚪 ${NET.on ? 'Leave the room' : 'Quit to the title'}</button>`}`;
+    ${fromMenu ? `<button class="btn" id="pNew">🔄 Start again from scratch</button><button class="btn" data-back id="pBack">← Back</button>` : `<button class="btn" id="pGar">🔧 Garage (changes count next round)</button><button class="btn" id="pNew">🔄 Start again from scratch</button><button class="btn" id="pQuit">🚪 ${NET.on ? 'Leave the room' : 'Quit to the title'}</button>`}`;
   const re = () => { saveGame(); openPause(fromMenu); };
   $('pCam').onclick = () => { S.cam = (S.cam + 1) % 3; re(); };
   $('pBox').onclick = () => { S.auto = !S.auto; re(); };
@@ -2929,9 +2929,36 @@ function openPause(fromMenu) {
   $('pPaint').onclick = () => { S.paint = !S.paint; re(); };
   $('pTags').onclick = () => { S.tags = !S.tags; re(); };
   $('pName').onclick = () => { askName(() => openPause(fromMenu)); };
+  $('pNew').onclick = () => askStartAgain(() => openPause(fromMenu));
   if (fromMenu) $('pBack').onclick = () => { showMenu('menu'); renderMe(); };
   else { $('pRes').onclick = () => showMenu(null); $('pGar').onclick = () => openGarage('pause'); $('pQuit').onclick = () => quitGame(); }
   showMenu('pause');
+}
+// ---- start a new game from scratch ----
+function askStartAgain(back) {
+  const st = SAVE.st;
+  $('op').innerHTML = `<h2>Start again?</h2>
+    <p>This wipes your progress on this device and puts you back at <b>level 1</b> with the Dobbin, the stock ram and no cash.</p>
+    <p>You'd lose: <b>level ${SAVE.lv}</b>, <b>${fmtCash(SAVE.cash)}</b>, ${SAVE.owned.length} vehicle${SAVE.owned.length > 1 ? 's' : ''}, ${SAVE.rams.length} ram${SAVE.rams.length > 1 ? 's' : ''} and every upgrade${st.rounds ? `, plus your record of ${st.rounds} rounds and ${st.kos} knock-offs` : ''}.</p>
+    <p>Your driver name, your settings and your scores on the online high-score tables stay.</p>
+    <button class="btn big" id="saYes" style="text-align:center;background:#e2553f;color:#fff">🔄 Yes, start from scratch</button>
+    <button class="btn" data-back id="saNo" style="text-align:center">← No, keep my progress</button>`;
+  showMenu('online');
+  $('saNo').onclick = back;
+  $('saYes').onclick = () => {
+    $('op').innerHTML = `<h2>Really sure?</h2><p>There's no undo. Level ${SAVE.lv} and ${fmtCash(SAVE.cash)} will be gone for good.</p>
+      <button class="btn big" id="saYes2" style="text-align:center;background:#e2553f;color:#fff">Wipe it and start again</button>
+      <button class="btn" data-back id="saNo2" style="text-align:center">← No, go back</button>`;
+    $('saNo2').onclick = back; $('saYes2').onclick = () => { AU.sfx.click(); startAgain(); };
+  };
+}
+function startAgain() {
+  const keep = { name: SAVE.name, set: SAVE.set, seen: SAVE.seen };
+  for (const k of Object.keys(SAVE)) delete SAVE[k];
+  Object.assign(SAVE, DEF_SAVE(), keep);
+  saveGame(); STATC.clear(); GSEL.veh = null; GSEL.tab = 'veh';
+  if (GAME.on) quitGame(); else openTitle();
+  toast('🔄 Fresh start! Level 1, the Dobbin and a stock ram. Go shove someone.', 4500);
 }
 function askName(then) {
   $('op').innerHTML = `<h2>Your driver name</h2><p>Shown over your car and on the high scores.</p><input class="name" id="nIn" maxlength="16" value="${esc(SAVE.name || '')}" placeholder="e.g. Kev the Shover"><button class="btn big" id="nOk" style="text-align:center">OK</button><button class="btn" data-back id="nBack">← Back</button>`;
