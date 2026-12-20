@@ -38,6 +38,7 @@
     skyguard:        { mood: ['action'], len: 'quick', depth: 2 },
     rimrunner:       { mood: ['action'], len: 'quick', depth: 1 },
     drivingworld:    { mood: ['action'], len: 'quick', depth: 1 },
+    shoveoff:        { mood: ['action'], len: 'quick', depth: 2, friends: 'online' },
     starbrawl:       { mood: ['action'], len: 'quick', depth: 2, friends: 'screen' },
     horsearcher:     { mood: ['action'], len: 'quick', depth: 2 },
     earthshapers:    { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
