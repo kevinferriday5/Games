@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-20 19:20', kind: 'fix', title: 'Reversing fixed, and bikes can reverse',
+    notes: ['Bikes can now back up: hold brake when you\'re stopped and the rider paddles backwards at about 15 km/h',
+      'The G key no longer switches you to manual gears by accident (it sits right next to F, the power-up key). That was why reversing sometimes stopped working',
+      'If you\'re on manual gears, holding brake at a stop now reverses too. You can pick the gears in Settings'] },
   { game: 'shoveoff', when: '2026-12-20 18:55', kind: 'update', title: 'More garage time online, and your room code on screen',
     notes: ['Online, you now get about 1½ minutes between rounds to sort your garage (it was 16 seconds)',
       'Press ✋ I\'m ready when you\'re done: once everyone in the room is ready, the next round starts in 3 seconds',

@@ -302,22 +302,22 @@ const VEHICLES = {
   // ---- bikes: quick, twitchy and light. Hard to hit, easy to send flying ----
   pip: { type: 'bike', cls: 'bike', name: 'Pip 125', kind: 'Scooter', blurb: 'A scooter. Tiny, nippy and weighs nothing. Everything hits harder than you, so don\'t get hit.',
     mass: 205, rider: 80, len: 1.8, wid: 0.7, ht: 1.15, wb: 1.28, ff: 0.46, hcg: 0.62, rf: 0.27, r: 0.27, Iw: 0.3,
-    engine: 'b0', tyre: 'street', gears: [3.2, 2.1, 1.55, 1.2], final: 6.4, rev: 0, shift: 0.07,
+    engine: 'b0', tyre: 'street', gears: [3.2, 2.1, 1.55, 1.2], final: 6.4, rev: 2.6, shift: 0.07,
     cda: 0.45, brake: 600, bias: 0.62, hb: 230, steer: 0.55, lean: 40, maxLean: 0.9, grip: 1.08,
     sc: 0.07, travel: 0.1, zeta: 0.5, paint: ['#7cc4e4', '#f2efe6'], body: 'dirt', price: 800, cost: 0.35, lvl: 2 },
   mudlark: { type: 'bike', cls: 'bike', name: 'Mudlark 450', kind: 'Dirt bike', blurb: 'Feather-light with long legs. Flies off ramps and lands soft. Grips on the dirt maps.',
     mass: 195, rider: 80, len: 2.18, wid: 0.8, ht: 1.25, wb: 1.48, ff: 0.47, hcg: 0.72, rf: 0.35, r: 0.33, Iw: 0.55,
-    engine: 'b1', tyre: 'offroad', gears: [2.4, 1.9, 1.55, 1.3, 1.1], final: 8.5, rev: 0, shift: 0.06,
+    engine: 'b1', tyre: 'offroad', gears: [2.4, 1.9, 1.55, 1.3, 1.1], final: 8.5, rev: 2.6, shift: 0.06,
     cda: 0.5, brake: 880, bias: 0.68, hb: 320, steer: 0.5, lean: 40, maxLean: 0.92, grip: 1.12,
     sc: 0.1, travel: 0.27, zeta: 0.5, paint: ['#e86a22', '#2b2b30'], body: 'dirt', price: 5200, cost: 0.55, lvl: 7 },
   razor: { type: 'bike', cls: 'bike', name: 'Razorline 1000', kind: 'Superbike', blurb: 'Sharp, savage and twitchy. The fastest thing here. Hit people at 200 km/h and they notice.',
     mass: 270, rider: 80, len: 2.06, wid: 0.72, ht: 1.15, wb: 1.42, ff: 0.52, hcg: 0.64, rf: 0.30, r: 0.31, Iw: 0.7,
-    engine: 'b4', tyre: 'sport', gears: [2.6, 2.0, 1.65, 1.42, 1.27, 1.16], final: 4.54, rev: 0, shift: 0.07,
+    engine: 'b4', tyre: 'sport', gears: [2.6, 2.0, 1.65, 1.42, 1.27, 1.16], final: 4.54, rev: 2.6, shift: 0.07,
     cda: 0.34, brake: 1250, bias: 0.72, hb: 420, steer: 0.42, lean: 34, maxLean: 0.98, grip: 1.16,
     sc: 0.06, travel: 0.12, zeta: 0.5, paint: ['#2e6db8', '#f2f0e8'], body: 'sport', price: 19500, cost: 0.9, lvl: 18 },
   hog: { type: 'bike', cls: 'bike', name: 'Big Hog 1800', kind: 'Cruiser', blurb: 'The heaviest bike in the land. Slow to turn, but it hits like a small car and shrugs off bumps.',
     mass: 420, rider: 80, len: 2.45, wid: 0.95, ht: 1.2, wb: 1.7, ff: 0.48, hcg: 0.6, rf: 0.33, r: 0.34, Iw: 0.9,
-    engine: 'b2x', tyre: 'street', gears: [2.9, 2.0, 1.5, 1.2, 1.0], final: 3.9, rev: 0, shift: 0.1,
+    engine: 'b2x', tyre: 'street', gears: [2.9, 2.0, 1.5, 1.2, 1.0], final: 3.9, rev: 2.6, shift: 0.1,
     cda: 0.6, brake: 1500, bias: 0.62, hb: 600, steer: 0.4, lean: 26, maxLean: 0.8, grip: 1.1,
     sc: 0.07, travel: 0.11, zeta: 0.5, paint: ['#1e1f24', '#c8a24a'], body: 'sport', price: 35000, cost: 1.1, lvl: 26 },
   // ---- cars ----
@@ -1212,6 +1212,22 @@ function stepMatch(dt) {
   else if (M.phase === 'fight') for (const c of M.cars) if (c.local && !c.out && !c.power) tryPick(c);
   for (let i = M.slicks.length - 1; i >= 0; i--) { M.slicks[i].t -= dt; if (M.slicks[i].t <= 0) M.slicks.splice(i, 1); }
 }
+// reversing: hold brake when stopped and you go backwards, in manual gears too; bikes paddle back slowly
+const BIKE_REV = 4.2; // m/s, about 15 km/h
+function revInput(c, I, dt) {
+  const S = c.sim;
+  if (!I.auto && S.T.rev) { // manual box: the gearbox doesn't pick reverse itself, so do it here
+    if (S.gear > 0 && I.brk > 0.3 && I.thr < 0.1 && S.vx < 0.8) { c.revT = (c.revT || 0) + dt; if (c.revT > 0.25) { ptSetGear(S, -1); c.revT = 0; } }
+    else if (S.gear < 0 && I.thr > 0.3 && I.brk < 0.1 && S.vx > -0.8) { c.revT = (c.revT || 0) + dt; if (c.revT > 0.25) { ptSetGear(S, 1); c.revT = 0; } }
+    else c.revT = 0;
+    if (S.gear < 0) I = Object.assign({}, I, { thr: I.brk, brk: I.thr });
+  }
+  if (S.type === 'bike' && S.gear < 0) { // no 40 km/h wheelies backwards: ease off near walking-ish pace
+    const pedal = I.auto ? 'brk' : 'thr', k = clamp((BIKE_REV + S.vx) / 2, 0, 1);
+    if (k < 1) I = Object.assign({}, I, { [pedal]: I[pedal] * k });
+  }
+  return I;
+}
 function stepRacer(c, dt, frozen) {
   const S = c.sim, T = c.T;
   if (c.out) { c.outT -= dt; if (c.outT <= 0 && M.phase !== 'end') placeRacer(c, freeSpawn(c)); else if (S.y > KILL_Y - 40) { S.vyv -= 9.8 * dt; S.y += S.vyv * dt; S.x += (S.vx * Math.cos(S.h) - S.vy * Math.sin(S.h)) * dt; S.z += (S.vx * Math.sin(S.h) + S.vy * Math.cos(S.h)) * dt; } return; }
@@ -1223,7 +1239,8 @@ function stepRacer(c, dt, frozen) {
   T.gripF = T.gripR = c.baseGrip * gm;
   // the inputs: the bot brain, or whatever the player is pressing (set from outside)
   if (c.ai) botThink(c, dt);
-  const I = c.inp, inp = frozen || M.phase === 'end' ? { thr: 0, brk: 1, steer: 0, hb: 1, auto: true, assist: true } : I;
+  const I = c.inp; let inp = frozen || M.phase === 'end' ? { thr: 0, brk: 1, steer: 0, hb: 1, auto: true, assist: true } : I;
+  if (!frozen && M.phase !== 'end') inp = revInput(c, inp, dt);
   if (frozen) { S.vx *= 0.9; S.vy *= 0.9; S.w *= 0.9; }
   if (c.useN && !frozen) { c.useN = 0; usePower(c); }
   // the environment this car sees: the floor under its tyres, never one above its head
@@ -1234,6 +1251,7 @@ function stepRacer(c, dt, frozen) {
   else {
     S.step(dt, inp, env);
     if (S.type === 'car' && S.flipped) startFlip(c);
+    if (S.type === 'bike' && S.gear < 0 && S.vx < 0) { S.lean = clamp(S.lean, -0.3, 0.3); if (S.vx < -BIKE_REV - 1) S.vx = -BIKE_REV - 1; }
     // bikes are arcade-forgiving: a wobble (lowside, slide) is caught by the rider unless a big hit did it
     if (S.type === 'bike' && S.crashed && !c.crashT && S.crashed !== 'hit' && !(c.bigHitT > 0)) { S.crashed = null; S.lean *= 0.4; S.leanV = 0; S.fall = 0; S.vy *= 0.5; S.w *= 0.6; if (S.p > 0.5 || S.p < -0.5) { S.p *= 0.3; S.wp = 0; } }
     if (S.type === 'bike' && S.crashed) { if (!c.crashT) { c.crashT = 1.4; HOOK.crash(c); } else { c.crashT -= dt; if (c.crashT <= 0 && S.spd < 6 && !S.air) remountBike(c); } }
@@ -2784,7 +2802,7 @@ const IN = { thr: 0, brk: 0, steer: 0, hb: 0, look: 0, back: false, ev: [], dev:
 const TIN = { steer: 0, gas: 0, brake: 0, hb: 0 };
 const PAD = { prev: {}, live: false, rum: 0, told: false, navT: 0 };
 const dz = (x, d = 0.12) => Math.abs(x) < d ? 0 : Math.sign(x) * ((Math.abs(x) - d) / (1 - d));
-const KEYMAP = { KeyF: 'use', ShiftLeft: 'use', ShiftRight: 'use', Enter: 'use', KeyE: 'up', KeyQ: 'down', KeyC: 'cam', KeyR: 'unstick', KeyH: 'horn', KeyG: 'box', Escape: 'pause', KeyP: 'pause', Tab: 'board' };
+const KEYMAP = { KeyF: 'use', ShiftLeft: 'use', ShiftRight: 'use', Enter: 'use', KeyE: 'up', KeyQ: 'down', KeyC: 'cam', KeyR: 'unstick', KeyH: 'horn', Escape: 'pause', KeyP: 'pause', Tab: 'board' };
 addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return;
   IN.kbT = performance.now(); IN.dev = 'kb'; AU.init();
@@ -2901,7 +2919,7 @@ function openHelp(back) {
   HELPBACK = back;
   $('hp').innerHTML = `<h2>How to play</h2><div class="help">
   <p><b>THE IDEA</b> Two and a half minutes. Shove people off the edge, don't go off yourself. Knocking someone off scores <b>+100</b>, hits score smash points, falling off loses 50 (30 if someone shoved you).</p>
-  <p><b>KEYS</b> W/S or arrows to drive and brake (hold brake to reverse), A/D steer, SPACE handbrake, <b>F</b> or SHIFT use power-up, R respawn if stuck, C camera, Q/E gears in manual, ESC pause.</p>
+  <p><b>KEYS</b> W/S or arrows to drive and brake (hold brake to reverse: cars, vans, trucks and bikes), A/D steer, SPACE handbrake, <b>F</b> or SHIFT use power-up, R respawn if stuck, C camera, Q/E gears in manual, ESC pause.</p>
   <p><b>CONTROLLER</b> RT gas, LT brake, stick steer, A handbrake, <b>X</b> power-up, Y respawn, RB camera, LB look back, START pause.</p>
   <p><b>TOUCH</b> Drag the wheel on the left, GAS and BRAKE on the right, ⚡ fires your power-up.</p>
   <p><b>POWER</b> The ⚡ number by your speedo (and over everyone's head) is how hard you'd hit right now: speed × weight × your ram × any power-up. Nudge, Bump, Smash, Wallop, WRECKER, NUCLEAR. Over 230 the hits go off like bombs. Watch out for big numbers coming your way.</p>
