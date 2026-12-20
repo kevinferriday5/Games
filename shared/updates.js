@@ -8,6 +8,18 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'neonmandate', when: '2026-12-20 18:06', kind: 'fix', title: 'The 3D city always loads now',
+    notes: ['The 3D engine now comes from Kevarcade itself, so school, work and ad-blocked networks no longer stop it loading'] },
+  { game: 'emberwood', when: '2026-12-20 18:06', kind: 'fix', title: '3D view loads on more networks',
+    notes: ['The 3D view now loads its engine from Kevarcade itself, so it works on networks that block outside sites'] },
+  { game: 'rugbyclub', when: '2026-12-20 18:06', kind: 'fix', title: 'Fits phones properly',
+    notes: ['On phones the menu is now a strip across the top, so the main screen gets the whole width'] },
+  { game: 'parcelrush', when: '2026-12-20 18:06', kind: 'fix', title: 'Title screen fits phones',
+    notes: ['The title screen no longer runs off the right-hand edge on phones'] },
+  { game: 'portallords', when: '2026-12-20 18:06', kind: 'fix', title: 'Top bar fits small screens',
+    notes: ['On narrow screens the top bar scrolls sideways instead of making the whole page too wide'] },
+  { game: 'gravewake', when: '2026-12-20 18:06', kind: 'fix', title: 'Title fits phones',
+    notes: ['The big GRAVEWAKE title no longer gets cut off on phones'] },
   { game: 'shoveoff', when: '2026-12-20 13:45', kind: 'update', title: 'Start again from scratch',
     notes: ['New 🔄 Start again from scratch button in Settings and the pause menu',
       'It asks twice before wiping anything, then puts you back at level 1 with the Dobbin',
