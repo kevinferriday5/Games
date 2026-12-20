@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-20 18:55', kind: 'update', title: 'More garage time online, and your room code on screen',
+    notes: ['Online, you now get about 1½ minutes between rounds to sort your garage (it was 16 seconds)',
+      'Press ✋ I\'m ready when you\'re done: once everyone in the room is ready, the next round starts in 3 seconds',
+      'Your room code now stays on screen the whole time you\'re online (top of the screen, results, garage and pause), so you can read it out to mates',
+      'Typing a code now gets you into any room, quick-match ones too'] },
   { game: 'neonmandate', when: '2026-12-20 18:06', kind: 'fix', title: 'The 3D city always loads now',
     notes: ['The 3D engine now comes from Kevarcade itself, so school, work and ad-blocked networks no longer stop it loading'] },
   { game: 'emberwood', when: '2026-12-20 18:06', kind: 'fix', title: '3D view loads on more networks',

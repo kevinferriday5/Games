@@ -30,6 +30,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a33; fon
 #topl { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: 60vw; }
 #hClock { font-family: Bungee, sans-serif; font-size: 20px; background: var(--gold); min-width: 82px; text-align: center; } #hClock.low { background: #ff9a6a; animation: wob .5s infinite; }
 @keyframes wob { 50% { transform: rotate(2deg) scale(1.06); } }
+#hCode { font: 400 17px Bungee, sans-serif; letter-spacing: 3px; background: var(--gold); pointer-events: auto; cursor: pointer; } #hCode:empty { display: none; }
+.rcode { text-align: center; background: var(--gold); border: 3px solid var(--ink); border-radius: 14px; padding: 4px 8px; margin: 6px 0; font-weight: 700; font-size: 15px; }
+.rcode b { font: 400 28px Bungee, sans-serif; letter-spacing: 5px; vertical-align: middle; margin-left: 6px; } .rcode small { display: block; font-size: 12px; font-weight: 600; }
+.brk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; background: #dff0c8; border: 3px solid var(--ink); border-radius: 14px; padding: 5px 8px; margin: 6px 0; }
+.brk .bt { font-weight: 700; font-size: 15px; } .brk .btn { width: auto !important; margin: 0 !important; text-align: center !important; padding: 6px 14px; }
+.brk .btn.go { background: #3fae5a; color: #fff; } .brk .btn.on { background: var(--gold); }
 #hMap { font-size: 14px; } #hNet { font-size: 13px; background: #dff0c8; } #hNet:empty { display: none; }
 #board { position: absolute; right: 14px; top: 12px; background: rgba(246,239,223,.93); border: 3px solid var(--ink); border-radius: 14px; padding: 6px 10px; box-shadow: 3px 4px 0 rgba(43,36,32,.35); min-width: 190px; font-size: 13.5px; }
 #board .r { display: grid; grid-template-columns: 20px 1fr auto auto; gap: 6px; align-items: center; padding: 1px 0; } #board .r.me { background: #fff0b8; border-radius: 6px; margin: 0 -4px; padding: 1px 4px; }
@@ -134,7 +140,7 @@ body.touch #board { top: 112px; transform: scale(.85); transform-origin: top rig
 <div id="gl"></div><div id="grain"></div><div id="vig"></div>
 <div id="flash" style="position:fixed;inset:0;pointer-events:none;z-index:9;opacity:0"></div><div id="tags"></div><div id="pops"></div>
 <div id="hud" class="hide">
-  <div id="topl"><span class="chip" id="hClock">2:30</span><span class="chip" id="hMap"></span><span class="chip" id="hNet"></span></div>
+  <div id="topl"><span class="chip" id="hClock">2:30</span><span class="chip" id="hMap"></span><span class="chip" id="hNet"></span><span class="chip" id="hCode" title="Room code: tap for how mates join"></span></div>
   <div id="board"></div>
   <div id="effs"></div>
   <div id="pslot"><div id="pIcon"></div><div id="pTxt"></div></div>
@@ -1180,6 +1186,7 @@ function startRound(mapId, seed, k) {
   const order = M.cars.slice(); order.forEach((c, i) => { c.score = 0; c.kos = 0; c.falls = 0; c.hits = 0; c.smash = 0; c.power = null; c.lastHitBy = 0; if (c.local) placeRacer(c, i); });
   HOOK.round && HOOK.round();
 }
+const BREAK_LEN = 75; // online garage time between rounds (seconds); everyone pressing Ready cuts it to 3 s
 function endRound() {
   M.phase = 'end'; M.clock = 9;
   const rank = M.cars.slice().sort((a, b) => b.score - a.score || b.kos - a.kos);
@@ -1192,7 +1199,7 @@ function stepMatch(dt) {
   if (M.auth) {
     if (M.phase === 'count') { M.clock -= dt; if (M.clock <= 0) { M.phase = 'fight'; M.t = 0; HOOK.go && HOOK.go(); } }
     else if (M.phase === 'fight') { M.t += dt; if (M.t >= ROUND_LEN) endRound(); }
-    else if (M.phase === 'end' && M.online) { M.clock -= dt; if (M.clock <= 0) { M.phase = 'break'; M.clock = 16; } }
+    else if (M.phase === 'end' && M.online) { M.clock -= dt; if (M.clock <= 0) { M.phase = 'break'; M.clock = BREAK_LEN; } }
     else if (M.phase === 'break') { M.clock -= dt; if (M.clock <= 0) HOOK.nextRound && HOOK.nextRound(); }
   } else if (M.phase === 'fight') M.t += dt; else if (M.phase === 'end' || M.phase === 'break' || M.phase === 'count') M.clock -= dt;
   stepFloor(dt, M.phase === 'fight' ? M.t : 0);
@@ -2912,7 +2919,7 @@ $('bHelp').onclick = () => openHelp('game');
 function openPause(fromMenu) {
   const S = SAVE.set, cams = ['Chase', 'Far chase', 'High'];
   $('pp').innerHTML = `<h2>${fromMenu ? 'Settings' : 'Paused'}</h2>
-    ${fromMenu ? '' : `<button class="btn big" data-back id="pRes" style="text-align:center">▶ CARRY ON</button>`}
+    ${fromMenu ? '' : `<button class="btn big" data-back id="pRes" style="text-align:center">▶ CARRY ON</button>${codeHtml()}`}
     <button class="btn" id="pCam">🎥 Camera <em>${cams[S.cam]}</em></button>
     <button class="btn" id="pBox">⚙️ Gears <em>${S.auto ? 'Automatic' : 'Manual (Q/E)'}</em></button>
     <button class="btn" id="pAst">🧑‍🏫 Driving help <em>${S.assist ? 'On' : 'Off'}</em></button>
@@ -2967,6 +2974,7 @@ function askName(then) {
   $('nOk').onclick = ok; inp.onkeydown = e => { if (e.key === 'Enter') ok(); e.stopPropagation(); }; $('nBack').onclick = then;
 }
 $('bPause').onclick = () => { if (!MENU) openPause(false); };
+$('hCode').onclick = () => { if (NET.on && NET.code) toast(`🔑 Room code <b>${esc(NET.code)}</b>: mates press <b>Online</b> and type it in the code box.`, 6000); };
 
 // ---- the garage ----
 const GTABS = [['veh', '🚗 Vehicles'], ['ram', '🛡️ Rams'], ['eng', '🔩 Engine'], ['up', '⬆️ Upgrades'], ['tyre', '🛞 Tyres'], ['paint', '🎨 Paint']];
@@ -2998,7 +3006,7 @@ function statBlock(vid) {
 function renderGarage() {
   const tab = GSEL.tab, vid = GSEL.veh || SAVE.veh, V = VEHICLES[vid], owned = SAVE.owned.includes(vid), L = SAVE.lv;
   let h = `<div class="ghead"><h2>Garage</h2><span class="cashc">${fmtCash(SAVE.cash)}</span><span class="chip" style="font-size:13px">Level ${L}</span><span style="flex:1"></span><button class="btn" data-back id="gBack">✔ Done</button></div>
-    <div class="gtabs">${GTABS.map(([k, n]) => `<button class="gtab${k === tab ? ' on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>`;
+    ${brkHtml()}${NET.on && NET.code ? `<div class="facts" style="text-align:center">🔑 Room code <b style="font-size:16px;letter-spacing:2px">${esc(NET.code)}</b> · ${NET.members.length}/4 here</div>` : ''}<div class="gtabs">${GTABS.map(([k, n]) => `<button class="gtab${k === tab ? ' on' : ''}" data-tab="${k}">${n}</button>`).join('')}</div>`;
   h += `<div style="font-weight:700;margin:2px 2px 4px">${V.name} <small style="color:#5a4e44">${V.kind}${owned ? (vid === SAVE.veh ? ' · driving it' : ' · yours') : ''}</small></div>` + statBlock(vid);
   h += `<div class="glist">`;
   if (tab === 'veh') {
@@ -3047,7 +3055,7 @@ function renderGarage() {
       <p class="gnote">Paint is free. Go wild.</p>`;
   }
   h += `</div>`;
-  $('gp').innerHTML = h;
+  $('gp').innerHTML = h; updateBreak();
   $('gBack').onclick = () => { AU.sfx.click(); closeGarage(); };
   const on = (sel, fn) => $('gp').querySelectorAll(sel).forEach(e => e.onclick = () => { fn(e); });
   on('[data-tab]', e => { GSEL.tab = e.dataset.tab; AU.sfx.click(); renderGarage(); });
@@ -3129,9 +3137,9 @@ function showResults(R) {
     <div class="reward"><span>+${fmtCash(me.cash)}</span><span class="x">+${me.xp} XP</span></div>
     <div class="xpbar"><i id="rXp" style="width:${me.xp0 * 100}%"></i></div><div class="facts" style="text-align:center">Level ${SAVE.lv}${SAVE.lv < MAX_LV ? ` · ${SAVE.xp.toLocaleString()} / ${xpNeed(SAVE.lv).toLocaleString()} XP` : ''}</div>
     ${me.unl.map(u => `<div class="unl">${u}</div>`).join('')}`;
-  if (NET.on) h += `<p style="text-align:center;font-weight:700">Next round in <span id="rNext">…</span></p><button class="btn" id="rGar">🔧 Garage</button><button class="btn" data-back id="rQuit">🚪 Leave the room</button>`;
+  if (NET.on) h += `${brkHtml()}${codeHtml()}<button class="btn" id="rGar">🔧 Garage: tune up before the next round</button><button class="btn" data-back id="rQuit">🚪 Leave the room</button>`;
   else h += `<button class="btn big" id="rNext2" style="text-align:center">▶ NEXT ROUND</button><button class="btn" id="rGar">🔧 Garage</button><button class="btn" data-back id="rQuit">🏠 Title screen</button>`;
-  $('rp').innerHTML = h; showMenu('results');
+  $('rp').innerHTML = h; showMenu('results'); updateBreak();
   setTimeout(() => { const x = $('rXp'); if (x) x.style.width = (SAVE.lv >= MAX_LV ? 100 : SAVE.xp / xpNeed(SAVE.lv) * 100) + '%'; }, 80);
   $('rGar').onclick = () => openGarage('results');
   $('rQuit').onclick = () => quitGame();
@@ -3146,7 +3154,7 @@ const ME_UID = (() => {
   try { let u = localStorage.getItem('kg-uid'); if (!u) { u = 'u' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('kg-uid', u); } return u; } catch (e) {}
   return 'u' + Math.random().toString(36).slice(2) + 'x0000';
 })();
-const NET = { on: false, room: '', code: '', host: '', hostGen: 0, since: 0, members: [], out: [], rtt: 150, fails: 0, gen: 0, mode: 'client', stT: 0, snapT: 0, rosterT: 0, rosterKey: '', hiKey: '', status: '', rd: -1, paidRd: -1, avail: null };
+const NET = { on: false, room: '', code: '', host: '', hostGen: 0, since: 0, members: [], out: [], rtt: 150, fails: 0, gen: 0, mode: 'client', stT: 0, snapT: 0, rosterT: 0, rosterKey: '', hiKey: '', status: '', rd: -1, paidRd: -1, avail: null, ready: {}, myRdy: -1, rr: [0, 0] };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function apiPost(cmd, body) {
   const r = await fetch(API + cmd, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
@@ -3165,7 +3173,8 @@ function openOnline(msg) {
     <p>Up to 4 people in a room, topped up with bots. Quick match puts you with drivers near your level (levels ${tier * 10}–${tier * 10 + 9 + (tier === 4 ? 1 : 0)}).</p>
     <button class="btn big" id="oQuick" style="text-align:center">⚡ QUICK MATCH</button>
     <button class="btn" id="oMake">🔑 Make a room for friends</button>
-    <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><input class="code" id="oCode" maxlength="4" placeholder="CODE"><button class="btn" id="oJoin" style="width:auto;margin:0">Join</button></div>
+    <p style="margin:10px 0 0;font-weight:700">Got a room code from a mate? Type it here:</p>
+    <div style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input class="code" id="oCode" maxlength="4" placeholder="CODE"><button class="btn" id="oJoin" style="width:auto;margin:0">Join</button></div>
     <button class="btn" id="oName">✏️ Your name: <em>${esc(SAVE.name || 'not set')}</em></button>
     <button class="btn" data-back id="oBack">← Back</button>`;
   showMenu('online');
@@ -3177,12 +3186,17 @@ function openOnline(msg) {
   $('oBack').onclick = () => { showMenu('menu'); renderMe(); };
 }
 async function netJoin(mode, code) {
-  const r = await apiPost('join', { uid: ME_UID, name: myName(), game: mode === 'quick' ? tierGame() : 'shoveoff', mode, code });
+  let r;
+  if (mode === 'code') { // the code could be a friend room or a quick-match room in any level tier
+    const games = ['shoveoff', ...[0, 1, 2, 3, 4].map(t => 'shoveoff-t' + t)]; let err;
+    for (const g of games) { try { r = await apiPost('join', { uid: ME_UID, name: myName(), game: g, mode, code }); break; } catch (e) { err = e; if (e.status !== 404) throw e; } }
+    if (!r) throw err;
+  } else r = await apiPost('join', { uid: ME_UID, name: myName(), game: mode === 'quick' ? tierGame() : 'shoveoff', mode, code });
   GAME.demo = false; clearCars();
   Object.assign(NET, { on: true, room: r.room, code: r.code, host: r.host, hostGen: r.hostGen, members: r.members, since: 0, out: [], fails: 0, hiKey: '', rosterKey: '', rd: -1, paidRd: -1 });
   M.online = true; GAME.on = true; GAME.mode = 'online';
   if (r.host === ME_UID) becomeHost(); else becomeClient();
-  showMenu(null); if (mode === 'create') toast(`🔑 Your room code is <b>${r.code}</b>. Tell your mates!`, 9000);
+  showMenu(null); toast(`🔑 Room code <b>${r.code}</b>: mates press <b>Online</b> and type it in the code box. It stays at the top of the screen.`, 9000);
   netLoop(); return r;
 }
 addEventListener('pagehide', () => { if (NET.on && navigator.sendBeacon) navigator.sendBeacon(API + 'leave', new Blob([JSON.stringify({ uid: ME_UID, room: NET.room })], { type: 'text/plain' })); });
@@ -3248,7 +3262,39 @@ const R2 = v => Math.round(v * 100) / 100, R3 = v => Math.round(v * 1000) / 1000
 function packState(c) { const S = c.sim; return [c.id, R2(S.x), R2(S.z), R2(S.y), R3(S.h), R3(S.p), R3(S.r), R2(S.vx), R2(S.vy), R2(S.vyv), R3(S.w), flagsOf(c), R3(S.wh[0].steer || 0), R3(S.lean || 0), S.gear | 0, Math.round(S.rpm || 0)]; }
 function flagsOf(c) { return (c.out ? 1 : 0) | (c.flip ? 2 : 0) | (c.crashT ? 4 : 0) | (c.ghostT > 0 ? 8 : 0) | (c.eff.giant > 0 ? 16 : 0) | (c.eff.mega > 0 ? 32 : 0) | (c.eff.anchor > 0 ? 64 : 0) | (c.eff.nitro > 0 ? 128 : 0) | (c.eff.magnet > 0 ? 256 : 0) | (c.stunT > 0 ? 512 : 0) | (c.sim.crashed ? 1024 : 0); }
 function loadoutOf(c) { return [c.id, c.uid || 0, c.name, c.vid, c.B, c.bump, c.lv || 1, c.bot ? 1 : 0]; }
+// ---- ready for the next round ----
+function humans() { return M.cars.filter(c => !c.bot && c.uid); }
+function readyCount() { // [ready, humans] for this round's break
+  const hs = humans(); let n = 0;
+  for (const c of hs) if ((c === ME ? NET.myRdy : NET.ready[c.uid]) === M.round) n++;
+  return [n, hs.length];
+}
+function hostReadyCheck() {
+  if (M.phase !== 'end' && M.phase !== 'break') return;
+  NET.rr = readyCount();
+  if (NET.rr[1] && NET.rr[0] >= NET.rr[1]) { // everyone's done: start soon
+    if (M.phase === 'end') { M.phase = 'break'; M.clock = 3; } else if (M.clock > 3) M.clock = 3;
+  }
+}
+function setReady(on) {
+  NET.myRdy = on ? M.round : -1; AU.sfx.click();
+  if (NET.mode !== 'host') netSend('host', { t: 'rdy', rd: NET.myRdy }, 'rdy');
+  updateBreak();
+}
+function breakLeft() { return M.phase === 'end' ? M.clock + BREAK_LEN : M.phase === 'break' ? M.clock : 0; }
+function brkHtml() { return NET.on ? `<div class="brk" data-brk></div>` : ''; }
+function codeHtml() { return NET.on && NET.code ? `<div class="rcode">🔑 Room code <b>${esc(NET.code)}</b><small>Mates press Online and type it in · ${NET.members.length}/4 here</small></div>` : ''; }
+function updateBreak() {
+  const els = document.querySelectorAll('[data-brk]'); if (!els.length) return;
+  const on = NET.on && (M.phase === 'end' || M.phase === 'break'), me = NET.myRdy === M.round, [n, t] = NET.rr;
+  const left = Math.max(0, Math.ceil(breakLeft()));
+  const h = on ? `<span class="bt">⏱️ Next round in <b>${left} s</b>${t > 1 ? ` · ${n}/${t} ready` : ''}</span><button class="btn${me ? ' on' : ' go'}" data-rdy>${me ? '✔ Ready! (tap to wait)' : '✋ I\'m ready'}</button>`
+    : `<span class="bt">⏱️ Round on: changes count next round</span>`;
+  for (const el of els) { if (el._h === h) continue; el._h = h; el.innerHTML = h; const b = el.querySelector('[data-rdy]'); if (b) b.onclick = () => setReady(!me); }
+}
+setInterval(updateBreak, 250);
 function hostOutgoing(dt) {
+  hostReadyCheck();
   NET.snapT -= dt; NET.rosterT -= dt;
   const key = M.cars.map(c => c.id + c.vid + c.bump + JSON.stringify(c.B.up) + c.B.engine + c.B.tyre + (c.B.paint || '') + c.name).join('|');
   if (key !== NET.rosterKey || NET.rosterT <= 0) { NET.rosterKey = key; NET.rosterT = 3; netSend('all', { t: 'roster', l: M.cars.map(loadoutOf) }, 'roster'); }
@@ -3256,7 +3302,7 @@ function hostOutgoing(dt) {
     NET.snapT = 1 / 14;
     netSend('all', { t: 'snap', ph: M.phase, tm: R2(M.t), ck: R2(M.clock), mp: M.map, sd: M.seed, rd: M.round, ks: M.k,
       cars: M.cars.filter(c => c.local).map(packState), sc: M.cars.map(c => [c.id, c.score, c.kos, c.falls, c.power ? POWER_IDS.indexOf(c.power) : -1]),
-      pk: M.pickups.map(p => [p.id, POWER_IDS.indexOf(p.k), R2(p.x), R2(p.z), R2(p.y)]), res: M.phase === 'end' || M.phase === 'break' ? M.results : null }, 'snap');
+      pk: M.pickups.map(p => [p.id, POWER_IDS.indexOf(p.k), R2(p.x), R2(p.z), R2(p.y)]), res: M.phase === 'end' || M.phase === 'break' ? M.results : null, rr: NET.rr }, 'snap');
   }
 }
 // ---- guest ----
@@ -3305,6 +3351,7 @@ function onMsg(from, d) {
   if (d.t === 'pw') { const c = M.byId.get(d.id); if (c && !c.local) { const S = c.sim; AU.sfx.power(d.k, att(S.x, S.y, S.z)); } return; }
   if (isHost) {
     if (d.t === 'hi') { const c = M.cars.find(x => x.uid === from); if (c) { c.name = String(d.name || 'Driver').slice(0, 16); c.lv = d.lv | 0; if (VEHICLES[d.vid] && BUMP[d.bump]) rebuildRacer(c, d.vid, d.B || defaultBuild(d.vid), d.bump); } return; }
+    if (d.t === 'rdy') { NET.ready[from] = d.rd; return; }
     if (d.t === 'pick') { const c = M.cars.find(x => x.uid === from); if (c && givePick(c, d.p)) netSend('all', { t: 'got', p: d.p, id: c.id }); return; }
     return;
   }
@@ -3335,13 +3382,11 @@ function onMsg(from, d) {
     for (const [id, sc, k, f, pw] of d.sc) { const c = M.byId.get(id); if (c && !c.local) { c.score = sc; c.kos = k; c.falls = f; c.power = pw >= 0 ? POWER_IDS[pw] : null; } }
     M.pickups = d.pk.map(([id, k, x, z, y]) => ({ id, k: POWER_IDS[k], x, z, y }));
     if (d.res && NET.paidRd !== d.rd) { NET.paidRd = d.rd; M.results = d.res; GAME.endT = 1.4; }
-    if (d.ph === 'break' && MENU === 'results' && $('rNext')) $('rNext').textContent = Math.ceil(d.ck) + ' s';
+    if (d.rr) NET.rr = d.rr;
     return;
   }
   if (d.t === 'got') { const c = M.byId.get(d.id); const i = M.pickups.findIndex(p => p.id === d.p); const p = i >= 0 ? M.pickups.splice(i, 1)[0] : { k: 'nitro' }; if (c) { c.power = p.k; if (c === ME) { if (M.phase === 'fight') ME.score += 10; HOOK.pick(c, p); } } return; }
 }
-// the host's results countdown on the results screen
-setInterval(() => { if (NET.on && NET.mode === 'host' && MENU === 'results' && $('rNext')) $('rNext').textContent = M.phase === 'break' ? Math.ceil(M.clock) + ' s' : '…'; }, 250);
 function makePost() {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 0 });
   const mat = new THREE.ShaderMaterial({
@@ -3605,7 +3650,8 @@ function updateHud(dt) {
   HUDT -= dt; if (HUDT > 0) return; HUDT = 0.06;
   const left = M.phase === 'fight' ? Math.max(0, ROUND_LEN - M.t) : M.phase === 'count' ? ROUND_LEN : 0;
   $('hClock').textContent = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`; $('hClock').classList.toggle('low', M.phase === 'fight' && left < 15);
-  $('hNet').textContent = NET.on ? `🌐 ${NET.code} · ${NET.members.length} online${NET.status ? ' · ' + NET.status : ''}` : '';
+  $('hNet').textContent = NET.on ? `🌐 ${NET.members.length}/4 online${NET.status ? ' · ' + NET.status : ''}` : '';
+  const ck = NET.on && NET.code ? `🔑 ${NET.code}` : ''; if ($('hCode').textContent !== ck) $('hCode').textContent = ck;
   const rank = M.cars.slice().sort((a, b) => b.score - a.score || b.kos - a.kos);
   $('board').innerHTML = `<div class="ttl">${M.phase === 'end' ? 'FINAL' : 'SCORES'}</div>` + rank.slice(0, 8).map((c, i) => `<div class="r${c === ME ? ' me' : ''}${c.out ? ' out' : ''}"><b>${i + 1}</b><span class="n">${esc(c.name)}</span><small>${c.kos ? c.kos + '💥' : ''}</small><b>${c.score}</b></div>`).join('');
   const P = ME.power; $('pIcon').textContent = P ? POWERS[P].icon : ''; $('pIcon').classList.toggle('full', !!P);
