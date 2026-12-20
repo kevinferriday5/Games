@@ -3975,7 +3975,9 @@ function startGame(st) {
   const players = st.slots.map(s => ({ col: s.col, ally: s.ally, ai: s.human ? null : s.ai, name: s.human ? 'You' : TEAMS[s.col].name + ' (' + DIFF[s.ai].name + ')' }));
   const me = st.slots.findIndex(s => s.human);
   newGame({ seed: st.seed, theme: st.theme, size: st.size, mode: st.mode, res: st.res, players });
-  enterGame(me);
+  // every seat a computer: watch them fight instead of crashing (and never post a score)
+  if (me < 0) { enterGame(0); R.spectate = true; UI.watchOnly = true; UI.toast('No human seat: watching the computers fight', 'good'); return; }
+  UI.watchOnly = false; enterGame(me);
 }
 function enterGame(me) {
   R.me = me; R.myAlly = S.teams[me].ally; R.spectate = false; R.sel.clear(); R.place = null; R.cmd = null;
@@ -4053,7 +4055,7 @@ function endGame() {
   const s = S.t / 30 | 0;
   $('#endT').innerHTML = won ? '<span class="win">VICTORY</span>' : '<span class="lose">DEFEAT</span>';
   let txt = (won ? 'Every enemy commander is gone.' : S.winner === R.myAlly ? 'Your team won, but your commander fell.' : 'Your forces have been annihilated.') + ' Battle time ' + (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0') + '.';
-  if (won && window.KGScores && !UI.testHook) {
+  if (won && window.KGScores && !UI.testHook && !UI.watchOnly && !R.spectate) {
     const sc = winScore();
     if (sc) { txt += ' Score: <b>' + sc.score.toLocaleString('en-GB') + '</b> points.'; try { KGScores.submit('overforge', 'victory', sc.score, sc.meta); } catch (e) {} }
   }
