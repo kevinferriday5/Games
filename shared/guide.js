@@ -72,6 +72,7 @@
     deepkeep:        { mood: ['conquer', 'puzzle'], len: 'medium', depth: 2 },
     ringwarden:      { mood: ['build', 'conquer'], len: 'medium', depth: 2 },
     caferush:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
+    redtaperush:     { mood: ['build', 'puzzle', 'trade'], len: 'medium', depth: 2 },
     crumblekeep:     { mood: ['action', 'conquer'], len: 'quick', depth: 1 },
     flickstar:       { mood: ['action'], len: 'medium', depth: 2 },
     emberwood:       { mood: ['action', 'build'], len: 'medium', depth: 2, friends: 'screen' },
