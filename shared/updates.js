@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-20 11:33', kind: 'update', title: 'Bigger arenas, three huge new ones, and bikes that stay upright', notes: [
+    'Every arena is 30% bigger, and they keep growing as you level up (up to nearly twice the size by level 40).',
+    'Three huge new arenas for fast vehicles: Sky Speedway (level 12), The Flyover (level 22) and Mega Plate (level 32), with 8 vehicles in each round.',
+    'Bikes: riders no longer get left behind in the arena after a crash, and a wobble or a nudge no longer throws you off. Only a really big hit does, and you\'re back on in about a second.',
+    'Wheels now stay on cars when they roll or get launched.',
+  ] },
   { game: 'bramblehold', when: '2026-12-19 11:55', kind: 'update', title: 'Tips on screen when something new turns up', notes: [
     'The first time a new Rotter walks on, a tip pops up saying what it does and which Garden Folk beat it, with an arrow over the Rotter and those seed cards bouncing.',
     'Tips also show when something catches you out: a Brolly Nan floating over your peppers, pips splatting on a barrow, a pigeon splat, a burnt plant, a worm coming up behind you, lightning about to strike, new weather, or a Rotter getting in.',
