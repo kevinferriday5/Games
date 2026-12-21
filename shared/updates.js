@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'redtaperush', when: '2026-12-21 13:25', kind: 'update', title: 'Win new business with adverts and quotes',
+    notes: ['📣 Advertise: run a LinkedIn post or a trade-press advert and new companies email asking for a quote. Reply with a keen, fair or high price before they go elsewhere',
+      'Win a quote and it\'s a one-off job at that price. Do it well and on time and they may sign up as a regular customer',
+      'New Quotes & set-up column: a company you\'ve just won needs setting up by one of your team before its first entry',
+      'Rate cards: raise or lower each customer\'s prices once a day in Customers. Rises upset them, and a very unhappy customer may walk',
+      'Work someone has already started now stays with them, and the Who does it? list shows who\'s on it, who\'s free, who\'s busy and for how long',
+      'Fixes: hazardous, licensed and controlled jobs can always go to a freelance specialist, so they never get stuck; the game no longer freezes after some pop-ups; queues clear at closing time',
+      'Balance: going overdrawn costs 5% a night, the AI Classifier slips fewer mistakes, the Audit bot finds 60% of hidden mistakes a night (a disclosure costs a third of a C18), and the coffee machine slows tiring'] },
   { game: 'shoveoff', when: '2026-12-20 19:20', kind: 'fix', title: 'Reversing fixed, and bikes can reverse',
     notes: ['Bikes can now back up: hold brake when you\'re stopped and the rider paddles backwards at about 15 km/h',
       'The G key no longer switches you to manual gears by accident (it sits right next to F, the power-up key). That was why reversing sometimes stopped working',

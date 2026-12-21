@@ -131,6 +131,17 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .who-row.no{opacity:.45;cursor:not-allowed}
 .who-row .e{margin-left:auto;text-align:right;font-size:12px;font-weight:700;white-space:nowrap}
 .who-row .e small{display:block;font-weight:600;color:var(--mut)}
+.who-sec{margin-bottom:8px}
+.rates summary{cursor:pointer;font-weight:700;font-size:12px}
+.rtab{border-collapse:collapse;margin-top:4px;font-size:12px}.rtab td{padding:2px 10px 2px 0}
+.who-h{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);margin:8px 2px 5px;display:flex;align-items:center;gap:6px}
+.who-h span{background:var(--line);color:var(--ink,#223);border-radius:999px;padding:0 7px;font-size:11px}
+.who-sec.free .who-h{color:var(--ok)}.who-sec.busy .who-h{color:#c46a00}
+.who-row.busy{border-style:dashed}
+.who-row .e b{display:block;font-size:13px}
+.wtag{display:inline-block;font-size:11px;font-weight:800;padding:1px 8px;border-radius:999px;margin-bottom:2px}
+.wtag.free{background:#e3f6ee;color:var(--ok)}.wtag.on{background:#e3f6ee;color:var(--ok)}.wtag.no{background:#f1f1f4;color:var(--mut)}
+.wleft{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;background:#fff1dd;color:#b35c00;margin-bottom:3px}
 .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 /* modal */
 #modal{position:fixed;inset:0;z-index:50;background:rgba(10,20,40,.55);display:grid;place-items:center;padding:14px;animation:fade .2s}
@@ -216,7 +227,8 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
   #tip{font-size:11.5px;min-width:160px}#tip span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .toast{font-size:12px;padding:6px 10px;border-radius:10px}
   #toasts{top:112px;gap:4px}
-  .tb{gap:3px}.tb .ib{padding:5px 7px}
+  .tb{gap:3px}.tb .ib{padding:5px 6px}
+  #top{gap:3px}
   #sceneW{height:74px}
   #evbar{min-height:30px;padding:4px 8px}
   #tabs{display:flex;gap:4px;padding:6px 8px 0;background:var(--paper);flex:0 0 auto;overflow-x:auto;scrollbar-width:none}
@@ -256,6 +268,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
       <button class="ib" id="bShop" title="AI tools and office">🛒<span class="lbl">Upgrades</span></button>
       <button class="ib" id="bTeam" title="Your team">👥<span class="lbl">Team</span></button>
       <button class="ib" id="bCust" title="Customers">🤝<span class="lbl">Customers</span></button>
+      <button class="ib" id="bAds" title="Advertise for new work">📣<span class="lbl">Advertise</span></button>
       <button class="ib" id="bMenu" title="Menu">☰</button>
     </div>
   </header>
@@ -291,7 +304,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 // ==== CORE: helpers, data tables ========================================================================
 // The rules engine has no DOM: it only talks to the screen through FX, so it runs in Node for balance tests.
 'use strict';
-const SAVE_KEY = 'redtaperush-v1';
+const SAVE_KEY = 'redtaperush-v1' + ((window.RT_CTX && window.RT_CTX.uid) ? '-u' + window.RT_CTX.uid : '');
 let R = Math.random;
 function seedRng(s) { let a = s >>> 0; R = function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const rr = (a, b) => a + R() * (b - a), ri = (a, b) => Math.floor(rr(a, b + 1)), pick = a => a[Math.floor(R() * a.length)];
@@ -430,8 +443,8 @@ const PACE = {
 };
 const TRUST = {
   review: { n: 'Review everything', d: 'Staff check every AI suggestion. Safe, saves less time.', cut: .4, err: [0, 0, 0, 0] },
-  spot:   { n: 'Spot check',        d: 'Staff check the odd line. Big time saving, a few AI slips.', cut: 1, err: [0, .04, .02, .01] },
-  full:   { n: 'Full trust',        d: 'Take what the AI says. Fastest, but its mistakes go straight to HMRC.', cut: 1.25, err: [0, .09, .05, .025] },
+  spot:   { n: 'Spot check',        d: 'Staff check the odd line. Big time saving, a few AI slips.', cut: 1, err: [0, .015, .008, .004] },
+  full:   { n: 'Full trust',        d: 'Take what the AI says. Fastest, but its mistakes go straight to HMRC.', cut: 1.25, err: [0, .05, .03, .015] },
 };
 
 // AI tools and office upgrades. lvl = department level needed; cost per level.
@@ -444,13 +457,13 @@ const TOOLS = {
   router: { n: 'Work router',       ic: '🧭', lvl: 2, cost: [1500, 4200], d: ['Idle staff pick up the most urgent job they’re good at.', 'Also puts a rush on jobs about to miss their SLA.'] },
   comp:   { n: 'Compliance AI',     ic: '🛰️', lvl: 2, cost: [1900, 4400], d: ['Screens control lists, sanctions and DG rules in seconds: specialist sign-offs take 45% less time. A person still has to sign.', 'Sign-offs take 65% less time, and it flags 15% more of the problems for your specialist.'] },
   api:    { n: 'CDS API link',      ic: '🔗', lvl: 4, cost: [5200], d: ['Declarations submit and come back straight away, and HMRC document requests upload themselves.'] },
-  audit:  { n: 'Audit bot',         ic: '🔍', lvl: 4, cost: [3000], d: ['Checks cleared entries overnight and finds hidden mistakes before HMRC does (a cheap voluntary disclosure instead of a C18).'] },
+  audit:  { n: 'Audit bot',         ic: '🔍', lvl: 4, cost: [3000], d: ['Checks cleared entries overnight and finds most hidden mistakes before HMRC does: a voluntary disclosure costs about a third of the C18.'] },
   agent:  { n: 'AI Agent',          ic: '🤖', lvl: 5, cost: [8500, 16000, 30000], run: [60, 90, 130],
             d: ['A virtual broker that works on its own: GVMS, H7 and ENS. Never tired, but only 86% accurate, and it can’t touch hazardous, licensed or controlled goods.', 'Also does exports and transits, 91% accurate, faster.', 'Does everything, 95% accurate, very fast.'] },
 };
 const OFFICE = {
   desks:   { n: 'Extra desk',      ic: '🪑', max: 6, cost: n => 1000 + 900 * n, d: 'Room for one more person.' },
-  coffee:  { n: 'Coffee machine',  ic: '☕', max: 2, cost: n => [450, 1300][n], d: 'Staff get their energy back faster between jobs.' },
+  coffee:  { n: 'Coffee machine',  ic: '☕', max: 2, cost: n => [450, 1300][n], d: 'Staff tire 12% slower per level and get their energy back faster between jobs.' },
   screens: { n: 'Second screens',  ic: '🖥️', max: 3, cost: n => 600 + 500 * n, d: 'Everyone works 8% faster per level.' },
   chairs:  { n: 'Comfy chairs',    ic: '💺', max: 1, cost: () => 600, d: 'Happier staff (morale drops slower).' },
   lib:     { n: 'Tariff library',  ic: '📚', max: 1, cost: () => 950, d: 'Everyone is 1.5% more accurate.' },
@@ -537,8 +550,9 @@ function startDay() {
   S.staff.forEach(p => { p.energy = 100; p.off = false; p.job = null; p.q = []; });
   S.jobs.forEach(j => { if (j.staff) j.staff = null; j.qd = null; });
   // Audit bot: hidden mistakes on file become voluntary disclosures before HMRC finds them.
-  if (S.tools.audit) S.later.filter(l => l.k === 'c18' && !l.found).forEach(l => {
-    l.found = true; const j = spawnTask('vd', l.info); j.pen = 60; FX.toast('🔍 Audit bot found a mistake on ' + l.info.ref + '. Send a voluntary disclosure.', 'warn');
+  // Each night it finds about 60% of what's left, so most are caught before HMRC's letter lands (1-3 days later); a disclosure still costs a third of the C18.
+  if (S.tools.audit) S.later.filter(l => l.k === 'c18' && !l.found && R() < .6).forEach(l => {
+    l.found = true; const j = spawnTask('vd', l.info); j.pen = Math.max(60, Math.round(c18Pen(l.info) / 3)); FX.toast('🔍 Audit bot found a mistake on ' + l.info.ref + '. Send a voluntary disclosure (' + money(j.pen) + ' instead of a C18).', 'warn');
   });
   S.later = S.later.filter(l => !l.found);
   scheduleArrivals(); scheduleEvents();
@@ -589,7 +603,7 @@ function arrive(c, opts) {
   let sla = Math.min(C.sla, T.sla || 999);
   const j = { id: S.nid++, cust: c, type, port, lines, value, ref, sla, slaMax: sla, stage: 'alloc', work: 0, staff: null, qd: null, rush: false,
     issues: [], extra: 0, err: null, rolled: false, wait: 0, wait2: 0, chased: false, chaseN: 0, burned: 0, late: false, amended: false, day: S.day, born: S.t,
-    flags: [], specDone: false, fee: Math.round((T.fee[0] + T.fee[1] * lines) * C.fee * (cs.boost || 1)), known: false, tag: 'New email', subj: '', vip: false, fees: 1, done: 0 };
+    flags: [], specDone: false, fee: feeFor(c, type, lines), known: false, tag: 'New email', subj: '', vip: false, fees: 1, done: 0 };
   if (opts.rush) { j.fees = 2; j.sla = j.slaMax = Math.min(j.sla, 120); j.tag = '📣 Rush order'; j.rushOrder = true; }
   if (S.vip === c) { S.vip = null; j.vip = true; j.fees = 3; j.sla = j.slaMax = Math.min(j.sla, 90); j.tag = '⭐ VIP'; }
   j.subj = makeSubj(C, j);
@@ -604,9 +618,118 @@ function arrive(c, opts) {
   if (S.tools.inbox >= 2 || cs.prof >= 3) { j.stage = 'check'; j.tag = j.tag === 'New email' ? '📧 Auto-allocated' : j.tag; }
   j.work = workFor(j, j.stage); j.workMax = j.work;
   if (S.tools.docs >= 2) { j.known = true; if (S.tools.chase && custIssues(j).length) sendChase(j, true); }
+  if (opts.quote) quoteFrom(j);
   S.jobs.push(j); S.ds.arrived++;
   FX.ev('arrive', j); FX.sfx('mail');
   return j;
+}
+// ==== RATE CARDS (customs board copy) ===================================================================
+// Each customer pays a price per entry (by type) and per goods line. `cs.boost` scales the entry price, `cs.lineMul` the line price.
+// Raising prices earns more but upsets them (a very unhappy customer may walk); cutting them buys goodwill. Once a day per customer.
+const PRICE_STEP = .1, BOOST_MIN = .7, BOOST_MAX = 1.8, LINE_MIN = .5, LINE_MAX = 2.5;
+function feeFor(c, type, lines) {
+  const T = TYPES[type], C = CB[c], cs = S.cust[c];
+  return Math.round((T.fee[0] * (cs.boost || 1) + T.fee[1] * lines * (cs.lineMul || 1) * (cs.boost || 1)) * C.fee);
+}
+function rateCard(c) {
+  const C = CB[c], cs = S.cust[c];
+  return C.types.filter(typeOpen).map(t => ({ t, entry: Math.round(TYPES[t].fee[0] * (cs.boost || 1) * C.fee), line: +(TYPES[t].fee[1] * (cs.lineMul || 1) * (cs.boost || 1) * C.fee).toFixed(2) }));
+}
+function priceOk(c) { return S.cust[c].priceDay !== S.day; }
+function changePrice(c, what, dir) {
+  const cs = S.cust[c], C = CB[c]; if (!cs || !cs.on || !priceOk(c)) return false;
+  const key = what === 'line' ? 'lineMul' : 'boost', lo = what === 'line' ? LINE_MIN : BOOST_MIN, hi = what === 'line' ? LINE_MAX : BOOST_MAX;
+  const now = cs[key] || 1, next = +clamp(now + dir * (what === 'line' ? .25 : PRICE_STEP), lo, hi).toFixed(2);
+  if (next === now) return false;
+  cs[key] = next; cs.priceDay = S.day;
+  if (dir > 0) {
+    const hit = (what === 'line' ? 5 : 9) * C.picky * (now >= 1.3 ? 1.5 : 1);
+    cs.sat = Math.max(0, cs.sat - hit);
+    if (cs.sat < 35 && R() < .35) {               // pushed too far: they take their work elsewhere
+      cs.on = false; cs.left = true;
+      FX.toast('👋 ' + C.e + ' ' + C.n + ' wouldn’t pay more and moved their work to another broker.', 'bad'); FX.sfx('query');
+      return 'left';
+    }
+    FX.toast('💷 ' + C.n + ' agreed to the new ' + (what === 'line' ? 'line price' : 'prices') + ' – a little grumpily (−' + Math.round(hit) + '% happy).', 'warn');
+  } else {
+    cs.sat = Math.min(100, cs.sat + (what === 'line' ? 4 : 7));
+    FX.toast('🤝 ' + C.n + ' are pleased with the lower ' + (what === 'line' ? 'line price' : 'prices') + '.', 'good');
+  }
+  return true;
+}
+
+// ==== ADVERTISING AND QUOTES (customs board copy) ========================================================
+// Pay for an ad: companies that aren't customers yet email asking for a quote. Reply with a price (cheap / fair / premium):
+// they may take it as a one-off job at that price. Clear it on time with no amendment at a cheap or fair price and there's a
+// small chance they sign up as a regular straight away (instead of waiting for an offer in the evening).
+const ADS = {
+  post: { ic: '📣', n: 'LinkedIn post', d: 'A quick post about your service. 1–2 quote requests today.', cost: 45, q: [1, 2] },
+  press: { ic: '📰', n: 'Trade-press advert', d: 'Half a page in Freight Weekly. 3–5 quote requests today.', cost: 120, q: [3, 5] },
+};
+const QUOTE = {
+  low: { n: 'Keen price', mul: .8, win: .85, sign: .16 },
+  fair: { n: 'Fair price', mul: 1, win: .6, sign: .12 },
+  high: { n: 'Premium', mul: 1.3, win: .3, sign: .04 },
+};
+const QUOTE_WAIT = 90;        // minutes a prospect waits for our quote before going elsewhere
+function prospects() {
+  const can = CUSTS.filter(c => !S.cust[c.id].on && c.lvl <= S.lvl + 1 && c.types.some(t => typeOpen(t) && c.ports.some(p => portOpen(p) && OKMODE[t].includes(PORTS[p].mode))));
+  return can.length ? can : custOn();      // everyone signed? regulars send one-off extras instead
+}
+function adOk(k) { return S.phase === 'day' && !(S.ds.adsRun || {})[k] && S.cash >= ADS[k].cost && S.t < DAY_LEN - 90; }
+function buyAd(k) {
+  const A = ADS[k]; if (!A || !adOk(k)) return false;
+  S.cash -= A.cost; S.ds.ads = (S.ds.ads || 0) + A.cost; S.ss.costs += A.cost; (S.ds.adsRun = S.ds.adsRun || {})[k] = 1;
+  const pool = prospects(), n = ri(A.q[0], A.q[1]);
+  for (let i = 0; i < n; i++) S.arrivals.push({ t: S.t + rr(15, Math.max(30, DAY_LEN - 90 - S.t)), c: pick(pool).id, opts: { quote: true } });
+  S.arrivals.sort((x, y) => x.t - y.t);
+  FX.sfx('cash');
+  return true;
+}
+// A quote request: the would-be job, held at stage 'quote' until we answer and they decide.
+function quoteFrom(j) {
+  j.stage = 'quote'; j.quote = { left: QUOTE_WAIT, k: null, wait: 0 }; j.oneOff = !S.cust[j.cust].on; j.base = Math.round(j.fee * (j.oneOff ? 1.25 : 1.1));   // spot work pays a little more than a regular's rate
+  j.tag = '💬 Quote request'; j.subj = (j.oneOff ? 'New enquiry: ' : 'One-off extra: ') + 'how much to clear ' + j.lines + ' line' + (j.lines > 1 ? 's' : '') + ' of ' + CB[j.cust].what + '?';
+  j.issues = []; j.known = true; j.flags = j.flags || [];
+  S.ds.quotes = (S.ds.quotes || 0) + 1;
+}
+function sendQuote(jid, k) {
+  const j = S.jobs.find(x => x.id === jid); if (!j || j.stage !== 'quote' || j.quote.k || !QUOTE[k]) return false;
+  j.quote.k = k; j.quote.wait = rr(20, 60); j.tag = '✉️ Quote sent: ' + money(j.base * QUOTE[k].mul);
+  return true;
+}
+function quoteTick(j, dt) {
+  const q = j.quote;
+  if (!q.k) {
+    q.left -= dt;
+    if (q.left <= 0) { j.stage = 'cleared'; j.gone = 99; j.tag = 'No reply – they went elsewhere'; FX.toast('💬 ' + CB[j.cust].n + ' didn’t hear back in time and went elsewhere.', 'warn'); }
+    return;
+  }
+  q.wait -= dt; if (q.wait > 0) return;
+  const Q = QUOTE[q.k], win = clamp(Q.win + .02 * (S.lvl - 1), 0, .95);
+  if (R() < win) {
+    j.fee = Math.round(j.base * Q.mul); j.quoted = q.k; delete j.quote;
+    j.sla = j.slaMax; j.born = S.t;
+    if (j.oneOff && !S.cust[j.cust].acct) { j.stage = 'setup'; j.tag = '🗂️ Won – open their account first'; }   // a new company: account first, then the entry
+    else { j.stage = S.tools.inbox >= 2 ? 'check' : 'alloc'; j.tag = '🤝 Won from a quote'; }
+    j.known = S.tools.docs >= 2; j.work = workFor(j, j.stage); j.workMax = j.work;
+    S.ds.won = (S.ds.won || 0) + 1;
+    FX.toast('🤝 ' + CB[j.cust].e + ' ' + CB[j.cust].n + ' took your ' + Q.n.toLowerCase() + ' of ' + money(j.fee) + (j.stage === 'setup' ? '. Open their account first (Quotes & set-up), then it moves to the inbox.' : '. The job is in your inbox.'), 'good'); FX.sfx('cash');
+  } else {
+    j.stage = 'cleared'; j.gone = 99; j.tag = 'Quote not taken';
+    FX.toast('💬 ' + CB[j.cust].n + ' said no to ' + money(j.base * Q.mul) + (q.k === 'high' ? ' – too dear.' : ' – they found someone else.'), 'warn');
+  }
+}
+// After a one-off from a quote is cleared: well done at a good price → a small chance they sign up there and then.
+function oneOffDone(j) {
+  if (!j.oneOff || !j.quoted) return;
+  const cs = S.cust[j.cust], Q = QUOTE[j.quoted];
+  if (cs.on || j.late || j.amended) return;
+  if (R() < Q.sign) {
+    cs.on = true; cs.seen = true; cs.sat = 62; cs.left = false; S.offers = (S.offers || []).filter(x => x !== j.cust);
+    S.ds.signed = (S.ds.signed || 0) + 1;
+    FX.toast('🎉 ' + CB[j.cust].e + ' ' + CB[j.cust].n + ' were so pleased they’ve signed up as a regular customer! Their emails start tomorrow.', 'good'); FX.sfx('level');
+  }
 }
 function makeSubj(C, j) {
   const src = R() < .6 ? C.subj : GEN_SUBJ;
@@ -631,6 +754,7 @@ function workFor(j, st) {
   const T = TYPES[j.type], cs = S.cust[j.cust];
   const prof = cs ? cs.prof : 0;
   if (st === 'alloc') return T.alloc * (S.tools.inbox ? .4 : 1);
+  if (st === 'setup') return 18 * (S.tools.inbox ? .7 : 1);        // open the account: KYC, EORI check, standing data
   if (st === 'check') return (T.check[0] + T.check[1] * j.lines) * [1, .6, .4, .25][S.tools.docs];
   if (st === 'build') {
     let base = T.build[0], line = T.build[1] * j.lines * aiCut();
@@ -647,12 +771,13 @@ function workFor(j, st) {
   if (st === 'vd') return 9;
   return 1;
 }
-const WORK = new Set(['alloc', 'check', 'build', 'spec', 'fix', 'docs', 'amend', 'hq', 'vd']);
-const STAGE_N = { alloc: 'Allocate', check: 'Docs check', query: 'Waiting on customer', build: 'Build entry', spec: 'Specialist sign-off', fix: 'Fix CDS rejection', submit: 'Submitted',
+const WORK = new Set(['setup', 'alloc', 'check', 'build', 'spec', 'fix', 'docs', 'amend', 'hq', 'vd']);
+const STAGE_N = { quote: 'Quote request', setup: 'Set up new customer', alloc: 'Allocate', check: 'Docs check', query: 'Waiting on customer', build: 'Build entry', spec: 'Specialist sign-off', fix: 'Fix CDS rejection', submit: 'Submitted',
   hmrc: 'With HMRC', docs: 'HMRC want docs', exam: 'Border Force exam', amend: 'Amend for HMRC', cleared: 'Cleared', hq: 'Answer HMRC query', vd: 'Voluntary disclosure' };
 function column(j) {
   if (j.consult) return 'wait';
   if (j.stage === 'cleared') return 'done';
+  if (j.stage === 'quote' || (j.stage === 'setup' && !j.staff)) return 'quote';
   if (j.stage === 'query') return 'wait';
   if (j.stage === 'submit' || j.stage === 'hmrc' || j.stage === 'exam') return 'hmrc';
   if (j.staff) return 'work';
@@ -708,16 +833,20 @@ function busyFor(p) {
   return m;
 }
 function canDo(p, j) {
+  if (p.bot && j.stage === 'setup') return false;      // a person opens a new customer's account
   if (p.bot) return !j.task && !j.flags.length && agentCan(S.tools.agent, j.type);
   if (j.stage === 'spec') return signs(p, j);
   return true;
 }
 
 // ==== PLAYER ACTIONS =====================================================================================
+// Started work can't be taken off someone: it runs to the end (done, or a mistake found later). Only queued jobs move.
+function busyOn(j) { return !!(j && j.staff && j.workMax && j.work < j.workMax); }
 function assign(jid, sid) {
   const j = S.jobs.find(x => x.id === jid), p = S.staff.find(x => x.id === sid);
   if (!j || !p || !WORK.has(j.stage) || p.off || j.consult || !canDo(p, j)) return false;
   if (j.staff === p.id) return true;
+  if (busyOn(j)) return false;
   if (j.staff) release(j);
   unqueue(j);
   if (!p.job) { p.job = j.id; j.staff = p.id; }
@@ -726,7 +855,7 @@ function assign(jid, sid) {
   return true;
 }
 function unqueue(j) { if (j.qd) { const q = S.staff.find(x => x.id === j.qd); if (q) q.q = q.q.filter(id => id !== j.id); j.qd = null; } }
-function unassign(jid) { const j = S.jobs.find(x => x.id === jid); if (!j) return; if (j.staff) release(j); unqueue(j); }
+function unassign(jid) { const j = S.jobs.find(x => x.id === jid); if (!j || busyOn(j)) return false; if (j.staff) release(j); unqueue(j); return true; }
 function toggleRush(jid) { const j = S.jobs.find(x => x.id === jid); if (j && !j.task) j.rush = !j.rush; }
 function chase(jid) { const j = S.jobs.find(x => x.id === jid); if (j && j.stage === 'query' && !j.chased) { sendChase(j); return true; } return false; }
 function sendChase(j, early) {
@@ -742,7 +871,7 @@ function sendChase(j, early) {
 function consultCost(j) { return 80 + 45 * j.flags.length; }
 function consult(jid) {
   const j = S.jobs.find(x => x.id === jid); if (!j || j.stage !== 'spec' || j.consult) return false;
-  const c = consultCost(j); if (S.cash < c) return false;
+  const c = consultCost(j);   // always possible: a freelancer bills you even when you're short, so a job can never get stuck here
   if (j.staff) release(j); unqueue(j);
   S.cash -= c; S.ds.pen += c; S.ss.pen += c; j.consult = true; j.wait2 = rr(25, 45); j.tag = '📞 Freelance specialist checking'; FX.sfx('send'); return true;
 }
@@ -770,6 +899,7 @@ function step(dt) {
 }
 function jobTick(j, dt) {
   if (j.stage === 'cleared') { j.gone = (j.gone || 0) + dt; return; }
+  if (j.stage === 'quote') { quoteTick(j, dt); return; }
   if (j.stage !== 'exam' && !(j.stage === 'query' && j.chased)) {   // the clock stops for exams, and while a chased customer owes us something
     j.sla -= dt;
     if (j.sla <= 0 && !j.late) breach(j);
@@ -804,7 +934,7 @@ function staffTick(p, dt) {
   const rate = staffRate(p, j);
   j.work -= dt * rate;
   if (!p.bot) {
-    p.energy = Math.max(0, p.energy - dt * .1 * PACE[S.pace].tire * (j.rush ? 1.4 : 1) * (p.trait === 'tea' ? .75 : 1));
+    p.energy = Math.max(0, p.energy - dt * .1 * PACE[S.pace].tire * (j.rush ? 1.4 : 1) * (p.trait === 'tea' ? .75 : 1) * [1, .88, .75][S.office.coffee]);
     if (p.energy < 20) p.morale = Math.max(0, p.morale - dt * .02 * (S.office.chairs ? .5 : 1));
     if (S.pace === 'flat') p.morale = Math.max(0, p.morale - dt * .006 * (S.office.chairs ? .5 : 1));
   }
@@ -812,6 +942,7 @@ function staffTick(p, dt) {
 }
 function stageDone(j, p) {
   const st = j.stage;
+  if (st === 'setup') { S.cust[j.cust].acct = true; setStage(j, 'alloc', true); j.tag = '🗂️ Account opened – ready to process'; FX.sfx('tick'); return; }
   if (st === 'alloc') { setStage(j, 'check', true); j.tag = 'Allocated to ' + CB[j.cust].n; return; }
   if (st === 'check') {
     j.known = true;
@@ -914,6 +1045,7 @@ function clearJob(j) {
   if (j.amended) cs.sat = Math.max(0, cs.sat - 3);
   j.tag = j.late ? '✔️ Cleared late' : '✔️ Cleared'; j.paid = pay;
   FX.ev('cleared', j); FX.sfx('stamp');
+  oneOffDone(j);
 }
 function breach(j) {
   j.late = true; S.ds.late++; S.ss.late++;
@@ -945,9 +1077,10 @@ function fireLater(l) {
   if (l.k === 'hq') { const j = spawnTask('hq', l.info); j.pen = 0; j.miss = 220; FX.toast('🏛️ HMRC have a question about ' + l.info.ref, 'warn'); }
   if (l.k === 'c18') c18(l.info);
 }
+function c18Pen(inf) { return Math.round((120 + Math.min(900, inf.value * .03)) * (inf.flags && inf.flags.length ? 3 : 1)); }
 function c18(inf) {
   const sev = inf.flags && inf.flags.length;
-  const pen = Math.round((120 + Math.min(900, inf.value * .03)) * (sev ? 3 : 1));
+  const pen = c18Pen(inf);
   S.cash -= pen; S.ds.pen += pen; S.ss.pen += pen; S.ds.c18++; S.ss.c18++;
   const cs = S.cust[inf.cust]; if (cs) cs.sat = Math.max(0, cs.sat - (sev ? 22 : 10));
   gainXp(sev ? -80 : -30);
@@ -1042,14 +1175,18 @@ function decide(i) {
 // ==== END OF DAY / SHOP ==================================================================================
 function endDay() {
   S.phase = 'evening'; S.t = DAY_LEN;
+  S.staff.forEach(p => { p.job = null; p.q = []; }); S.jobs.forEach(j => { j.qd = null; j.staff = null; });   // both sides, or a job wakes up 'with' someone who isn't on it
   S.jobs.forEach(j => { if (j.call && j.stage !== 'cleared') { j.stage = 'cleared'; j.gone = 99; } });
   // HMRC queries not answered by the end of their working day cost money.
   S.jobs.filter(j => j.task && j.stage === 'hq' && j.late).forEach(j => { S.cash -= j.miss; S.ds.pen += j.miss; S.ss.pen += j.miss; j.stage = 'cleared'; j.gone = 99; FX.toast('🏛️ HMRC query ' + j.ref + ' unanswered: ' + money(j.miss) + ' penalty', 'bad'); });
   S.jobs.filter(j => j.task && j.stage === 'vd' && j.late).forEach(j => { c18(j); j.stage = 'cleared'; j.gone = 99; });
+  S.jobs.filter(j => j.stage === 'quote').forEach(j => { j.stage = 'cleared'; });   // quotes don't wait overnight
   S.jobs = S.jobs.filter(j => j.stage !== 'cleared');
   const wages = S.staff.reduce((a, p) => a + (p.bot ? 0 : p.wage), 0), run = S.staff.reduce((a, p) => a + (p.bot ? p.wage : 0), 0);
   const rent = RENT + DESK_RENT * S.office.desks;
   S.cash -= wages + rent + run; S.ds.wages = wages; S.ds.rent = rent; S.ds.run = run; S.ss.costs += wages + rent + run;
+  // In the red overnight: the bank charges 5% of the overdraft (at least £25). It counts against the season score.
+  if (S.cash < 0) { const od = Math.max(25, Math.round(-S.cash * .05)); S.cash -= od; S.ds.pen += od; S.ss.pen += od; S.ds.od = od; FX.toast('🏦 Overdrawn overnight: the bank charged ' + money(od) + '. Get back in the black.', 'bad'); }
   // Morale drifts back, staff who are miserable may walk.
   const quit = [];
   humans().forEach(p => {
@@ -1061,7 +1198,7 @@ function endDay() {
   const lost = [];
   custOn().forEach(c => { const cs = S.cust[c.id]; if (cs.sat <= 3 && custOn().length > 1) { cs.on = false; cs.left = true; lost.push(c); } else cs.sat = clamp(cs.sat + (cs.sat < 60 ? 1.5 : 0), 0, 100); });
   S.ds.lost = lost.map(c => c.id);
-  S.ds.day = S.day; S.ds.profit = S.ds.fees - S.ds.wages - S.ds.rent - S.ds.run - S.ds.pen;
+  S.ds.day = S.day; S.ds.profit = S.ds.fees - S.ds.wages - S.ds.rent - S.ds.run - S.ds.pen - (S.ds.ads || 0);
   S.ds.sat = {}; custOn().concat(lost).forEach(c => S.ds.sat[c.id] = [S.ds.satStart[c.id] == null ? 70 : S.ds.satStart[c.id], S.cust[c.id].sat]);
   S.hist.push(S.ds);
   makeCands(); makeOffers();
@@ -1196,7 +1333,7 @@ function toast(msg, kind) {
   // the same kind of message in quick succession is merged into one with a count
   const lastT = box.lastElementChild;
   if (lastT && lastT._k === msg.slice(0, 14) && !lastT.classList.contains('out')) { lastT._n = (lastT._n || 1) + 1; lastT.textContent = msg + '  (×' + lastT._n + ')'; return; }
-  while (box.children.length > max) box.firstChild.remove();
+  while (box.children.length >= max) box.firstChild.remove();   // room for the new one: at most max on screen
   const d = document.createElement('div'); d.className = 'toast ' + (kind || ''); d.textContent = msg; d._k = msg.slice(0, 14); box.appendChild(d);
   setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 450); }, kind === 'bad' ? 4800 : 3600);
 }
@@ -1224,6 +1361,7 @@ function idleTip() {
 
 // ==== BOARD ==============================================================================================
 const COLS = [
+  { k: 'quote', n: 'Quotes & set-up', ic: '💬', sub: 'price it, open the account' },
   { k: 'in', n: 'Inbox', ic: '📥', sub: 'pick up' },
   { k: 'work', n: 'Working', ic: '🧑‍💻', sub: 'on a desk' },
   { k: 'wait', n: 'Waiting on customer', ic: '✉️', sub: 'paperwork' },
@@ -1245,6 +1383,10 @@ function cardHTML(j) {
   const T = TYPES[j.type], C = CB[j.cust];
   let ring;
   if (j.stage === 'cleared') ring = `<div class="ring ok" style="--p:100"><b>${j.task ? '✔' : j.late ? '⌛' : '✔'}</b></div>`;
+  else if (j.stage === 'quote') {
+    const q = j.quote, p = q.k ? 100 : clamp(q.left / QUOTE_WAIT * 100, 0, 100);
+    ring = `<div class="ring${q.k ? ' stop' : ''}" style="--p:${p.toFixed(1)};--rc:#7d55c7" title="${q.k ? 'Waiting for their answer' : 'Time to send a quote'}"><b>${q.k ? '💬' : ringTxt(q.left)}</b></div>`;
+  }
   else if (j.late) ring = `<div class="ring lt"><b>LATE</b></div>`;
   else {
     const p = clamp(j.sla / j.slaMax * 100, 0, 100), stop = j.stage === 'exam' || (j.stage === 'query' && j.chased);
@@ -1260,6 +1402,7 @@ function cardHTML(j) {
     tail = `<div class="prog"><i style="width:${(100 - clamp(j.work / j.workMax * 100, 0, 100)).toFixed(0)}%"></i></div>` + (p ? `<span class="who">${avatarSVG(p, 18)}${esc(p.name)}</span>` : '');
   } else if (j.qd) { const p = S.staff.find(x => x.id === j.qd); if (p) tail = `<span class="who">⏭ next for ${esc(p.name)}</span>`; }
   else if (j.consult) tail = `<span class="who">📞 freelancer ~${mins(j.wait2)}</span>`;
+  else if (j.stage === 'quote') tail = j.quote.k ? `<span class="who">💬 answer in ~${mins(j.quote.wait)}</span>` : `<span class="who" style="color:#6a3fb8">💷 tap to quote</span>`;
   else if (j.stage === 'query') tail = j.chased ? `<span class="who">✉️ reply in ~${mins(j.wait)}</span>` : `<span class="who" style="color:#a1141a">📭 nobody has emailed them</span>`;
   else if (j.stage === 'exam' || j.stage === 'hmrc' || j.stage === 'submit') tail = j.stage === 'submit' && evOn('cds') ? '' : `<span class="who">~${mins(j.wait2)}</span>`;
   const st = j.stage === 'cleared' ? (j.paid ? '+' + money(j.paid) : '✔ closed') : j.tag || STAGE_N[j.stage];
@@ -1272,9 +1415,10 @@ const COL_ORDER = {
   wait: (a, b) => (a.chased - b.chased) || (a.wait - b.wait),
   hmrc: (a, b) => a.id - b.id,
   done: (a, b) => (a.gone || 0) - (b.gone || 0),
+  quote: (a, b) => ((a.stage === 'quote' ? (a.quote.k ? 2 : 1) : 0) - (b.stage === 'quote' ? (b.quote.k ? 2 : 1) : 0)) || ((a.quote || {}).left || 0) - ((b.quote || {}).left || 0),
 };
 function renderBoard() {
-  const byCol = { in: [], work: [], wait: [], hmrc: [], done: [] };
+  const byCol = Object.fromEntries(COLS.map(c => [c.k, []]));
   for (const j of S.jobs) byCol[column(j)].push(j);
   const seen = new Set();
   for (const c of COLS) {
@@ -1344,7 +1488,9 @@ function openStaff(id) { UI.sheet = { k: 'staff', id }; renderSheet(true); }
 function closeSheet() { UI.sheet = null; UI.sel = null; $('#sheet').classList.add('hidden'); $('#sheet')._h = ''; $('#sheet').innerHTML = ''; }
 function renderSheet(force) {
   const el = $('#sheet'); if (!UI.sheet) return;
-  const now = performance.now(); if (!force && (UI.hold || now - (UI.sheetT || 0) < 600)) return; UI.sheetT = now;
+  const now = performance.now();
+  if (UI.hold && now - (UI.holdT || 0) > 1500) UI.hold = false;      // never hold a sheet still for more than 1.5 s
+  if (!force && (UI.hold || now - (UI.sheetT || 0) < 600)) return; UI.sheetT = now;
   let h = '';
   if (UI.sheet.k === 'job') { const j = S.jobs.find(x => x.id === UI.sheet.id); if (!j) { closeSheet(); return; } h = jobSheet(j); }
   else { const p = S.staff.find(x => x.id === UI.sheet.id); if (!p) { closeSheet(); return; } h = staffSheet(p); }
@@ -1353,7 +1499,22 @@ function renderSheet(force) {
   el.innerHTML = h; el._h = h; el.classList.remove('hidden');
   const sb = el.querySelector('.sh-b'); if (sb && !force) sb.scrollTop = top;
 }
+function quoteSheet(j) {
+  const T = TYPES[j.type], C = CB[j.cust], P = PORTS[j.port], ct = CONTACT[j.cust] || [C.n + ' team', 'example.com'], q = j.quote;
+  const opts = Object.entries(QUOTE).map(([k, Q]) => {
+    const price = Math.round(j.base * Q.mul), win = Math.round(clamp(Q.win + .02 * (S.lvl - 1), 0, .95) * 100);
+    return `<button class="who-row${q.k === k ? ' cur' : ''}" data-act="quote" data-id="${j.id}" data-q="${k}" ${q.k ? 'disabled' : ''}><div style="font-size:22px">${k === 'low' ? '🏷️' : k === 'fair' ? '🤝' : '💎'}</div><div><b>${Q.n}: ${money(price)}</b><div class="note">${k === 'low' ? 'Likely to win, thinner margin' : k === 'fair' ? 'Your usual rate' : 'Good money if they say yes'}${j.oneOff ? ' · ' + Math.round(Q.sign * 100) + '% chance they sign up if it goes well' : ''}</div></div><div class="e"><span class="wtag free">~${win}% yes</span></div></button>`;
+  }).join('');
+  return `<div class="sh-h"><button class="x" data-act="close">✕</button>
+    <div class="c1" style="padding-right:30px"><span class="tchip" style="background:#7d55c7">💬 QUOTE</span><b>${C.e} ${esc(C.n)}</b><span class="note">${j.oneOff ? 'not a customer yet' : 'a regular – one-off extra'}</span></div>
+    <div style="margin-top:4px;font-size:13px">${q.k ? '💬 Quote sent – their answer in about <b>' + mins(q.wait) + '</b>' : '⏱️ They’ll wait <b>' + mins(q.left) + '</b> for a price'}</div></div>
+  <div class="sh-b"><div class="mail"><div class="note">From: ${esc(ct[0])} &lt;hello@${esc(ct[1])}&gt;</div><b>${esc(j.subj)}</b><br><br>
+    Hi, we saw your ${S.ds.adsRun && S.ds.adsRun.press ? 'advert' : 'post'}. We've got ${j.lines} line${j.lines > 1 ? 's' : ''} of ${esc(C.what)} (${money(j.value)}) ${P.mode === 'air' ? 'landing at' : P.mode === 'sea' ? 'arriving at' : 'coming through'} ${P.n} – ${/^[aeiou]/i.test(T.n) ? 'an' : 'a'} ${esc(T.n.toLowerCase())}. What would you charge?<br><br>Thanks, ${esc(ct[0].split(' ')[0])}</div>
+    <h4>Reply with a price</h4>${opts}
+    <div class="note">Win the job and it lands in your inbox at that price. Clear it on time with no amendment and, at a keen or fair price, they may sign up as a regular customer straight away.</div></div>`;
+}
 function jobSheet(j) {
+  if (j.stage === 'quote') return quoteSheet(j);
   const T = TYPES[j.type], C = CB[j.cust], P = PORTS[j.port], ct = CONTACT[j.cust];
   const flowSt = ['alloc', 'check', 'query', 'build', 'submit', 'hmrc', 'cleared'];
   const curI = { alloc: 0, check: 1, query: 2, build: 3, fix: 3, submit: 4, hmrc: 5, docs: 5, exam: 5, amend: 5, cleared: 6 }[j.stage];
@@ -1374,19 +1535,36 @@ function jobSheet(j) {
       ${S.tools.comp ? ' 🛰️ Compliance AI is speeding up the checks, but a person still signs.' : ''}</div>`;
   }
   let acts = '';
-  if (j.stage === 'spec' && !j.consult) acts += `<button class="btn ghost" data-act="consult" data-id="${j.id}" ${S.cash < consultCost(j) ? 'disabled' : ''}>📞 Freelance specialist (${money(consultCost(j))}, ~35m)</button>`;
+  if (j.stage === 'spec' && !j.consult) acts += `<button class="btn ghost" data-act="consult" data-id="${j.id}">📞 Freelance specialist (${money(consultCost(j))}, ~35m)</button>`;
   if (j.stage === 'query' && !j.chased) acts += `<button class="btn" data-act="chase" data-id="${j.id}">✉️ Email ${esc(ct[0].split(' ')[0])}: “here’s what we’re missing”</button>`;
   if (j.stage === 'query' && j.chased) acts += `<div class="note">✉️ Emailed (${j.chaseN}×). Reply expected in about ${mins(j.wait)}. Time burned waiting so far: <b>${mins(j.burned)}</b>.</div>`;
   if (!j.task && j.stage !== 'cleared' && (WORK.has(j.stage))) acts += `<button class="btn ${j.rush ? 'dark' : 'ghost'}" data-act="rush" data-id="${j.id}">⚡ Rush ${j.rush ? 'ON' : 'off'}</button>`;
   if (j.staff || j.qd) acts += `<button class="btn ghost" data-act="unassign" data-id="${j.id}">↩ Back to inbox</button>`;
   let who = '';
   if (WORK.has(j.stage)) {
-    who = '<h4>Who does it?</h4>' + S.staff.map(p => {
-      const can = canDo(p, j) && !p.off, cur = j.staff === p.id || j.qd === p.id;
-      const ac = Math.round((1 - errChance(p, j)) * 100);
-      const e = !can ? (p.off ? 'off sick' : j.stage === 'spec' && !p.bot ? 'not qualified' : p.bot && j.flags.length ? 'AI can’t sign' : 'can’t do this type') : cur ? (j.staff === p.id ? 'working on it' : 'queued') : `~${mins(estLeft(p, j))}<small>${j.task ? '' : ac + '% right first time · '}${p.job ? 'starts in ~' + mins(busyFor(p)) : 'free now'}</small>`;
-      return `<button class="who-row${cur ? ' cur' : ''}${can ? '' : ' no'}" data-act="give" data-id="${j.id}" data-sid="${p.id}" ${can ? '' : 'disabled'}>${avatarSVG(p, 34)}<div><b>${esc(p.name)}</b><div class="note">${ROLE_N(p)} · ${p.bot ? '' : TYPES[j.type] ? stars(p.sk[j.type] || 0) : ''}</div></div><div class="e">${e}</div></button>`;
-    }).join('');
+    // Sections: on this job, free now (fastest first), working (soonest free first), can't take it
+    const locked = busyOn(j);       // started work stays with that person until it's done
+    const rows = S.staff.map(p => {
+      const cur = j.staff === p.id || j.qd === p.id, can = canDo(p, j) && !p.off && (!locked || cur);
+      const busy = can && !cur && (p.job || p.q.length) ? busyFor(p) : 0, takes = can ? estLeft(p, j) : 0;
+      return { p, can, cur, busy, takes, sec: cur ? 'cur' : !can ? 'no' : busy > 0 ? 'busy' : 'free' };
+    });
+    const row = r => {
+      const { p, can, cur, busy, takes } = r, ac = Math.round((1 - errChance(p, j)) * 100);
+      const why = p.off ? 'off sick' : locked && !cur ? 'job’s in progress' : j.stage === 'spec' && !p.bot ? 'not qualified' : p.bot && j.flags.length ? 'AI can’t sign' : 'can’t do this type';
+      const right = j.task ? '' : `<small>${ac}% right first time</small>`;
+      const nq = p.q.length ? ` · ${p.q.length} queued` : '';
+      const e = !can ? `<span class="wtag no">${why}</span>`
+        : cur ? `<span class="wtag on">${j.staff === p.id ? '✍️ working on it' : '⏭ queued'}</span>`
+        : busy ? `<span class="wleft">⏳ ${mins(busy)} left${nq}</span><b>done in ~${mins(busy + takes)}</b><small>this job ~${mins(takes)}${j.task ? '' : ' · ' + ac + '% right'}</small>`
+        : `<span class="wtag free">✓ free now</span><b>~${mins(takes)}</b>${right}`;
+      return `<button class="who-row${cur ? ' cur' : ''}${can ? '' : ' no'}${busy ? ' busy' : ''}" data-act="give" data-id="${j.id}" data-sid="${p.id}" ${can ? '' : 'disabled'}>${avatarSVG(p, 34)}<div><b>${esc(p.name)}</b><div class="note">${ROLE_N(p)} · ${p.bot ? '' : TYPES[j.type] ? stars(p.sk[j.type] || 0) : ''}</div></div><div class="e">${e}</div></button>`;
+    };
+    const sec = (k, title, sort) => { const g = rows.filter(r => r.sec === k).sort(sort || (() => 0)); return g.length ? `<div class="who-sec ${k}"><div class="who-h">${title} <span>${g.length}</span></div>${g.map(row).join('')}</div>` : ''; };
+    who = '<h4>Who does it?</h4>' + (locked ? `<div class="note" style="margin-bottom:6px">✍️ ${esc((S.staff.find(p => p.id === j.staff) || {}).name || 'Someone')} has started this – it stays with them until it’s done, about ${mins(estLeft(S.staff.find(p => p.id === j.staff) || S.staff[0], j))} to go.</div>` : '') + sec('cur', 'On this job') +
+      sec('free', '🟢 Free now', (a, b) => a.takes - b.takes) +
+      sec('busy', '🟠 Working – free soonest first', (a, b) => a.busy - b.busy) +
+      sec('no', 'Can’t take it');
   }
   const route = j.route ? { green: '🟢 Route 6: cleared automatically', docs: '🟡 Route 1: documents check', exam: '🔴 Route 2: physical exam by Border Force' }[j.route] : '';
   return `<div class="sh-h"><button class="x" data-act="close">✕</button>
@@ -1436,8 +1614,10 @@ document.addEventListener('click', e => {
   if (a === 'close') closeSheet();
   else if (a === 'chase') { chase(id); tip('t2'); }
   else if (a === 'rush') { toggleRush(id); S.tips.t8 = 1; }
-  else if (a === 'unassign') unassign(id);
-  else if (a === 'give') { if (assign(id, +b.dataset.sid)) { if (window.innerWidth < 761) closeSheet(); tip('t2'); } }
+  else if (a === 'unassign') { if (!unassign(id)) toast('✍️ They’ve started – they’ll finish it first (pass or fail).', 'warn'); }
+  else if (a === 'quote') { if (sendQuote(id, b.dataset.q)) { toast('✉️ Quote sent: ' + QUOTE[b.dataset.q].n.toLowerCase() + '.', 'good'); if (window.innerWidth < 761) closeSheet(); } }
+  else if (a === 'give') { const jj = S.jobs.find(x => x.id === id); if (busyOn(jj) && jj.staff !== +b.dataset.sid) toast('✍️ Someone’s already working on it – it stays with them until it’s done.', 'warn');
+    else if (assign(id, +b.dataset.sid)) { if (window.innerWidth < 761) closeSheet(); tip('t2'); } }
   else if (a === 'open') openJob(id);
   else if (a === 'consult') consult(id);
   else if (a === 'team') { closeSheet(); openShop('team'); }
@@ -1445,8 +1625,9 @@ document.addEventListener('click', e => {
   refresh(true);
 });
 
-$('#sheet').addEventListener('pointerdown', () => { UI.hold = true; });
-window.addEventListener('pointerup', () => setTimeout(() => { UI.hold = false; }, 60));
+$('#sheet').addEventListener('pointerdown', () => { UI.hold = true; UI.holdT = performance.now(); });
+// a touch that turns into a scroll is cancelled, not released – let go either way, or the sheet stops updating and looks frozen
+['pointerup', 'pointercancel', 'blur'].forEach(ev => window.addEventListener(ev, () => setTimeout(() => { UI.hold = false; }, 60)));
 // ==== BOARD INPUT: tap, drag onto a desk, hover =========================================================
 let drag = null;
 $('#board').addEventListener('pointerdown', e => {
@@ -1529,6 +1710,7 @@ $('#paceB').onclick = () => { const k = Object.keys(PACE); setPace(k[(k.indexOf(
 $('#bShop').onclick = () => openShop('tools');
 $('#bTeam').onclick = () => openShop('team');
 $('#bCust').onclick = () => openShop('cust');
+if ($('#bAds')) $('#bAds').onclick = () => openShop('ads');
 $('#bMenu').onclick = () => openMenu();
 let lastR = 0;
 function refresh(force) {
@@ -1544,14 +1726,14 @@ function affordable() { return Object.keys(TOOLS).filter(k => !toolLocked(k) && 
 function showModal(html, cls) { const m = $('#modal'); m.innerHTML = `<div class="mbox ${cls || ''}">${html}</div>`; m.classList.remove('hidden'); UI.modal = true; hideHov(); }
 function closeModal() { $('#modal').classList.add('hidden'); $('#modal').innerHTML = ''; UI.modal = null; UI.tab = null; refresh(true); }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && UI.modal !== 'force') { if (UI.tab && S.phase === 'evening') return; closeModal(); } });
-const TABN = { report: '📋 Today', tools: '🤖 AI tools', office: '🏢 Office', team: '👥 Team', cust: '🤝 Customers' };
+const TABN = { report: '📋 Today', tools: '🤖 AI tools', office: '🏢 Office', team: '👥 Team', cust: '🤝 Customers', ads: '📣 Advertise' };
 function openShop(tab) { UI.tab = tab; drawShop(); }
 function openEvening() { UI.tab = 'report'; S.tips.t9 || (S.tips.t9 = 1); drawShop(); FX.sfx('level'); }
 function drawShop() {
   const ev = S.phase === 'evening';
-  const tabs = (ev ? ['report'] : []).concat(['tools', 'office', 'team', 'cust']);
-  const body = { report: reportTab, tools: toolsTab, office: officeTab, team: teamTab, cust: custTab }[UI.tab]();
-  const title = ev ? (S.seasonOver ? '🏁 Last day of the season done!' : '🌙 End of day ' + S.day) : UI.tab === 'team' ? '👥 Your team' : UI.tab === 'cust' ? '🤝 Customers' : '🛒 Upgrades';
+  const tabs = (ev ? ['report'] : []).concat(['tools', 'office', 'team', 'cust', 'ads']);
+  const body = { report: reportTab, tools: toolsTab, office: officeTab, team: teamTab, cust: custTab, ads: adsTab }[UI.tab]();
+  const title = ev ? (S.seasonOver ? '🏁 Last day of the season done!' : '🌙 End of day ' + S.day) : UI.tab === 'team' ? '👥 Your team' : UI.tab === 'cust' ? '🤝 Customers' : UI.tab === 'ads' ? '📣 Advertise for new work' : '🛒 Upgrades';
   const foot = ev ? `<span class="grow">Cash: <b>${money(S.cash)}</b></span><button class="btn big ok" data-m="next">${S.seasonOver ? '🏁 Season results' : '☀️ Start day ' + (S.day + 1)}</button>`
     : `<span class="grow">Cash: <b>${money(S.cash)}</b> · the clock is paused</span><button class="btn" data-m="close">Back to work</button>`;
   const sb = $('#modal .mb'); const top = sb && UI._lastTab === UI.tab ? sb.scrollTop : 0; UI._lastTab = UI.tab;
@@ -1573,6 +1755,8 @@ $('#modal').addEventListener('click', e => {
   else if (m === 'bonus') { bonus(+v); drawShop(); }
   else if (m === 'cert') { const [sid, f] = v.split(':'); if (trainCert(+sid, f)) toast('🎓 ' + S.staff.find(x => x.id === +sid).name + ' passed: ' + FLAGS[f].cert + '!', 'good'); drawShop(); }
   else if (m === 'prof') { if (buyProfile(v)) toast('📇 ' + CB[v].n + ': standing data level ' + S.cust[v].prof, 'good'); drawShop(); }
+  else if (m === 'price') { const [c, what, dir] = v.split('|'); changePrice(c, what, +dir); drawShop(); }
+  else if (m === 'ad') { if (buyAd(v)) toast(ADS[v].ic + ' ' + ADS[v].n + ' is out – quote requests will come in during the day.', 'good'); drawShop(); }
   else if (m === 'sign') { signOffer(v); toast('🤝 Signed ' + CB[v].e + ' ' + CB[v].n + '! Their emails start tomorrow.', 'good'); drawShop(); }
   else if (m === 'decline') { S.offers = S.offers.filter(x => x !== v); drawShop(); }
   else if (m === 'trust') { setTrust(v); drawShop(); }
@@ -1589,23 +1773,24 @@ $('#modal').addEventListener('click', e => {
   else if (m === 'title') { closeModal(); showTitle(); }
 });
 function reportTab() {
-  const d = S.ds, pct = d.cleared ? Math.round(d.onTime / d.cleared * 100) : 100;
+  // on time = cleared on time out of everything that finished on time or ran late today (late ones may still be open)
+  const d = S.ds, done = d.onTime + d.late, pct = done ? Math.round(d.onTime / done * 100) : null;
   const sat = Object.keys(d.sat || {}).map(id => {
     const [a, b] = d.sat[id], c = CB[id], diff = Math.round(b - a);
     return `<div style="display:flex;align-items:center;gap:8px;margin:4px 0"><span style="width:26px;text-align:center">${c.e}</span><b style="width:170px">${esc(c.n)}</b><span class="mood"><i style="width:${b}%;background:${satCol(b)}"></i></span> ${satFace(b)} <span class="note" style="color:${diff >= 0 ? 'var(--ok)' : 'var(--bad)'}">${diff >= 0 ? '+' : ''}${diff}</span>${(d.lost || []).includes(id) ? ' <b style="color:var(--bad)">took their business elsewhere</b>' : ''}</div>`;
   }).join('');
-  const costs = d.wages + d.rent + d.run;
+  const costs = d.wages + d.rent + d.run + (d.ads || 0);
   return `<div class="tiles">
     <div class="tile"><b>${d.cleared}</b><span>entries cleared</span></div>
-    <div class="tile ${pct >= 90 ? 'g' : pct < 70 ? 'r' : ''}"><b>${pct}%</b><span>on time (${d.late} missed)</span></div>
+    <div class="tile ${pct == null ? '' : pct >= 90 ? 'g' : pct < 70 ? 'r' : ''}"><b>${pct == null ? '–' : pct + '%'}</b><span>on time (${d.late} missed)</span></div>
     <div class="tile g"><b>${money(d.fees)}</b><span>fees earned</span></div>
-    <div class="tile"><b>${money(costs)}</b><span>wages ${money(d.wages)} · rent ${money(d.rent)}${d.run ? ' · AI ' + money(d.run) : ''}</span></div>
-    <div class="tile ${d.pen ? 'r' : ''}"><b>${money(d.pen)}</b><span>penalties, credits & freelancers${d.c18 ? ' (' + d.c18 + ' C18)' : ''}</span></div>
+    <div class="tile"><b>${money(costs)}</b><span>wages ${money(d.wages)} · rent ${money(d.rent)}${d.run ? ' · AI ' + money(d.run) : ''}${d.ads ? ' · ads ' + money(d.ads) : ''}${d.quotes ? ' · ' + (d.won || 0) + '/' + d.quotes + ' quotes won' + (d.signed ? ', ' + d.signed + ' signed up' : '') : ''}</span></div>
+    <div class="tile ${d.pen ? 'r' : ''}"><b>${money(d.pen)}</b><span>penalties, credits & freelancers${d.c18 ? ' (' + d.c18 + ' C18)' : ''}${d.od ? ' · 🏦 ' + money(d.od) + ' overdraft fee' : ''}</span></div>
     <div class="tile ${d.profit >= 0 ? 'g' : 'r'}"><b>${money(d.profit)}</b><span>profit today</span></div></div>
     <div class="note" style="margin-bottom:10px">✉️ ${d.chases} chase emails, ${mins(d.burned)} burned waiting on customers · ❌ ${d.rejects} CDS rejections · 🐞 ${d.errs} mistakes made, ${d.caught} caught before HMRC fined you.
       ${S.jobs.length ? ' · 📥 <b>' + S.jobs.length + '</b> entries carry over to tomorrow.' : ''}</div>
     <div class="sect">How the customers feel</div>${sat}
-    ${S.offers.length ? `<div class="sect">New business</div><div class="note">📨 ${S.offers.map(id => CB[id].e + ' <b>' + esc(CB[id].n) + '</b>').join(', ')} want${S.offers.length > 1 ? '' : 's'} to sign up. See <a href="#" onclick="UI.tab='cust';drawShop();return false">Customers</a>.</div>` : ''}
+    ${S.offers.length ? `<div class="sect">New business</div><div class="note">📨 ${S.offers.map(id => CB[id].e + ' <b>' + esc(CB[id].n) + '</b>').join(', ')} want${S.offers.length > 1 ? '' : 's'} to sign up. See <a href="#" data-rt-tab="cust">Customers</a>.</div>` : ''}
     <div class="note" style="margin-top:12px">💡 ${pick(EVENING_TIPS)}</div>`;
 }
 const EVENING_TIPS = ['The Doc Reader and Auto-chaser together email customers about missing paperwork before anyone has even opened the email.',
@@ -1653,10 +1838,30 @@ function teamTab() {
   const h = humans().length;
   return `<div class="sect">Your team (${h} of ${cap()} desks)</div><div style="display:flex;flex-direction:column;gap:8px">${S.staff.map(p => personRow(p)).join('')}</div>
     <div class="sect">Job applicants</div>
-    ${h >= cap() ? `<div class="note" style="margin-bottom:8px">🪑 Every desk is taken. Buy an extra desk in <a href="#" onclick="UI.tab='office';drawShop();return false">Office</a> to hire more.</div>` : ''}
+    ${h >= cap() ? `<div class="note" style="margin-bottom:8px">🪑 Every desk is taken. Buy an extra desk in <a href="#" data-rt-tab="office">Office</a> to hire more.</div>` : ''}
     <div style="display:flex;flex-direction:column;gap:8px">${S.cands.length ? S.cands.map((p, i) => personRow(p, true, i)).join('') : '<div class="note">No applicants right now. New CVs arrive every evening.</div>'}</div>
     <p class="note">Each star in an entry type makes that person about 22% quicker at it and a little more accurate. Staff level up with experience.</p>
     <p class="note">🧑‍⚖️ ☢️ Hazardous, 📜 licensed and 🎯 controlled goods can only be signed off by someone holding that certificate. Clerks can train in DG and licensing; only seniors and experts can do export control. Juniors and the AI agent can’t sign anything.</p>`;
+}
+function adsTab() {
+  const ds = S.ds || {}, run = ds.adsRun || {}, pool = prospects(), fresh = pool.some(c => !S.cust[c.id].on);
+  const cards = Object.entries(ADS).map(([k, A]) => {
+    const why = run[k] ? '✔ running today' : S.phase !== 'day' ? 'during the working day' : S.t >= DAY_LEN - 90 ? 'too late in the day' : S.cash < A.cost ? 'not enough cash' : '';
+    return `<div class="cbox"><div class="em">${A.ic}</div><div style="flex:1;min-width:0"><b>${A.n}</b> <span class="note">${money(A.cost)}</span><div class="note">${A.d}</div></div>
+      <button class="btn sm ${why ? 'ghost' : 'ok'}" data-m="ad" data-v="${k}" ${why ? 'disabled' : ''}>${why || 'Run it'}</button></div>`;
+  }).join('');
+  return `<div class="note" style="margin-bottom:8px">Companies ${fresh ? 'that aren’t customers yet' : '(your regulars – everyone has signed up!)'} email asking for a quote. Open the 💬 card in your inbox and reply with a price before they go elsewhere (${QUOTE_WAIT} minutes). Win it and it’s a one-off job at that price. Do it well, on time and at a keen or fair price, and there’s a small chance they sign up as a regular there and then.</div>
+    ${cards}
+    <div class="note" style="margin-top:10px">Today: ${ds.quotes || 0} quote request${(ds.quotes || 0) === 1 ? '' : 's'} · ${ds.won || 0} won · ${ds.signed || 0} signed up · spent ${money(ds.ads || 0)} on adverts.</div>`;
+}
+function rateHTML(c) {
+  const cs = S.cust[c.id], ok = priceOk(c.id), lvl = v => v > 1.005 ? '+' + Math.round((v - 1) * 100) + '%' : v < .995 ? '−' + Math.round((1 - v) * 100) + '%' : 'standard';
+  const rows = rateCard(c.id).map(r => `<tr><td>${TYPES[r.t].ic} ${TYPES[r.t].code}</td><td>${money(r.entry)}</td><td>${money(r.line)} a line</td></tr>`).join('');
+  const b = (what, dir, txt) => `<button class="btn sm ${dir > 0 ? 'ok' : 'ghost'}" data-m="price" data-v="${c.id}|${what}|${dir}" ${ok ? '' : 'disabled'}>${txt}</button>`;
+  return `<details class="rates" style="margin-top:6px"><summary>💷 Rates: entries ${lvl(cs.boost || 1)}, lines ${lvl(cs.lineMul || 1)}</summary>
+    <table class="rtab">${rows}</table>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${b('entry', 1, '▲ Entry price +10%')}${b('entry', -1, '▼ −10%')}${b('line', 1, '▲ Line price +25%')}${b('line', -1, '▼ −25%')}</div>
+    <div class="note">${ok ? 'Raising prices earns more but costs goodwill (picky customers mind more). Under 35% happy, a rise may make them leave.' : 'You’ve already changed their prices today – try again tomorrow.'}</div></details>`;
 }
 function custTab() {
   const on = custOn().map(c => {
@@ -1667,7 +1872,8 @@ function custTab() {
     return `<div class="cbox"><div class="em">${c.e}</div><div style="flex:1;min-width:0"><b>${esc(c.n)}</b> <span class="note">${esc(c.what)}</span>
       <div class="note">${c.flags ? Object.keys(c.flags).map(f => FLAGS[f].ic).join('') + ' · ' : ''}${types} · ${ports} · SLA ${mins(c.sla)} · about ${Math.round(custRate(c))} a day · ${c.picky >= 1.3 ? 'very picky' : c.picky <= .7 ? 'easy-going' : 'fair'} · ${c.messy >= .38 ? 'messy paperwork' : c.messy <= .2 ? 'tidy paperwork' : 'so-so paperwork'}</div>
       <div style="margin:3px 0"><span class="mood"><i style="width:${cs.sat}%;background:${satCol(cs.sat)}"></i></span> ${satFace(cs.sat)} ${Math.round(cs.sat)}% happy</div>
-      <div class="pips" style="display:inline-flex;margin-right:6px">${[0, 1, 2].map(i => `<i class="${i < P ? 'on' : ''}"></i>`).join('')}</div>${P ? `<span class="note">${PROF_D[P - 1]}</span>` : ''}<div style="margin-top:4px">${buy}</div></div></div>`;
+      <div class="pips" style="display:inline-flex;margin-right:6px">${[0, 1, 2].map(i => `<i class="${i < P ? 'on' : ''}"></i>`).join('')}</div>${P ? `<span class="note">${PROF_D[P - 1]}</span>` : ''}<div style="margin-top:4px">${buy}</div>
+      ${rateHTML(c)}</div></div>`;
   }).join('');
   const offers = S.offers.map(id => { const c = CB[id]; return `<div class="cbox" style="border-color:#ffd38a;background:#fffaf0"><div class="em">${c.e}</div><div style="flex:1"><b>${esc(c.n)}</b> want you to clear their ${esc(c.what)}.
     <div class="note">${c.flags ? Object.keys(c.flags).map(f => FLAGS[f].ic + ' ' + FLAGS[f].n).join(' · ') + ' · ' : ''}${c.types.filter(typeOpen).map(t => TYPES[t].n).join(', ')} · ${c.ports.filter(portOpen).map(p => PORTS[p].n).join(', ')} · SLA ${mins(c.sla)} · about ${c.rate} entries a day · fees ×${c.fee}</div>
@@ -1746,7 +1952,7 @@ function howTo() {
     <h3>🐞 Speed vs accuracy</h3><p>Mistakes come back to bite: a CDS rejection costs time, an HMRC query costs a person’s afternoon, and a hidden one turns up days later as a <b>C18 demand</b>. Validation rules catch them before they go.</p>
     <h3>🧑‍⚖️ Specialist goods</h3><p>☢️ Hazardous, 📜 licensed and 🎯 controlled goods need a <b>specialist sign-off</b> from someone qualified before they go to CDS. Seniors and customs experts hold certificates, and clerks can train for some. The Compliance AI makes the checks much faster, but a person still has to sign. A mistake that slips through on these goods means a seizure and a big fine. AI can speed up the grunt work, but companies still need a broker like you.</p>
     <h3>🤖 Grow</h3><p>Each evening, spend your profit: hire and train people, buy AI tools (Inbox Reader, Doc Reader, Auto-chaser, AI Classifier, Work router, CDS API link, Audit bot and a full AI Agent), set up customers’ standing data, and sign new customers. Clearing on time grows your department level, which opens new ports, entry types and customers.</p>
-    <h3>🏁 The season</h3><p>15 working days. Your score is your operating profit plus £20 for every entry cleared on time.</p>
+    <h3>🏁 The season</h3><p>15 working days. Your score is your operating profit plus £20 for every entry cleared on time. Money spent on tools, desks and training doesn’t count against it, but finish a day in the red and the bank charges 5% of the overdraft, which does.</p>
     <h3>🌪️ Things go wrong</h3><p>CDS outages, Border Force exam blitzes, fog at the airports, Channel storms, port congestion, sick days, rush orders, angry customers and VIP shipments.</p></div>`);
 }
 
@@ -2056,6 +2262,7 @@ function frame(now) {
   const dtMs = Math.min(120, now - lastT); lastT = now;
   if (UI.title) titleDraw(dtMs / 1000);
   if (S && !UI.title) {
+    if (UI.modal && $('#modal').classList.contains('hidden')) UI.modal = null;   // safety: nothing on screen, so nothing should pause the clock
     const paused = UI.modal || UI.speed === 0 || S.phase !== 'day';
     if (!paused) {
       acc += dtMs * UI.speed / MS_PER_MIN; let n = 0;
@@ -2082,9 +2289,12 @@ if (loadGame()) { buildBoard(); }
 showTitle();
 requestAnimationFrame(frame);
 // Test hook. Reading it marks the career as tested, so its season isn't sent to the high scores.
-const RTR_API = { get S() { return S; }, step, assign, newCareer, refresh, UI, openShop, openEvening, nextDay };
+const RTR_API = { get S() { return S; }, step, assign, newCareer, refresh, UI, openShop, openEvening, nextDay, buyAd, sendQuote, clearJob };
 Object.defineProperty(window, 'RTR', { get() { if (S) S.dev = 1; return RTR_API; } });
 
+
+// customs board: links that used to be inline onclick (the board's CSP allows no inline handlers)
+document.addEventListener('click', e => { const a = e.target.closest('[data-rt-tab]'); if (!a) return; e.preventDefault(); UI.tab = a.dataset.rtTab; drawShop(); });
 </script>
 </body>
 </html>
