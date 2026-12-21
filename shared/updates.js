@@ -8,6 +8,9 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'redtaperush', when: '2026-12-21 14:45', kind: 'fix', title: 'Clock no longer freezes',
+    notes: ['Opening a job from Batt-Mobile Batteries or Glowworm Chemicals stopped the clock for good. Fixed',
+      'If anything ever goes wrong drawing a job again, the game closes that panel and carries on instead of freezing'] },
   { game: 'redtaperush', when: '2026-12-21 14:30', kind: 'update', title: 'Quote desk, and customers who trade more or less',
     notes: ['💼 Open a quote desk (Quotes & ads tab, £350 once): quote requests come in every day without paying for adverts',
       'Set the desk\'s rate (75% to 140% of a spot price) – it tells you how many quotes you\'ll win and how many one-offs will sign up',

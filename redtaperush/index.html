@@ -1359,7 +1359,7 @@ function loadGame() {
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const UI = { sel: null, sheet: null, modal: null, tab: null, speed: 1, cards: new Map(), desks: new Map(), levelQ: [], hovT: 0, tipK: null, colTab: 'in', lastSig: {} };
-const CONTACT = { quack: ['Daisy Puddle', 'quackers.co.uk'], meow: ['Tom Whiskerson', 'meowtown.pet'], gnome: ['Gordon Stone', 'gnomesweetgnome.uk'], spud: ['Ivan Tatov', 'spudnik.farm'],
+const CONTACT = { batt: ['Watt Sparkes', 'battmobile.co.uk'], glow: ['Dr Lumen Hale', 'glowwormchem.com'], quack: ['Daisy Puddle', 'quackers.co.uk'], meow: ['Tom Whiskerson', 'meowtown.pet'], gnome: ['Gordon Stone', 'gnomesweetgnome.uk'], spud: ['Ivan Tatov', 'spudnik.farm'],
   bean: ['Rosa Arabica', 'beanthere.coffee'], panda: ['Parcel Bot (no-reply)', 'parcelpanda.shop'], wonky: ['Wendy Wobble', 'wonkywidgets.co.uk'], brew: ['Merlot Monroe', 'brewtiful.wine'],
   fizz: ['Guy Sparkler', 'fizzbang.co.uk'], velvet: ['Valentina Velour', 'velvetcouture.london'], tech: ['Kev Binary', 'technologic.io'], ship: ['Skipper Sal Bowline', 'shipshape.freight'], hover: ['Dr Ailsa Ron', 'hoverdyne.aero'] };
 
@@ -1587,7 +1587,7 @@ function quoteSheet(j) {
 }
 function jobSheet(j) {
   if (j.stage === 'quote') return quoteSheet(j);
-  const T = TYPES[j.type], C = CB[j.cust], P = PORTS[j.port], ct = CONTACT[j.cust];
+  const T = TYPES[j.type], C = CB[j.cust], P = PORTS[j.port], ct = CONTACT[j.cust] || [C.n + ' team', 'example.com'];
   const flowSt = ['alloc', 'check', 'query', 'build', 'submit', 'hmrc', 'cleared'];
   const curI = { alloc: 0, check: 1, query: 2, build: 3, fix: 3, submit: 4, hmrc: 5, docs: 5, exam: 5, amend: 5, cleared: 6 }[j.stage];
   const flow = j.task ? '' : `<div class="flow">${['Allocate', 'Docs check', 'Customer', 'Build', 'CDS', 'HMRC', 'Cleared'].map((n, i) => `<span class="${i < curI ? 'd' : i === curI ? 'c' : ''}">${n}</span>`).join('')}</div>`;
@@ -2349,7 +2349,17 @@ function titleDraw(dt) {
 
 let lastT = performance.now(), acc = 0, saveT = 0;
 const MS_PER_MIN = 450;
+// One bad draw must never stop the clock: the next frame is always asked for first, and an error is logged and shown once.
+let frameErrs = 0;
 function frame(now) {
+  requestAnimationFrame(frame);
+  try { frameBody(now); } catch (e) {
+    frameErrs++; console.error('Red Tape Rush frame error', e);
+    if (frameErrs === 1) { try { closeSheet(); } catch (x) { } try { toast('⚠️ Something went wrong drawing that – closed it so the day can carry on.', 'warn'); } catch (x) { } }
+    if (frameErrs > 3) { try { UI.sel = null; UI.sheet = null; } catch (x) { } }
+  }
+}
+function frameBody(now) {
   const dtMs = Math.min(120, now - lastT); lastT = now;
   if (UI.title) titleDraw(dtMs / 1000);
   if (S && !UI.title) {
@@ -2368,7 +2378,6 @@ function frame(now) {
     sceneDraw(paused ? dtMs / 4000 : dtMs / 1000);
     saveT += dtMs; if (saveT > 20000) { saveT = 0; saveGame(); }
   }
-  requestAnimationFrame(frame);
 }
 window.addEventListener('visibilitychange', () => { if (document.hidden && S) saveGame(); });
 window.addEventListener('pagehide', () => { if (S) saveGame(); });
