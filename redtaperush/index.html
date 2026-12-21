@@ -489,6 +489,7 @@ const EVENTS = {
   sick:   { n: 'Off sick',          ic: '🤒', w: .9, day: 3, morning: true },
   spot:   { n: 'HMRC spot audit',   ic: '🕵️', w: .6, day: 5 },
   diy:    { n: 'AI DIY disaster',   ic: '🤖', w: 1.1, day: 3, ask: true },
+  trade:  { n: 'Trading changes',   ic: '📈', w: 1.5, day: 3 },
 };
 
 // ==== STATE ==============================================================================================
@@ -555,9 +556,10 @@ function startDay() {
     l.found = true; const j = spawnTask('vd', l.info); j.pen = Math.max(60, Math.round(c18Pen(l.info) / 3)); FX.toast('🔍 Audit bot found a mistake on ' + l.info.ref + '. Send a voluntary disclosure (' + money(j.pen) + ' instead of a C18).', 'warn');
   });
   S.later = S.later.filter(l => !l.found);
-  scheduleArrivals(); scheduleEvents();
+  for (const c of CUSTS) { const tr = S.cust[c.id].trend; if (tr && tr.days > 0 && --tr.days === 0) { S.cust[c.id].trend = null; if (S.cust[c.id].on) FX.toast((tr.mul > 1 ? '📉 ' : '📈 ') + c.e + ' ' + c.n + ' are back to their usual amount of work.', ''); } }
+  scheduleArrivals(); scheduleEvents(); deskEnquiries();
 }
-function custRate(c) { const s = S.cust[c.id].sat; return c.rate * (0.6 + s / 125) * (1 + 0.025 * (S.day - 1)) ; }
+function custRate(c) { const cs = S.cust[c.id], s = cs.sat; return c.rate * (0.6 + s / 125) * (1 + 0.025 * (S.day - 1)) * ((cs.trend && cs.trend.days > 0) ? cs.trend.mul : 1); }
 function scheduleArrivals() {
   for (const c of custOn()) {
     let n = custRate(c) * rr(.8, 1.2); n = Math.floor(n) + (R() < n % 1 ? 1 : 0);
@@ -694,8 +696,12 @@ function quoteFrom(j) {
   S.ds.quotes = (S.ds.quotes || 0) + 1;
 }
 function sendQuote(jid, k) {
-  const j = S.jobs.find(x => x.id === jid); if (!j || j.stage !== 'quote' || j.quote.k || !QUOTE[k]) return false;
-  j.quote.k = k; j.quote.wait = rr(20, 60); j.tag = '✉️ Quote sent: ' + money(j.base * QUOTE[k].mul);
+  const j = S.jobs.find(x => x.id === jid); if (!j || j.stage !== 'quote' || j.quote.k || !(QUOTE[k] || k === 'desk')) return false;
+  const p = k === 'desk' ? deskPerson() : null; if (k === 'desk' && !p) return false;
+  const mul = k === 'desk' ? S.qdesk.rate : QUOTE[k].mul, o = k === 'desk' ? quoteOdds(mul) : QUOTE[k], sk = salesSkill(p);
+  Object.assign(j.quote, { k, mul, win: o.win + (p ? .03 * sk : 0), sign: o.sign * (p ? .5 + .4 * sk : 1), by: p ? p.name : null,
+    n: k === 'desk' ? 'desk quote' : QUOTE[k].n.toLowerCase(), wait: rr(20, 60) });
+  j.tag = '✉️ ' + (p ? p.name + ' quoted ' : 'Quote sent: ') + money(j.base * mul);
   return true;
 }
 function quoteTick(j, dt) {
@@ -705,31 +711,94 @@ function quoteTick(j, dt) {
     if (q.left <= 0) { j.stage = 'cleared'; j.gone = 99; j.tag = 'No reply – they went elsewhere'; FX.toast('💬 ' + CB[j.cust].n + ' didn’t hear back in time and went elsewhere.', 'warn'); }
     return;
   }
+  if (q.mul === undefined) { const Q0 = QUOTE[q.k] || QUOTE.fair; Object.assign(q, { mul: Q0.mul, win: Q0.win, sign: Q0.sign, n: Q0.n.toLowerCase() }); }   // saved before the desk
   q.wait -= dt; if (q.wait > 0) return;
-  const Q = QUOTE[q.k], win = clamp(Q.win + .02 * (S.lvl - 1), 0, .95);
+  const win = clamp(q.win + .02 * (S.lvl - 1), 0, .95), Q = { n: q.n };
   if (R() < win) {
-    j.fee = Math.round(j.base * Q.mul); j.quoted = q.k; delete j.quote;
+    j.fee = Math.round(j.base * q.mul); j.quoted = q.k; j.qsign = q.sign; j.qby = q.by; delete j.quote;
     j.sla = j.slaMax; j.born = S.t;
     if (j.oneOff && !S.cust[j.cust].acct) { j.stage = 'setup'; j.tag = '🗂️ Won – open their account first'; }   // a new company: account first, then the entry
     else { j.stage = S.tools.inbox >= 2 ? 'check' : 'alloc'; j.tag = '🤝 Won from a quote'; }
     j.known = S.tools.docs >= 2; j.work = workFor(j, j.stage); j.workMax = j.work;
     S.ds.won = (S.ds.won || 0) + 1;
-    FX.toast('🤝 ' + CB[j.cust].e + ' ' + CB[j.cust].n + ' took your ' + Q.n.toLowerCase() + ' of ' + money(j.fee) + (j.stage === 'setup' ? '. Open their account first (Quotes & set-up), then it moves to the inbox.' : '. The job is in your inbox.'), 'good'); FX.sfx('cash');
+    FX.toast('🤝 ' + CB[j.cust].e + ' ' + CB[j.cust].n + ' took ' + (j.qby ? j.qby + '’s ' : 'your ') + Q.n + ' of ' + money(j.fee) + (j.stage === 'setup' ? '. Open their account first (Quotes & set-up), then it moves to the inbox.' : '. The job is in your inbox.'), 'good'); FX.sfx('cash');
   } else {
     j.stage = 'cleared'; j.gone = 99; j.tag = 'Quote not taken';
-    FX.toast('💬 ' + CB[j.cust].n + ' said no to ' + money(j.base * Q.mul) + (q.k === 'high' ? ' – too dear.' : ' – they found someone else.'), 'warn');
+    FX.toast('💬 ' + CB[j.cust].n + ' said no to ' + money(j.base * q.mul) + (q.mul >= 1.2 ? ' – too dear.' : ' – they found someone else.'), 'warn');
   }
 }
 // After a one-off from a quote is cleared: well done at a good price → a small chance they sign up there and then.
 function oneOffDone(j) {
   if (!j.oneOff || !j.quoted) return;
-  const cs = S.cust[j.cust], Q = QUOTE[j.quoted];
+  const cs = S.cust[j.cust], sign = j.qsign !== undefined ? j.qsign : (QUOTE[j.quoted] || { sign: 0 }).sign;
   if (cs.on || j.late || j.amended) return;
-  if (R() < Q.sign) {
+  if (R() < sign) {
     cs.on = true; cs.seen = true; cs.sat = 62; cs.left = false; S.offers = (S.offers || []).filter(x => x !== j.cust);
     S.ds.signed = (S.ds.signed || 0) + 1;
-    FX.toast('🎉 ' + CB[j.cust].e + ' ' + CB[j.cust].n + ' were so pleased they’ve signed up as a regular customer! Their emails start tomorrow.', 'good'); FX.sfx('level');
+    FX.toast('🎉 ' + CB[j.cust].e + ' ' + CB[j.cust].n + ' were so pleased they’ve signed up as a regular customer' + (j.qby ? ' – ' + j.qby + ' on the quote desk won them over' : '') + '! Their emails start tomorrow.', 'good'); FX.sfx('level');
   }
+}
+// ==== QUOTE DESK AND TRADING CHANGES (customs board copy) ================================================
+// Open a quote desk (once): enquiries come in every day without paying for adverts, and you set the desk's rate (75%–140% of
+// a spot price). Put someone on the desk: between jobs they answer quotes at that rate and open won companies' accounts
+// first, and turn enquiries down when the team is already snowed under. Their sales skill (role, level, a charmer) lifts
+// the win rate and, more importantly, the chance a happy one-off signs up as a regular.
+const DESK_COST = 350, DESK_RATES = [.75, .8, .85, .9, .95, 1, 1.05, 1.1, 1.2, 1.3, 1.4];
+function deskOn(p) { return !!(S.qdesk && S.qdesk.open && S.qdesk.staff === p.id && !p.off && !p.bot); }
+function deskPerson() { return S.qdesk && S.qdesk.open ? S.staff.find(p => p.id === S.qdesk.staff && !p.off && !p.bot) || null : null; }
+function salesSkill(p) { if (!p) return 0; return ({ jr: 1, cl: 2, sr: 3, ex: 4 }[p.role] || 1) + (p.lv - 1) * .5 + (p.trait === 'charmer' ? 1 : 0); }
+// win / sign-up chances for any price multiple, between the three hand-picked prices (keen .8, fair 1, premium 1.3)
+function quoteOdds(mul) {
+  const pts = [[.7, .92, .18], [.8, .85, .16], [1, .6, .12], [1.3, .3, .04], [1.5, .12, .01]];
+  mul = clamp(mul, pts[0][0], pts[pts.length - 1][0]);
+  for (let i = 1; i < pts.length; i++) if (mul <= pts[i][0]) { const [a, b] = [pts[i - 1], pts[i]], f = (mul - a[0]) / (b[0] - a[0]); return { win: a[1] + f * (b[1] - a[1]), sign: a[2] + f * (b[2] - a[2]) }; }
+  return { win: pts[pts.length - 1][1], sign: pts[pts.length - 1][2] };
+}
+function deskOk() { return !(S.qdesk && S.qdesk.open) && S.cash >= DESK_COST; }
+function openDesk() {
+  if (!deskOk()) return false;
+  S.cash -= DESK_COST; S.ss.costs += DESK_COST; S.qdesk = { open: true, rate: 1, staff: null, day: S.day };
+  if (S.phase === 'day') deskEnquiries(true);
+  FX.sfx('cash'); return true;
+}
+function setDeskRate(dir) { const d = S.qdesk; if (!d || !d.open) return; const i = DESK_RATES.indexOf(d.rate); d.rate = DESK_RATES[clamp((i < 0 ? 5 : i) + dir, 0, DESK_RATES.length - 1)]; }
+function setDeskStaff(sid) {
+  const d = S.qdesk; if (!d || !d.open) return false;
+  const p = S.staff.find(x => x.id === sid && !x.bot);
+  if (!sid || !p) { d.staff = null; return true; }
+  d.staff = p.id; return true;
+}
+// a few enquiries a day once the desk is open – more as the business grows
+function deskEnquiries(now) {
+  if (!S.qdesk || !S.qdesk.open || S.phase !== 'day') return;
+  const pool = prospects(); if (!pool.length) return;
+  const n = ri(1, 2 + Math.floor(S.lvl / 3)) - (now ? 1 : 0);
+  for (let i = 0; i < n; i++) S.arrivals.push({ t: Math.max(S.t, 0) + rr(20, Math.max(40, DAY_LEN - 100 - Math.max(S.t, 0))), c: pick(pool).id, opts: { quote: true } });
+  S.arrivals.sort((x, y) => x.t - y.t);
+}
+// the desk answers quotes by itself: a few minutes per quote, faster with more skill; busy while opening an account
+function deskTick(dt) {
+  const p = deskPerson(); if (!p) return;
+  if (!p.job) { const sj = S.jobs.find(j => j.stage === 'setup' && !j.staff && !j.qd); if (sj) { assign(sj.id, p.id); return; } }
+  if (p.job) return;
+  const q = S.jobs.filter(j => j.stage === 'quote' && !j.quote.k && !j.quote.passed).sort((a, b) => a.quote.left - b.quote.left)[0];
+  if (!q) return;
+  const backlog = S.jobs.filter(j => WORK.has(j.stage) && !j.staff && !j.task).length, floor = S.staff.filter(x => !x.off).length;
+  if (backlog > 2 * floor) { q.quote.passed = true; q.tag = '💼 Desk: team’s full, not quoting'; return; }   // a good desk doesn't sell what the team can't do
+  q.quote.desk = (q.quote.desk === undefined ? Math.max(3, 12 - 2 * salesSkill(p)) : q.quote.desk) - dt;
+  if (q.quote.desk <= 0) sendQuote(q.id, 'desk');
+}
+// a regular trades more (a new contract, peak season) or less (a lost contract, a quiet patch) for a few days
+const TRADE_UP = ['won a big new retail contract', 'are into their peak season', 'opened a second warehouse', 'took on a new range from overseas'];
+const TRADE_DOWN = ['lost a major contract', 'are overstocked and have paused orders', 'had their factory shut for a refit', 'are in a quiet patch after Christmas'];
+function tradeEvent() {
+  const cs = custOn().filter(c => !(S.cust[c.id].trend && S.cust[c.id].trend.days > 0)); if (!cs.length) return;
+  const c = pick(cs), st = S.cust[c.id], up = R() < .55, days = ri(2, 4);
+  st.trend = { mul: up ? +rr(1.5, 2.1).toFixed(2) : +rr(.35, .6).toFixed(2), days, why: up ? pick(TRADE_UP) : pick(TRADE_DOWN) };
+  if (up) { const n = ri(1, 3); for (let i = 0; i < n; i++) S.arrivals.push({ t: S.t + rr(10, Math.max(30, DAY_LEN - 60 - S.t)), c: c.id }); S.arrivals.sort((a, b) => a.t - b.t); }
+  else S.arrivals = S.arrivals.filter(a => a.c !== c.id || a.opts || R() < st.trend.mul);
+  FX.toast((up ? '📈 ' : '📉 ') + c.e + ' ' + c.n + ' ' + st.trend.why + ': about ' + (up ? Math.round((st.trend.mul - 1) * 100) + '% more' : Math.round((1 - st.trend.mul) * 100) + '% less') + ' work for the next ' + days + ' days.', up ? 'good' : 'warn');
+  FX.sfx(up ? 'cash' : 'query');
 }
 function makeSubj(C, j) {
   const src = R() < .6 ? C.subj : GEN_SUBJ;
@@ -894,6 +963,7 @@ function step(dt) {
   for (const j of S.jobs) jobTick(j, dt);
   for (const p of S.staff) staffTick(p, dt);
   if (S.tools.router) routerTick();
+  deskTick(dt);
   S.jobs = S.jobs.filter(j => !(j.stage === 'cleared' && j.gone > 45));
   if (S.t >= DAY_LEN) endDay();
 }
@@ -1117,6 +1187,7 @@ function startEvent(e) {
   if (e.k === 'sick') {
     const hs = humans().filter(p => !p.off); if (hs.length > 1) { const p = pick(hs); p.off = true; if (p.job) { const j = S.jobs.find(x => x.id === p.job); if (j) release(j); } p.q.forEach(id => { const j = S.jobs.find(x => x.id === id); if (j) j.qd = null; }); p.q = []; FX.toast('🤒 ' + p.name + ' phoned in sick. Off today.', 'warn'); }
   }
+  if (e.k === 'trade') tradeEvent();
   if (e.k === 'vip') { const c = pick(custOn()); S.vip = c.id; FX.toast('⭐ ' + c.e + ' ' + c.n + ' say their next shipment is VIP: triple fee, but it must clear in 90 minutes.', 'warn'); }
   if (e.k === 'rush') {
     const c = pick(custOn()); const n = ri(3, 6);
@@ -1447,7 +1518,7 @@ function flashCard(id) { const el = UI.cards.get(id); if (el) { el.classList.rem
 // ==== DESKS ==============================================================================================
 function deskHTML(p) {
   const j = p.job ? S.jobs.find(x => x.id === p.job) : null;
-  let doing = p.off ? '🤒 Off sick today' : j ? `${CB[j.cust].e} ${j.task ? 'HMRC task' : TYPES[j.type].code} · ${STAGE_N[j.stage]}` : p.energy < 30 ? '😮‍💨 Catching their breath' : '☕ Free';
+  let doing = p.off ? '🤒 Off sick today' : deskOn(p) && !j ? '💼 On the quote desk (free)' : j ? `${CB[j.cust].e} ${j.task ? 'HMRC task' : TYPES[j.type].code} · ${STAGE_N[j.stage]}` : p.energy < 30 ? '😮‍💨 Catching their breath' : '☕ Free';
   const prog = j ? `<div class="prog"><i style="width:${(100 - clamp(j.work / j.workMax * 100, 0, 100)).toFixed(0)}%"></i></div>` : '';
   const q = p.q.map(id => { const x = S.jobs.find(y => y.id === id); return x ? `<span style="--tc:${x.task ? '#d9262c' : TYPES[x.type].col}"></span>` : ''; }).join('');
   let est = '';
@@ -1504,12 +1575,13 @@ function quoteSheet(j) {
   const opts = Object.entries(QUOTE).map(([k, Q]) => {
     const price = Math.round(j.base * Q.mul), win = Math.round(clamp(Q.win + .02 * (S.lvl - 1), 0, .95) * 100);
     return `<button class="who-row${q.k === k ? ' cur' : ''}" data-act="quote" data-id="${j.id}" data-q="${k}" ${q.k ? 'disabled' : ''}><div style="font-size:22px">${k === 'low' ? '🏷️' : k === 'fair' ? '🤝' : '💎'}</div><div><b>${Q.n}: ${money(price)}</b><div class="note">${k === 'low' ? 'Likely to win, thinner margin' : k === 'fair' ? 'Your usual rate' : 'Good money if they say yes'}${j.oneOff ? ' · ' + Math.round(Q.sign * 100) + '% chance they sign up if it goes well' : ''}</div></div><div class="e"><span class="wtag free">~${win}% yes</span></div></button>`;
-  }).join('');
+  }).join('') + (deskPerson() ? (() => { const dp = deskPerson(), o = quoteOdds(S.qdesk.rate), sk = salesSkill(dp);
+    return `<button class="who-row${q.k === 'desk' ? ' cur' : ''}" data-act="quote" data-id="${j.id}" data-q="desk" ${q.k ? 'disabled' : ''}><div style="font-size:22px">💼</div><div><b>Let ${esc(dp.name)} quote the desk rate (${Math.round(S.qdesk.rate * 100)}%): ${money(j.base * S.qdesk.rate)}</b><div class="note">Sales ★${sk.toFixed(1).replace('.0', '')}${j.oneOff ? ' · ' + Math.round(o.sign * (.5 + .4 * sk) * 100) + '% chance they sign up if it goes well' : ''}</div></div><div class="e"><span class="wtag free">~${Math.round(clamp(o.win + .03 * sk + .02 * (S.lvl - 1), 0, .95) * 100)}% yes</span></div></button>`; })() : '');
   return `<div class="sh-h"><button class="x" data-act="close">✕</button>
     <div class="c1" style="padding-right:30px"><span class="tchip" style="background:#7d55c7">💬 QUOTE</span><b>${C.e} ${esc(C.n)}</b><span class="note">${j.oneOff ? 'not a customer yet' : 'a regular – one-off extra'}</span></div>
-    <div style="margin-top:4px;font-size:13px">${q.k ? '💬 Quote sent – their answer in about <b>' + mins(q.wait) + '</b>' : '⏱️ They’ll wait <b>' + mins(q.left) + '</b> for a price'}</div></div>
+    <div style="margin-top:4px;font-size:13px">${q.k ? '💬 ' + (q.by ? esc(q.by) + ' quoted ' + money(j.base * q.mul) + ' – ' : 'Quote sent – ') + 'their answer in about <b>' + mins(q.wait) + '</b>' : '⏱️ They’ll wait <b>' + mins(q.left) + '</b> for a price'}</div></div>
   <div class="sh-b"><div class="mail"><div class="note">From: ${esc(ct[0])} &lt;hello@${esc(ct[1])}&gt;</div><b>${esc(j.subj)}</b><br><br>
-    Hi, we saw your ${S.ds.adsRun && S.ds.adsRun.press ? 'advert' : 'post'}. We've got ${j.lines} line${j.lines > 1 ? 's' : ''} of ${esc(C.what)} (${money(j.value)}) ${P.mode === 'air' ? 'landing at' : P.mode === 'sea' ? 'arriving at' : 'coming through'} ${P.n} – ${/^[aeiou]/i.test(T.n) ? 'an' : 'a'} ${esc(T.n.toLowerCase())}. What would you charge?<br><br>Thanks, ${esc(ct[0].split(' ')[0])}</div>
+    Hi, we ${S.ds.adsRun && S.ds.adsRun.press ? 'saw your advert' : S.ds.adsRun && S.ds.adsRun.post ? 'saw your post' : 'found you online'}. We've got ${j.lines} line${j.lines > 1 ? 's' : ''} of ${esc(C.what)} (${money(j.value)}) ${P.mode === 'air' ? 'landing at' : P.mode === 'sea' ? 'arriving at' : 'coming through'} ${P.n} – ${/^[aeiou]/i.test(T.n) ? 'an' : 'a'} ${esc(T.n.toLowerCase())}. What would you charge?<br><br>Thanks, ${esc(ct[0].split(' ')[0])}</div>
     <h4>Reply with a price</h4>${opts}
     <div class="note">Win the job and it lands in your inbox at that price. Clear it on time with no amendment and, at a keen or fair price, they may sign up as a regular customer straight away.</div></div>`;
 }
@@ -1615,7 +1687,7 @@ document.addEventListener('click', e => {
   else if (a === 'chase') { chase(id); tip('t2'); }
   else if (a === 'rush') { toggleRush(id); S.tips.t8 = 1; }
   else if (a === 'unassign') { if (!unassign(id)) toast('✍️ They’ve started – they’ll finish it first (pass or fail).', 'warn'); }
-  else if (a === 'quote') { if (sendQuote(id, b.dataset.q)) { toast('✉️ Quote sent: ' + QUOTE[b.dataset.q].n.toLowerCase() + '.', 'good'); if (window.innerWidth < 761) closeSheet(); } }
+  else if (a === 'quote') { if (sendQuote(id, b.dataset.q)) { toast('✉️ Quote sent: ' + (b.dataset.q === 'desk' ? 'desk rate' : QUOTE[b.dataset.q].n.toLowerCase()) + '.', 'good'); if (window.innerWidth < 761) closeSheet(); } }
   else if (a === 'give') { const jj = S.jobs.find(x => x.id === id); if (busyOn(jj) && jj.staff !== +b.dataset.sid) toast('✍️ Someone’s already working on it – it stays with them until it’s done.', 'warn');
     else if (assign(id, +b.dataset.sid)) { if (window.innerWidth < 761) closeSheet(); tip('t2'); } }
   else if (a === 'open') openJob(id);
@@ -1724,16 +1796,21 @@ function affordable() { return Object.keys(TOOLS).filter(k => !toolLocked(k) && 
 
 // ==== MODALS =============================================================================================
 function showModal(html, cls) { const m = $('#modal'); m.innerHTML = `<div class="mbox ${cls || ''}">${html}</div>`; m.classList.remove('hidden'); UI.modal = true; hideHov(); }
+$('#modal').addEventListener('change', e => {
+  const sel = e.target.closest('[data-deskstaff]'); if (!sel) return;
+  setDeskStaff(+sel.value || null); const p = deskPerson();
+  toast(p ? '💼 ' + p.name + ' is on the quote desk.' : 'Nobody on the desk – answer quotes yourself.', p ? 'good' : ''); drawShop();
+});
 function closeModal() { $('#modal').classList.add('hidden'); $('#modal').innerHTML = ''; UI.modal = null; UI.tab = null; refresh(true); }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && UI.modal !== 'force') { if (UI.tab && S.phase === 'evening') return; closeModal(); } });
-const TABN = { report: '📋 Today', tools: '🤖 AI tools', office: '🏢 Office', team: '👥 Team', cust: '🤝 Customers', ads: '📣 Advertise' };
+const TABN = { report: '📋 Today', tools: '🤖 AI tools', office: '🏢 Office', team: '👥 Team', cust: '🤝 Customers', ads: '💼 Quotes & ads' };
 function openShop(tab) { UI.tab = tab; drawShop(); }
 function openEvening() { UI.tab = 'report'; S.tips.t9 || (S.tips.t9 = 1); drawShop(); FX.sfx('level'); }
 function drawShop() {
   const ev = S.phase === 'evening';
   const tabs = (ev ? ['report'] : []).concat(['tools', 'office', 'team', 'cust', 'ads']);
   const body = { report: reportTab, tools: toolsTab, office: officeTab, team: teamTab, cust: custTab, ads: adsTab }[UI.tab]();
-  const title = ev ? (S.seasonOver ? '🏁 Last day of the season done!' : '🌙 End of day ' + S.day) : UI.tab === 'team' ? '👥 Your team' : UI.tab === 'cust' ? '🤝 Customers' : UI.tab === 'ads' ? '📣 Advertise for new work' : '🛒 Upgrades';
+  const title = ev ? (S.seasonOver ? '🏁 Last day of the season done!' : '🌙 End of day ' + S.day) : UI.tab === 'team' ? '👥 Your team' : UI.tab === 'cust' ? '🤝 Customers' : UI.tab === 'ads' ? '💼 Quote desk and adverts' : '🛒 Upgrades';
   const foot = ev ? `<span class="grow">Cash: <b>${money(S.cash)}</b></span><button class="btn big ok" data-m="next">${S.seasonOver ? '🏁 Season results' : '☀️ Start day ' + (S.day + 1)}</button>`
     : `<span class="grow">Cash: <b>${money(S.cash)}</b> · the clock is paused</span><button class="btn" data-m="close">Back to work</button>`;
   const sb = $('#modal .mb'); const top = sb && UI._lastTab === UI.tab ? sb.scrollTop : 0; UI._lastTab = UI.tab;
@@ -1756,6 +1833,8 @@ $('#modal').addEventListener('click', e => {
   else if (m === 'cert') { const [sid, f] = v.split(':'); if (trainCert(+sid, f)) toast('🎓 ' + S.staff.find(x => x.id === +sid).name + ' passed: ' + FLAGS[f].cert + '!', 'good'); drawShop(); }
   else if (m === 'prof') { if (buyProfile(v)) toast('📇 ' + CB[v].n + ': standing data level ' + S.cust[v].prof, 'good'); drawShop(); }
   else if (m === 'price') { const [c, what, dir] = v.split('|'); changePrice(c, what, +dir); drawShop(); }
+  else if (m === 'desk') { if (openDesk()) toast('💼 Quote desk open – enquiries will come in every day. Set its rate and put someone on it.', 'good'); drawShop(); }
+  else if (m === 'deskrate') { setDeskRate(+v); drawShop(); }
   else if (m === 'ad') { if (buyAd(v)) toast(ADS[v].ic + ' ' + ADS[v].n + ' is out – quote requests will come in during the day.', 'good'); drawShop(); }
   else if (m === 'sign') { signOffer(v); toast('🤝 Signed ' + CB[v].e + ' ' + CB[v].n + '! Their emails start tomorrow.', 'good'); drawShop(); }
   else if (m === 'decline') { S.offers = S.offers.filter(x => x !== v); drawShop(); }
@@ -1850,7 +1929,18 @@ function adsTab() {
     return `<div class="cbox"><div class="em">${A.ic}</div><div style="flex:1;min-width:0"><b>${A.n}</b> <span class="note">${money(A.cost)}</span><div class="note">${A.d}</div></div>
       <button class="btn sm ${why ? 'ghost' : 'ok'}" data-m="ad" data-v="${k}" ${why ? 'disabled' : ''}>${why || 'Run it'}</button></div>`;
   }).join('');
-  return `<div class="note" style="margin-bottom:8px">Companies ${fresh ? 'that aren’t customers yet' : '(your regulars – everyone has signed up!)'} email asking for a quote. Open the 💬 card in your inbox and reply with a price before they go elsewhere (${QUOTE_WAIT} minutes). Win it and it’s a one-off job at that price. Do it well, on time and at a keen or fair price, and there’s a small chance they sign up as a regular there and then.</div>
+  const d = S.qdesk || {}, dp = deskPerson(), hs = humans();
+  const pct = v => Math.round(v * 100) + '%', od = d.open ? quoteOdds(d.rate) : null, sk = salesSkill(dp);
+  const desk = !d.open ? `<div class="cbox" style="border:2px solid #7d55c7"><div class="em">💼</div><div style="flex:1;min-width:0"><b>Open a quote desk</b> <span class="note">${money(DESK_COST)} once</span>
+      <div class="note">Enquiries arrive every day without adverts. Set the desk's rate, and put someone on it to answer quotes by themselves and open won companies' accounts. A good salesperson wins more and turns more one-offs into regulars.</div></div>
+      <button class="btn sm ${deskOk() ? 'ok' : 'ghost'}" data-m="desk" data-v="open" ${deskOk() ? '' : 'disabled'}>${S.cash < DESK_COST ? 'not enough cash' : 'Open it'}</button></div>`
+    : `<div class="cbox" style="border:2px solid #7d55c7;display:block"><div style="display:flex;gap:10px;align-items:center"><div class="em">💼</div><div style="flex:1"><b>Quote desk</b> <span class="note">open since day ${d.day}</span></div></div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:6px"><span>Desk rate: <b>${pct(d.rate)}</b> of a spot price</span>
+        <button class="btn sm ghost" data-m="deskrate" data-v="-1" ${d.rate <= DESK_RATES[0] ? 'disabled' : ''}>▼ Cheaper</button><button class="btn sm ghost" data-m="deskrate" data-v="1" ${d.rate >= DESK_RATES[DESK_RATES.length - 1] ? 'disabled' : ''}>▲ Dearer</button></div>
+      <div class="note">At this rate about ${pct(clamp(od.win + (dp ? .03 * sk : 0) + .02 * (S.lvl - 1), 0, .95))} of quotes are taken, and about ${pct(od.sign * (dp ? .5 + .4 * sk : 1))} of one-offs done well sign up as regulars.</div>
+      <div style="margin-top:6px">On the desk: <select data-deskstaff><option value="">Nobody – I answer quotes myself</option>${hs.map(p => `<option value="${p.id}" ${d.staff === p.id ? 'selected' : ''}>${esc(p.name)} – ${ROLES[p.role].n}, sales ★${salesSkill(p).toFixed(1).replace('.0', '')}${p.trait === 'charmer' ? ' 😊' : ''}</option>`).join('')}</select></div>
+      <div class="note">${dp ? '💼 Between jobs, ' + esc(dp.name) + ' answers quotes at the desk rate (about ' + Math.round(Math.max(3, 12 - 2 * sk)) + ' minutes each), opens won companies’ accounts first, and turns enquiries down when the team is snowed under.' : 'Nobody on it: answer the 💬 cards yourself (or put someone on it – seniors, experts and charmers sell best).'}</div></div>`;
+  return desk + `<div class="note" style="margin:8px 0">Companies ${fresh ? 'that aren’t customers yet' : '(your regulars – everyone has signed up!)'} email asking for a quote. Open the 💬 card in your inbox and reply with a price before they go elsewhere (${QUOTE_WAIT} minutes). Win it and it’s a one-off job at that price. Do it well, on time and at a keen or fair price, and there’s a small chance they sign up as a regular there and then.</div>
     ${cards}
     <div class="note" style="margin-top:10px">Today: ${ds.quotes || 0} quote request${(ds.quotes || 0) === 1 ? '' : 's'} · ${ds.won || 0} won · ${ds.signed || 0} signed up · spent ${money(ds.ads || 0)} on adverts.</div>`;
 }
@@ -1871,6 +1961,7 @@ function custTab() {
     const buy = P < 3 ? `<button class="btn sm ghost" data-m="prof" data-v="${c.id}" ${S.cash < PROF_COST[P] ? 'disabled' : ''} title="${PROF_D[P]}">📇 ${P ? 'Upgrade' : 'Set up'} standing data ${money(PROF_COST[P])}</button>` : '<b style="color:var(--ok)">📇 Full profile</b>';
     return `<div class="cbox"><div class="em">${c.e}</div><div style="flex:1;min-width:0"><b>${esc(c.n)}</b> <span class="note">${esc(c.what)}</span>
       <div class="note">${c.flags ? Object.keys(c.flags).map(f => FLAGS[f].ic).join('') + ' · ' : ''}${types} · ${ports} · SLA ${mins(c.sla)} · about ${Math.round(custRate(c))} a day · ${c.picky >= 1.3 ? 'very picky' : c.picky <= .7 ? 'easy-going' : 'fair'} · ${c.messy >= .38 ? 'messy paperwork' : c.messy <= .2 ? 'tidy paperwork' : 'so-so paperwork'}</div>
+      ${cs.trend && cs.trend.days > 0 ? `<div class="note" style="color:${cs.trend.mul > 1 ? 'var(--ok)' : '#b5651d'}">${cs.trend.mul > 1 ? '📈' : '📉'} They ${esc(cs.trend.why)} – ${cs.trend.mul > 1 ? 'more' : 'less'} work for ${cs.trend.days} more day${cs.trend.days === 1 ? '' : 's'}</div>` : ''}
       <div style="margin:3px 0"><span class="mood"><i style="width:${cs.sat}%;background:${satCol(cs.sat)}"></i></span> ${satFace(cs.sat)} ${Math.round(cs.sat)}% happy</div>
       <div class="pips" style="display:inline-flex;margin-right:6px">${[0, 1, 2].map(i => `<i class="${i < P ? 'on' : ''}"></i>`).join('')}</div>${P ? `<span class="note">${PROF_D[P - 1]}</span>` : ''}<div style="margin-top:4px">${buy}</div>
       ${rateHTML(c)}</div></div>`;
@@ -2289,7 +2380,7 @@ if (loadGame()) { buildBoard(); }
 showTitle();
 requestAnimationFrame(frame);
 // Test hook. Reading it marks the career as tested, so its season isn't sent to the high scores.
-const RTR_API = { get S() { return S; }, step, assign, newCareer, refresh, UI, openShop, openEvening, nextDay, buyAd, sendQuote, clearJob };
+const RTR_API = { get S() { return S; }, step, assign, newCareer, refresh, UI, openShop, openEvening, nextDay, buyAd, sendQuote, clearJob, openDesk, setDeskStaff, tradeEvent, drawShop };
 Object.defineProperty(window, 'RTR', { get() { if (S) S.dev = 1; return RTR_API; } });
 
 

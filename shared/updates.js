@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'redtaperush', when: '2026-12-21 14:30', kind: 'update', title: 'Quote desk, and customers who trade more or less',
+    notes: ['💼 Open a quote desk (Quotes & ads tab, £350 once): quote requests come in every day without paying for adverts',
+      'Set the desk\'s rate (75% to 140% of a spot price) – it tells you how many quotes you\'ll win and how many one-offs will sign up',
+      'Put someone on the desk and, between jobs, they answer quotes at that rate, set up the companies they win first, and say no when the team is snowed under',
+      'Good salespeople (seniors, experts, charmers, higher levels) win more quotes and turn far more happy one-offs into regular customers – but they\'re off the floor while quoting',
+      '📈📉 Now and then a customer wins a big contract or hits peak season (up to twice the work for a few days), or loses a contract or goes quiet (about half). It shows on their card'] },
   { game: 'redtaperush', when: '2026-12-21 13:25', kind: 'update', title: 'Win new business with adverts and quotes',
     notes: ['📣 Advertise: run a LinkedIn post or a trade-press advert and new companies email asking for a quote. Reply with a keen, fair or high price before they go elsewhere',
       'Win a quote and it\'s a one-off job at that price. Do it well and on time and they may sign up as a regular customer',
