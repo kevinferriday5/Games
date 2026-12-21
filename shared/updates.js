@@ -8,6 +8,18 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-21 15:40', kind: 'fix', title: 'A big play-test: lots of fixes',
+    notes: ['Hits no longer throw cars and bikes 100 m into the sky: big rams still launch you up to about 10 m',
+      'The Comet ram could fling you to 600 km/h when two cars stayed nose to nose. Now it kicks once per hit',
+      'A car balanced on an edge with its wheels hanging now tips off instead of sitting there, and the Stuck? button shows for it',
+      'Bots back off walls properly, take another way round and stop sitting on their spawn point at the start of a round',
+      'Crumble Court: once the floor starts falling you respawn on the middle tiles, not on a tile with nothing round it',
+      'The Flyover: the gap between the slip roads and the motorway is filled in, so nobody gets wedged there',
+      'Crashed bikes get the rider back on sooner (on ice they used to slide for ages)',
+      'You start every round in first gear (it used to say Auto R)',
+      'Online: the ✋ I\'m ready button always takes the tap',
+      'Phones: the speed box no longer hides under the BRAKE pedal',
+      'A sound bug that could stop the results screen appearing is fixed'] },
   { game: 'redtaperush', when: '2026-12-21 14:45', kind: 'fix', title: 'Clock no longer freezes',
     notes: ['Opening a job from Batt-Mobile Batteries or Glowworm Chemicals stopped the clock for good. Fixed',
       'If anything ever goes wrong drawing a job again, the game closes that panel and carries on instead of freezing'] },
