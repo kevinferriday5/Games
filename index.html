@@ -509,9 +509,28 @@
   @media (max-width: 600px) { .online-pill { font-size: .78rem; padding: 6px 12px; } .ticker { font-size: .76rem; } .pic .onb { font-size: .6rem; left: 5px; bottom: 5px; padding: 2px 7px 2px 16px; } .pic .onb::before { left: 6px; width: 6px; height: 6px; margin-top: -3px; }
     .onrow img { width: 60px; } .onrow .join { padding: 5px 10px; font-size: .72rem; } }
   @media (prefers-reduced-motion: reduce) { .odot, .pic .onb::before, .ticker.in .tk-msg { animation: none; } }
+  /* Section menu down the left on computers: pick a section and only its games show */
+  .side { display: none; }
+  @media (min-width: 1100px) {
+    body { padding-left: 232px; }
+    .mbar { left: 232px; }
+    .side { display: flex; flex-direction: column; gap: 3px; position: fixed; left: 0; top: 0; bottom: 0; width: 232px; z-index: 390; padding: 14px 10px 90px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #a4551f transparent;
+      background: linear-gradient(180deg, rgba(58,18,4,.97), rgba(34,10,2,.97)); border-right: 2px solid rgba(255,210,63,.55); }
+    .side-t { font: 400 .62rem 'Press Start 2P', monospace; color: #ffd23f; padding: 6px 10px 9px; }
+    .side button { display: flex; align-items: center; gap: 9px; width: 100%; flex: none; text-align: left; font: 600 .92rem/1.2 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: #ffe9d2; background: none; border: 1.5px solid transparent; border-radius: 10px; padding: 8px 9px; cursor: pointer; }
+    .side button .i { width: 22px; text-align: center; flex: none; } .side button .n { margin-left: auto; font-size: .74rem; font-weight: 700; color: #e6ac7f; }
+    .side button:hover { background: rgba(255,210,63,.13); } .side button:focus-visible { outline: 3px solid #46e0ff; outline-offset: -2px; }
+    .side button.on { background: #ffd23f; color: #3a1204; } .side button.on .n { color: #6b3a08; }
+    .side-g:not([hidden]) { display: flex; flex-direction: column; margin: 2px 0 6px 20px; border-left: 2px solid rgba(255,210,63,.35); }
+    .side-g a { color: #f6c9a4; text-decoration: none; font-size: .84rem; line-height: 1.25; padding: 5px 8px 5px 10px; border-radius: 0 8px 8px 0; }
+    .side-g a:hover, .side-g a:focus-visible { background: rgba(255,210,63,.13); color: #fff; }
+    body.insec header, body.insec #carryOn, body.insec .top-row, body.insec #dailyRow, body.insec #forYou, body.insec #list > section.sec:not(.pick) { display: none; }
+    body.insec main { padding-top: 76px; }
+  }
 </style>
 </head>
 <body>
+<nav class="side" id="side" aria-label="Game sections"></nav>
 <header>
   <button type="button" class="snd" id="sndBtn" aria-label="Sound on (click to mute)" title="Sound on (click to mute)">🔊</button>
   <h1 class="logo" aria-label="Kevarcade"><svg class="joy" id="waggle" width="74" height="83" viewBox="0 0 118 132" tabindex="0" role="img" aria-label="Joystick toy: drag it side to side, or press left and right arrow keys in turn, as fast as you can">
@@ -576,7 +595,7 @@
 <script src="/shared/search.js?v=2" defer></script>
 <script src="/shared/pass.js" defer></script>
 <script src="/shared/report.js?v=5" defer></script>
-<script src="/shared/dragon.js?v=3" defer></script>
+<script src="/shared/dragon.js?v=4" defer></script>
 <script src="/shared/morning.js?v=1" defer></script>
 <script>
 // Coming soon die (D20 section): roll 1-20; a natural 20 and a natural 1 get their own reaction.
@@ -1105,6 +1124,27 @@ document.getElementById('list').innerHTML = `<div id="carryOn"></div><div class=
   <section class="sec ${(THEMES[sec.name] || {}).cls || ''}"><div class="sec-head">${THEMES[sec.name] ? `<span class="ico" aria-hidden="true">${THEMES[sec.name].ico}</span>` : ''}<h2>${esc(sec.name)}</h2>${THEMES[sec.name] ? `<span class="tagline">${esc(THEMES[sec.name].tagline)}</span>` : ''}</div>${
     sec.subs ? sec.subs.map(sb => { const gs = sec.games.filter(g => (g.sub || sec.subs[0]) === sb); return gs.length ? `<div class="subgrp"><h3 class="subh">${esc(sb)}</h3><div class="grid">${gs.map(cardHtml).join('')}</div></div>` : ''; }).join('')
       : sec.games.length ? `<div class="grid">${sec.games.map(cardHtml).join('')}</div>` : soonHtml(sec)}</section>`).join('');
+
+// Left-hand section menu (computers, 1100 px and wider): Everything is the normal homepage; a section shows only its own
+// games, and lists them in the menu too. The pick is in the address (#s=rpg), so Back, refresh and links work.
+(function sideMenu() {
+  const nav = document.getElementById('side'), secs = SECTIONS.filter(x => x.games.length || x.soon), els = [...document.querySelectorAll('#list > section.sec')];
+  const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'), wide = matchMedia('(min-width: 1100px)');
+  const item = (id, ico, name, n) => `<button type="button" data-s="${id}"><span class="i" aria-hidden="true">${ico}</span><span>${esc(name)}</span><span class="n">${n}</span></button>`;
+  nav.innerHTML = '<div class="side-t">SECTIONS</div>' + item('', '🏠', 'Everything', secs.reduce((a, x) => a + x.games.length, 0)) +
+    secs.map(x => item(slug(x.name), (THEMES[x.name] || {}).ico || '🎮', x.name, x.games.length || '') + `<div class="side-g" data-g="${slug(x.name)}" hidden>${x.games.map(g => `<a href="/${g.id}/">${g.emoji} ${esc(g.title)}</a>`).join('')}</div>`).join('');
+  function show() {
+    const m = /^#s=([a-z0-9-]+)$/.exec(location.hash), k = m && secs.some(x => slug(x.name) === m[1]) ? m[1] : '';
+    document.body.classList.toggle('insec', !!k); els.forEach((e, i) => e.classList.toggle('pick', slug(secs[i].name) === k));
+    nav.querySelectorAll('button').forEach(b => { const on = b.dataset.s === k; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
+    nav.querySelectorAll('.side-g').forEach(g => { g.hidden = g.dataset.g !== k; });
+    dispatchEvent(new Event('scroll'));
+  }
+  const go = k => { if (location.hash !== (k ? '#s=' + k : '')) history.pushState(null, '', k ? '#s=' + k : location.pathname); show(); scrollTo(0, 0); };
+  nav.addEventListener('click', e => { const b = e.target.closest('button'); if (b) go(b.dataset.s); });
+  document.getElementById('mbHome').addEventListener('click', () => { if (document.body.classList.contains('insec') && wide.matches) go(''); });
+  addEventListener('popstate', show); addEventListener('hashchange', show); show();
+})();
 
 // Latest high scores: a live leaderboard. New personal bests slide in, rows glide when places change,
 // and NEW badges and ▲/▼ arrows compare with what this browser saw on its last visit (kept in localStorage).

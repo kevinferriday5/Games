@@ -77,7 +77,7 @@
   const ptr = { x: -1, y: -1, t: -99 };                            // last pointer position + time
   let lastInput = now(), hoverCard = null, hoverSaid = new WeakSet(), running = false, raf = 0, last = 0, frame = 0;
 
-  const nest = () => ({ x: 64 * S + 12, y: H - 22 * S - 8 });
+  const nest = () => ({ x: 64 * S + 12 + (innerWidth >= 1100 && document.getElementById('side') ? 232 : 0), y: H - 22 * S - 8 });
   const say = (text, secs) => { D.say = { text, until: now() + (secs || 2.6) }; };
   const awake = () => D.mode !== 'sleep' && D.mode !== 'tonest';
   const cardTitle = c => { const h = c && c.querySelector('h3'); return h ? h.textContent.trim().replace(/\s+/g, ' ') : ''; };

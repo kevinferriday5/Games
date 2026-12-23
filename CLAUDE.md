@@ -68,6 +68,9 @@ Push straight to `main`; there is no review step.
   each game is in the style of WITHOUT showing that name. The classics' names live only in
   `_server/search_aliases.json` (not served); `python3 _server/build_search.py` turns them into scrambled codes in
   `shared/search-index.js`. When you add a game, add its line to the JSON and re-run the script.
+- Section menu (`#side`, `sideMenu()`): down the left on screens 1100 px and wider, built from `SECTIONS` by itself. Everything =
+  the normal homepage; picking a section shows only that section (`body.insec`, `section.sec.pick`) and lists its games in the menu.
+  The pick is in the address (`#s=rpg`). Phones and tablets don't get it.
 - Homepage condensed bar (`#mbar`): once the big header scrolls away, a slim fixed bar shows the logo (click = back to
   top), the search box (the real `.srch` element is moved into the bar, or into a 🔍 drop-down row on phones, and back)
   and Joy / Request / My pass / sound buttons, which just click the header's own buttons.
