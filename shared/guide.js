@@ -35,6 +35,7 @@
     glowstrike:      { mood: ['action'], len: 'quick', depth: 1 },
     stackstar:       { mood: ['action'], len: 'quick', depth: 1 },
     rumbledown: { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
+    botchjob: { mood: ['puzzle'], len: 'quick', depth: 2 },
     deepdrop:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
     puttabout:       { mood: ['puzzle', 'action'], len: 'quick', depth: 1, friends: 'screen' },
     deckdelve:       { mood: ['conquer', 'puzzle'], len: 'medium', depth: 2 },
