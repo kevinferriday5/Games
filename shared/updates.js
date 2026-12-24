@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-24 17:45', kind: 'update', title: 'Clearer garage, ◀ ▶ touch steering, New game button',
+    notes: ['Every vehicle, ram, engine, upgrade and tyre now says ▲ UPGRADE, ▼ WORSE or ⇄ TRADE-OFF compared with what you have, and shows what changes (Shove, top speed, 0–100, grip, knock-back)',
+      'Tap one to see it in the stats panel (green marker = what you have now), then tap again or press the big button to buy or fit it. No more buying by accident',
+      'The Gearbox upgrade now always helps: quicker gear changes',
+      'Touch screens: steer with two big ◀ ▶ buttons under your left thumb (Settings can switch back to the slide wheel)',
+      '🔄 New game on the title screen starts again from scratch (it asks twice first)'] },
   { game: 'shoveoff', when: '2026-12-21 15:40', kind: 'fix', title: 'A big play-test: lots of fixes',
     notes: ['Hits no longer throw cars and bikes 100 m into the sky: big rams still launch you up to about 10 m',
       'The Comet ram could fling you to 600 km/h when two cars stayed nose to nose. Now it kicks once per hit',
