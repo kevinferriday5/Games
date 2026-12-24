@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-24 18:30', kind: 'update', title: 'Much smoother online, and phones held sideways fixed',
+    notes: ['Online: other cars show much closer to where they really are on a joined player\'s screen',
+      'Online: when you hit someone, they get shoved on your screen straight away instead of a moment later',
+      'Touch: slide your thumb between ◀ and ▶ without lifting it',
+      'Phones held sideways: the title screen fits, so Settings and 🔄 New game can be reached',
+      'Phones held sideways: the scores table no longer covers the handbrake and gas buttons'] },
   { game: 'shoveoff', when: '2026-12-24 17:45', kind: 'update', title: 'Clearer garage, ◀ ▶ touch steering, New game button',
     notes: ['Every vehicle, ram, engine, upgrade and tyre now says ▲ UPGRADE, ▼ WORSE or ⇄ TRADE-OFF compared with what you have, and shows what changes (Shove, top speed, 0–100, grip, knock-back)',
       'Tap one to see it in the stats panel (green marker = what you have now), then tap again or press the big button to buy or fit it. No more buying by accident',

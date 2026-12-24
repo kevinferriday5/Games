@@ -88,6 +88,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2a33; fon
 .xpbar { height: 14px; border: 3px solid var(--ink); border-radius: 9px; background: #e4dccb; overflow: hidden; margin: 4px 0; } .xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #6ab04c, #9ad06a); transition: width .8s; }
 .lvl { display: flex; align-items: center; gap: 10px; } .lvl .n { font-family: Bungee, sans-serif; font-size: 34px; line-height: 1; background: var(--gold); border: 3px solid var(--ink); border-radius: 14px; padding: 4px 10px; } .lvl .t { flex: 1; font-weight: 700; } .lvl .t small { display: block; color: #6a5e54; font-weight: 600; font-size: 12.5px; }
 .cashc { font-family: Bungee, sans-serif; font-size: 18px; background: #dff0c8; border: 3px solid var(--ink); border-radius: 12px; padding: 2px 10px; display: inline-block; }
+#menu { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+/* phones held sideways and other short screens: everything must fit (or scroll), Settings and New game included */
+@media (max-height: 600px) {
+  #menu { justify-content: flex-start; gap: 6px; padding: 6px 3vw 10px; }
+  #logo { margin-top: 0; } #logo h1 { font-size: clamp(28px, 9vh, 56px); -webkit-text-stroke-width: 3px; text-shadow: 4px 5px 0 rgba(43,36,32,.5); } #logo p { display: none; }
+  #mrow { flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+  #mMain { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: min(440px, 56vw); padding: 10px 12px; }
+  #mMain .btn { margin: 0; padding: 6px 8px; font-size: 14px; } #mMain .btn.big { grid-column: 1 / -1; font-size: 19px; padding: 7px 10px; }
+  #mMe { width: min(330px, 40vw); padding: 10px 12px; font-size: 13px; } #mMe .lvl .n { font-size: 24px; }
+  #mFoot { display: none; }
+  .panel { padding: 10px 14px; max-height: 96vh; } .panel h2 { margin: 2px 0 6px; } .panel .btn { margin: 5px 0; padding: 6px 12px; } .btn.big { font-size: 18px; padding: 8px 18px; }
+}
 #mFoot { text-align: center; color: var(--paper); text-shadow: 1px 1px 0 var(--ink); font-size: 13px; font-weight: 600; }
 /* ---- garage ---- */
 #garage { justify-content: flex-end; padding: 1.5vh 1.5vw; background: linear-gradient(90deg, transparent 30%, rgba(29,42,51,.25)); }
@@ -149,6 +161,7 @@ body.touch #pslot { bottom: auto; top: 58px; } body.touch #pIcon { width: 58px; 
 body.touch #spd { right: auto; left: 50%; transform: translateX(-50%) scale(.8); bottom: 54px; transform-origin: bottom center; } body.touch #hudBtns, body.touch #stuck { display: none; } body.touch #pow { right: auto; left: 50%; bottom: auto; top: 10px; transform: translateX(-50%) scale(.75); transform-origin: top center; }
 @media (max-aspect-ratio: 1/1) { body.touch #spd { left: auto; right: 10px; transform: scale(.74); transform-origin: bottom right; bottom: 256px; } }
 body.touch #board { top: 112px; transform: scale(.85); transform-origin: top right; }
+@media (max-height: 600px) { body.touch #board { top: 6px; right: 150px; transform: scale(.62); } body.touch #pow { left: 45%; } }
 @media (max-width: 700px) { #board { min-width: 150px; font-size: 12px; } #board .r .n { max-width: 84px; } .stat { grid-template-columns: 86px 1fr 40px; font-size: 12px; } .gleg { display: none; } #feed { display: none; } }
 </style>
 </head>
@@ -1427,7 +1440,7 @@ function collide(a, b) {
   const hitPow = Math.max(aNose ? powerNow(a) : 0, bNose ? powerNow(b) : 0, Math.round(-vn * 3.6 * Math.sqrt(Math.max(ma, mb) / 1000)));
   const now = M.now, cy = (Math.max(A.bot, B.bot) + Math.min(A.top, B.top)) / 2;
   const kick = (c, S, dv, sgn, other, ob, otherNose, Bx) => {
-    if (!c.local) return;
+    if (!c.local) { if (M.online && other && other.local && !c.out && c.net) predictKick(c, S, nx * dv * sgn, nz * dv * sgn, cx, cz, otherNose ? ob : null, sv, dv); return; }
     const mreal = S.T.mass, jx = nx * dv * sgn * mreal, jz = nz * dv * sgn * mreal;
     S.impulse(jx, jz, cx - S.x, cz - S.z);
     if (otherNose) {
@@ -1465,6 +1478,15 @@ function collide(a, b) {
     const hb = hitter.T.bumper;
     if ((hb.sp === 'shock' || hb.sp === 'quake' || hb.sp === 'crown') && sv > 5 && (aNose || bNose) && hitter.local) emitWave(hitter, cx, cz, 8, Math.min(12, sv * 0.8), false, vic.id);
   }
+}
+// ---- online: someone else's car (a ghost) gets the same shove on your screen at once, so hits don't feel like hitting
+// a wall and only reacting a moment later. For PRED_T seconds the ghost moves by itself (netFrame), then it glides back
+// to whatever its owner says happened, which is usually the same shove a moment later.
+const PRED_T = 0.5;
+function predictKick(c, S, dvx, dvz, cx, cz, ob, sv, dv) {
+  const m = S.T.mass; S.impulse(dvx * m, dvz * m, cx - S.x, cz - S.z);
+  if (ob && ob.spin) S.w += ob.spin * sv * 0.1;
+  c.predT = PRED_T; c.predLift = Math.min(6, Math.max(c.predLift || 0, (ob ? ob.lift * sv * 0.4 : 0) + (dv > 7 ? (dv - 7) * 0.16 : 0)));
 }
 // ---- shockwaves (power-up, shock rams, quakes). Applied to every local racer; online they go to everyone ----
 function emitWave(by, x, z, r, pow, quake, skip) { const ev = { k: 'wave', by: by.id, x, z, r, pow, q: quake ? 1 : 0, skip: skip || 0 }; applyWave(ev); HOOK.emit(ev); }
@@ -2944,7 +2966,17 @@ function setupTouch() {
   const end = e => { if (e.pointerId !== sid) return; sid = null; TIN.steer = 0; knob.style.transform = ''; };
   st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
   const hold = (id, key) => { const el = $(id); el.addEventListener('pointerdown', e => { TIN[key] = 1; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (er) {} IN.dev = 'touch'; AU.init(); e.preventDefault(); }); const up = () => { TIN[key] = 0; el.classList.remove('on'); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); };
-  hold('tGas', 'gas'); hold('tBrake', 'brake'); hold('tHb', 'hb'); hold('tLeft', 'tl'); hold('tRight', 'tr');
+  hold('tGas', 'gas'); hold('tBrake', 'brake'); hold('tHb', 'hb');
+  { // ◀ ▶ are one touch area: slide your thumb from one to the other without lifting it
+    const pad = $('tTurn'), L = $('tLeft'), Rb = $('tRight'), held = new Map();
+    const side = e => { const a = L.getBoundingClientRect(), b = Rb.getBoundingClientRect(); return e.clientX < (a.right + b.left) / 2 ? -1 : 1; };
+    const upd = () => { let l = 0, r = 0; for (const v of held.values()) v < 0 ? l = 1 : r = 1; TIN.tl = l; TIN.tr = r; L.classList.toggle('on', !!l); Rb.classList.toggle('on', !!r); };
+    pad.addEventListener('pointerdown', e => { held.set(e.pointerId, side(e)); try { pad.setPointerCapture(e.pointerId); } catch (er) {} IN.dev = 'touch'; e.preventDefault(); upd(); AU.init(); });
+    pad.addEventListener('pointermove', e => { if (held.has(e.pointerId)) { const v = side(e); if (v !== held.get(e.pointerId)) { held.set(e.pointerId, v); upd(); } } });
+    const end = e => { if (held.delete(e.pointerId)) upd(); };
+    pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
+    pad.style.touchAction = 'none';
+  }
   const tap = (id, ev) => $(id).addEventListener('pointerdown', e => { IN.ev.push(ev); AU.init(); e.preventDefault(); });
   tap('tUse', 'use'); tap('tCam', 'cam'); tap('tPause', 'pause'); tap('tUnstick', 'unstick');
 }
@@ -3404,7 +3436,7 @@ async function netJoin(mode, code) {
     if (!r) throw err;
   } else r = await apiPost('join', { uid: ME_UID, name: myName(), game: mode === 'quick' ? tierGame() : 'shoveoff', mode, code });
   GAME.demo = false; clearCars();
-  Object.assign(NET, { on: true, room: r.room, code: r.code, host: r.host, hostGen: r.hostGen, members: r.members, since: 0, out: [], fails: 0, hiKey: '', rosterKey: '', rd: -1, paidRd: -1 });
+  Object.assign(NET, { off: null, offRtt: 1e9, on: true, room: r.room, code: r.code, host: r.host, hostGen: r.hostGen, members: r.members, since: 0, out: [], fails: 0, hiKey: '', rosterKey: '', rd: -1, paidRd: -1 });
   M.online = true; GAME.on = true; GAME.mode = 'online';
   if (r.host === ME_UID) becomeHost(); else becomeClient();
   showMenu(null); toast(`🔑 Room code <b>${r.code}</b>: mates press <b>Online</b> and type it in the code box. It stays at the top of the screen.`, 9000);
@@ -3412,15 +3444,40 @@ async function netJoin(mode, code) {
 }
 addEventListener('pagehide', () => { if (NET.on && navigator.sendBeacon) navigator.sendBeacon(API + 'leave', new Blob([JSON.stringify({ uid: ME_UID, room: NET.room })], { type: 'text/plain' })); });
 function netLeave() { if (!NET.on) return; NET.on = false; NET.gen++; M.online = false; apiPost('leave', { uid: ME_UID, room: NET.room }).catch(() => {}); }
+// Two loops. The receiver long-polls (the server answers the moment anything arrives for us); the sender posts our own
+// states, snaps and events every 25 ms without waiting for that answer (up to 2 in the air). With one loop, everything
+// we sent sat in a queue until the last poll came back, which was the lag people who joined could feel.
+// Every reply carries the server's clock, so each browser knows it (NET.off) and stamps what it sends with it: whoever
+// gets a car's state knows exactly how old it is and moves it on by that much (dead reckoning in netFrame).
+function clockSample(r, t0, t1) {
+  if (!r || !r.now) return; const rtt = t1 - t0, off = r.now - (t1 - rtt / 2);
+  if (NET.off == null || rtt < NET.offRtt * 1.3) { NET.off = NET.off == null ? off : lerp(NET.off, off, 0.25); NET.offRtt = Math.max(rtt, 10); }
+  NET.offRtt *= 1.01;
+}
+const serverNow = () => Date.now() + (NET.off || 0);
+async function netSendLoop(gen) {
+  let flying = 0;
+  while (NET.on && NET.gen === gen) {
+    if (NET.out.length && flying < 2) {
+      const msgs = NET.out.splice(0, 60), t0 = performance.now(), w0 = Date.now(); flying++;
+      apiPost('sync', { uid: ME_UID, room: NET.room, since: 9e15, wait: 0, msgs })   // since far ahead: nothing comes back, it's only a send
+        .then(r => { NET.rtt = lerp(NET.rtt, Math.min(performance.now() - t0, 800), 0.15); clockSample(r, w0, Date.now()); })
+        .catch(e => { if (NET.gen === gen && e.status !== 404) NET.out.unshift(...msgs.filter(m => m.k && m.d && m.d.t !== 'st' && m.d.t !== 'snap')); })
+        .finally(() => flying--);
+    }
+    await sleep(25);
+  }
+}
 async function netLoop() {
   const gen = ++NET.gen;
+  netSendLoop(gen);
   while (NET.on && NET.gen === gen) {
-    const isHost = NET.mode === 'host', t0 = performance.now();
-    const msgs = NET.out.splice(0, 60);
+    const t0 = performance.now();
     try {
-      const r = await apiPost('sync', { uid: ME_UID, room: NET.room, since: NET.since, wait: isHost ? 0 : 120, msgs });
+      const w0 = Date.now(), r = await apiPost('sync', { uid: ME_UID, room: NET.room, since: NET.since, wait: 250, msgs: [] });
+      if (performance.now() - t0 < 60) clockSample(r, w0, Date.now());   // only quick answers say much about the clock
       if (NET.gen !== gen) return;
-      NET.rtt = lerp(NET.rtt, Math.min(performance.now() - t0, 800), 0.15); NET.fails = 0; NET.status = '';
+      NET.fails = 0; NET.status = '';   // (round-trip time is measured by the sender: these polls wait on purpose)
       handleSync(r);
     } catch (e) {
       if (NET.gen !== gen) return; NET.fails++;
@@ -3428,7 +3485,7 @@ async function netLoop() {
       NET.status = 'connection wobbly…'; if (NET.fails > 15) { netLost('Lost the connection to the server.'); return; }
       await sleep(250 + NET.fails * 60); continue;
     }
-    const el = performance.now() - t0; if (el < 45) await sleep(45 - el);
+    const el = performance.now() - t0; if (el < 45) await sleep(45 - el);   // ≤ 22 polls a second: a family of 4 on one Wi-Fi stays under the server's limit
   }
 }
 function netLost(why) { NET.on = false; M.online = false; quitGame(); openOnline(why); }
@@ -3517,8 +3574,8 @@ function hostOutgoing(dt) {
   const key = M.cars.map(c => c.id + c.vid + c.bump + JSON.stringify(c.B.up) + c.B.engine + c.B.tyre + (c.B.paint || '') + c.name).join('|');
   if (key !== NET.rosterKey || NET.rosterT <= 0) { NET.rosterKey = key; NET.rosterT = 3; netSend('all', { t: 'roster', l: M.cars.map(loadoutOf) }, 'roster'); }
   if (NET.snapT <= 0) {
-    NET.snapT = 1 / 14;
-    netSend('all', { t: 'snap', ph: M.phase, tm: R2(M.t), ck: R2(M.clock), mp: M.map, sd: M.seed, rd: M.round, ks: M.k,
+    NET.snapT = 1 / 20;
+    netSend('all', { t: 'snap', ts: Math.round(serverNow()), ph: M.phase, tm: R2(M.t), ck: R2(M.clock), mp: M.map, sd: M.seed, rd: M.round, ks: M.k,
       cars: M.cars.filter(c => c.local).map(packState), sc: M.cars.map(c => [c.id, c.score, c.kos, c.falls, c.power ? POWER_IDS.indexOf(c.power) : -1]),
       pk: M.pickups.map(p => [p.id, POWER_IDS.indexOf(p.k), R2(p.x), R2(p.z), R2(p.y)]), res: M.phase === 'end' || M.phase === 'break' ? M.results : null, rr: NET.rr }, 'snap');
   }
@@ -3536,8 +3593,8 @@ function clientOutgoing(dt) {
   myStateOut(dt);
 }
 function myStateOut(dt) {
-  NET.stT -= dt; if (NET.stT > 0 || !ME) return; NET.stT = 1 / 15;
-  netSend('all', { t: 'st', s: packState(ME), sc: [ME.score, ME.kos, ME.falls], pw: ME.power ? POWER_IDS.indexOf(ME.power) : -1 }, 'st');
+  NET.stT -= dt; if (NET.stT > 0 || !ME) return; NET.stT = 1 / 20;
+  netSend('all', { t: 'st', ts: Math.round(serverNow()), s: packState(ME), sc: [ME.score, ME.kos, ME.falls], pw: ME.power ? POWER_IDS.indexOf(ME.power) : -1 }, 'st');
 }
 function netFrame(dt) {
   if (NET.mode === 'host') { hostOutgoing(dt); if (ME) myStateOut(dt); } else clientOutgoing(dt);
@@ -3545,17 +3602,30 @@ function netFrame(dt) {
   const now = performance.now();
   for (const c of M.cars) {
     if (c.local || !c.net) continue;
-    const n = c.net, S = c.sim, age = Math.min(0.25, (now - n.at) / 1000 + NET.rtt / 2000), ch = Math.cos(n.h), sh = Math.sin(n.h);
-    const px = n.x + (n.vx * ch - n.vy * sh) * age, pz = n.z + (n.vx * sh + n.vy * ch) * age, k = Math.min(1, dt * 14);
+    const n = c.net, S = c.sim, age = n.ts && NET.off != null ? clamp((serverNow() - n.ts) / 1000, 0, 0.35) : Math.min(0.25, (now - n.at) / 1000 + NET.rtt / 2000), ch = Math.cos(n.h), sh = Math.sin(n.h);
+    const px = n.x + (n.vx * ch - n.vy * sh) * age, pz = n.z + (n.vx * sh + n.vy * ch) * age;
+    let k = Math.min(1, dt * 14);
+    if (c.predT > 0 && !n.snap) {
+      // shoved on our screen: carry on with the shove for a moment, easing back towards the owner's word as it runs out
+      c.predT -= dt; const u = clamp(1 - c.predT / PRED_T, 0, 1), cs = Math.cos(S.h), sn = Math.sin(S.h);
+      S.x += (S.vx * cs - S.vy * sn) * dt; S.z += (S.vx * sn + S.vy * cs) * dt; S.h += S.w * dt;
+      S.vx *= Math.exp(-dt * 1.4); S.vy *= Math.exp(-dt * 3); S.w *= Math.exp(-dt * 3);
+      if (c.predLift > 0) { S.y += c.predLift * dt; c.predLift = Math.max(0, c.predLift - 14 * dt); }
+      k *= u * u;
+      S.x += (px - S.x) * k; S.z += (pz - S.z) * k; S.y += (n.y + n.vyv * age - S.y) * Math.min(1, dt * 6); S.h = lerpAng(S.h, n.h + n.w * age, k);
+      S.p += (n.p - S.p) * k; S.r += (n.r - S.r) * k; if (S.type === 'bike') S.lean += (n.lean - S.lean) * k; S.gear = n.gear; S.rpm = n.rpm;
+      continue;
+    }
     if (dist2(S.x, S.z, px, pz) > 64 || n.snap) { S.x = px; S.z = pz; S.y = n.y; S.h = n.h; n.snap = false; }
     S.x += (px - S.x) * k; S.z += (pz - S.z) * k; S.y += (n.y + n.vyv * age - S.y) * k; S.h = lerpAng(S.h, n.h + n.w * age, k);
     S.p += (n.p - S.p) * k; S.r += (n.r - S.r) * k; S.vx = n.vx; S.vy = n.vy; S.vyv = n.vyv; S.w = n.w; if (S.type === 'bike') S.lean += (n.lean - S.lean) * k; S.gear = n.gear; S.rpm = n.rpm;
   }
 }
-function applyState(c, s) {
+function applyState(c, s, ts) {
   if (!c || c.local) return;
   const [id, x, z, y, h, p, r, vx, vy, vyv, w, fl, steer, lean, gear, rpm] = s;
-  const was = c.net; c.net = { x, z, y, h, p, r, vx, vy, vyv, w, steer, lean, gear, rpm, at: performance.now(), snap: !was || (was && (fl & 1) === 0 && c.out) };
+  const was = c.net; if (was && ts && was.ts && ts < was.ts) return;   // arrived out of order: we already have newer
+  c.net = { x, z, y, h, p, r, vx, vy, vyv, w, steer, lean, gear, rpm, at: performance.now(), ts: ts || 0, snap: !was || (was && (fl & 1) === 0 && c.out) };
   const out = !!(fl & 1); if (out && !c.out) { c.out = true; HOOK.fell(c, null); } else if (!out && c.out) { c.out = false; c.net.snap = true; HOOK.spawn(c); }
   c.ghostT = fl & 8 ? 0.2 : 0; c.eff.giant = fl & 16 ? 1 : 0; c.eff.mega = fl & 32 ? 1 : 0; c.eff.anchor = fl & 64 ? 1 : 0; c.eff.nitro = fl & 128 ? 1 : 0; c.eff.magnet = fl & 256 ? 1 : 0; c.stunT = fl & 512 ? 0.2 : 0;
   c.flip = fl & 2 ? (c.flip || { t: 1 }) : null;
@@ -3563,7 +3633,7 @@ function applyState(c, s) {
 }
 function onMsg(from, d) {
   const isHost = NET.mode === 'host';
-  if (d.t === 'st') { const c = M.byId.get(d.s[0]); if (c && !c.local) { applyState(c, d.s); if (d.sc) { c.score = d.sc[0]; c.kos = d.sc[1]; c.falls = d.sc[2]; } c.power = d.pw >= 0 ? POWER_IDS[d.pw] : null; } return; }
+  if (d.t === 'st') { const c = M.byId.get(d.s[0]); if (c && !c.local) { if (c.net && d.ts && c.net.ts && d.ts < c.net.ts) return; applyState(c, d.s, d.ts); if (d.sc) { c.score = d.sc[0]; c.kos = d.sc[1]; c.falls = d.sc[2]; } c.power = d.pw >= 0 ? POWER_IDS[d.pw] : null; } return; }
   if (d.t === 'fx') { const e = d.e; if (e.k === 'wave') applyWave(e); else if (e.k === 'oil') M.slicks.push(Object.assign({}, e)); return; }
   if (d.t === 'ko') { const by = M.byId.get(d.by), v = M.byId.get(d.v); if (by && by.local && M.phase === 'fight') { by.kos++; by.score += 100; } if (by && v) { if (!by.local) HOOK.ko(by, v); else { feed(`<b>${esc(by.name)}</b> shoved <b>${esc(v.name)}</b> off`); if (by === ME) { banner('KNOCKED OFF!', `${esc(v.name)} · +100`, 1500); AU.sfx.ko(); } } } return; }
   if (d.t === 'pw') { const c = M.byId.get(d.id); if (c && !c.local) { const S = c.sim; AU.sfx.power(d.k, att(S.x, S.y, S.z)); } return; }
@@ -3596,7 +3666,7 @@ function onMsg(from, d) {
     }
     const was = M.phase; M.phase = d.ph; M.t = d.tm; M.clock = d.ck; M.round = d.rd;
     if (was === 'count' && d.ph === 'fight') HOOK.go();
-    for (const s of d.cars) applyState(M.byId.get(s[0]), s);
+    for (const s of d.cars) applyState(M.byId.get(s[0]), s, d.ts);
     for (const [id, sc, k, f, pw] of d.sc) { const c = M.byId.get(id); if (c && !c.local) { c.score = sc; c.kos = k; c.falls = f; c.power = pw >= 0 ? POWER_IDS[pw] : null; } }
     M.pickups = d.pk.map(([id, k, x, z, y]) => ({ id, k: POWER_IDS[k], x, z, y }));
     if (d.res && NET.paidRd !== d.rd) { NET.paidRd = d.rd; M.results = d.res; GAME.endT = 1.4; }
