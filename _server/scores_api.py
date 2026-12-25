@@ -69,7 +69,7 @@ Live matches (in memory only, nothing saved) for games with online play, under
   GET  live/poll?uid=&room=&since=N                messages for you after N (waits up to 1.5 s for new ones)
   POST live/leave   {"uid","room"}
 
-Arena rooms (in memory only) for games with up to 4 players in one room, where one
+Arena rooms (in memory only) for games with up to 4 players in one room (8 for the games in ARENA_BIG), where one
 player's browser runs the game (the host) and the others send it their moves:
 
   POST arena/join  {"uid","name","game","mode":"quick"|"create"|"code","code"}
@@ -384,6 +384,7 @@ def live_poll(q):
 # ---------------------------------------------------------------- arena rooms (memory only)
 ARENA_MAX_PER_MIN = 15000        # 4 players at ~20 requests a second each, possibly from one household
 ARENA_MAX_MEMBERS = 4
+ARENA_BIG = {"burstbuddies-8": 8}  # games whose rooms hold more
 ARENA_QUIET = 15                 # seconds without a sync before a member is dropped (closing the tab sends leave at once)
 ARENA_LOG = 900                  # messages kept per room
 ARENA_KEEP = 12                  # seconds an unkeyed message is kept
@@ -404,6 +405,10 @@ def arena_too_many(ip):
     recent.append(now)
     arena_hits[ip] = recent
     return False
+
+
+def arena_max(game):
+    return ARENA_BIG.get(game, ARENA_MAX_MEMBERS)
 
 
 def arena_tidy(now):
@@ -433,7 +438,8 @@ def arena_post(cmd, data, now):
         game = str(data.get("game", ""))
         mine = [a for a in arenas.values() if a["game"] == game]
         return 200, {"rooms": len(mine), "players": sum(len(a["members"]) for a in mine),
-                     "open": sum(1 for a in mine if a["public"] and len(a["members"]) < ARENA_MAX_MEMBERS)}
+                     "open": sum(1 for a in mine if a["public"] and len(a["members"]) < arena_max(game)),
+                     "max": arena_max(game)}
     if cmd == "join":
         game = str(data.get("game", ""))
         if not ID.match(game):
@@ -450,11 +456,11 @@ def arena_post(cmd, data, now):
             rid = next((r for r, a in arenas.items() if a["code"] == code and a["game"] == game), None)
             if not rid:
                 return 404, {"error": "No room with that code"}
-            if len(arenas[rid]["members"]) >= ARENA_MAX_MEMBERS:
+            if len(arenas[rid]["members"]) >= arena_max(game):
                 return 409, {"error": "That room is full"}
         elif mode == "quick":
             open_rooms = [(len(a["members"]), r) for r, a in arenas.items()
-                          if a["game"] == game and a["public"] and len(a["members"]) < ARENA_MAX_MEMBERS]
+                          if a["game"] == game and a["public"] and len(a["members"]) < arena_max(game)]
             if open_rooms:
                 rid = max(open_rooms)[1]
         if not rid:
