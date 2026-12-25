@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-25 16:30', kind: 'update', title: 'Twin Isles, Orange v Green team rounds, quicker everything, stronger bikes',
+    notes: ['New arena from level 5: Twin Isles. Two islands with a gap between, and a launch ramp on each. Hit it flat out (about 65 km/h) and you fly across; too slow and you swim. The computer drivers have a go at it too',
+      'Team rounds: every third round, and always on Twin Isles, it is 🧡 Orange v 💚 Green. Team points add up, team-mates can\'t knock each other off for points, and the winning team gets a bonus',
+      'Everything is quicker: more power, less drag and taller gears, so about 10% more top speed and better pick-up',
+      'Bigger jumps on the other arenas, and a new one on Village Green',
+      'Bikes dig in now: a rider counts as much heavier in a hit and shoves harder, so bikes can hold their own against cars',
+      'Garage: every row is coloured green (better), red (worse) or yellow (trade-off), with one overall % so you can see at a glance',
+      'Engines show their character: power, pull low down, revs and weight, with a little curve of how they pull against the one fitted'] },
   { game: 'shoveoff', when: '2026-12-24 18:30', kind: 'update', title: 'Much smoother online, and phones held sideways fixed',
     notes: ['Online: other cars show much closer to where they really are on a joined player\'s screen',
       'Online: when you hit someone, they get shoved on your screen straight away instead of a moment later',
