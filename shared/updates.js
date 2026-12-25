@@ -8,7 +8,7 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
-  { game: 'burstbuddies', when: '2026-12-25 17:00', kind: 'update', title: 'Up to 8 players, a wider wall and Rivals: two teams, one wall',
+  { game: 'burstbuddies', when: '2026-12-25 16:25', kind: 'update', title: 'Up to 8 players, a wider wall and Rivals: two teams, one wall',
     notes: ['Up to 8 buddies now, on one screen or online. The wall gets wider as the team grows: 12 blocks for 1 or 2, 16 for 3 or 4, up to 24 for 7 or 8',
       'New mode, ⚔️ Rivals: 🔥 Team Sunset v 💧 Team Splash on the same wall for 2½ minutes. Steal the other team\'s chain, and the last 30 seconds score double',
       'Online: friends can jump in mid-game with the room code, and if the host leaves the game carries on',
