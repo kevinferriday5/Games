@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-26 14:55', kind: 'update', title: 'Big money garage: rigs, a hypercar, a jet car and a tank',
+    notes: ['Six new things to save up for, from level 36 to 48 (£95k to £480k): a Thunderbolt turbo hyperbike, the Strongbox armoured cash van, the Hyperion W16 hypercar and the Juggernaut big rig',
+            'New 🧪 Experimental class: the Afterburner X1 jet car (its boost is an afterburner: three times the push and it lasts ages) and the Ironclad tank',
+            'The tank turns on the spot, shrugs off most hits, and the power-up button fires its cannon whenever you have no power-up (10 s to reload)',
+            'New late engines: a turbo 1400 for bikes, a twin-turbo V12 for cars and vans, and a 16-litre rig diesel for trucks and the tank',
+            'Two dearer sets of tracks for the tank, and the new vehicles cost a lot more to upgrade, so there is plenty to spend on'] },
   { game: 'shoveoff', when: '2026-12-26 09:45', kind: 'update', title: 'Boost for everyone',
     notes: ['Every vehicle now has a boost: hold Shift (N also works), B on a controller or the new 🔥 BOOST button on touch screens',
             'The orange bar under your speed shows what is left. Let go and it fills up again; run it dry and it needs a bit back first',
