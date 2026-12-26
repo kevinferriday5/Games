@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-26 09:45', kind: 'update', title: 'Boost for everyone',
+    notes: ['Every vehicle now has a boost: hold Shift (N also works), B on a controller or the new 🔥 BOOST button on touch screens',
+            'The orange bar under your speed shows what is left. Let go and it fills up again; run it dry and it needs a bit back first',
+            'New 🔥 Boost upgrade in the garage (6 levels): each level pushes harder, lasts half a second longer and fills up quicker',
+            'Boosting adds to your ⚡ power, so a boosted ram hits harder. The bots boost too',
+            'Controller horn has moved to clicking the right stick'] },
   { game: 'shoveoff', when: '2026-12-25 17:05', kind: 'update', title: 'Much bigger ◀ ▶ steering buttons on tablets and phones',
     notes: ['The touch turn buttons are now about twice the size on an iPad or tablet (and taller on phones), so your thumb can\'t miss them'] },
   { game: 'burstbuddies', when: '2026-12-25 16:25', kind: 'update', title: 'Up to 8 players, a wider wall and Rivals: two teams, one wall',
