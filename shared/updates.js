@@ -8,6 +8,8 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'glowpane', when: '2026-12-27 17:04', kind: 'update', title: 'A big Turn button',
+    notes: ['New gold Turn button on phones and tablets, so turning a piece round is easy to find', 'Tapping the glass still turns it, and slower or wobblier taps now count too'] },
   { game: 'shoveoff', when: '2026-12-27 09:10', kind: 'fix', title: 'Much smoother online',
     notes: ['Fixed the big freezes when playing online: the game server was turning away connections when a few people were playing at once, and each one took a second to come back',
             'Updates from the other players now come in more often, so other cars jump about less',

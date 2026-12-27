@@ -319,9 +319,9 @@ function layout() {
   BW = U * COLS; BH = U * vis; TOPH = U * 3.3; BX = Math.round((W - BW) / 2);
   BY = Math.round(st + 6 + TOPH + Math.max(0, (H - foot - st - 14 - TOPH - BH) / 2));
   sprites(); paintFrame(); paintBG(); GLOW = mk(BW / 6 + 8, BH / 6 + 8);
-  const by = BY + BH + (H - BY - BH - sb) / 2, bw = Math.min(BW / 3 - 8, 130);
-  BTN = touch ? [['swap', 'Swap'], ['flare', 'Flare'], ['drop', 'Drop']].map(([id, t], i) => ({ id, t, x: W / 2 + (i - 1) * (bw + 10) - bw / 2, y: by - 28, w: bw, h: 56 })) : [];
-  if (touch && wide) { const w = Math.min(130, BX * .5), L = BX - w - 26, R = BX + BW + 26, y = BY + BH - 60; [[L, y - 74], [L, y], [R, y]].forEach(([x, yy], i) => Object.assign(BTN[i], { x, y: yy, w, h: 60 })); }
+  const by = BY + BH + (H - BY - BH - sb) / 2, bw = Math.min((BW - 24) / 4.6, 110), tw = bw * 1.6, x0 = W / 2 - (bw * 3 + tw + 24) / 2;
+  BTN = touch ? [['drop', 'Drop'], ['swap', 'Swap'], ['flare', 'Flare'], ['turn', 'Turn ↻']].map(([id, t], i) => ({ id, t, x: x0 + i * (bw + 8), y: by - 30, w: id === 'turn' ? tw : bw, h: 60 })) : [];
+  if (touch && wide) { const w = Math.min(130, BX * .5), L = BX - w - 26, R = BX + BW + 26, y = BY + BH - 60; [[L, y, 60], [L, y - 74, 60], [R, y - 104, 60], [R, y - 30, 90]].forEach(([x, yy, h], i) => Object.assign(BTN[i], { x, y: yy, w, h })); }
   BTN.push({ id: 'pause', t: '', x: W - BX - BW > 70 ? BX + BW + 14 : BX + BW - 34, y: BY - TOPH - 2, w: 44, h: 44 });
 }
 function sprites() {
@@ -465,7 +465,7 @@ function hud(dt) {
   const nx = RX + RR + U * .65; label('Next', nx, y, s); const p = G.q[0], xs = p.cells.map(c => c.x), ys = p.cells.map(c => c.y), q = .6; drawPiece(p, nx - Math.min(...xs) * U * q, y + U * .42 - Math.min(...ys) * U * q, q, G.swapped ? .45 : 1);
   for (const b of BTN) {
     if (b.id === 'pause') { C.fillStyle = 'rgba(243,234,217,.85)'; C.fillRect(b.x + 16, b.y + 14, 4, 16); C.fillRect(b.x + 25, b.y + 14, 4, 16); continue; }
-    const on = b.id === 'flare' ? G.flare >= FLARE : b.id !== 'swap' || !G.swapped, hot = b.id === 'flare' && on; C.globalAlpha = on ? 1 : .42; rr(C, b.x, b.y, b.w, b.h, 14); C.fillStyle = hot ? (G.cur ? COL[G.cur.main][1] : '#c96a0c') : 'rgba(38,42,74,.8)'; C.fill(); C.strokeStyle = hot ? '#fff0c4' : 'rgba(231,205,150,.4)'; C.lineWidth = hot ? 2.5 : 1; C.stroke(); label(b.t, b.x + b.w / 2, b.y + b.h / 2 + 1, 18, '#f9f0de', 'center'); C.globalAlpha = 1;
+    const on = b.id === 'flare' ? G.flare >= FLARE : b.id !== 'swap' || !G.swapped, hot = b.id === 'flare' && on, gold = b.id === 'turn'; C.globalAlpha = on ? 1 : .42; rr(C, b.x, b.y, b.w, b.h, 14); C.fillStyle = hot ? (G.cur ? COL[G.cur.main][1] : '#c96a0c') : gold ? '#f3a641' : 'rgba(38,42,74,.8)'; C.fill(); C.strokeStyle = hot ? '#fff0c4' : 'rgba(231,205,150,.4)'; C.lineWidth = hot ? 2.5 : 1; C.stroke(); label(b.t, b.x + b.w / 2, b.y + b.h / 2 + 1, gold ? Math.min(21, b.w * .22) : Math.min(18, b.w * .27), gold ? '#2b1605' : '#f9f0de', 'center'); C.globalAlpha = 1;
   }
   if (!touch && BX > 250) { const L = padOn ? [['Stick', 'move'], ['A / B', 'turn'], ['Up', 'drop'], ['X', 'swap'], ['Y', 'flare']] : [['← →', 'move'], ['↑ / Z', 'turn'], ['↓', 'faster'], ['Space', 'drop'], ['C', 'swap with next'], ['F', 'flare'], ['P', 'pause']]; L.forEach(([a, b], i) => { const yy = BY + BH - (L.length - i - .5) * 28, xx = BX + BW + 44; label(a, xx, yy, 16, '#ffd98a'); label(b, xx + 66, yy, 16, '#cfc6da', 'left', '400'); }); }
 }
@@ -479,7 +479,7 @@ function start(mode) {
   auInit(); demo = false; fresh(); paused = false; day = ukDate(); G = newGame(mode, mode === 'daily' ? hash('glowpane-' + day) : Math.random() * 1e9 | 0); vx = G.cur.x; paintBG(); show('');
   if (!SET.seen) { SET.seen = true; save(); helpFrom = 'play'; paused = true; help(); }
 }
-function help() { $('ctlTxt').innerHTML = touch ? '<b>Touch:</b> slide to move, tap to turn (tap the left edge to turn back), pull down to hurry, flick down to drop. Tap the next piece or Swap to trade places with it.' : '<b>Keys:</b> arrows move and turn, Z turns back, Space drops, C swaps with the next piece, F flares, P pauses. Gamepads work too.'; show('help'); }
+function help() { $('ctlTxt').innerHTML = touch ? '<b>Touch:</b> slide to move. Press Turn, or tap the glass, to turn a piece round (tap the left side to turn it the other way). To land it, pull down to hurry, flick down to drop. Tap the next piece or Swap to trade places with it.' : '<b>Keys:</b> arrows move and turn, Z turns back, Space drops, C swaps with the next piece, F flares, P pauses. Gamepads work too.'; show('help'); }
 function pause() { if (state !== 'play' || demo || G.over) return; paused = true; show('pause'); }
 function resume() { paused = false; held = {}; show(''); }
 function finish() {
@@ -526,7 +526,7 @@ cv.addEventListener('pointermove', e => {
 });
 const up = e => {
   if (!PT || e.pointerId !== PT.id) return; const p = PT, now = performance.now(), h = p.hist[0], v = (e.clientY - h[1]) / Math.max(16, now - h[0]); PT = null; if (held.down === -1) delete held.down; if (e.type === 'pointercancel') return;
-  if (v > .55 && e.clientY - p.sy > U * .9 && Math.abs(e.clientX - p.sx) < (e.clientY - p.sy) * 1.2 && G.n === p.pc) act('drop'); else if (!p.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 14 && now - p.t < 400) act(p.x < W * .28 ? 'back' : 'turn');
+  if (v > .55 && e.clientY - p.sy > U * .9 && Math.abs(e.clientX - p.sx) < (e.clientY - p.sy) * 1.2 && G.n === p.pc) act('drop'); else if (!p.moved && Math.hypot(e.clientX - p.sx, e.clientY - p.sy) < 26 && now - p.t < 650) act(p.x < W * .28 ? 'back' : 'turn');
 };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 let pb = {};
