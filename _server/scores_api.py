@@ -382,14 +382,17 @@ def live_poll(q):
 
 
 # ---------------------------------------------------------------- arena rooms (memory only)
-ARENA_MAX_PER_MIN = 15000        # 4 players at ~20 requests a second each, possibly from one household
+ARENA_MAX_PER_MIN = 30000        # 4 players at up to ~75 requests a second each (polls + sends), possibly from one household
 ARENA_MAX_MEMBERS = 4
 ARENA_BIG = {"burstbuddies-8": 8}  # games whose rooms hold more
 ARENA_QUIET = 15                 # seconds without a sync before a member is dropped (closing the tab sends leave at once)
 ARENA_LOG = 900                  # messages kept per room
 ARENA_KEEP = 12                  # seconds an unkeyed message is kept
 CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
-arena_lock = threading.Condition()
+arena_mutex = threading.RLock()
+arena_lock = threading.Condition(arena_mutex)   # held for every arena change; each room also has its own Condition
+arena_conds = {}                 # room id -> Condition on arena_mutex: a send wakes only that room's waiting polls
+arena_tidied = [0.0]
 arena_hits = {}
 arenas = {}                      # id -> {game, code, public, host, order:[uid], members:{uid:{name,seen}}, seq, log:[...]}
 
@@ -411,7 +414,27 @@ def arena_max(game):
     return ARENA_BIG.get(game, ARENA_MAX_MEMBERS)
 
 
-def arena_tidy(now):
+def arena_cond(rid):
+    cv = arena_conds.get(rid)
+    if cv is None:
+        cv = arena_conds[rid] = threading.Condition(arena_mutex)
+    return cv
+
+
+def arena_wake(rid):
+    cv = arena_conds.get(rid)
+    if cv is not None:
+        cv.notify_all()
+
+
+def arena_tidy(now, force=False):
+    # every sync used to walk every room of every game; twice a second is plenty to drop quiet members
+    if not force and now - arena_tidied[0] < 0.5:
+        return
+    arena_tidied[0] = now
+    for rid in list(arena_conds):
+        if rid not in arenas:
+            arena_conds.pop(rid).notify_all()
     for rid in list(arenas):
         a = arenas[rid]
         for u in [u for u, m in a["members"].items() if now - m["seen"] > ARENA_QUIET]:
@@ -419,10 +442,12 @@ def arena_tidy(now):
             a["order"].remove(u)
         if not a["members"]:
             del arenas[rid]
+            arena_wake(rid)
             continue
         if a["host"] not in a["members"]:
             a["host"] = a["order"][0]
             a["hostGen"] += 1
+            arena_wake(rid)
 
 
 def arena_view(a, rid, uid):
@@ -448,7 +473,8 @@ def arena_post(cmd, data, now):
             if uid in a["members"]:
                 del a["members"][uid]
                 a["order"].remove(uid)
-        arena_tidy(now)
+                arena_wake(rid)
+        arena_tidy(now, True)
         mode = data.get("mode")
         rid = None
         if mode == "code":
@@ -474,7 +500,7 @@ def arena_post(cmd, data, now):
         a = arenas[rid]
         a["members"][uid] = {"name": clean_name(data.get("name", "")), "seen": now}
         a["order"].append(uid)
-        arena_lock.notify_all()
+        arena_wake(rid)
         out = arena_view(a, rid, uid)
         out["seq"] = a["seq"]
         return 200, out
@@ -484,8 +510,8 @@ def arena_post(cmd, data, now):
     if cmd == "leave":
         del a["members"][uid]
         a["order"].remove(uid)
-        arena_tidy(now)
-        arena_lock.notify_all()
+        arena_wake(str(data.get("room", "")))
+        arena_tidy(now, True)
         return 200, {"ok": True}
     return 404, {"error": "unknown command"}
 
@@ -522,7 +548,7 @@ def arena_sync(data):
                 a["seq"] += 1
                 log.append((a["seq"], uid, to, key, m.get("d"), now))
             log[:] = [e for e in log[-ARENA_LOG:] if e[3] or now - e[5] < ARENA_KEEP]
-            arena_lock.notify_all()
+            arena_wake(rid)
         while True:
             a = arenas.get(rid)
             if not a or uid not in a["members"]:
@@ -537,7 +563,7 @@ def arena_sync(data):
                 view["seq"] = a["seq"]
                 view["now"] = int(now * 1000)
                 return 200, view
-            arena_lock.wait(deadline - now)
+            arena_cond(rid).wait(deadline - now)
             now = time.time()
             a = arenas.get(rid)
             if a and uid in a["members"]:
@@ -1497,6 +1523,13 @@ def restart_when_changed():
             pass
 
 
+class Server(ThreadingHTTPServer):
+    # the standard queue of 5 waiting connections overflowed when a few online players were each making 40+ requests
+    # a second through Nginx; a dropped connection is only retried after a second, which players felt as the game freezing
+    request_queue_size = 512
+    daemon_threads = True
+
+
 if __name__ == "__main__":
     threading.Thread(target=restart_when_changed, daemon=True).start()
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    Server(("127.0.0.1", PORT), Handler).serve_forever()

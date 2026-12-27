@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-27 09:10', kind: 'fix', title: 'Much smoother online',
+    notes: ['Fixed the big freezes when playing online: the game server was turning away connections when a few people were playing at once, and each one took a second to come back',
+            'Updates from the other players now come in more often, so other cars jump about less',
+            'New connection chip at the top (📶 and a number of milliseconds): green is good, yellow is so-so, red is laggy. Tap it for the details'] },
   { game: 'shoveoff', when: '2026-12-26 14:55', kind: 'update', title: 'Big money garage: rigs, a hypercar, a jet car and a tank',
     notes: ['Six new things to save up for, from level 36 to 48 (£95k to £480k): a Thunderbolt turbo hyperbike, the Strongbox armoured cash van, the Hyperion W16 hypercar and the Juggernaut big rig',
             'New 🧪 Experimental class: the Afterburner X1 jet car (its boost is an afterburner: three times the push and it lasts ages) and the Ironclad tank',
