@@ -26,7 +26,7 @@
     blastlings: ['blastlings.'], bullsbears: ['bbbi-', 'bullsbears'], burstbuddies: ['burstbuddies-'], caferush: ['cafeRush.'], clonebreak: ['clonebreak-'],
     coldfall: ['coldfall-'], crumblekeep: ['crumblekeep'], crunchkings: ['crunchkings-'], deadcentre: ['deadcentre-'], deepdrop: ['deepdrop-'], deepdrop2: ['deepdrop2-'], deepdrop3: ['deepdrop3-'], deepkeep: ['deepkeep-'], dopewars: ['dw-'],
     earthshapers: ['earthshapers-'], earthshapers2: ['earthshapers2-'], emberwood: ['emberwood-'], flickstar: ['flickstar-'],
-    fragrantharbour: ['fragrantharbour.'], fruitmerge: ['fruitmerge.'], geckogobble: ['geckogobble-'], godspan: ['godspan.'],
+    fragrantharbour: ['fragrantharbour.'], fruitmerge: ['fruitmerge.'], geckogobble: ['geckogobble-'], glowpane: ['glowpane-'], godspan: ['godspan.'],
     grandprix: ['gpm.'], gravewake: ['gravewake.'], hollowgate: ['hollowgate_'], horsearcher: ['horsearcher-'], knucklealley: ['knucklealley-'],
     parcelrush: ['parcelrush-'], portallords: ['portal-lords-'], ringwarden: ['ringwarden-'], rimefall: ['rimefall.'], rugbyclub: ['rugbyclub.', 'rugby.'],
     shellstorm: ['shellstorm'], snake: ['snake-'], spellwrack: ['sw-', 'spellwrack'], sproutfall: ['sproutfall-'],

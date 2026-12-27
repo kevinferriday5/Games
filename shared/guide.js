@@ -36,6 +36,7 @@
     stackstar:       { mood: ['action'], len: 'quick', depth: 1 },
     rumbledown: { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     botchjob: { mood: ['puzzle'], len: 'quick', depth: 2 },
+    glowpane:        { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     deadcentre:      { mood: ['action', 'build'], len: 'quick', depth: 1 },
     deepdrop:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
     deepdrop3:       { mood: ['action', 'build'], len: 'quick', depth: 1, friends: 'online' },
