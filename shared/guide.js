@@ -37,6 +37,7 @@
     rumbledown: { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     botchjob: { mood: ['puzzle'], len: 'quick', depth: 2 },
     deepdrop:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
+    deepdrop3:       { mood: ['action', 'build'], len: 'quick', depth: 1, friends: 'online' },
     deepdrop2:       { mood: ['action', 'build'], len: 'quick', depth: 1, friends: 'online' },
     puttabout:       { mood: ['puzzle', 'action'], len: 'quick', depth: 1, friends: 'screen' },
     deckdelve:       { mood: ['conquer', 'puzzle'], len: 'medium', depth: 2 },
