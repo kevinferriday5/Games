@@ -1,8 +1,8 @@
-/* Kevarcade: player reviews (stars + comments) and game requests, used on the homepage.
+/* Kevarcade: player reviews (stars + comments) and private game requests, used on the homepage.
  *
  *   KGFeedback.init(games, requestsEl)
  *     games: [{ id, title, emoji }]  each card needs a button with id "rate-<id>"
- *     requestsEl: element to draw the requests board into
+ *     requestsEl: element to draw the requests form into (players see only their own requests, Kev sees all)
  *
  * Needs /shared/scoreboard.js first (for the player's name and ID).
  * Admin: open /admin/ and enter the key once; then delete buttons appear here.
@@ -131,25 +131,30 @@
     ensureCss();
     el.innerHTML = `
       <h2>💡 Requests</h2>
-      <p class="sub" style="margin:4px 0 12px;color:#9aa1c8">What game, or type of game, would you like to see here? Vote for the ideas you like most.</p>
+      <p class="sub" style="margin:4px 0 12px;color:#9aa1c8">What game, or type of game, would you like to see here? Your idea goes straight to Kev. Nobody else can see it.</p>
       <div class="kgf-form">
         <textarea class="kgf-ta" rows="2" maxlength="300" placeholder="e.g. A football manager game, or something like Worms"></textarea>
         <div class="kgf-row"><span class="kgf-x" data-msg></span><span class="sp"></span><button class="kgf-b" data-add>Suggest it</button></div>
       </div>
-      <div data-list><p class="kgf-empty">Loading requests…</p></div>`;
+      <div data-list><p class="kgf-empty">Loading…</p></div>`;
     const list = el.querySelector('[data-list]'), ta = el.querySelector('textarea'), add = el.querySelector('[data-add]'), msg = el.querySelector('[data-msg]');
     if (prefill) { ta.value = String(prefill).slice(0, 300); msg.textContent = 'We filled in what you searched for. Change it if you like, then press Suggest it.'; }
     async function load() {
       let d;
-      try { d = await api('requests?uid=' + encodeURIComponent(KGScores.uid())); }
-      catch (e) { list.innerHTML = '<p class="kgf-empty">Requests can’t be loaded right now.</p>'; return; }
-      const admin = !!adminKey();
+      try { d = await api('requests?uid=' + encodeURIComponent(KGScores.uid()), adminKey() ? { headers: { 'X-Admin-Key': adminKey() } } : null); }
+      catch (e) { list.innerHTML = ''; return; }
+      const admin = !!d.admin;
+      if (!admin) {   // requests are private: a player only gets their own back
+        const mine = d.rows.filter(r => r.me);
+        list.innerHTML = mine.length ? '<p class="kgf-x" style="margin:0 0 8px">Your ideas so far (only you and Kev can see these)</p>' + mine.map(r => `<div class="kgf-req"><div class="t">${esc(r.text)}<span class="kgf-x">${when(r.ts)}</span></div></div>`).join('') : '';
+        return;
+      }
       list.innerHTML = d.rows.length ? d.rows.map(r => `
         <div class="kgf-req">
           <button class="kgf-vote${r.voted ? ' on' : ''}" data-vote="${r.id}" aria-pressed="${r.voted}" title="${r.voted ? 'Remove your vote' : 'Vote for this'}">👍 ${r.votes}<small>${r.voted ? 'voted' : 'vote'}</small></button>
           <div class="t">${esc(r.text)}<span class="kgf-x">${esc(r.name)} · ${when(r.ts)}</span></div>
           ${admin ? `<button class="kgf-del" data-del="${r.id}">Delete</button>` : ''}
-        </div>`).join('') : '<p class="kgf-empty">No requests yet. Suggest the first one!</p>';
+        </div>`).join('') : '<p class="kgf-empty">No requests yet.</p>';
       list.querySelectorAll('[data-vote]').forEach(b => b.onclick = async () => {
         b.disabled = true;
         try { await post(`requests/${b.dataset.vote}/vote`, { uid: KGScores.uid() }); } catch (e) { }
@@ -163,10 +168,10 @@
     add.onclick = async () => {
       const text = ta.value.trim();
       if (text.length < 3) { msg.textContent = 'Type your idea first.'; ta.focus(); return; }
-      const name = await needName('Pick a name to show with your request. You only need to do this once.');
+      const name = await needName('Pick a name so Kev knows who asked. You only need to do this once.');
       if (!name) return;
       add.disabled = true; msg.textContent = 'Sending…';
-      try { await post('requests', { uid: KGScores.uid(), name, text }); ta.value = ''; msg.textContent = 'Thanks! Your idea is on the board.'; load(); }
+      try { await post('requests', { uid: KGScores.uid(), name, text }); ta.value = ''; msg.textContent = 'Thanks! Kev has got your idea.'; load(); }
       catch (e) { msg.textContent = 'Could not send just now. Try again in a minute.'; }
       add.disabled = false;
     };

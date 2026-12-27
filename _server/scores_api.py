@@ -13,8 +13,8 @@ Reviews (public, one per player per game; posting again replaces it)
   POST   /api/reviews/<game>                           {"uid", "name", "stars": 1-5, "text"}
   DELETE /api/reviews/<game>/<id>                      admin only
 
-Game requests (public, anyone can vote once per request)
-  GET    /api/requests?uid=<uid>                       {"rows": [...]} most votes first
+Game requests (PRIVATE: only Kev, with the admin key, sees them all; a player only ever gets their own back)
+  GET    /api/requests?uid=<uid>                       {"rows": [...]} admin: all, most votes first; anyone else: only their own
   POST   /api/requests                                 {"uid", "name", "text"}
   POST   /api/requests/<id>/vote                       {"uid"}  toggles your vote
   DELETE /api/requests/<id>                            admin only
@@ -1279,17 +1279,22 @@ class Handler(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ requests
     def get_requests(self, q):
+        """Requests are private: the admin key gets them all, everyone else only the ones sent from their own browser."""
         me = q.get("uid", [""])[0]
+        admin = self.is_admin()
+        if not admin and not UID.match(me):
+            return self.reply(200, {"rows": []})
         with lock:
             rows = con.execute(
                 "SELECT r.id, r.uid, r.name, r.text, r.ts, COUNT(v.uid),"
                 " SUM(CASE WHEN v.uid=? THEN 1 ELSE 0 END)"
                 " FROM requests r LEFT JOIN votes v ON v.request=r.id"
-                " GROUP BY r.id ORDER BY COUNT(v.uid) DESC, r.ts DESC LIMIT 100",
-                (me,),
+                + ("" if admin else " WHERE r.uid=?") +
+                " GROUP BY r.id ORDER BY COUNT(v.uid) DESC, r.ts DESC LIMIT 500",
+                (me,) if admin else (me, me),
             ).fetchall()
-        self.reply(200, {"rows": [
-            {"id": i, "name": n, "text": t, "ts": ts, "votes": v, "voted": bool(mv), "me": bool(me) and u == me}
+        self.reply(200, {"admin": admin, "rows": [
+            {"id": i, "name": n, "text": t, "ts": ts, "votes": v if admin else 1, "voted": bool(mv), "me": bool(me) and u == me}
             for i, u, n, t, ts, v, mv in rows
         ]})
 
@@ -1316,25 +1321,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def get_online(self, q):
         """Public: who is on Kevarcade right now, plus recent activity.
-        Only names players chose themselves (for a score, review or request) are shown; everyone else is counted."""
+        Only names players chose themselves (for a score or review) are shown; everyone else is counted.
+        Requests are private, so they never appear here."""
         now = int(time.time() * 1000)
         me = q.get("uid", [""])[0]
         if online_cache["data"] is None or now - online_cache["t"] > 5000:
             with lock:
                 live = con.execute("SELECT uid, game, MAX(last) FROM plays WHERE last>=? GROUP BY uid ORDER BY MAX(last) DESC", (now - 90000,)).fetchall()
                 names = {}
-                for tbl in ("requests", "reviews", "scores"):
+                for tbl in ("reviews", "scores"):
                     for u, n in con.execute(f"SELECT uid, name FROM {tbl} ORDER BY ts"):
                         names[u] = n
                 sc = con.execute("SELECT game, board, name, score, ts FROM scores WHERE board NOT LIKE 'daily-%' ORDER BY ts DESC LIMIT 8").fetchall()
                 rv = con.execute("SELECT game, name, stars, ts FROM reviews ORDER BY ts DESC LIMIT 4").fetchall()
-                rq = con.execute("SELECT name, text, ts FROM requests ORDER BY ts DESC LIMIT 3").fetchall()
                 newp = con.execute("SELECT COUNT(*) FROM (SELECT uid FROM plays GROUP BY uid HAVING MIN(started)>=?)", (now - 86400000,)).fetchone()[0]
             playing = {u: g for u, g, _ in live}
             browsing = [u for u, t in here.items() if now - t <= 90000 and u not in playing]
             recent = ([{"kind": "score", "game": g, "board": b, "name": n, "score": v, "ts": t} for g, b, n, v, t in sc]
-                      + [{"kind": "review", "game": g, "name": n, "stars": st, "ts": t} for g, n, st, t in rv]
-                      + [{"kind": "request", "name": n, "text": tx[:80], "ts": t} for n, tx, t in rq])
+                      + [{"kind": "review", "game": g, "name": n, "stars": st, "ts": t} for g, n, st, t in rv])
             recent.sort(key=lambda x: -x["ts"])
             online_cache["t"], online_cache["data"] = now, (playing, browsing, names, recent[:10], newp)
         playing, browsing, names, recent, newp = online_cache["data"]
@@ -1450,8 +1454,10 @@ class Handler(BaseHTTPRequestHandler):
         name = clean_name(data.get("name", ""))
         now = int(time.time() * 1000)
         with lock:
-            cur = con.execute("INSERT INTO requests(uid, name, text, ts) VALUES (?,?,?,?)", (uid, name, text, now))
-            con.execute("INSERT OR IGNORE INTO votes VALUES (?,?)", (cur.lastrowid, uid))
+            # players can't see each other's requests, so the same words sent again count as a vote for the first one
+            same = con.execute("SELECT id FROM requests WHERE text=? COLLATE NOCASE ORDER BY id LIMIT 1", (text,)).fetchone()
+            rid = same[0] if same else con.execute("INSERT INTO requests(uid, name, text, ts) VALUES (?,?,?,?)", (uid, name, text, now)).lastrowid
+            con.execute("INSERT OR IGNORE INTO votes VALUES (?,?)", (rid, uid))
             con.commit()
         self.reply(200, {"ok": True})
 
