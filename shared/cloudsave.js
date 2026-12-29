@@ -29,7 +29,7 @@
     fragrantharbour: ['fragrantharbour.'], fruitmerge: ['fruitmerge.'], geckogobble: ['geckogobble-'], glowpane: ['glowpane-'], godspan: ['godspan.'],
     grandprix: ['gpm.'], gravewake: ['gravewake.'], hollowgate: ['hollowgate_'], horsearcher: ['horsearcher-'], knucklealley: ['knucklealley-'],
     parcelrush: ['parcelrush-'], portallords: ['portal-lords-'], ringwarden: ['ringwarden-'], rimefall: ['rimefall.'], rugbyclub: ['rugbyclub.', 'rugby.'],
-    shellstorm: ['shellstorm'], snake: ['snake-'], spellwrack: ['sw-', 'spellwrack'], sproutfall: ['sproutfall-'],
+    schooloffish1: ['schooloffish1-'], shellstorm: ['shellstorm'], snake: ['snake-'], spellwrack: ['sw-', 'spellwrack'], sproutfall: ['sproutfall-'],
     tattoriches: ['tattoriches-'], tennisclub: ['tennisclub-'], warcrafting: ['wc.'], neonmandate: ['neonmandate.'], wordwood: ['wordwood-'],
   };
   const mine0 = PREFIX[game] || [game];

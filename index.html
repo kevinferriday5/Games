@@ -957,6 +957,8 @@ const SECTIONS = [
       scores: { board: 'day', fmt: s => Math.round(s).toLocaleString('en-GB') + ' coins' } },
   ]},
   { name: 'Arcade', subs: ['Arcade action', 'Arcade classics'], games: [
+    { id: 'schooloffish1', added: '2026-12-29 19:18', title: 'School of Fish 1',           emoji: '🚌', blurb: 'Drive a yellow submarine school bus, sweep up whole shoals and get them back in time for class. Then it\u2019s your turn: pass a spelling, maths, logic or mystery challenge to get paid. Pick your age from 6 to 12 and over, and every age has its own questions and its own score table.',
+      scores: { board: 'age6', also: ['age7', 'age8', 'age9', 'age10', 'age11', 'age12'], split: true, name: b => { age6: 'Minnows', age7: 'Clownfish', age8: 'Seahorses', age9: 'Turtles', age10: 'Stingrays', age11: 'Dolphins', age12: 'Sharks' }[b], fmt: (s, b) => '£' + Number(s).toLocaleString('en-GB') + ' (' + { age6: 'Minnows', age7: 'Clownfish', age8: 'Seahorses', age9: 'Turtles', age10: 'Stingrays', age11: 'Dolphins', age12: 'Sharks' }[b] + ')' } },
     { id: 'deadcentre',    added: '2026-12-27 14:55', title: 'Dead Centre',                emoji: '🎯', blurb: 'Target shooting with a pistol and a rifle. Hold your breath, line it up and let go between heartbeats for a clean shot. Pop balloons, topple cans, race the plates, ring gongs at 300 metres, then beat seven rivals over eight competitions from the village fête to the World Final. Loads of guns and parts to save for, plus a Daily Shoot.',
       scores: { board: 'comp', also: ['golds'], fmt: (s, b) => b === 'golds' ? s + (s == 1 ? ' gold medal' : ' gold medals') : Number(s).toLocaleString('en-GB') + ' pts' } },
     { id: 'deepdrop3',     added: '2026-12-27 12:21', title: 'Deep Drop 3',                emoji: '🦆', blurb: 'Your catch now flies out of the sea and into the sky: slide the boat and bounce it on the trampoline. Five very different hooks, weather that changes every drop, six new seas from a grotty canal to the Moon, 72 new fish, and online raids where up to 4 of you take on one giant.',
@@ -1015,6 +1017,7 @@ const SECTIONS = [
 // keyboard or a bigger screen). PADS: games that also take a gamepad. A game missing here shows no device row.
 const DEVICES = {
   glowpane: [2, 2, 2],
+  schooloffish1: [2, 2, 2],
   deadcentre: [2, 2, 2],
   rumbledown: [2, 2, 2],
   botchjob: [2, 2, 2],
@@ -1236,7 +1239,7 @@ loadLatest(); setInterval(() => { if (document.visibilityState === 'visible') lo
 async function openBoard(pick) {
   const back = document.createElement('div'); back.className = 'lbx-back';
   const opts = ['<option value="">All games: latest 50 scores</option>'].concat(SECTIONS.flatMap(sec => sec.games).filter(g => g.scores)
-    .flatMap(g => [g.scores.board].concat(g.scores.also || []).map((b, i) => `<option value="${g.id}|${b}">${g.emoji} ${esc(g.title)}${i ? ' (' + esc(b) + ')' : ''}: top 20</option>`)));
+    .flatMap(g => [g.scores.board].concat(g.scores.also || []).map((b, i) => `<option value="${g.id}|${b}">${g.emoji} ${esc(g.title)}${g.scores.name ? ' (' + esc(g.scores.name(b)) + ')' : i ? ' (' + esc(b) + ')' : ''}: top 20</option>`)));
   back.innerHTML = `<div class="lbx" role="dialog" aria-label="High scores"><div class="lbx-head"><h2>🏆 High scores</h2><select aria-label="Which scores">${opts.join('')}</select>
     <button type="button" class="lbx-x" aria-label="Close">✕</button></div><div class="lbx-body"><table class="lt"><tbody><tr><td class="lt-empty">Loading…</td></tr></tbody></table></div></div>`;
   document.body.appendChild(back);
@@ -1449,11 +1452,16 @@ document.getElementById('hbReq').onclick = () => KGFeedback.openRequests();
   async function one(g) {
     const el = document.getElementById('champ-' + g.id); if (!el) return true;
     try {
-      const r = await fetch(`/api/scores/${g.id}/${g.scores.board}?limit=1`, { cache: 'no-store' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const top = ((await r.json()).rows || [])[0];
+      // `split` games (one table per age) show whichever table's No. 1 is newest
+      const boards = g.scores.split ? [g.scores.board].concat(g.scores.also || []) : [g.scores.board];
+      const tops = (await Promise.all(boards.map(async b => {
+        const r = await fetch(`/api/scores/${g.id}/${b}?limit=1`, { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const t = ((await r.json()).rows || [])[0]; return t && { t, b };
+      }))).filter(Boolean).sort((x, y) => (y.t.ts || 0) - (x.t.ts || 0));
+      const top = tops[0] && tops[0].t, topB = tops[0] ? tops[0].b : g.scores.board;
       el.innerHTML = top
-        ? `<span class="tag">🏆 No. 1</span> <b>${esc(top.name)}</b> · ${esc(g.scores.fmt(top.score, g.scores.board))}`
+        ? `<span class="tag">🏆 No. 1</span> <b>${esc(top.name)}</b> · ${esc(g.scores.fmt(top.score, topB))}`
         : `<span class="tag">🏆</span> <span>No high score yet. Be the first!</span>`;
       return true;
     } catch (e) { return false; }
