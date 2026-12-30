@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-30 22:44', kind: 'update', title: 'All new sound',
+    notes: ['Every vehicle has its own proper engine note, and you can hear rivals coming from the left or right', 'Bigger crashes, a crowd that cheers and groans, and music that speeds up for the last 30 seconds', 'Music has its own volume in Settings', 'Fixed: on slow devices, cars could fly up into the sky and vanish'] },
+  { game: 'drivingworld', when: '2026-12-30 22:44', kind: 'fix', title: 'Cars stay on the ground',
+    notes: ['Fixed: on slow devices, the body of a car could shake itself up into the sky and vanish'] },
   { game: 'katescoloursort', when: '2026-12-30 22:04', kind: 'update', title: '240 more pictures',
     notes: ['Twelve new sketchbooks to unlock, so there are 264 pictures to colour in, about 20 hours of them', 'New rules as you go: painted spaces, thick ink, magnets and mystery stacks', 'Finish a sketchbook to unlock a new look for your tiles, from stripy sweets to rainbow foil', 'It starts gentle and gets very hard. Stars you have already won are kept'] },
   { game: 'wellyit', when: '2026-12-30 19:07', kind: 'update', title: 'See your score go in',
