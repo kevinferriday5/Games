@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'wellyit', when: '2026-12-30 19:07', kind: 'update', title: 'See your score go in',
+    notes: ['The results screen now tells you when your score is on the high score table', 'The game updates itself when there is a newer version, so you are not stuck on an old copy'] },
+  { game: 'boingvoyage', when: '2026-12-30 19:07', kind: 'update', title: 'See your score go in',
+    notes: ['The results screen now tells you when your score is on the high score table', 'The game updates itself when there is a newer version, so you are not stuck on an old copy'] },
   { game: 'wellyit', when: '2026-12-30 18:54', kind: 'fix', title: 'High scores for the kick-offs',
     notes: ['New Kick-offs table: your best score on every kick-off, added together', 'Scores you have already set go on the table when you next open the game', 'A score that could not be sent is now sent later instead of being lost'] },
   { game: 'boingvoyage', when: '2026-12-30 18:54', kind: 'fix', title: 'Every record now counts',

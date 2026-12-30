@@ -476,7 +476,7 @@ const el = (t, c, h) => { const e = document.createElement(t); if (c) e.classNam
 const btn = (h, f, c = '') => { const b = el('button', 'btn ' + c, h); b.onclick = () => { auInit(); SFX.ui(); f(); }; return b; };
 const totalStars = () => Object.values(S.stars).reduce((a, b) => a + b, 0), openV = v => v === 0 || totalStars() >= NEEDV[v], NEEDV = [0, 6, 14, 23, 33, 44];
 const openL = (v, l) => openV(v) && (l === 0 || (S.stars[v + '-' + (l - 1)] || 0) > 0);
-function screen(name, ...a) { G0.scr = name; const s = $('scr'); s.innerHTML = ''; s.className = name === 'game' ? '' : 'scr' + (name === 'title' ? '' : ' dim'); $('hud').classList.toggle('hide', name !== 'game'); $('dock').classList.toggle('hide', name !== 'game'); $('tip').classList.remove('on'); s.scrollTop = 0; if (SCR[name]) SCR[name](s, ...a); }
+function screen(name, ...a) { G0.scr = name; const s = $('scr'); s.innerHTML = ''; s.className = name === 'game' ? '' : 'scr' + (name === 'title' ? '' : ' dim'); $('hud').classList.toggle('hide', name !== 'game'); $('dock').classList.toggle('hide', name !== 'game'); $('tip').classList.remove('on'); s.scrollTop = 0; if (SCR[name]) SCR[name](s, ...a); tryUpdate(); }
 const topBar = (t, back) => { const d = el('div', 'top'), b = el('button', 'x', '←'); b.setAttribute('aria-label', 'Back'); b.onclick = () => { SFX.ui(); back(); }; d.append(b, el('h2', '', t), el('div', 'cash', money(S.cash))); return d; };
 const nextLevel = () => { for (let v = 0; v < 6; v++) for (let l = 0; l < LEVELS; l++) if (openL(v, l) && !S.stars[v + '-' + l]) return [v, l]; for (let v = 0; v < 6; v++) for (let l = 0; l < LEVELS; l++) if (openL(v, l) && S.stars[v + '-' + l] < 3) return [v, l]; return [5, 4]; };
 const canBuy = () => UPG.some(u => (S.up[u.id] || 0) < u.max && upCost(u, S.up[u.id] || 0) <= S.cash) || BALLS.some(b => !S.own.includes(b.id) && b.cost <= S.cash);
@@ -499,14 +499,23 @@ const SCR = {
     s.append(el('div', 'sp')); const c = el('div', 'in card');
     if (G.mode === 'rush') c.append(el('h2', 't', r.best ? 'New best!' : 'Time\u2019s up!'), el('div', 'big', nf(G.score)), el('div', 'rows', `<div>Bins <b>${G.bins}</b></div><div>Best run of bins <b>${G.best}</b></div><div>Biggest chain <b>×${G.chainTop || 1}</b></div><div>Earned <b>${money(r.pay)}</b></div>`));
     else { const need = NEED[G.n]; c.append(el('h2', 't', r.st ? ['Not bad!', 'Lovely stuff!', 'Get in!'][r.st - 1] : `You needed ${need} bin${need > 1 ? 's' : ''}`), el('div', 'stars', [1, 2, 3].map(i => i <= r.st ? '⭐' : '<s>⭐</s>').join('')), el('div', 'big', nf(G.score)), el('div', 'rows', `<div>Bins <b>${G.bins} (needed ${need})</b></div>` + (r.st === 3 ? '' : `<div>${r.st === 2 ? 'Third' : 'Second'} star at <b>${nf(STAR[G.vi * 5 + G.n][r.st === 2 ? 1 : 0])}</b></div>`) + `<div>Biggest chain <b>×${G.chainTop || 1}</b></div><div>Earned <b>${money(r.pay)}</b></div>`)); for (let i = 0; i < r.st; i++) setTimeout(() => SFX.star(i), 250 + i * 260); }
+    if (HS) { c.insertAdjacentHTML('beforeend', '<p id="hsNote" style="text-align:center;margin:8px 0 0;font-weight:800"></p>'); setTimeout(() => note(NOTE)); }
     if (G.mode === 'rush') c.append(btn('Go again', startRush)); else { const n = G.n < 4 ? [G.vi, G.n + 1] : [G.vi + 1, 0], can = r.st && n[0] < 6 && openL(...n); if (can) c.append(btn('Next', () => startLevel(...n))); const b = btn('Kick again', () => startLevel(G.vi, G.n), can ? 'w' : ''); c.append(b); if (r.st && G.n === 4 && G.vi < 5 && !openV(G.vi + 1)) c.append(el('p', '', `<br>${VENUES[G.vi + 1].n} opens at ${NEEDV[G.vi + 1]} stars. You have ${totalStars()}.`)); }
     const t = el('div', 'two'); t.append(btn('Shop' + (canBuy() ? ' 🔴' : ''), () => { demo(); screen('shop', G.mode === 'rush' ? 'title' : 'map'); }, 'g')); if (G.mode === 'rush' && HS) t.append(btn('Scores', scores, 'w')); else t.append(btn('Map', () => { demo(); screen('map'); }, 'w')); c.append(t); if (G.mode !== 'rush' && HS) c.append(btn('High scores', kickScores, 'w')); if (G.mode === 'rush') c.append(btn('Menu', () => { demo(); screen('title'); }, 'w')); s.append(c, el('div', 'sp'));
   },
 };
+// ==== KEEP UP TO DATE: phones can keep an old copy of the page open for days, so fetch our own page and reload if it is newer
+const PAGE_VER = 202612301906; let NEWER = false, updAt = 0;
+async function checkUpdate() { if (Date.now() - updAt < 6e4) return; updAt = Date.now(); try { const m = /PAGE_VER = (\d+)/.exec(await (await fetch(location.pathname, { cache: 'reload' })).text()); if (m && +m[1] > PAGE_VER) { NEWER = true; tryUpdate(); } } catch (e) { } }
+function tryUpdate() { if (!NEWER || HOOK || !QUIET.includes(G0.scr) || document.querySelector('.kgs-back')) return; try { if (sessionStorage.getItem(GAME + '-upd') === String(PAGE_VER)) return; sessionStorage.setItem(GAME + '-upd', PAGE_VER); } catch (e) { return; } save(); location.reload(); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); }); setInterval(() => { if (!document.hidden) checkUpdate(); }, 3e5); setTimeout(checkUpdate, 1500);
+// what the results card says about the high-score table
+let NOTE = ''; function note(t) { NOTE = t; const e = $('hsNote'); if (e) e.textContent = t; }
+const QUIET = ['title', 'map', 'shop', 'how', 'hs'];
 // ==== HIGH SCORES: a best stays "owed" until the table has taken it, so a missed name or lost connection is put right later
 const OWE = {}; async function owe(board, score, meta, ask) { // ask: may pop up the name box
   if (!HS || HOOK || !(score > 0) || OWE[board] || score <= (S.sent[board] || 0) || (!ask && !KGScores.getName())) return; OWE[board] = 1;
-  try { const r = await KGScores.submit(GAME, board, score, meta); if (r) { S.sent[board] = Math.max(S.sent[board] || 0, score); save(); } } finally { OWE[board] = 0; }
+  try { note('Sending your score…'); const r = await KGScores.submit(GAME, board, score, meta); if (r) { S.sent[board] = Math.max(S.sent[board] || 0, score); save(); note('✔ On the high score table as ' + KGScores.getName()); } else note(KGScores.getName() ? 'Couldn’t reach the high scores. It will try again.' : 'Not on the high scores yet: add a name there.'); } finally { OWE[board] = 0; }
 }
 const kickTotal = () => Object.values(S.hi).reduce((a, b) => a + b, 0);
 async function sendAll(ask) { await owe('total', kickTotal(), { stars: totalStars(), done: Object.keys(S.stars).length }, ask); await owe('rush', S.rush, S.rushM || {}, ask); }
@@ -526,7 +535,7 @@ function ended(G) {
   if (G0.G !== G || !live()) return; const r = { pay: payOf(G) }; S.cash += r.pay;
   if (G.mode === 'rush') { r.best = G.score > S.rush; if (r.best) { S.rush = G.score; S.rushM = { bins: G.bins, best: G.best, ball: G.kit.ball.n }; } setTimeout(() => sendAll(true), 700); }
   else { const k = G.vi + '-' + G.n; r.st = starsOf(G); S.stars[k] = Math.max(S.stars[k] || 0, r.st); S.hi[k] = Math.max(S.hi[k] || 0, G.score); if (!S.stars[k]) delete S.stars[k]; setTimeout(() => sendAll(S.plays >= 3), 1500); }
-  save(); SFX.over(); screen('res', G, r); if (r.st === 3 || r.best) SFX.cheer();
+  save(); SFX.over(); NOTE = !HS || (kickTotal() <= (S.sent.total || 0) && S.rush <= (S.sent.rush || 0)) ? 'Your best is already on the high score table' : ''; screen('res', G, r); if (r.st === 3 || r.best) SFX.cheer();
 }
 // ==== INPUT
 const focal = () => H / 2 / Math.tan(CAM.fov * Math.PI / 360), PATHP = [];
