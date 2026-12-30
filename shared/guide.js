@@ -37,6 +37,8 @@
     rumbledown: { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     botchjob: { mood: ['puzzle'], len: 'quick', depth: 2 },
     glowpane:        { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
+    wellyit:         { mood: ['action'], len: 'quick', depth: 1 },
+    boingvoyage:     { mood: ['action', 'build'], len: 'quick', depth: 1 },
     schooloffish1:   { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     deadcentre:      { mood: ['action', 'build'], len: 'quick', depth: 1 },
     deepdrop:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
