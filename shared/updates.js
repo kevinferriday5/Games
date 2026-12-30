@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-30 17:20', kind: 'update', title: 'Bigger arenas with room to build up speed',
+    notes: ['Every arena is about 12% bigger, and they keep growing as you level up (up to about 2.15 times the starting size)',
+      'Village Green has long run-up lanes off both sides with a kicker at the end, so you can come back in flat out',
+      'Sky Cross has much longer arms with an extra kicker on each one',
+      'Pier End is a longer pier, the Multi-Storey roof is bigger, and Quarry Steps has a long bottom terrace to get going on',
+      'The Doughnut is wider with a bridge straight across the hole, and Frozen Pond has two long ice lanes',
+      'Sky Speedway\'s track and Mega Plate are both wider, and the floor painting is sharper on the bigger arenas',
+      'Twin Isles stays the same size so the jump between the islands still works'] },
   { game: 'glowpane', when: '2026-12-27 17:04', kind: 'update', title: 'A big Turn button',
     notes: ['New gold Turn button on phones and tablets, so turning a piece round is easy to find', 'Tapping the glass still turns it, and slower or wobblier taps now count too'] },
   { game: 'shoveoff', when: '2026-12-27 09:10', kind: 'fix', title: 'Much smoother online',
