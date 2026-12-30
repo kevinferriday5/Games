@@ -160,7 +160,7 @@ const JOBS = [
 function fillJobs(S, R = Math.random) { while (S.jobs.length < 3) { const free = JOBS.filter(j => !S.jobs.some(q => q.id === j.id) && j.id !== S.lastJob), j = free[Math.floor(R() * free.length)]; S.jobs.push({ id: j.id, n: j.n(S) }); } }
 const jobPay = S => Math.max(60, Math.round((S.avg || 80) * .7 / 10) * 10);
 function doJobs(S, G) { const done = []; for (const q of S.jobs.slice()) { const j = JOBS.find(a => a.id === q.id); if (j.v(G) >= q.n) { const p = jobPay(S); done.push({ t: j.t(q.n), p }); S.jobs.splice(S.jobs.indexOf(q), 1); S.jobN++; S.lastJob = q.id; } } return done; }
-const NEWS = () => ({ v: 1, cash: 0, up: {}, who: 'barry', own: ['barry'], best: 0, high: 0, trips: 0, gates: [], jobs: [], jobN: 0, avg: 0, runs: 0, snd: 1, mus: 1, daily: null, moon: 0, total: 0, seen: {} });
+const NEWS = () => ({ v: 1, cash: 0, up: {}, who: 'barry', own: ['barry'], best: 0, high: 0, trips: 0, gates: [], jobs: [], jobN: 0, avg: 0, runs: 0, snd: 1, mus: 1, daily: null, sent: {}, moon: 0, total: 0, seen: {} });
 const setGates = S => { S.gates = LANDS.map((_, i) => gateHP(S, i)); };
 function bank(S, G) { const p = payOf(G); S.avg = S.avg ? S.avg * .7 + p.all * .3 : p.all; p.jobs = doJobs(S, G); p.jobPay = p.jobs.reduce((a, j) => a + j.p, 0); S.cash += p.all + p.jobPay; S.total += p.all + p.jobPay; S.runs++; const d = distOf(G); p.best = d > S.best; S.best = Math.max(S.best, d); S.high = Math.max(S.high, Math.round(G.top)); if (G.flag) S.moon = 1; fillJobs(S); return p; }
 // a pretend player for balance tests and the title screen
@@ -380,14 +380,20 @@ function drawHub() {
   B.scrollTop = y; const g = $('go'); g.innerHTML = ''; g.append(btn('Fire!', start));
 }
 const nextGate = () => { for (let i = 1; i < 6; i++) if (S.gates[i] > 0) return i; return 0; };
-function scores(d) { if (d) KGScores.show(GAME, 'daily-' + today(), { title: 'Daily Boing', sub: 'Same cannon, same course. Best single go today.', label: 'Distance', fmt: v => nf(v) + ' m' }); else KGScores.show(GAME, 'far', { title: 'Furthest voyage', sub: 'The furthest anyone has gone in one go.', label: 'Distance', fmt: v => nf(v) + ' m', extra: r => r.meta && r.meta.who ? r.meta.who : '' }); }
+// ==== HIGH SCORES: a best stays "owed" until the table has taken it, so a missed name or lost connection is put right later
+const OWE = {}; async function owe(board, score, meta, ask) { // ask: may pop up the name box
+  if (!HS || HOOK || !(score > 0) || OWE[board] || score <= (S.sent[board] || 0) || (!ask && !KGScores.getName())) return; OWE[board] = 1;
+  try { const r = await KGScores.submit(GAME, board, score, meta); if (r) { S.sent[board] = Math.max(S.sent[board] || 0, score); save(); } } finally { OWE[board] = 0; }
+}
+async function sendAll(ask) { await owe('far', S.best, S.bestM || { voyage: S.trips + 1 }, ask); if (S.daily && S.daily.d === today()) owe('daily-' + S.daily.d, S.daily.m, { flops: S.daily.f || 0 }, ask); }
+function scores(d) { if (d) KGScores.show(GAME, 'daily-' + today(), { title: 'Daily Boing', sub: 'Same cannon, same course. Best single go today.', label: 'Distance', fmt: v => nf(v) + ' m', onRename: () => sendAll() }); else KGScores.show(GAME, 'far', { title: 'Furthest voyage', sub: 'The furthest anyone has gone in one go.', label: 'Distance', fmt: v => nf(v) + ' m', extra: r => r.meta && r.meta.who ? r.meta.who : '', onRename: () => sendAll() }); }
 function go(G) { G0.G = G; G0.demo = false; G0.paused = false; G0.kick = 0; G0.pops.length = G0.parts.length = 0; screen('game'); auInit(); hud(true); }
 function start() { go(newRun(kitOf(S), S.gates, Math.random() * 1e9 | 0)); }
 function startDaily() { go(newRun(DAILYKIT(), [0, 0, 0, 0, 0, 0], hash('boing-' + today()), today())); }
 function ended(G) {
   if (G0.G !== G || !live() || G.done) return; G.done = 1; const d = distOf(G);
-  if (G.daily) { const b = !S.daily || S.daily.d !== G.daily || d > S.daily.m; if (b) S.daily = { d: G.daily, m: d }; save(); screen('dres', G, b); if (HS && !HOOK && b && d > 0) setTimeout(() => KGScores.submit(GAME, 'daily-' + G.daily, d, { flops: G.perfect }), 700); return; }
-  const old = S.best, p = bank(S, G); save(); screen('res', G, p); if (p.jobs.length) setTimeout(SFX.job, 400); if (HS && !HOOK && p.best && S.runs >= 6 && d > old) setTimeout(() => KGScores.submit(GAME, 'far', S.best, { who: WHO.find(w => w.id === G.kit.who).n, voyage: S.trips + 1 }), 1200);
+  if (G.daily) { const b = !S.daily || S.daily.d !== G.daily || d > S.daily.m; if (b) S.daily = { d: G.daily, m: d, f: G.perfect }; save(); screen('dres', G, b); setTimeout(() => sendAll(true), 700); return; }
+  const p = bank(S, G); if (p.best) S.bestM = { who: WHO.find(w => w.id === G.kit.who).n, voyage: S.trips + 1 }; save(); screen('res', G, p); if (p.jobs.length) setTimeout(SFX.job, 400); setTimeout(() => sendAll(S.runs >= 3), 1200);
 }
 let hudT = 0; function hud(force) {
   const G = G0.G; if (!force && G0.t - hudT < .07) return; hudT = G0.t; $('ds').innerHTML = nf(distOf(G)) + '<small> m</small>'; $('hs').textContent = `${nf(Math.max(0, G.y - 1.4))} m up · ${nf(Math.hypot(G.vx, G.vy) * 2.24)} mph · 🪙 ${G.coins}`;
@@ -412,7 +418,7 @@ function update(dt) {
 function render(dt) { camera(dt); scene(dt); }
 function frame(t) { requestAnimationFrame(frame); const dt = Math.min(.05, (t - last) / 1000 || .016); last = t; if (LOOP.frozen) return; update(dt); render(dt); if (dt > .028) slowN++; if (++frN >= 90) { if (slowN > 45 && QL > .5 && !document.hidden) { QL -= .25; size(); } frN = slowN = 0; } }
 Object.defineProperty(window, 'BOING', { get() { HOOK = true; return { S, G0, LOOP, update, render, start, startDaily, screen, hub, press: () => press(G0.G), bot: (s, B) => bot(G0.G, B || G0.B, s), size, landAt }; } });
-size(); (document.fonts && document.fonts.load ? Promise.race([document.fonts.load('40px "Lilita One"'), new Promise(r => setTimeout(r, 1200))]) : Promise.resolve()).then(() => { screen('title'); requestAnimationFrame(frame); });
+size(); (document.fonts && document.fonts.load ? Promise.race([document.fonts.load('40px "Lilita One"'), new Promise(r => setTimeout(r, 1200))]) : Promise.resolve()).then(() => { screen('title'); requestAnimationFrame(frame); setTimeout(() => sendAll(), 2500); });
 // ==== END
 </script>
 </body>

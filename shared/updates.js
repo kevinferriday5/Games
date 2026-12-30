@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'wellyit', when: '2026-12-30 18:54', kind: 'fix', title: 'High scores for the kick-offs',
+    notes: ['New Kick-offs table: your best score on every kick-off, added together', 'Scores you have already set go on the table when you next open the game', 'A score that could not be sent is now sent later instead of being lost'] },
+  { game: 'boingvoyage', when: '2026-12-30 18:54', kind: 'fix', title: 'Every record now counts',
+    notes: ['Records from your first few goes were being missed, and now they count', 'Your best so far goes on the table when you next open the game', 'A score that could not be sent is now sent later instead of being lost'] },
   { game: 'shoveoff', when: '2026-12-30 17:20', kind: 'update', title: 'Bigger arenas with room to build up speed',
     notes: ['Every arena is about 12% bigger, and they keep growing as you level up (up to about 2.15 times the starting size)',
       'Village Green has long run-up lanes off both sides with a kicker at the end, so you can come back in flat out',
