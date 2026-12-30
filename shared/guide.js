@@ -38,6 +38,7 @@
     botchjob: { mood: ['puzzle'], len: 'quick', depth: 2 },
     glowpane:        { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     wellyit:         { mood: ['action'], len: 'quick', depth: 1 },
+    marbellous:      { mood: ['action'], len: 'quick', depth: 1, friends: 'online' },
     boingvoyage:     { mood: ['action', 'build'], len: 'quick', depth: 1 },
     schooloffish1:   { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     deadcentre:      { mood: ['action', 'build'], len: 'quick', depth: 1 },
