@@ -40,6 +40,7 @@
     moggymerge: { mood: ['puzzle'], len: 'quick', depth: 2 },
     toastrack: { mood: ['puzzle'], len: 'quick', depth: 2 },
     nightbus: { mood: ['puzzle'], len: 'quick', depth: 2 },
+    sockdrawer: { mood: ['puzzle'], len: 'quick', depth: 2 },
     glowpane:        { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     wellyit:         { mood: ['action'], len: 'quick', depth: 1 },
     marbellous:      { mood: ['action'], len: 'quick', depth: 1, friends: 'online' },
