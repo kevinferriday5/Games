@@ -8,6 +8,20 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'nightbus', when: '2026-12-31 08:22', kind: 'update', title: 'A soundtrack, and a livelier street',
+    notes: ['Three tunes of its own: Last Bus Home, Moorland Waltz and Graveyard Shift', 'Press 🎵 on the menu or in the game to turn the music, the sounds or the moving scenery on or off', 'Bats, a black cat, a ghost, lights going on and off in the windows and a bit of mist', 'Sharper pictures and softer shadows'] },
+  { game: 'moggymerge', when: '2026-12-31 08:22', kind: 'update', title: 'Music, and a cat asleep on the floor',
+    notes: ['Two new tunes and gentle house sounds, off until you press 🎵', 'A sleeping cat, a ball of wool, a clockwork mouse and sun through the window', 'Sharper pictures and softer shadows'] },
+  { game: 'toastrack', when: '2026-12-31 08:22', kind: 'update', title: 'The café has opened',
+    notes: ['Two new tunes and café sounds, off until you press 🎵', 'Customers at the counter, a steaming coffee machine, a popping toaster and a clock that tells the real time', 'Sharper pictures and softer shadows'] },
+  { game: 'sockdrawer', when: '2026-12-31 08:22', kind: 'update', title: 'A sunny garden to sort in',
+    notes: ['Two new tunes and garden sounds, off until you press 🎵', 'Butterflies, bees, ducks and shirts blowing on the washing line', 'Sharper pictures and softer shadows'] },
+  { game: 'littlelanterns', when: '2026-12-31 08:22', kind: 'update', title: 'A train round the town',
+    notes: ['Two new tunes and night-time sounds, off until you press 🎵', 'A little train, chimney smoke, fireflies and paper lanterns', 'Sharper pictures and softer shadows'] },
+  { game: 'tidyup', when: '2026-12-31 08:22', kind: 'update', title: 'A puppy on the drive',
+    notes: ['Two new tunes and street sounds, off until you press 🎵', 'A puppy chasing a football, pigeons, leaves and a paper plane', 'Sharper pictures and softer shadows'] },
+  { game: 'katescoloursort', when: '2026-12-31 08:22', kind: 'update', title: 'Music while you colour',
+    notes: ['Two new tunes and quiet pencil sounds, off until you press 🎵', 'Pencils that doodle, blooms of paint and a ladybird', 'Sharper pictures and softer shadows'] },
   { game: 'shoveoff', when: '2026-12-31 08:07', kind: 'fix', title: 'Sound on every device',
     notes: ['Fixed: the new sound could be silent or missing on some phones, tablets and computers'] },
   { game: 'shoveoff', when: '2026-12-31 08:15', kind: 'fix', title: 'Buttons can\'t get stuck any more',
