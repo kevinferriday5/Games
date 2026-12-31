@@ -1,7 +1,16 @@
 /* Kevarcade "Just updated" notes.
  *
  * ADD AN ENTRY HERE (at the top) WHENEVER YOU UPDATE OR FIX A GAME, in plain words for players:
- *   { game: 'mytennisclub', when: '2026-12-31 22:31', kind: 'update', title: 'Walk round your own club', notes: [
+ *   { game: 'mytennisclub', when: '2026-12-31 22:56', kind: 'update', title: 'Every court has a job, and surfaces matter', notes: [
+    'Choose who comes first on each court: members, lessons and drills, children, matches or pay and play',
+    'Every player loves some surfaces and hates others. Faces show who suits the next match',
+    'Your squad gets good on the surface they practise on, and each one builds different skills',
+    'Other clubs have their own home surface, so pick your team for it',
+    'A club secretary spots what is needed and does it with one button: staff, courts, land, lights',
+    'Players sweep off their own puddles, and courts wear out more slowly',
+    'Rails, hedges and then brick walls round your land as the club grows',
+    'Cards wait while you are using a menu' ] },
+  { game: 'mytennisclub', when: '2026-12-31 22:31', kind: 'update', title: 'Walk round your own club', notes: [
     'Make your club owner: hair, hats, glasses, clothes and shape, then walk about as him or her',
     'Talk to anybody, buy them a coffee, thank the staff, high-five the kids, or invite visitors to join',
     'Sweep puddles, brush courts, pick up litter and lost balls. Four little jobs a day pay you',
