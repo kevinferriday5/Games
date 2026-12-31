@@ -2,10 +2,12 @@
  *
  *   KGFeedback.init(games, requestsEl)
  *     games: [{ id, title, emoji }]  each card needs a button with id "rate-<id>"
- *     requestsEl: element to draw the requests form into (players see only their own requests, Kev sees all)
+ *     requestsEl: element to draw the requests form into (everyone sees only their own; Kev reads them all on /admin/)
  *
  * Needs /shared/scoreboard.js first (for the player's name and ID).
- * Admin: open /admin/ and enter the key once; then delete buttons appear here.
+ * New and changed reviews wait for Kev: he approves them on /admin/ and only then can anyone else see them.
+ * Admin: open /admin/ and enter the key once; then delete buttons appear on reviews, and the homepage shows how many
+ * reviews and requests are waiting (#kgfWait).
  */
 (function () {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -17,7 +19,7 @@
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r.json();
   }
-  const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const post = (path, body, asAdmin) => api(path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, asAdmin && adminKey() ? { 'X-Admin-Key': adminKey() } : {}), body: JSON.stringify(body) });
   const del = path => api(path, { method: 'DELETE', headers: { 'X-Admin-Key': adminKey() } });
   async function needName(why) {
     let n = KGScores.getName();
@@ -49,9 +51,8 @@
   .kgf-rev.me .h b{color:#ffd45e}
   .kgf-del{margin-left:auto;font:inherit;font-size:12px;cursor:pointer;border:0;border-radius:8px;padding:3px 8px;background:#5a1f2a;color:#ffc2c8}
   .kgf-req{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid #22274a}
-  .kgf-vote{flex:none;min-width:58px;font:inherit;font-weight:800;cursor:pointer;border-radius:10px;padding:6px 8px;background:#151a36;color:#cfd5f5;border:1px solid #3a4170;display:flex;flex-direction:column;align-items:center;line-height:1.2}
-  .kgf-vote.on{background:#24306a;border-color:#7c9cff;color:#fff}
-  .kgf-vote small{font-size:11px;font-weight:600;color:#8a91b8}
+  .kgf-wait{margin:0 0 8px;padding:8px 10px;border-radius:8px;background:#2a2410;border:1px solid #6b5a1c;color:#ffe08a;font-size:14px;line-height:1.4}
+  .kgf-note{display:inline-block;margin:10px auto 0;padding:9px 16px;border-radius:999px;background:#ffd45e;color:#2a1d00;font-weight:800;text-decoration:none;font-size:14px}
   .kgf-req .t{flex:1;white-space:pre-wrap;word-wrap:break-word}
   .kgf-req .t .kgf-x{display:block;margin-top:2px}
   .kgf-empty{color:#8a91b8;padding:10px 0}
@@ -92,12 +93,13 @@
       const admin = !!adminKey();
       box.innerHTML = `
         <h2>${esc(g.emoji)} ${esc(g.title)}</h2>
-        <div class="kgf-avg">${d.count ? `<b>${d.avg.toFixed(1)}</b><span class="kgf-stars">${starsTxt(d.avg)}</span><span>${d.count} review${d.count > 1 ? 's' : ''}</span>` : '<span>No reviews yet. Be the first!</span>'}</div>
+        <div class="kgf-avg">${d.count ? `<b>${d.avg.toFixed(1)}</b><span class="kgf-stars">${starsTxt(d.avg)}</span><span>${d.count} review${d.count > 1 ? 's' : ''}</span>` : `<span>${mine ? 'No reviews showing yet.' : 'No reviews yet. Be the first!'}</span>`}</div>
         <div class="kgf-form">
+          ${mine && mine.waiting ? '<div class="kgf-wait">⏳ Your review is with Kev. It shows here once he has checked it.</div>' : ''}
           <div class="kgf-x">${mine ? 'Your review (posting again updates it)' : 'Your rating'}</div>
           <div class="kgf-pick" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map(i => `<button type="button" data-s="${i}" aria-label="${i} star${i > 1 ? 's' : ''}">★</button>`).join('')}</div>
           <textarea class="kgf-ta" rows="3" maxlength="600" placeholder="What did you think? Ideas, bugs, what you'd change… (optional)">${esc(mine ? mine.text : '')}</textarea>
-          <div class="kgf-row"><span class="kgf-x" data-who></span><span class="sp"></span><button class="kgf-b" data-post disabled>${mine ? 'Update review' : 'Post review'}</button></div>
+          <div class="kgf-row"><span class="kgf-x" data-who></span><span class="sp"></span><button class="kgf-b" data-post disabled>${mine ? 'Update review' : 'Send review'}</button></div>
         </div>
         <div data-list>${d.rows.length ? d.rows.map(r => `
           <div class="kgf-rev${r.me ? ' me' : ''}">
@@ -106,7 +108,7 @@
           </div>`).join('') : ''}</div>
         <div class="kgf-row"><span class="sp"></span><button class="kgf-b g" data-close>Close</button></div>`;
       const who = box.querySelector('[data-who]'), postB = box.querySelector('[data-post]'), ta = box.querySelector('textarea');
-      who.textContent = KGScores.getName() ? 'Posting as ' + KGScores.getName() : '';
+      who.textContent = (KGScores.getName() ? 'From ' + KGScores.getName() + '. ' : '') + (admin ? '' : 'Kev checks reviews before they show.');
       const paint = () => { box.querySelectorAll('.kgf-pick button').forEach(b => b.classList.toggle('on', +b.dataset.s <= stars)); postB.disabled = !stars; };
       paint();
       box.querySelectorAll('.kgf-pick button').forEach(b => b.onclick = () => { stars = +b.dataset.s; paint(); });
@@ -114,9 +116,9 @@
       postB.onclick = async () => {
         const name = await needName('Pick a name to show with your review. You only need to do this once.');
         if (!name) return;
-        postB.disabled = true; postB.textContent = 'Posting…';
-        try { await post('reviews/' + g.id, { uid: KGScores.uid(), name, stars, text: ta.value }); await load(); refreshSummary(); }
-        catch (e) { postB.disabled = false; postB.textContent = 'Try again'; who.textContent = 'Could not post just now.'; }
+        postB.disabled = true; postB.textContent = 'Sending…';
+        try { await post('reviews/' + g.id, { uid: KGScores.uid(), name, stars, text: ta.value }, true); await load(); refreshSummary(); }
+        catch (e) { postB.disabled = false; postB.textContent = 'Try again'; who.textContent = 'Could not send it just now.'; }
       };
       box.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
         if (!confirm('Delete this review?')) return;
@@ -141,29 +143,11 @@
     if (prefill) { ta.value = String(prefill).slice(0, 300); msg.textContent = 'We filled in what you searched for. Change it if you like, then press Suggest it.'; }
     async function load() {
       let d;
-      try { d = await api('requests?uid=' + encodeURIComponent(KGScores.uid()), adminKey() ? { headers: { 'X-Admin-Key': adminKey() } } : null); }
+      try { d = await api('requests?uid=' + encodeURIComponent(KGScores.uid())); }
       catch (e) { list.innerHTML = ''; return; }
-      const admin = !!d.admin;
-      if (!admin) {   // requests are private: a player only gets their own back
-        const mine = d.rows.filter(r => r.me);
-        list.innerHTML = mine.length ? '<p class="kgf-x" style="margin:0 0 8px">Your ideas so far (only you and Kev can see these)</p>' + mine.map(r => `<div class="kgf-req"><div class="t">${esc(r.text)}<span class="kgf-x">${when(r.ts)}</span></div></div>`).join('') : '';
-        return;
-      }
-      list.innerHTML = d.rows.length ? d.rows.map(r => `
-        <div class="kgf-req">
-          <button class="kgf-vote${r.voted ? ' on' : ''}" data-vote="${r.id}" aria-pressed="${r.voted}" title="${r.voted ? 'Remove your vote' : 'Vote for this'}">👍 ${r.votes}<small>${r.voted ? 'voted' : 'vote'}</small></button>
-          <div class="t">${esc(r.text)}<span class="kgf-x">${esc(r.name)} · ${when(r.ts)}</span></div>
-          ${admin ? `<button class="kgf-del" data-del="${r.id}">Delete</button>` : ''}
-        </div>`).join('') : '<p class="kgf-empty">No requests yet.</p>';
-      list.querySelectorAll('[data-vote]').forEach(b => b.onclick = async () => {
-        b.disabled = true;
-        try { await post(`requests/${b.dataset.vote}/vote`, { uid: KGScores.uid() }); } catch (e) { }
-        load();
-      });
-      list.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-        if (!confirm('Delete this request?')) return;
-        try { await del('requests/' + b.dataset.del); load(); } catch (e) { alert('Delete failed. Check your admin key at /admin/.'); }
-      });
+      const mine = d.rows.filter(r => r.me);   // requests are private: everyone only gets their own here, Kev's browser too
+      list.innerHTML = (adminKey() ? '<p class="kgf-x" style="margin:0 0 8px">🔑 Kev: everyone\'s requests are on your <a href="/admin/#requests" style="color:#ffd45e">admin page</a>.</p>' : '')
+        + (mine.length ? '<p class="kgf-x" style="margin:0 0 8px">Your ideas so far (only you and Kev can see these)</p>' + mine.map(r => `<div class="kgf-req"><div class="t">${esc(r.text)}<span class="kgf-x">${when(r.ts)}</span></div></div>`).join('') : '');
     }
     add.onclick = async () => {
       const text = ta.value.trim();
@@ -197,7 +181,22 @@
     if (ta) setTimeout(() => { ta.focus(); if (prefill) { const n = ta.value.length; ta.setSelectionRange(n, n); } }, 50);
   }
 
+  // Kev's browser only: a note under the header buttons when something is waiting for him
+  async function waitingNote() {
+    if (!adminKey()) return;
+    let d; try { d = await api('admin/reviews', { headers: { 'X-Admin-Key': adminKey() } }); } catch (e) { return; }
+    const n = d.waiting.length, q = d.requests, at = document.getElementById('hbReq');
+    let el = document.getElementById('kgfWait');
+    if (!n && !q) { if (el) el.remove(); return; }
+    if (!at) return;
+    ensureCss();
+    if (!el) { el = document.createElement('a'); el.id = 'kgfWait'; el.className = 'kgf-note'; at.parentNode.insertAdjacentElement('afterend', el); }
+    el.href = '/admin/#' + (n ? 'reviews' : 'requests');
+    el.textContent = '🔑 ' + [n ? `${n} review${n > 1 ? 's' : ''} to approve` : '', q ? `${q} request${q > 1 ? 's' : ''} to look at` : ''].filter(Boolean).join(' · ');
+  }
+
   function init(games, requestsEl) {
+    waitingNote(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') waitingNote(); });
     GAMES = games;
     games.forEach(g => { const b = document.getElementById('rate-' + g.id); if (b) b.onclick = () => openReviews(g); });
     refreshSummary();

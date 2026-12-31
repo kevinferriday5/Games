@@ -7,16 +7,22 @@ High scores
   GET  /api/scores/latest?limit=20                     newest personal bests on any game, with rank
        Each player (uid) keeps one entry per board: their best score.
 
-Reviews (public, one per player per game; posting again replaces it)
+Reviews (one per player per game; posting again replaces it). A new or changed review WAITS for Kev (table
+reviews_wait) and nobody else can see it, or its name or stars, until he approves it on /admin/. The table `reviews`
+only ever holds approved ones. A review sent with the admin key goes straight up.
   GET    /api/reviews/<game>?limit=30&uid=<uid>        {"avg", "count", "rows": [...]}
   GET    /api/reviews                                  {"<game>": {"avg", "count"}, ...}
   POST   /api/reviews/<game>                           {"uid", "name", "stars": 1-5, "text"}
   DELETE /api/reviews/<game>/<id>                      admin only
+  GET    /api/admin/reviews                            admin: {"waiting": [...], "live": [...], "requests": new ones to look at}
+  POST   /api/admin/reviews/<id>                       admin: {"do": "approve", "ts"} (409 if it changed since) or "reject"
+  POST   /api/admin/live/<id>                          admin: takes a live review down, back to waiting
 
 Game requests (PRIVATE: only Kev, with the admin key, sees them all; a player only ever gets their own back)
   GET    /api/requests?uid=<uid>                       {"rows": [...]} admin: all, most votes first; anyone else: only their own
   POST   /api/requests                                 {"uid", "name", "text"}
   POST   /api/requests/<id>/vote                       {"uid"}  toggles your vote
+  POST   /api/admin/requests/<id>                      admin: {"status": "new" | "yes"}  yes = on Kev's to-make list (still private)
   DELETE /api/requests/<id>                            admin only
 
 Play time (anonymous; each browser has a random ID, no names or personal details)
@@ -134,6 +140,8 @@ CREATE INDEX IF NOT EXISTS top ON scores(game, board, score DESC);
 CREATE TABLE IF NOT EXISTS reviews(id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT, uid TEXT,
   name TEXT, stars INTEGER, text TEXT, ts INTEGER, UNIQUE(game, uid));
 CREATE INDEX IF NOT EXISTS reviews_game ON reviews(game, ts DESC);
+CREATE TABLE IF NOT EXISTS reviews_wait(id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT, uid TEXT,
+  name TEXT, stars INTEGER, text TEXT, ts INTEGER, UNIQUE(game, uid));
 CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY AUTOINCREMENT, uid TEXT, name TEXT,
   text TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS votes(request INTEGER, uid TEXT, PRIMARY KEY(request, uid));
@@ -152,6 +160,10 @@ CREATE INDEX IF NOT EXISTS save_hist_key ON save_hist(uid, game, k, id);
 """)
 try:
     con.execute("ALTER TABLE plays ADD COLUMN dev TEXT")   # phone / tablet / desktop
+except sqlite3.OperationalError:
+    pass
+try:
+    con.execute("ALTER TABLE requests ADD COLUMN status TEXT DEFAULT 'new'")   # new = Kev hasn't looked yet, yes = to make
 except sqlite3.OperationalError:
     pass
 con.commit()
@@ -811,6 +823,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.get_stats(q) if self.is_admin() else self.reply(403, {"error": "admin only"})
             if p == ["api", "admin", "check"]:
                 return self.reply(200, {"admin": self.is_admin()})
+            if p == ["api", "admin", "reviews"]:
+                return self.admin_reviews() if self.is_admin() else self.reply(403, {"error": "admin only"})
             if p == ["api", "issues"]:
                 return self.list_issues(q) if self.is_admin() else self.reply(403, {"error": "admin only"})
             if len(p) == 5 and p[:2] == ["api", "issues"] and NUM.match(p[2]) and p[3] == "shot" and NUM.match(p[4]):
@@ -876,6 +890,13 @@ class Handler(BaseHTTPRequestHandler):
                 con.commit()
                 n = con.execute("SELECT COUNT(*) FROM admin_me").fetchone()[0]
             return self.reply(200, {"ok": True, "browsers": n})
+        if len(p) == 4 and p[:2] == ["api", "admin"] and p[2] in ("reviews", "live", "requests") and NUM.match(p[3]):
+            if not self.is_admin():
+                return self.reply(403, {"error": "admin only"})
+            try:
+                return self.moderate(p[2], int(p[3]), self.body())
+            except (Bad, ValueError, KeyError, TypeError, json.JSONDecodeError):
+                return self.reply(400, {"error": "bad request"})
         if p[:2] == ["api", "issues"]:
             ip = self.headers.get("X-Real-IP") or self.client_address[0]
             try:
@@ -947,6 +968,7 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             if len(p) == 4 and p[:2] == ["api", "reviews"] and ID.match(p[2]) and NUM.match(p[3]):
                 con.execute("DELETE FROM reviews WHERE game=? AND id=?", (p[2], int(p[3])))
+                online_cache["data"] = None
             elif len(p) == 3 and p[:2] == ["api", "issues"] and NUM.match(p[2]):
                 iid = int(p[2])
                 row = con.execute("SELECT shots FROM issues WHERE id=?", (iid,)).fetchone()
@@ -1162,7 +1184,8 @@ class Handler(BaseHTTPRequestHandler):
     def latest_name(self, uid):
         rows = con.execute(
             "SELECT name, ts FROM scores WHERE uid=? UNION ALL SELECT name, ts FROM reviews WHERE uid=? "
-            "UNION ALL SELECT name, ts FROM requests WHERE uid=? ORDER BY ts DESC LIMIT 1", (uid, uid, uid)).fetchone()
+            "UNION ALL SELECT name, ts FROM reviews_wait WHERE uid=? "
+            "UNION ALL SELECT name, ts FROM requests WHERE uid=? ORDER BY ts DESC LIMIT 1", (uid, uid, uid, uid)).fetchone()
         return rows[0] if rows else ""
 
     def claim_pass(self, data):
@@ -1186,6 +1209,7 @@ class Handler(BaseHTTPRequestHandler):
                 con.execute("DELETE FROM scores WHERE uid=?", (old,))
                 con.execute("UPDATE plays SET uid=? WHERE uid=?", (new, old))
                 con.execute("UPDATE OR IGNORE reviews SET uid=? WHERE uid=?", (new, old))
+                con.execute("UPDATE OR IGNORE reviews_wait SET uid=? WHERE uid=?", (new, old))
                 con.execute("UPDATE OR IGNORE votes SET uid=? WHERE uid=?", (new, old))
                 con.execute("UPDATE requests SET uid=? WHERE uid=?", (new, old))
                 if con.execute("SELECT 1 FROM admin_me WHERE uid=?", (old,)).fetchone():
@@ -1250,10 +1274,11 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT id, uid, name, stars, text, ts FROM reviews WHERE game=? ORDER BY ts DESC LIMIT ?",
                 (game, limit),
             ).fetchall()
-            mine = con.execute("SELECT stars, text FROM reviews WHERE game=? AND uid=?", (game, me)).fetchone() if me else None
+            wait = con.execute("SELECT stars, text FROM reviews_wait WHERE game=? AND uid=?", (game, me)).fetchone() if me else None
+            mine = wait or (con.execute("SELECT stars, text FROM reviews WHERE game=? AND uid=?", (game, me)).fetchone() if me else None)
         self.reply(200, {
             "avg": round(avg, 2) if avg else 0, "count": count,
-            "mine": {"stars": mine[0], "text": mine[1]} if mine else None,
+            "mine": {"stars": mine[0], "text": mine[1], "waiting": bool(wait)} if mine else None,
             "rows": [{"id": i, "name": n, "stars": s, "text": t, "ts": ts, "me": bool(me) and u == me}
                      for i, u, n, s, t, ts in rows],
         })
@@ -1267,14 +1292,61 @@ class Handler(BaseHTTPRequestHandler):
         text = clean_text(data.get("text", ""), 600)
         name = clean_name(data.get("name", ""))
         now = int(time.time() * 1000)
+        live = self.is_admin()   # Kev's own go straight up
         with lock:
-            con.execute(
-                "INSERT INTO reviews(game, uid, name, stars, text, ts) VALUES (?,?,?,?,?,?)"
-                " ON CONFLICT(game, uid) DO UPDATE SET name=excluded.name, stars=excluded.stars,"
-                " text=excluded.text, ts=excluded.ts",
-                (game, uid, name, stars, text, now),
-            )
+            self.put_review("reviews" if live else "reviews_wait", game, uid, name, stars, text, now)
+            if live:
+                con.execute("DELETE FROM reviews_wait WHERE game=? AND uid=?", (game, uid))
             con.commit()
+        self.reply(200, {"ok": True, "waiting": not live})
+
+    @staticmethod
+    def put_review(table, game, uid, name, stars, text, ts):
+        con.execute(
+            f"INSERT INTO {table}(game, uid, name, stars, text, ts) VALUES (?,?,?,?,?,?)"
+            " ON CONFLICT(game, uid) DO UPDATE SET name=excluded.name, stars=excluded.stars,"
+            " text=excluded.text, ts=excluded.ts", (game, uid, name, stars, text, ts))
+
+    def admin_reviews(self):
+        with lock:
+            wait = con.execute(
+                "SELECT w.id, w.game, w.name, w.stars, w.text, w.ts, r.stars, r.text FROM reviews_wait w"
+                " LEFT JOIN reviews r ON r.game=w.game AND r.uid=w.uid ORDER BY w.ts LIMIT 300").fetchall()
+            live = con.execute("SELECT id, game, name, stars, text, ts FROM reviews ORDER BY ts DESC LIMIT 300").fetchall()
+            reqs = con.execute("SELECT COUNT(*) FROM requests WHERE COALESCE(status,'new')='new'").fetchone()[0]
+        self.reply(200, {
+            "waiting": [{"id": i, "game": g, "name": n, "stars": s, "text": t, "ts": ts,
+                         "was": {"stars": ws, "text": wt} if ws else None} for i, g, n, s, t, ts, ws, wt in wait],
+            "live": [{"id": i, "game": g, "name": n, "stars": s, "text": t, "ts": ts} for i, g, n, s, t, ts in live],
+            "requests": reqs})
+
+    def moderate(self, what, rid, data):
+        """Kev's yes or no: a waiting review, a live review (take it down) or a game request."""
+        with lock:
+            if what == "requests":
+                st = data.get("status")
+                if st not in ("new", "yes"):
+                    raise Bad("status")
+                n = con.execute("UPDATE requests SET status=? WHERE id=?", (st, rid)).rowcount
+                con.commit()
+                return self.reply(200 if n else 404, {"ok": bool(n)})
+            src, dst = ("reviews_wait", "reviews") if what == "reviews" else ("reviews", "reviews_wait")
+            row = con.execute(f"SELECT game, uid, name, stars, text, ts FROM {src} WHERE id=?", (rid,)).fetchone()
+            if not row:
+                return self.reply(404, {"error": "not found"})
+            do = data.get("do")
+            if what == "reviews":
+                if do not in ("approve", "reject"):
+                    raise Bad("do")
+                if do == "approve" and int(data["ts"]) != row[5]:
+                    return self.reply(409, {"error": "They changed it since you looked. Read it again first."})
+            if do == "approve":
+                self.put_review(dst, *row)
+            elif what == "live":        # a newer version already waiting stays as it is
+                con.execute(f"INSERT OR IGNORE INTO {dst}(game, uid, name, stars, text, ts) VALUES (?,?,?,?,?,?)", row)
+            con.execute(f"DELETE FROM {src} WHERE id=?", (rid,))
+            con.commit()
+            online_cache["data"] = None
         self.reply(200, {"ok": True})
 
     # ------------------------------------------------------------ requests
@@ -1287,15 +1359,16 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             rows = con.execute(
                 "SELECT r.id, r.uid, r.name, r.text, r.ts, COUNT(v.uid),"
-                " SUM(CASE WHEN v.uid=? THEN 1 ELSE 0 END)"
+                " SUM(CASE WHEN v.uid=? THEN 1 ELSE 0 END), COALESCE(r.status,'new')"
                 " FROM requests r LEFT JOIN votes v ON v.request=r.id"
                 + ("" if admin else " WHERE r.uid=?") +
                 " GROUP BY r.id ORDER BY COUNT(v.uid) DESC, r.ts DESC LIMIT 500",
                 (me,) if admin else (me, me),
             ).fetchall()
         self.reply(200, {"admin": admin, "rows": [
-            {"id": i, "name": n, "text": t, "ts": ts, "votes": v if admin else 1, "voted": bool(mv), "me": bool(me) and u == me}
-            for i, u, n, t, ts, v, mv in rows
+            dict({"id": i, "name": n, "text": t, "ts": ts, "votes": v if admin else 1, "voted": bool(mv), "me": bool(me) and u == me},
+                 **({"status": st} if admin else {}))
+            for i, u, n, t, ts, v, mv, st in rows
         ]})
 
     # ------------------------------------------------------------ play time (anonymous, per browser ID)
@@ -1408,7 +1481,7 @@ class Handler(BaseHTTPRequestHandler):
             me_set = {r[0] for r in con.execute("SELECT uid FROM admin_me").fetchall()}
             # a player's name is whatever they typed for a high score, review or request (newest wins)
             names = {}
-            for tbl, col in (("requests", "ts"), ("reviews", "ts"), ("scores", "ts")):
+            for tbl, col in (("requests", "ts"), ("reviews_wait", "ts"), ("reviews", "ts"), ("scores", "ts")):
                 for u, n in con.execute(f"SELECT uid, name FROM {tbl} ORDER BY {col}"):
                     names[u] = n
             nowp = con.execute("SELECT uid, game, seconds, started, dev FROM plays WHERE last>=? ORDER BY last DESC LIMIT 50", (now - 120000,)).fetchall()

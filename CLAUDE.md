@@ -30,7 +30,8 @@ Push straight to `main`; there is no review step.
 - `shared/three-addons/` — three.js r170 post-processing add-ons (MIT: EffectComposer, RenderPass, UnrealBloomPass, OutputPass and the passes/shaders they import). They import the bare name `three`, so a page using them needs `<script type="importmap">{"imports":{"three":"/shared/three.module.min.js"}}</script>` before its module script (see `stackstar`).
 - `shared/three-r128/` — three.js r128 (MIT) plus its old `examples/js` bloom files, served from here so Neon Mandate and Emberwood (which were written against r128's global `THREE`) never depend on an outside CDN.
 - `shared/feedback.js` — player reviews (1–5 stars + comment, one per player per game) on every homepage card,
-  and the Request a game pop-up. REQUESTS ARE PRIVATE (Kev, 27 Dec 2026): `GET /api/requests` gives everything only with the admin key; a player only gets their own back, and requests never go in the activity line, a blurb or a game page. Never publish who asked for a game or what players ask for. Works for any game in `SECTIONS` automatically.
+  and the Request a game pop-up. REQUESTS ARE PRIVATE (Kev, 27 Dec 2026): `GET /api/requests` gives everything only with the admin key; a player only gets their own back, and requests never go in the activity line, a blurb or a game page. Never publish who asked for a game or what players ask for. The homepage pop-up shows everyone, Kev's browser included, only their own; Kev reads them all on `/admin/#requests` (Approve = his private to-make list, `requests.status` new/yes).
+  REVIEWS WAIT FOR KEV (31 Dec 2026): a new or changed review goes in table `reviews_wait` and shows to nobody else until he approves it on `/admin/#reviews`; `reviews` holds only approved ones, so read that table for anything public. An approved review stays up while a changed version waits. Kev's browser gets a `#kgfWait` note on the homepage when something is waiting. Works for any game in `SECTIONS` automatically.
 - `shared/cosy.js` + `shared/cosymusic.js` — music, place sounds, sharper graphics and moving scenery for the seven puzzle games (`moggymerge`,
   `toastrack`, `nightbus`, `sockdrawer`, `littlelanterns`, `tidyup`, `katescoloursort`). `cosymusic.js` is a Web Worker that makes every
   instrument, tune (2 or 3 per game) and place sound with maths at 32 kHz, no files; `cosy.js` is an ES module: `cosy({ id, R, scene, cam, sun, S, … })`
@@ -124,13 +125,13 @@ Push straight to `main`; there is no review step.
   homepage shows a "N online now" pill (opens a panel with Join in buttons), "N playing" badges on cards and a 📣 activity
   line; `shared/tracker.js` shows a short "X is playing this right now" note inside games. Opted-out players are not counted.
 - `admin/daily/` — the daily content's admin page (see Daily content below).
-- `admin/` — Kevin enters his admin key here once; then Delete buttons show on reviews and requests, and the
+- `admin/` — Kevin enters his admin key here once; then he approves reviews and reads requests at the top of the page, Delete buttons show on homepage reviews, and the
   admin page shows Insights from `/api/stats` (players, plays, time, returning players per game, by section and by
   Joy mood, daily players, top requests, and a plain-English 'what to make next' summary). Opening the admin page
   marks that browser as Kev's (`POST /api/admin/me`), so the stats can show everyone else, just Kev, or everyone
   (`/api/stats?who=others|me|all`). It also shows who is playing now, a players list (names are whatever players typed
   for a score, review or request), hours of the day, phone/tablet/computer (the tracker sends `dev`), new vs returning
-  players and the latest reviews.
+  players.
 - Cloud saves and the Kevarcade pass: `shared/cloudsave.js` (loaded by `shared/tracker.js` on every game) copies each game's
   browser save keys to `/api/saves/<game>` under the player's `kg-uid` whenever they change (gzipped over 2 KB), and on
   load offers "Cloud save found" / "Which save do you want?" when the cloud has a newer save (it reloads the game after

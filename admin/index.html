@@ -84,6 +84,10 @@
   .iss details pre { white-space: pre-wrap; word-break: break-word; background: #0e1122; border-radius: 8px; padding: 8px; color: #ffb4a8; margin: 6px 0 0; }
   .iss .acts { display: flex; gap: 6px; margin-top: 8px; } .iss .acts button { padding: 6px 12px; font-size: 13px; }
   .iss .acts .del { background: #3a1b22 !important; color: #ff8a8a !important; box-shadow: inset 0 0 0 1px #6a2a35; }
+  .waitbox { border: 2px solid var(--gold); scroll-margin-top: 12px; } .waitbox .icount { background: var(--gold); color: #2a1d00; }
+  .waitbox details { margin-top: 12px; } .waitbox summary { cursor: pointer; color: var(--muted); font-weight: 700; padding: 6px 0; }
+  .iss .stx { color: var(--gold); letter-spacing: 1px; } .iss .was { font-size: 13px; color: var(--muted); margin: 0 0 6px; white-space: pre-wrap; }
+  .waitbox h3 { margin: 16px 0 0; } .iss .tx, .iss .was { overflow-wrap: anywhere; } .waitbox .acts button { min-height: 40px; }
   #ifilter { margin: 4px 0 10px; }
   .zoom { position: fixed; inset: 0; background: rgba(0,0,0,.88); display: grid; place-items: center; z-index: 99; cursor: zoom-out; padding: 16px; }
   .zoom img { max-width: 100%; max-height: 100%; border-radius: 8px; }
@@ -94,7 +98,7 @@
 <div class="wrap">
   <h1>🔑 Kevarcade admin</h1>
   <div class="box key">
-    <p>Enter your admin key to see your <b>Insights</b> below and to get <b>Delete</b> buttons on reviews and requests on the homepage. It's remembered in this browser only.</p>
+    <p>Enter your admin key to see your <b>Insights</b> below to approve <b>reviews</b> and read <b>game requests</b>. It's remembered in this browser only.</p>
     <p>To see your key, run this on the server: <code>cat ~/game-data/admin_key</code></p>
     <p>🎲 d20 Tales: <a href="/d20/admin/" style="color:var(--gold)">Claude DM usage, costs and caps</a> (after the key is saved).</p>
     <p>📖 The storyteller: <a href="/admin/storyteller/" style="color:var(--gold)">everything that uses Claude: spend, caps, daily jobs</a>, and 🦉 <a href="/admin/storyteller/#thingummy" style="color:var(--gold)">Thingummy</a> (tomorrow's thing, swaps, today's questions, flag a bad answer).</p>
@@ -105,6 +109,13 @@
   </div>
 
   <div id="insights">
+    <div class="box waitbox" id="reviews"><h2>⭐ Reviews to approve <span class="icount" id="rcount"></span></h2>
+      <p class="hint">Nobody else can see these until you press Approve.</p>
+      <div id="wait"><p>Loading…</p></div>
+      <details id="liveBox"><summary></summary><div id="live"></div></details></div>
+    <div class="box waitbox" id="requests"><h2>💡 Game requests <span class="icount" id="qcount"></span></h2>
+      <p class="hint">Private: players only ever see their own. Approve puts one on your to-make list, which only you can see.</p>
+      <div id="reqs"><p>Loading…</p></div></div>
     <div class="box whobar"><div class="seg" role="tablist" aria-label="Whose plays">
       <button type="button" data-who="others" class="on">👥 Everyone else</button><button type="button" data-who="me">🙋 Just me</button><button type="button" data-who="all">🌍 Everyone</button></div>
       <span class="hint" id="meNote"></span></div>
@@ -129,10 +140,6 @@
       <div class="scroll"><table id="games"></table></div><div class="row"><button type="button" class="g" id="showAll"></button></div></div>
     <div class="box"><h2>👥 Players</h2><p class="hint">Names are what players typed for a high score, review or request. Players who never did show as Anonymous with a short code. Click a heading to sort.</p>
       <div class="scroll"><table id="players"></table></div></div>
-    <div class="two">
-      <div class="box"><h2>💬 Requests (only you can see these)</h2><div id="reqs"><p>Loading…</p></div></div>
-      <div class="box"><h2>⭐ Latest reviews</h2><div id="revs"><p>Loading…</p></div></div>
-    </div>
     <p class="hint">Play time is counted anonymously: each browser has a random ID, with no names or personal details. Players can switch it off in the homepage footer.</p>
   </div>
 </div>
@@ -151,7 +158,7 @@ async function check(key) {
 }
 $('save').onclick = async () => {
   const key = $('key').value.trim(); if (!key) return msg('Type the key first.');
-  try { if (await check(key)) { localStorage.setItem('kg-admin', key); $('key').value = ''; msg('Key saved. Delete buttons will show on the homepage.', true); await markMe(); loadInsights(); } else msg('That key is not right.'); }
+  try { if (await check(key)) { localStorage.setItem('kg-admin', key); $('key').value = ''; msg('Key saved. Reviews and requests are below.', true); await markMe(); loadInsights(); } else msg('That key is not right.'); }
   catch (e) { msg('Could not reach the server.'); }
 };
 $('out').onclick = () => { try { localStorage.removeItem('kg-admin'); } catch (e) { } msg('Key forgotten on this browser.', true); $('insights').style.display = 'none'; };
@@ -181,7 +188,7 @@ function myUid() {
 async function markMe() {   // this browser is Kev's, so its plays can be shown apart from everyone else's
   try { const r = await fetch('/api/admin/me', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Key': getKey() }, body: JSON.stringify({ uid: myUid() }) }); return r.ok ? (await r.json()).browsers : 0; } catch (e) { return 0; }
 }
-document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { WHO = b.dataset.who; document.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', x === b)); loadInsights(); });
+document.querySelectorAll('.whobar .seg button').forEach(b => b.onclick = () => { WHO = b.dataset.who; document.querySelectorAll('.whobar .seg button').forEach(x => x.classList.toggle('on', x === b)); loadInsights(); });
 function drawPlayers() {
   const cols = [['name', 'Player', 0], ['games', 'Games', 1], ['sessions', 'Plays', 1], ['seconds', 'Time played', 1], ['top', 'Favourite', 0], ['devs', 'Device', 0], ['first', 'First seen', 1], ['last', 'Last seen', 1]];
   const rows = PLAYERS.slice().sort((a, b) => { const x = a[PSORT.k], y = b[PSORT.k]; return (typeof x === 'string' ? String(x).localeCompare(y || '') : (x || 0) - (y || 0)) * PSORT.dir; });
@@ -209,7 +216,7 @@ function bars(el, groups) {
 }
 
 async function loadInsights() {
-  loadIssues();
+  loadIssues(); loadWaiting();
   const key = getKey(); if (!key) return;
   let st, cat, reqs;
   try {
@@ -248,7 +255,6 @@ async function loadInsights() {
   const devT = (st.devices || []).reduce((a, d) => a + d.seconds, 0) || 1;
   bars($('devices'), (st.devices || []).sort((a, b) => b.seconds - a.seconds).map(d => ({ label: DEV[d.dev] || d.dev, v: d.seconds, text: `${Math.round(d.seconds / devT * 100)}% · ${d.players} player${d.players === 1 ? '' : 's'}` })));
   PLAYERS = (st.players || []).map(p => Object.assign({ devs: p.devices.join(',') }, p)); drawPlayers();
-  $('revs').innerHTML = (st.reviews || []).length ? st.reviews.map(v => { const g = CAT[v.game]; return `<div class="rev"><span class="st">${'★'.repeat(v.stars)}${'☆'.repeat(5 - v.stars)}</span> <b>${esc(v.name)}</b> on ${g ? g.emoji + ' ' + esc(g.title) : esc(v.game)} <span class="hint">· ${when(v.ts)}</span>${v.text ? `<p>${esc(v.text)}</p>` : ''}</div>`; }).join('') : '<p>No reviews yet.</p>';
 
   // Average minutes per player across a group's games, so big sections don't win just by having more games
   const group = keyFn => {
@@ -262,7 +268,6 @@ async function loadInsights() {
   bars($('byMood'), byMood.map(x => ({ label: MOOD[x.key] || 'Other', v: x.v, text: `${mins(x.v)} min · ${hrs(x.secs)} h` })));
 
   const reqTop = (reqs.rows || []).slice(0, 60);
-  $('reqs').innerHTML = reqTop.length ? '<table><thead><tr><th>Request</th><th class="n">Votes</th><th>From</th></tr></thead><tbody>' + reqTop.map(r => `<tr><td>${esc(r.text)}</td><td class="n">👍 ${r.votes}</td><td>${esc(r.name)}</td></tr>`).join('') + '</tbody></table>' : '<p>No requests yet.</p>';
 
   // Plain-English summary
   const played = ROWS.filter(r => r.players), tips = [];
@@ -284,6 +289,49 @@ async function loadInsights() {
   if (reqTop[0]) tips.push(`Top request: <b>“${esc(reqTop[0].text)}”</b> (${reqTop[0].votes} vote${reqTop[0].votes > 1 ? 's' : ''}).`);
   $('next').innerHTML = '<h2>💡 What players love, and what to make next</h2><ul>' + tips.map(t => `<li>${t}</li>`).join('') + '</ul>';
 }
+
+// ---- Reviews to approve, and game requests
+async function admin(path, method, body) {
+  return fetch('/api/' + path, { method: method || 'GET', cache: 'no-store', headers: Object.assign({ 'X-Admin-Key': getKey() }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+}
+async function act(b, path, method, body) {   // one button press: do it, say so if it failed, draw the lists again
+  b.disabled = true;
+  let why = '';
+  try { const r = await admin(path, method, body); if (!r.ok && r.status !== 404) why = (await r.json().catch(() => ({}))).error || 'That didn’t work. Try again.'; } catch (e) { why = 'Could not reach the server. Try again.'; }
+  if (why) alert(why);
+  await loadWaiting();
+}
+async function loadWaiting() {
+  if (!getKey()) return;
+  let d, q;
+  try { [d, q] = await Promise.all(['admin/reviews', 'requests'].map(p => admin(p).then(r => { if (!r.ok) throw 0; return r.json(); }))); }
+  catch (e) { $('wait').innerHTML = $('reqs').innerHTML = '<p>Could not load these just now.</p>'; return; }
+  if (!CAT) { try { CAT = await catalogue(); } catch (e) { CAT = {}; } }
+  const game = id => { const g = CAT[id]; return g ? g.emoji + ' ' + esc(g.title) : esc(id); };
+  const st = n => `<span class="stx">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>`;
+  const row = (v, was, acts) => `<div class="iss" data-id="${v.id}"><div class="hd">${st(v.stars)}<b>${esc(v.name)}</b><span>on ${game(v.game)}</span><span class="w">${when(v.ts)}</span></div>
+    ${v.text ? `<div class="tx">${esc(v.text)}</div>` : '<div class="was">Stars only, no words.</div>'}${was}<div class="acts">${acts}</div></div>`;
+  $('rcount').textContent = d.waiting.length ? d.waiting.length + ' waiting' : '';
+  $('wait').innerHTML = d.waiting.length ? d.waiting.map(v => row(v, v.was ? `<div class="was">Changes their review that’s up now: ${st(v.was.stars)} ${esc(v.was.text)}</div>` : '',
+    `<button type="button" data-ok="${v.ts}">✅ Approve</button><button type="button" class="del" data-no>Reject</button>`)).join('') : '<p>Nothing waiting. 🎉</p>';
+  $('liveBox').querySelector('summary').textContent = `Reviews on the site now (${d.live.length})`;
+  $('live').innerHTML = d.live.map(v => row(v, '', `<button type="button" class="g" data-down>Take down</button><button type="button" class="del" data-bin="${esc(v.game)}">Delete</button>`)).join('') || '<p>None yet.</p>';
+  const id = b => b.closest('.iss').dataset.id;
+  $('wait').querySelectorAll('[data-ok]').forEach(b => b.onclick = () => act(b, 'admin/reviews/' + id(b), 'POST', { do: 'approve', ts: +b.dataset.ok }));
+  $('wait').querySelectorAll('[data-no]').forEach(b => b.onclick = () => { if (confirm('Reject this review? It’s deleted and never shows.')) act(b, 'admin/reviews/' + id(b), 'POST', { do: 'reject' }); });
+  $('live').querySelectorAll('[data-down]').forEach(b => b.onclick = () => act(b, 'admin/live/' + id(b), 'POST', { do: 'down' }));
+  $('live').querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (confirm('Delete this review for good?')) act(b, `reviews/${b.dataset.bin}/${id(b)}`, 'DELETE'); });
+
+  const fresh = q.rows.filter(r => r.status !== 'yes'), yes = q.rows.filter(r => r.status === 'yes');
+  const rq = (r, acts) => `<div class="iss" data-id="${r.id}"><div class="hd"><b>${esc(r.name)}</b><span class="w">${when(r.ts)}${r.votes > 1 ? ` · asked for by ${r.votes} players` : ''}</span></div><div class="tx">${esc(r.text)}</div><div class="acts">${acts}<button type="button" class="del" data-bin>Delete</button></div></div>`;
+  $('qcount').textContent = fresh.length ? fresh.length + ' new' : '';
+  $('reqs').innerHTML = (fresh.length ? fresh.map(r => rq(r, '<button type="button" data-st="yes">✅ Approve</button>')).join('') : '<p>No new requests.</p>')
+    + (yes.length ? `<h3>📋 Your to-make list (${yes.length})</h3>` + yes.map(r => rq(r, '<button type="button" class="g" data-st="new">↩ Back to new</button>')).join('') : '');
+  $('reqs').querySelectorAll('[data-st]').forEach(b => b.onclick = () => act(b, 'admin/requests/' + id(b), 'POST', { status: b.dataset.st }));
+  $('reqs').querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (confirm('Delete this request?')) act(b, 'requests/' + id(b), 'DELETE'); });
+  if (!JUMPED) { JUMPED = true; const el = /^#(reviews|requests)$/.test(location.hash) && document.querySelector(location.hash); if (el) setTimeout(() => el.scrollIntoView(), 300); }
+}
+let JUMPED = false;
 
 // ---- Problem reports
 let ISTATUS = 'open';
