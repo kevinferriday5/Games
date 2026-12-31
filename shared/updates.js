@@ -8,6 +8,9 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'tennisclub', when: '2026-12-31 23:13', kind: 'update', title: 'New name: Baseline Boss', notes: [
+    'This game used to be called Tennis Club Manager. It has a new name so it isn’t mixed up with the new Tennis Club',
+    'Your saves, scores and online matches are all just as you left them' ] },
   { game: 'mytennisclub', when: '2026-12-31 22:56', kind: 'update', title: 'Every court has a job, and surfaces matter', notes: [
     'Choose who comes first on each court: members, lessons and drills, children, matches or pay and play',
     'Every player loves some surfaces and hates others. Faces show who suits the next match',
