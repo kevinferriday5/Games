@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'ringwarden', when: '2026-12-31 18:20', kind: 'update', title: 'Ten chapters, seven heroes, and an ending',
+    notes: ['Ten chapters instead of three, each with its own land, weather, rules and boss, and a story with an ending. After that, a ring that never ends',
+      'Four new heroes: the Reaver, the Lampkeeper, the Bonecaller and the Tinker. Every hero now has a Power you can set off in a fight, and gets better the more you play them',
+      'Fourteen new cards, twelve land combos to discover, and fifteen new monsters',
+      'Relics, champions, Heralds, travellers with choices, a peddler, helmets and boots, and 24 named legendaries',
+      'A much bigger camp, a book with 40 deeds, music, and Nightfall for when you want it harder',
+      'Your camp, heroes and wins are all still there. The early chapters are a bit different to fight, so take care'] },
   { game: 'nightbus', when: '2026-12-31 08:22', kind: 'update', title: 'A soundtrack, and a livelier street',
     notes: ['Three tunes of its own: Last Bus Home, Moorland Waltz and Graveyard Shift', 'Press 🎵 on the menu or in the game to turn the music, the sounds or the moving scenery on or off', 'Bats, a black cat, a ghost, lights going on and off in the windows and a bit of mist', 'Sharper pictures and softer shadows'] },
   { game: 'moggymerge', when: '2026-12-31 08:22', kind: 'update', title: 'Music, and a cat asleep on the floor',
