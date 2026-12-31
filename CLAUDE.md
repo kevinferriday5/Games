@@ -40,6 +40,16 @@ Push straight to `main`; there is no review step.
   in `BUILD[id]`; keep it off the board and the picture. AN ECHO BUFFER MUST BE MADE AT `ctx.sampleRate`: Chrome refuses a ConvolverNode buffer at
   any other rate, and a device can run at 44,100 or 48,000 (this silenced Shove Off! on many devices on 31 Dec 2026), so test sound at both.
   Bump `cosy.js?v=N` in all seven pages (and the worker's `?v=` in `cosy.js`) after a change.
+- The app and playing with no internet (31 Dec 2026, for kids without internet): `shared/offline.js?v=N` (homepage only: the 📲 Get the app
+  button `#hbApp`, also `kevarcade.uk/#app`) shows install steps per device and saves the homepage and every game (~26 MB) into the browser cache
+  `kg-offline`; `/sw.js` (service worker, MUST stay at the top level) serves them. Only registered for people who ask for it or open the installed app.
+  Online: always the fresh file (kept copy refreshed); site down or over 4 s: the kept copy. No list to maintain: games come from `SECTIONS`
+  and each page/script is read for the files it names, so NAME FILES IN PLAIN TEXT (`/shared/x.js?v=1`, `'./x.js'`, a Google Fonts link), never glued
+  together in code, or they won't be there with no internet. Games that need the server go in `NEEDS` in `offline.js` (d20, thingummy); `ADULT` games are only saved
+  once that device has passed the grown-ups check. A NEW GAME MUST START WITH NO INTERNET: don't wait on `/api/…`. Checks for changes every 6 h (ETag).
+  Scores posted with no internet to `/api/scores/<game>/<board>` are kept by `sw.js` (cache `kg-outbox`, best per board) and sent by the
+  homepage next time online; progress goes up when that game is next opened online. State `kg-offline`; `window.KGOffline` is a test hook. Switching it all off:
+  see the top of `sw.js`.
 - `brand/` — the Kevarcade logo look: `share.jpg` (1200×630 link-preview card used by the og/twitter tags in
   `index.html`), app icons, and their HTML sources in `brand/source/` (rendered with headless Chrome; fonts Bungee,
   Press Start 2P, Fredoka). `site.webmanifest` and `favicon.ico` are at the top level.

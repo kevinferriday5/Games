@@ -140,7 +140,7 @@
         tb.appendChild(tr);
       });
       t.appendChild(tb); holder.appendChild(t);
-    }).catch(() => { holder.textContent = 'Could not load the scores right now.'; });
+    }).catch(() => { holder.textContent = navigator.serviceWorker && navigator.serviceWorker.controller ? 'Can’t reach the scores right now. Your best scores are kept on this device, and sent next time you open the arcade online.' : 'Could not load the scores right now.'; });
     return o;
   }
 
