@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'tennischampion', when: '2026-12-31 19:06', kind: 'update', title: 'Proper tennis sounds, a bigger hit and fairer doubles',
+    notes: ['All new sounds: strings, bounces for hard court, clay and grass, squeaky shoes, birds, and crowds that clap, cheer and groan. Each place has its own echo',
+      'Hits have more punch: the ball squashes, the racket gives and a clean one has real weight behind it',
+      'Swipes are read better, with finer aim and power that feels the same on a phone and a tablet. Pick gentle flicks, normal or big swings in Options',
+      'A mark shows where your shot is going to land',
+      'Doubles is fairer: evenly matched teams, its own rating, friendly, even or tough opponents, and you can change your partner. Partners cover for each other and call who has the ball',
+      'Want the score read out? Turn on the umpire in Options'] },
   { game: 'ringwarden', when: '2026-12-31 18:20', kind: 'update', title: 'Ten chapters, seven heroes, and an ending',
     notes: ['Ten chapters instead of three, each with its own land, weather, rules and boss, and a story with an ending. After that, a ring that never ends',
       'Four new heroes: the Reaver, the Lampkeeper, the Bonecaller and the Tinker. Every hero now has a Power you can set off in a fight, and gets better the more you play them',
