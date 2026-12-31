@@ -166,6 +166,9 @@ try:
     con.execute("ALTER TABLE requests ADD COLUMN status TEXT DEFAULT 'new'")   # new = Kev hasn't looked yet, yes = to make
 except sqlite3.OperationalError:
     pass
+# Kev asked for every request up to 31 Dec 2026 17:22 to be cleared. They are kept as status 'old', which nothing shows
+# (not to him, not to the player). To bring them back: remove this line and set status 'old' back to 'new'.
+con.execute("UPDATE requests SET status='old' WHERE ts<1798737779000 AND COALESCE(status,'new')<>'old'")
 con.commit()
 
 hits = {}
@@ -1361,7 +1364,7 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT r.id, r.uid, r.name, r.text, r.ts, COUNT(v.uid),"
                 " SUM(CASE WHEN v.uid=? THEN 1 ELSE 0 END), COALESCE(r.status,'new')"
                 " FROM requests r LEFT JOIN votes v ON v.request=r.id"
-                + ("" if admin else " WHERE r.uid=?") +
+                + " WHERE COALESCE(r.status,'new')<>'old'" + ("" if admin else " AND r.uid=?") +
                 " GROUP BY r.id ORDER BY COUNT(v.uid) DESC, r.ts DESC LIMIT 500",
                 (me,) if admin else (me, me),
             ).fetchall()
@@ -1528,7 +1531,7 @@ class Handler(BaseHTTPRequestHandler):
         now = int(time.time() * 1000)
         with lock:
             # players can't see each other's requests, so the same words sent again count as a vote for the first one
-            same = con.execute("SELECT id FROM requests WHERE text=? COLLATE NOCASE ORDER BY id LIMIT 1", (text,)).fetchone()
+            same = con.execute("SELECT id FROM requests WHERE text=? COLLATE NOCASE AND COALESCE(status,'new')<>'old' ORDER BY id LIMIT 1", (text,)).fetchone()
             rid = same[0] if same else con.execute("INSERT INTO requests(uid, name, text, ts) VALUES (?,?,?,?)", (uid, name, text, now)).lastrowid
             con.execute("INSERT OR IGNORE INTO votes VALUES (?,?)", (rid, uid))
             con.commit()
