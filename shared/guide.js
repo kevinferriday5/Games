@@ -48,6 +48,7 @@
     tidyup: { mood: ['puzzle'], len: 'quick', depth: 2 },
     glowpane:        { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     wellyit:         { mood: ['action'], len: 'quick', depth: 1 },
+    tennischampion:  { mood: ['sport', 'action'], len: 'quick', depth: 2, friends: 'online' },
     elevenses:       { mood: ['sport', 'action'], len: 'quick', depth: 1, friends: 'online' },
     marbellous:      { mood: ['action'], len: 'quick', depth: 1, friends: 'online' },
     boingvoyage:     { mood: ['action', 'build'], len: 'quick', depth: 1 },
