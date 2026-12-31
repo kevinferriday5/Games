@@ -8,6 +8,8 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-31 08:07', kind: 'fix', title: 'Sound on every device',
+    notes: ['Fixed: the new sound could be silent or missing on some phones, tablets and computers'] },
   { game: 'shoveoff', when: '2026-12-31 08:15', kind: 'fix', title: 'Buttons can\'t get stuck any more',
     notes: ['Fixed GAS, BRAKE, handbrake, boost or steering sometimes staying on by itself until you left the game (it happened when a menu or the results popped up while your thumb was on a button)',
       'Every button now lets go when your finger lifts, slides away and lifts, or the phone interrupts the touch, and everything lets go when no fingers are on the screen',
