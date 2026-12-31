@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'tennischampion', when: '2026-12-31 23:17', kind: 'update', title: 'Match card: both players’ skills, and a plan', notes: [
+    'See your skills next to theirs during the match: serve, forehand, backhand, volley, smash and more, out of 99',
+    'Weak spots are yellow, big strengths are red, and it suggests how to play them',
+    'Every rival now has real good and bad sides. Hit to the weak one and they miss more. The better ones look for yours too',
+    'Live match stats for both of you, like winners, mistakes and backhands missed',
+    'On a computer, press C to change it or hide it. On a phone, tap 📊' ] },
   { game: 'tennisclub', when: '2026-12-31 23:13', kind: 'update', title: 'New name: Baseline Boss', notes: [
     'This game used to be called Tennis Club Manager. It has a new name so it isn’t mixed up with the new Tennis Club',
     'Your saves, scores and online matches are all just as you left them' ] },
