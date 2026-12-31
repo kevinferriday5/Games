@@ -50,6 +50,7 @@
     schooloffish1:   { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     deadcentre:      { mood: ['action', 'build'], len: 'quick', depth: 1 },
     deepdrop:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
+    deepdrop4:       { mood: ['action', 'build'], len: 'quick', depth: 2, friends: 'online' },
     deepdrop3:       { mood: ['action', 'build'], len: 'quick', depth: 1, friends: 'online' },
     deepdrop2:       { mood: ['action', 'build'], len: 'quick', depth: 1, friends: 'online' },
     puttabout:       { mood: ['puzzle', 'action'], len: 'quick', depth: 1, friends: 'screen' },
