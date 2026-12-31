@@ -8,6 +8,13 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'mytennisclub', when: '2026-12-31 19:15', kind: 'update', title: 'Meet your members, and an easier start',
+    notes: ['Tap anybody: members, visitors, coaches, squad players, even the visiting team. See their skills, how happy they are, why, and what they want',
+      'Every member has a name, a favourite time to play and one thing they would like. Give it to them and they stay, pay and bring friends',
+      'Hire a coach with one tap and members book their own lessons. If it rains, the lesson moves indoors',
+      'Court stats: who is playing and the score, who is booked today, what each court earns, how busy it is and the longest rally',
+      'An easier start: one step at a time, shorter menus, and new things appear as your club grows',
+      'Clubs you have already started carry on as they were'] },
   { game: 'tennischampion', when: '2026-12-31 19:06', kind: 'update', title: 'Proper tennis sounds, a bigger hit and fairer doubles',
     notes: ['All new sounds: strings, bounces for hard court, clay and grass, squeaky shoes, birds, and crowds that clap, cheer and groan. Each place has its own echo',
       'Hits have more punch: the ball squashes, the racket gives and a clean one has real weight behind it',
