@@ -1,7 +1,16 @@
 /* Kevarcade "Just updated" notes.
  *
  * ADD AN ENTRY HERE (at the top) WHENEVER YOU UPDATE OR FIX A GAME, in plain words for players:
- *   { game: '<folder>', when: 'YYYY-MM-DD HH:MM' (UK time it went live), kind: 'update' | 'fix',
+ *   { game: 'mytennisclub', when: '2026-12-31 22:20', kind: 'update', title: 'More tennis, and a seat courtside', notes: [
+    'Bookings last two hours and players get on court much faster, so you see more than twice as much tennis',
+    'No more players standing still: they warm up, stretch and chat while they wait',
+    'Bookings pop up over your courts as they come in, and a court says FULL when every slot has gone',
+    'Sit and watch: pick any court and the camera follows the ball, with five views',
+    'Tap a court for big one-tap upgrades: lights, roof, seats, surface, turn it or move it',
+    'Turn courts and buildings when you place them, or later for free',
+    'Straight paths from the car park, plus toilets, queues, benches and people talking to each other',
+    'The first day is always dry, with players on court in about 30 seconds' ] },
+  { game: '<folder>', when: 'YYYY-MM-DD HH:MM' (UK time it went live), kind: 'update' | 'fix',
  *     title: 'short headline', notes: ['what changed, one line each', ...] }
  * The homepage card then shows 🔄 UPDATED (or 🛠️ FIXED) for 7 days with the headline, and a "What's new" pop-up with
  * the last few entries. Players who played the game before the update see a "Updated since you last played" note
