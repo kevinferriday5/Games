@@ -1,7 +1,15 @@
 /* Kevarcade "Just updated" notes.
  *
  * ADD AN ENTRY HERE (at the top) WHENEVER YOU UPDATE OR FIX A GAME, in plain words for players:
- *   { game: 'mytennisclub', when: '2026-12-31 22:20', kind: 'update', title: 'More tennis, and a seat courtside', notes: [
+ *   { game: 'mytennisclub', when: '2026-12-31 22:31', kind: 'update', title: 'Walk round your own club', notes: [
+    'Make your club owner: hair, hats, glasses, clothes and shape, then walk about as him or her',
+    'Talk to anybody, buy them a coffee, thank the staff, high-five the kids, or invite visitors to join',
+    'Sweep puddles, brush courts, pick up litter and lost balls. Four little jobs a day pay you',
+    'Have a hit with a member and watch yourself play, or play it for real in Tennis Champion and bring the winnings home',
+    'Get about by bicycle, golf buggy or horse',
+    'Tap a court to change its look: seven fences, painted courts, parasols, flowers, bunting, festoon lights and a live scoreboard',
+    'Name your courts and put up a sign' ] },
+  { game: 'mytennisclub', when: '2026-12-31 22:20', kind: 'update', title: 'More tennis, and a seat courtside', notes: [
     'Bookings last two hours and players get on court much faster, so you see more than twice as much tennis',
     'No more players standing still: they warm up, stretch and chat while they wait',
     'Bookings pop up over your courts as they come in, and a court says FULL when every slot has gone',
