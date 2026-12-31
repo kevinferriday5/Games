@@ -3117,8 +3117,8 @@ addEventListener('keydown', e => {
   }
   KEYS.add(e.code);
 });
-addEventListener('keyup', e => KEYS.delete(e.code));
-addEventListener('blur', () => KEYS.clear());
+addEventListener('keyup', e => { KEYS.delete(e.code); if (e.key === 'Meta' || e.key === 'Control') KEYS.clear(); });
+addEventListener('blur', () => releaseAllInput());
 function padRumble(a, ms = 160) {
   if (!PAD.live || IN.dev !== 'pad' || SAVE.set.rumble === false) return; const now = performance.now(); if (now - PAD.rum < 70) return; PAD.rum = now;
   for (const p of navigator.getGamepads ? navigator.getGamepads() : []) if (p && p.vibrationActuator && p.vibrationActuator.playEffect) { try { p.vibrationActuator.playEffect('dual-rumble', { duration: ms, strongMagnitude: clamp(a, 0, 1), weakMagnitude: clamp(a * 0.6, 0, 1) }); } catch (e) {} }
@@ -3168,6 +3168,14 @@ function pollInput(dt) {
 addEventListener('gamepadconnected', () => { PAD.live = true; toast('🎮 Controller connected.'); });
 // ---- touch: steer by dragging on the left, pedals and buttons on the right ----
 function applyTouchSteer() { document.body.classList.toggle('tbtn', SAVE.set.tsteer !== 'slide'); TIN.steer = 0; TIN.tl = TIN.tr = 0; }
+// ---- letting go: every held control registers here, so nothing can stay pressed ----
+const TREL = [];
+function touchDrop(id) { for (const c of TREL) c.drop(id); }
+function releaseTouch() { for (const c of TREL) c.all(); TIN.gas = TIN.brake = TIN.hb = TIN.boost = TIN.tl = TIN.tr = 0; TIN.bst = TIN.steer = 0; }
+function releaseAllInput() { releaseTouch(); KEYS.clear(); IN.kst = 0; }
+addEventListener('visibilitychange', () => { if (document.hidden) releaseAllInput(); });
+addEventListener('pagehide', releaseAllInput);
+addEventListener('contextmenu', () => KEYS.clear());   // a right-click or Ctrl-click can swallow key-ups
 function setupTouch() {
   applyTouchSteer();
   const st = $('tSteer'), knob = $('tKnob');
@@ -3175,8 +3183,17 @@ function setupTouch() {
   st.addEventListener('pointerdown', e => { sid = e.pointerId; sx = e.clientX; st.setPointerCapture(sid); IN.dev = 'touch'; AU.init(); e.preventDefault(); });
   st.addEventListener('pointermove', e => { if (e.pointerId !== sid) return; const r = st.getBoundingClientRect(), d = clamp((e.clientX - sx) / (r.width * 0.32), -1, 1); TIN.steer = d; knob.style.transform = `translateX(${d * r.width * 0.32}px) rotate(${d * 90}deg)`; });
   const end = e => { if (e.pointerId !== sid) return; sid = null; TIN.steer = 0; knob.style.transform = ''; };
-  st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end);
-  const hold = (id, key) => { const el = $(id); el.addEventListener('pointerdown', e => { TIN[key] = 1; el.classList.add('on'); try { el.setPointerCapture(e.pointerId); } catch (er) {} IN.dev = 'touch'; AU.init(); e.preventDefault(); }); const up = () => { TIN[key] = 0; el.classList.remove('on'); }; el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); };
+  st.addEventListener('pointerup', end); st.addEventListener('pointercancel', end); st.addEventListener('lostpointercapture', end);
+  TREL.push({ drop: id => end({ pointerId: id }), all: () => { sid = null; TIN.steer = 0; knob.style.transform = ''; } });
+  // Each hold button keeps the set of fingers on it, and lets go when a finger lifts, is cancelled or loses capture
+  // (Android and iOS drop the pointerup when the button is hidden mid-press, e.g. a menu opening, which left GAS stuck on)
+  const hold = (id, key) => {
+    const el = $(id), on = new Set(), upd = () => { TIN[key] = on.size ? 1 : 0; el.classList.toggle('on', on.size > 0); };
+    el.addEventListener('pointerdown', e => { on.add(e.pointerId); try { el.setPointerCapture(e.pointerId); } catch (er) {} upd(); IN.dev = 'touch'; AU.init(); e.preventDefault(); });
+    const up = e => { if (on.delete(e.pointerId)) upd(); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+    TREL.push({ drop: id => { if (on.delete(id)) upd(); }, all: () => { on.clear(); upd(); } });
+  };
   hold('tGas', 'gas'); hold('tBrake', 'brake'); hold('tHb', 'hb'); hold('tBoost', 'boost');
   { // ◀ ▶ are one touch area: slide your thumb from one to the other without lifting it
     const pad = $('tTurn'), L = $('tLeft'), Rb = $('tRight'), held = new Map();
@@ -3186,8 +3203,12 @@ function setupTouch() {
     pad.addEventListener('pointermove', e => { if (held.has(e.pointerId)) { const v = side(e); if (v !== held.get(e.pointerId)) { held.set(e.pointerId, v); upd(); } } });
     const end = e => { if (held.delete(e.pointerId)) upd(); };
     pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
+    TREL.push({ drop: id => end({ pointerId: id }), all: () => { held.clear(); upd(); } });
     pad.style.touchAction = 'none';
   }
+  addEventListener('pointerup', e => touchDrop(e.pointerId), true); addEventListener('pointercancel', e => touchDrop(e.pointerId), true);
+  const none = e => { if (!e.touches || e.touches.length === 0) releaseTouch(); };
+  addEventListener('touchend', none, true); addEventListener('touchcancel', none, true);
   const tap = (id, ev) => $(id).addEventListener('pointerdown', e => { IN.ev.push(ev); AU.init(); e.preventDefault(); });
   tap('tUse', 'use'); tap('tCam', 'cam'); tap('tPause', 'pause'); tap('tUnstick', 'unstick');
 }
@@ -3197,7 +3218,8 @@ const PANELS = { menu: 'menu', garage: 'garage', results: 'results', pause: 'pau
 function showMenu(k) {
   for (const id of Object.values(PANELS)) $(id).classList.add('hide');
   MENU = k; if (k) $(PANELS[k]).classList.remove('hide');
-  $('touch').classList.toggle('hide', !!k || !TOUCH || !GAME.on);
+  const tHide = !!k || !TOUCH || !GAME.on; if (tHide && !$('touch').classList.contains('hide')) releaseTouch();
+  $('touch').classList.toggle('hide', tHide);
   $('hud').classList.toggle('hide', !GAME.on || (k && k !== 'pause' && k !== 'help'));
   NAV.i = -1; setTimeout(() => navFocus(0), 0);
 }

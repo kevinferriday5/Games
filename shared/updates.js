@@ -8,6 +8,10 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'shoveoff', when: '2026-12-31 08:15', kind: 'fix', title: 'Buttons can\'t get stuck any more',
+    notes: ['Fixed GAS, BRAKE, handbrake, boost or steering sometimes staying on by itself until you left the game (it happened when a menu or the results popped up while your thumb was on a button)',
+      'Every button now lets go when your finger lifts, slides away and lifts, or the phone interrupts the touch, and everything lets go when no fingers are on the screen',
+      'On a keyboard, keys let go when you switch away from the game'] },
   { game: 'shoveoff', when: '2026-12-30 22:44', kind: 'update', title: 'All new sound',
     notes: ['Every vehicle has its own proper engine note, and you can hear rivals coming from the left or right', 'Bigger crashes, a crowd that cheers and groans, and music that speeds up for the last 30 seconds', 'Music has its own volume in Settings', 'Fixed: on slow devices, cars could fly up into the sky and vanish'] },
   { game: 'drivingworld', when: '2026-12-30 22:44', kind: 'fix', title: 'Cars stay on the ground',
