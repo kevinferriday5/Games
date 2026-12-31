@@ -1,7 +1,14 @@
 /* Kevarcade "Just updated" notes.
  *
  * ADD AN ENTRY HERE (at the top) WHENEVER YOU UPDATE OR FIX A GAME, in plain words for players:
- *   { game: 'mytennisclub', when: '2026-12-31 22:56', kind: 'update', title: 'Every court has a job, and surfaces matter', notes: [
+ *   { game: '<folder>', when: 'YYYY-MM-DD HH:MM' (UK time it went live), kind: 'update' | 'fix',
+ *     title: 'short headline', notes: ['what changed, one line each', ...] }
+ * The homepage card then shows 🔄 UPDATED (or 🛠️ FIXED) for 7 days with the headline, and a "What's new" pop-up with
+ * the last few entries. Players who played the game before the update see a "Updated since you last played" note
+ * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
+ */
+window.KG_UPDATES = [
+  { game: 'mytennisclub', when: '2026-12-31 22:56', kind: 'update', title: 'Every court has a job, and surfaces matter', notes: [
     'Choose who comes first on each court: members, lessons and drills, children, matches or pay and play',
     'Every player loves some surfaces and hates others. Faces show who suits the next match',
     'Your squad gets good on the surface they practise on, and each one builds different skills',
@@ -27,13 +34,6 @@
     'Turn courts and buildings when you place them, or later for free',
     'Straight paths from the car park, plus toilets, queues, benches and people talking to each other',
     'The first day is always dry, with players on court in about 30 seconds' ] },
-  { game: '<folder>', when: 'YYYY-MM-DD HH:MM' (UK time it went live), kind: 'update' | 'fix',
- *     title: 'short headline', notes: ['what changed, one line each', ...] }
- * The homepage card then shows 🔄 UPDATED (or 🛠️ FIXED) for 7 days with the headline, and a "What's new" pop-up with
- * the last few entries. Players who played the game before the update see a "Updated since you last played" note
- * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
- */
-window.KG_UPDATES = [
   { game: 'mytennisclub', when: '2026-12-31 20:50', kind: 'update', title: 'A gym, a pool, a bus stop and room to breathe',
     notes: ['Every player and member now has a playing style: big server, topspin grinder, human wall, slice artist, net rusher, shot maker and more. You can see it in how they look, hit and move, and how fast they serve',
       'A gym people really use. Members and squad players turn up, train on the machines and get fitter. Upgrade it twice',
