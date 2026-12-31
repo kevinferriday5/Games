@@ -31,7 +31,7 @@
     parcelrush: ['parcelrush-'], portallords: ['portal-lords-'], ringwarden: ['ringwarden-'], rimefall: ['rimefall.'], rugbyclub: ['rugbyclub.', 'rugby.'],
     katescoloursort: ['katescoloursort-'], moggymerge: ['moggymerge-'], toastrack: ['toastrack-'], nightbus: ['nightbus-'], sockdrawer: ['sockdrawer-'], littlelanterns: ['littlelanterns-'], tidyup: ['tidyup-'], marbellous: ['marbellous-'], elevenses: ['elevenses-'], wellyit: ['wellyit-'], boingvoyage: ['boingvoyage-'], hookedonbooks: ['hookedonbooks-'], shushhour: ['shushhour-'], wriggleroom: ['wriggleroom-'],
     schooloffish1: ['schooloffish1-'], shellstorm: ['shellstorm'], snake: ['snake-'], spellwrack: ['sw-', 'spellwrack'], sproutfall: ['sproutfall-'],
-    tattoriches: ['tattoriches-'], tennisclub: ['tennisclub-'], warcrafting: ['wc.'], neonmandate: ['neonmandate.'], wordwood: ['wordwood-'],
+    tattoriches: ['tattoriches-'], mytennisclub: ['mytennisclub-'], tennisclub: ['tennisclub-'], warcrafting: ['wc.'], neonmandate: ['neonmandate.'], wordwood: ['wordwood-'],
   };
   const mine0 = PREFIX[game] || [game];
   const theirs = Object.entries(PREFIX).filter(([g]) => g !== game).flatMap(([, p]) => p);
