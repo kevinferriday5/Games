@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'mytennisclub', when: '2026-12-31 20:50', kind: 'update', title: 'A gym, a pool, a bus stop and room to breathe',
+    notes: ['Every player and member now has a playing style: big server, topspin grinder, human wall, slice artist, net rusher, shot maker and more. You can see it in how they look, hit and move, and how fast they serve',
+      'A gym people really use. Members and squad players turn up, train on the machines and get fitter. Upgrade it twice',
+      'Shorter waits for courts: choose how many members to let in (Club, Members). Everyone else joins a waiting list and comes in when you build',
+      '12 more things to build, including a swimming pool, changing rooms, pickleball, a crèche, a spa, an ice cream kiosk, a club minibus, a TV studio and a duck pond',
+      'Eight more plots of land, 20 in all, with sunny slopes and woodland',
+      'Loads of vehicles: buses, team coaches, taxis, vans, campers, pickups, limousines, mopeds, scooters, builders’ lorries, an ice cream van and a ride-on mower',
+      'Your saved clubs carry on where they were'] },
   { game: 'mytennisclub', when: '2026-12-31 20:19', kind: 'update', title: 'Kids, competitions, styles and a horse',
     notes: ['Kids’ coaching: hire a kids’ coach and groups turn up with cones, ball baskets and games. Some join, grow up, play for the team and even come back as coaches',
       'Practice yards that earn money: ball machine lane, serving cage, footwork yard and volley nets, plus a playground',
