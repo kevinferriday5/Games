@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'mytennisclub', when: '2027-01-01 03:19', kind: 'update', title: 'Rain done properly, and busy practice yards', notes: [
+    'Nobody walks onto a wet court any more. People wait in the clubhouse, the café, the shop or by the court until it is dry',
+    'Courts dry much faster, and the label says how long is left. Groundskeepers dry the ones with a booking first',
+    'A game stopped by a shower carries on afterwards if there is time',
+    'Coaches wait at the gate instead of walking into the game before',
+    'Courts are brushed quickly before the first game and after the last one, never during play',
+    'The practice wall, ball machine, serving cage, volley nets, footwork yard, pickleball and mini courts are busy all day, with their own lights for winter evenings',
+    'Your squad practises in the yards too, and anything new you build gets its first players the same day' ] },
   { game: 'tennischampion', when: '2026-12-31 23:17', kind: 'update', title: 'Match card: both players’ skills, and a plan', notes: [
     'See your skills next to theirs during the match: serve, forehand, backhand, volley, smash and more, out of 99',
     'Weak spots are yellow, big strengths are red, and it suggests how to play them',

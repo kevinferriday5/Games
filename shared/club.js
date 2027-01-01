@@ -58,7 +58,9 @@
   .kcb .w{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--l)}.kcb .w span{flex:1;min-width:150px}
   .kcb-b{position:fixed;inset:0;z-index:2147482500;background:rgba(8,28,21,.66);display:grid;place-items:center;padding:12px;user-select:none;-webkit-user-select:none}
   .kcb-b .kcb{background:#fff;border-radius:16px;width:min(540px,100%);max-height:calc(100dvh - 24px);overflow:auto;padding:16px;overscroll-behavior:contain;touch-action:pan-y}
-  .kcb .h{display:flex;align-items:center;gap:10px;margin-bottom:12px}.kcb .h h2{flex:1;font:400 25px/1.1 Shrikhand,'Barlow Condensed',serif}.kcb .x{width:44px;padding:0;flex:none}`;
+  .kcb .h{display:flex;align-items:center;gap:10px;margin-bottom:12px}.kcb .h h2{flex:1;font:400 25px/1.1 Shrikhand,'Barlow Condensed',serif}.kcb .x{width:44px;padding:0;flex:none}
+  .kcb .go{display:grid;gap:8px;margin-top:14px}.kcb .go a,.kcb .go button{display:block;width:100%;min-height:50px;padding:12px 14px;border-radius:12px;text-align:center;font-weight:800;font-size:18px;text-decoration:none;background:var(--k);color:#fff}.kcb .go a.l{background:var(--y);color:#15231d}.kcb .go button{background:#e9f0eb;color:#15231d}
+  .kcb-t{position:fixed;left:0;top:33%;z-index:900;border:0;border-radius:0 12px 12px 0;padding:7px 9px 7px 7px;min-width:46px;min-height:48px;background:rgba(18,57,45,.86);color:#fff;font:700 12px/1.1 'Barlow Semi Condensed','Barlow',system-ui,sans-serif;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 8px rgba(0,0,0,.25)}.kcb-t i{display:block;font-style:normal;font-size:18px}.kcb-t.r{left:auto;right:0;border-radius:12px 0 0 12px}.kcb-t:hover{background:#12392d}.kcb-t:focus-visible{outline:3px solid #dff24a}`;
   function addCss() { if (document.getElementById('kcb-css')) return; const s = document.createElement('style'); s.id = 'kcb-css'; s.textContent = css; document.head.appendChild(s); }
   const row = (i, r, b, me) => `<li class="${me ? 'me' : ''}"><i>${i < 4 ? ['🥇', '🥈', '🥉'][i - 1] : i}</i><span>${esc(r.name)}${me ? '<small>you</small>' : ''}${b.x && b.x(r) ? `<small>${esc(b.x(r))}</small>` : ''}</span><b>${(b.f || num)(r.score)}</b></li>`;
   // the rows of one table: the top `n`, plus the player's own line if they are further down
@@ -95,6 +97,22 @@
     back.addEventListener('click', e => { e.stopPropagation(); if (e.target === back) close(); }); h.querySelector('.x').onclick = close;
     const T = C.draw(in_, { g, b, named: () => { if (named) named(); setTimeout(T.again, 1500); } }); setTimeout(() => back.isConnected && T.again(), 1500); return close;   // once more, for a score the game sent as this opened
   };
+  /* The way out, on the edge of the screen in both games. A game can set C.save (keep everything now) and C.hold (pause) */
+  C.exit = () => {
+    addCss(); if (document.querySelector('.kcb-b')) return; try { if (C.hold) C.hold(); if (C.save) C.save(); } catch (e) { /* ignore */ }
+    const o = C.here === 'club' ? 'champion' : 'club', back = document.createElement('div'); back.className = 'kcb-b';
+    back.innerHTML = `<div class="kcb" role="dialog" aria-label="Leave the game"><div class="h"><h2>${C.here === 'club' ? 'Your club is saved' : 'You’re saved'}</h2><button class="x" data-x="1" aria-label="Close">✕</button></div>
+      <p>${C.here === 'club' ? 'It carries on from right here next time, on this device.' : 'Everything you’ve earned is kept on this device. Only a match you’re in the middle of is lost.'}</p>
+      <div class="go"><a href="${C.home}${o}/">🎾 Play ${C.games[o]}</a><a class="l" href="${C.home}">🏠 Back to the club page</a><button data-x="1">Keep playing</button></div></div>`;
+    document.body.append(back); const close = () => { back.remove(); removeEventListener('keydown', key, true); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }; addEventListener('keydown', key, true);
+    ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchmove', 'wheel'].forEach(t => back.addEventListener(t, e => e.stopPropagation(), { passive: true }));
+    back.addEventListener('click', e => { e.stopPropagation(); if (e.target === back || e.target.closest('[data-x]')) close(); });
+  };
+  if (C.here) addEventListener('DOMContentLoaded', () => {
+    addCss(); const t = document.createElement('button'), R = C.here === 'champion' && innerWidth >= 960; t.className = 'kcb-t' + (R ? ' r' : ''); t.innerHTML = '<i>🚪</i><span>Exit</span>'; t.setAttribute('aria-label', 'Leave the game, or switch to the other one'); t.title = 'Leave the game, or switch to the other one';
+    ['pointerdown', 'pointerup', 'mousedown', 'touchstart'].forEach(k => t.addEventListener(k, e => e.stopPropagation(), { passive: true })); t.addEventListener('click', e => { e.stopPropagation(); t.blur(); C.exit(); }); document.body.append(t);
+    const link = () => [...document.querySelectorAll('a[href="' + C.home + '"]')].some(a => a.offsetParent && !a.closest('.kcb-b')), see = () => { t.style.display = link() ? 'none' : ''; }; see(); setInterval(see, 400);   // a game's own front page has a link back already
+  });
   /* A small top three (plus you) for a game's own menu */
   C.mini = async (el, g, n) => {
     addCss(); const b = C.boards[g][0]; el.classList.add('kcb');
