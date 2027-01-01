@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'tennischampion', when: '2027-01-01 17:28', kind: 'update', title: 'Four serves, tactics sliders and a Return skill', notes: [
+    'Four proper serves: a fast swipe up is flat, an easier one is a kick serve, down is slice, slowly down is a drop serve. Hit the same one to the same place twice and they will be waiting for it',
+    'Tactics: sliders for running round your forehand or backhand, heavy topspin, banana shots, where you stand, coming to the net and how close to the lines you aim. On the pause screen, before a match, or press T',
+    'New Return skill: multiplies your forehand and backhand against serves. Train it, earn three perks, or try the new Return school drill',
+    'You can aim lobs: swipe with the right mouse button, or swipe from the LOB button on a touch screen. A perfectly timed one is much harder to get back',
+    'Drop shot on the keyboard: K' ] },
   { game: 'mytennisclub', when: '2027-01-01 14:42', kind: 'update', title: 'Little moments, a scrapbook and the Club News', notes: [
     'Small things now happen all over the club, all day: a fox with a ball, lost keys, a wobbly tooth, a cake stall. Tap the bouncing sign to see and choose what to do',
     'There are 48 to find. They go in your new scrapbook (Club, then Scrapbook), and every full page pays a reward',
