@@ -20,7 +20,7 @@
       seen = +localStorage.getItem('kg-upd-seen-' + game) || 0;
     } catch (e) { }
     if (!lastPlayed) return;                       // first visit: nothing to compare with
-    const sc = document.createElement('script'); sc.src = '/shared/updates.js?v=125';
+    const sc = document.createElement('script'); sc.src = '/shared/updates.js?v=127';
     sc.onload = () => {
       const list = window.KGUpdates ? KGUpdates.forGame(game) : [], since = Math.max(lastPlayed, seen);
       const fresh = list.filter(u => KGUpdates.time(u.when) > since && Date.now() - KGUpdates.time(u.when) < 30 * 864e5).slice(0, 3);
@@ -68,7 +68,7 @@
 
   // ---- Back to the arcade: the same small tab on every game (shown even when play counting is switched off)
   (function backTab() {
-    if (document.getElementById('kg-back-host')) return;
+    if (document.getElementById('kg-back-host') || window.KG_EXIT) return;   // the tennis games have their own Exit button (shared/club.js)
     const put = () => {
       if (!document.body) return void document.addEventListener('DOMContentLoaded', put, { once: true });
       const host = document.createElement('div'); host.id = 'kg-back-host';

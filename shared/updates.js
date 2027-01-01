@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'tennischampion', when: '2027-01-01 03:54', kind: 'update', title: 'Exit button', notes: [
+    'A white Exit button now sits in the top right corner, in the same place as in Tennis Club.',
+    'It pauses your match and saves, then you can play Tennis Club, go back to the arcade or carry on.' ] },
+  { game: 'mytennisclub', when: '2027-01-01 03:54', kind: 'update', title: 'Exit button', notes: [
+    'A white Exit button now sits in the top right corner, in the same place as in Tennis Champion.',
+    'Your club is saved first, then you can play Tennis Champion, go back to the arcade or carry on.' ] },
   { game: 'tennischampion', when: '2027-01-01 03:29', kind: 'update', title: 'Full screen', notes: [
     'New full screen button on the menu and when you pause. On a computer, press F',
     'On an iPhone it shows you how to get the same thing from your Home Screen' ] },
@@ -541,10 +547,6 @@ window.KG_UPDATES = [
     'Every day brings a new cast: fresh names, personalities and haggling lines for the car boot sellers, market customers and charity shop volunteers, plus new headlines for the fads in the paper.',
     'The Daily keeps its own save, so your normal game is safe.',
   ] },
-  { game: 'dopewars', when: '2026-12-11 00:06', kind: 'update', title: 'The Daily Deal gets its own news', notes: [
-    'In the Daily Deal the newsboy has fresh headlines every day explaining each price crash and spike, and the day starts with the Mayor\u2019s Notice.',
-    'New gossip at the Rusty Nail and new things for the lady on the subway to say, every day. Prices and events are exactly the same as before.',
-  ] },
   { game: 'thingummy', when: '2026-12-11 00:30', kind: 'update', title: 'New daily puzzle: Thingummy', notes: [
     'A brand new mystery thing every day, the same for everyone. Ask Hoot the owl up to 20 yes-or-no questions in your own words, then guess it in 3.',
     'Hoot answers from a fact sheet about the thing, and the game checks every answer, so he can\'t fib or give it away.',
@@ -770,8 +772,6 @@ window.KG_UPDATES = [
     notes: ['Every car has its own engine you hear rev through the gears and roar past, plus the crowd and the rain',
       'Pit stops: hold a wheel on the car or its button; much easier on phones and tablets',
       'Bet on drivers to win, make the podium or score points before each race'] },
-  { game: 'dopewars', when: '2026-12-09 00:17', kind: 'update', title: 'Living painted scenes',
-    notes: ['Every part of town is a painted scene that moves', 'The subway ride is now drawn live as you travel'] },
   { game: 'grandprix', when: '2026-12-09 00:08', kind: 'update', title: 'Detailed 3D cars and a living track',
     notes: ['Proper 3D cars in each team’s colours, with turning wheels', 'The track shows rubber lines, launch marks, lock-ups, spins and crashes',
       'Rain soaks in and a dry line appears as it clears'] },

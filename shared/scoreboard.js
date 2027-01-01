@@ -29,7 +29,22 @@
     return u;
   }
   const getName = () => store.get('kg-name') || '';
-  const setName = n => store.set('kg-name', String(n).trim().slice(0, 22));
+  const setName = n => { store.set('kg-name', String(n).trim().slice(0, 22)); setTimeout(checkSaved, 0); };
+  // Names have to be fit for everybody: the server says yes, or gives a friendly one to use instead (_server/names.py).
+  async function checkName(n) {
+    try {
+      const r = await fetch(API + 'name', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n }) });
+      const j = r.ok ? await r.json() : null; return j && typeof j.ok === 'boolean' ? j : { ok: true, name: n, later: 1 };
+    } catch (e) { return { ok: true, name: n, later: 1 }; }          // no internet: the server checks it when a score goes up
+  }
+  // A name kept in this browser from before, or typed into a game's own name box, gets the same check (once per name)
+  async function checkSaved() {
+    const n = getName(); if (!n || store.get('kg-name-ok') === n) return;
+    const j = await checkName(n); if (j.later || getName() !== n) return;
+    if (!j.ok) store.set('kg-name', j.name);
+    store.set('kg-name-ok', getName());
+  }
+  setTimeout(checkSaved, 1500);
 
   // ------------------------------------------------------------- look
   const css = `
@@ -51,6 +66,7 @@
   .kgs-b.g{background:transparent;color:#cfd5f5;box-shadow:inset 0 0 0 1px #3a4170}
   .kgs-b:hover{filter:brightness(1.1)}
   .kgs-in{width:100%;font:inherit;font-size:17px;padding:10px 12px;border-radius:10px;border:1px solid #3a4170;background:#0e1122;color:#fff;margin-top:6px}
+  .kgs-bad{color:#ffd45e;margin:10px 0 0;font-size:14.5px}.kgs-bad:empty{display:none}.kgs-b:disabled{opacity:.6}
   .kgs-empty{color:#9aa1c8;padding:18px 0;text-align:center}
   @keyframes kgs-in{from{opacity:0}to{opacity:1}}`;
   function ensureCss() {
@@ -79,10 +95,16 @@
       o.box.appendChild(el('h2', null, 'Your name for the high scores'));
       o.box.appendChild(el('p', 'kgs-sub', why || 'Pick a name to show on the score table. You only need to do this once.'));
       const inp = el('input', 'kgs-in'); inp.maxLength = 22; inp.value = getName(); inp.placeholder = 'e.g. Kev'; o.box.appendChild(inp);
+      const bad = el('p', 'kgs-sub kgs-bad'); bad.setAttribute('role', 'alert'); o.box.appendChild(bad);
       const row = el('div', 'kgs-row'), skip = el('button', 'kgs-b g', 'Not now'), ok = el('button', 'kgs-b', 'Save name');
       row.append(el('span', 'sp'), skip, ok); o.box.appendChild(row);
       const done = v => { o.close(); resolve(v); };
-      ok.onclick = () => { const v = inp.value.trim(); if (!v) { inp.focus(); return; } setName(v); done(getName()); };
+      ok.onclick = async () => {
+        const v = inp.value.trim(); if (!v) { inp.focus(); return; } if (ok.disabled) return;
+        ok.disabled = true; const j = await checkName(v); ok.disabled = false; if (!o.back.isConnected) return;
+        if (!j.ok) { bad.textContent = 'Let’s keep names friendly for everyone. Try a different one, or how about “' + j.name + '”?'; inp.select(); inp.focus(); return; }
+        if (!j.later) store.set('kg-name-ok', v.slice(0, 22)); setName(v); done(getName());
+      };
       skip.onclick = () => done('');
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') ok.click(); });
       setTimeout(() => inp.focus(), 30);

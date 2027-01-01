@@ -111,6 +111,8 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import names as name_filter   # names.py, next to this file
+
 DB = os.environ.get("SCORES_DB", os.path.expanduser("~/game-data/scores.db"))
 PORT = int(os.environ.get("SCORES_PORT", "8081"))
 DATA_DIR = os.path.dirname(DB)
@@ -124,7 +126,8 @@ NUM = re.compile(r"^[0-9]{1,12}$")
 # Link-only copies for real clubs (shared/club.js): their games are '<club>-champion' and '<club>-club'. Their scores stay
 # on the club's own pages, so the homepage lists, the activity line and the Morning Edition leave them out.
 CLUB_IDS = ("bagshot",)
-NOT_CLUB = "".join(" AND game NOT LIKE '%s-%%'" % c for c in CLUB_IDS)
+HIDDEN = ("dopewars",)           # games that only open from their own link: never in the latest scores, activity or who's playing
+NOT_CLUB = "".join(" AND game NOT LIKE '%s-%%'" % c for c in CLUB_IDS) + "".join(" AND game<>'%s'" % g for g in HIDDEN)
 is_club = lambda game: game.startswith(tuple(c + "-" for c in CLUB_IDS))
 MAX_POSTS_PER_MIN = 30
 
@@ -175,6 +178,35 @@ except sqlite3.OperationalError:
 # (not to him, not to the player). To bring them back: remove this line and set status 'old' back to 'new'.
 con.execute("UPDATE requests SET status='old' WHERE ts<1798737779000 AND COALESCE(status,'new')<>'old'")
 con.commit()
+
+
+def tidy_old_names():
+    """Rude names saved before the filter (or before a word was added to it) are swapped too; what they were is kept in names_was."""
+    con.execute("CREATE TABLE IF NOT EXISTS names_was(tbl TEXT, uid TEXT, was TEXT, now TEXT, ts INTEGER)")
+    now, n = int(time.time() * 1000), 0
+    for tbl in ("scores", "reviews", "reviews_wait"):
+        for (name,) in con.execute(f"SELECT DISTINCT name FROM {tbl}").fetchall():
+            if name and not name_filter.ok(name):
+                new = name_filter.nickname(name)
+                con.execute(f"INSERT INTO names_was SELECT DISTINCT ?, uid, name, ?, ? FROM {tbl} WHERE name=?", (tbl, new, now, name))
+                n += con.execute(f"UPDATE {tbl} SET name=? WHERE name=?", (new, name)).rowcount
+    for rid, was in con.execute("SELECT rowid, meta FROM scores WHERE meta LIKE '%\"club\"%' OR meta LIKE '%name\"%'").fetchall():
+        try:
+            new = json.dumps(name_filter.tidy_deep(json.loads(was)))
+        except ValueError:
+            continue
+        if new != was and json.loads(new) != json.loads(was):
+            con.execute("INSERT INTO names_was SELECT 'meta', uid, ?, ?, ? FROM scores WHERE rowid=?", (was, new, now, rid))
+            n += con.execute("UPDATE scores SET meta=? WHERE rowid=?", (new, rid)).rowcount
+    con.commit()
+    if n:
+        print("name filter: %d old names tidied" % n, flush=True)
+
+
+try:
+    tidy_old_names()
+except Exception:
+    traceback.print_exc()
 
 hits = {}
 
@@ -238,8 +270,9 @@ def show_code(c):
 
 
 def clean_name(s):
+    """Every name anyone else can see goes through here: tidied up, and swapped for a friendly one if it's rude (names.py)."""
     s = re.sub(r"[\x00-\x1f\x7f]", "", str(s)).strip()[:24]
-    return s or "Anonymous"
+    return name_filter.tidy(s) if s else "Anonymous"
 
 
 def clean_text(s, limit):
@@ -312,6 +345,7 @@ def live_post(cmd, data, now):
         room = me.get("room")
         if room and room["id"] not in rooms:
             room = None
+        info = name_filter.tidy_deep(info)
         lobby[uid] = {"name": clean_name(data.get("name", "")), "game": game, "info": info, "ts": now, "room": room}
         others = [{"uid": u, "name": p["name"], "info": p["info"], "busy": bool(p.get("room"))}
                   for u, p in lobby.items() if u != uid and p["game"] == game]
@@ -361,7 +395,7 @@ def live_post(cmd, data, now):
         other = room["b"] if uid == room["a"] else room["a"]
         for m in msgs:
             room["seq"] += 1
-            room["inbox"][other].append((room["seq"], m))
+            room["inbox"][other].append((room["seq"], name_filter.tidy_deep(m)))
         room["inbox"][other] = room["inbox"][other][-300:]
         room["ts"] = now
         room["seen"][uid] = now
@@ -566,7 +600,7 @@ def arena_sync(data):
                 if key:
                     log[:] = [e for e in log if not (e[1] == uid and e[3] == key and e[2] == to)]
                 a["seq"] += 1
-                log.append((a["seq"], uid, to, key, m.get("d"), now))
+                log.append((a["seq"], uid, to, key, name_filter.tidy_deep(m.get("d")), now))
             log[:] = [e for e in log[-ARENA_LOG:] if e[3] or now - e[5] < ARENA_KEEP]
             arena_wake(rid)
         while True:
@@ -597,7 +631,7 @@ def server_submit_score(game, board, uid, name, score, meta=None):
     """Put a score on a board from the server side (the d20 section's achievements). Keeps each player's best."""
     if not ID.match(game) or not ID.match(board) or not UID.match(uid):
         return False
-    meta = json.dumps(meta or {})[:1000]
+    meta = json.dumps(name_filter.tidy_deep(meta or {}))[:1000]
     name = clean_name(name)
     now = int(time.time() * 1000)
     with lock:
@@ -957,6 +991,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.limited():
             return
         try:
+            if p == ["api", "scores", "name"]:     # is this name all right? asked when a player types one
+                n = re.sub(r"[\x00-\x1f\x7f]", "", str(self.body().get("name", ""))).strip()[:24]
+                return self.reply(200, {"ok": name_filter.ok(n), "name": clean_name(n)})
             if len(p) == 4 and p[:2] == ["api", "scores"] and ID.match(p[2]) and ID.match(p[3]):
                 return self.post_score(p[2], p[3])
             if len(p) == 3 and p[:2] == ["api", "reviews"] and ID.match(p[2]):
@@ -1046,7 +1083,7 @@ class Handler(BaseHTTPRequestHandler):
         meta = data.get("meta") or {}
         if not isinstance(meta, dict):
             raise Bad("meta")
-        meta = json.dumps(meta)
+        meta = json.dumps(name_filter.tidy_deep(meta))
         if len(meta) > 1000:
             raise Bad("meta size")
         name = clean_name(data.get("name", ""))
@@ -1421,7 +1458,7 @@ class Handler(BaseHTTPRequestHandler):
                     for u, n in con.execute(f"SELECT uid, name FROM {tbl} ORDER BY ts"):
                         names[u] = n
                 sc = con.execute("SELECT game, board, name, score, ts FROM scores WHERE board NOT LIKE 'daily-%'" + NOT_CLUB + " ORDER BY ts DESC LIMIT 8").fetchall()
-                rv = con.execute("SELECT game, name, stars, ts FROM reviews ORDER BY ts DESC LIMIT 4").fetchall()
+                rv = con.execute("SELECT game, name, stars, ts FROM reviews WHERE 1" + NOT_CLUB + " ORDER BY ts DESC LIMIT 4").fetchall()
                 newp = con.execute("SELECT COUNT(*) FROM (SELECT uid FROM plays GROUP BY uid HAVING MIN(started)>=?)", (now - 86400000,)).fetchone()[0]
             playing = {u: g for u, g, _ in live}
             browsing = [u for u, t in here.items() if now - t <= 90000 and u not in playing]
@@ -1432,6 +1469,8 @@ class Handler(BaseHTTPRequestHandler):
         playing, browsing, names, recent, newp = online_cache["data"]
         games = {}
         for u, g in playing.items():
+            if g in HIDDEN:
+                continue
             o = games.setdefault(g, {"game": g, "players": 0, "names": [], "me": False})
             o["players"] += 1
             if u == me:
@@ -1442,7 +1481,7 @@ class Handler(BaseHTTPRequestHandler):
             "total": len(playing) + len(browsing),
             "playing": len(playing), "browsing": len(browsing),
             "games": sorted(games.values(), key=lambda x: -x["players"]),
-            "people": [{"name": names[u], "game": g} for u, g in playing.items() if u != me and u in names][:12],
+            "people": [{"name": names[u], "game": g} for u, g in playing.items() if u != me and u in names and g not in HIDDEN][:12],
             "you": {"playing": playing.get(me), "named": me in names},
             "newToday": newp,
             "recent": recent,
@@ -1568,7 +1607,7 @@ class Handler(BaseHTTPRequestHandler):
 def watched_files():
     """This file plus the code of the packages it loads (d20, storyteller, thingummy, daily; not their tests or data)."""
     here = os.path.dirname(os.path.abspath(__file__))
-    out = [os.path.abspath(__file__)]
+    out = [os.path.abspath(__file__), os.path.join(here, "names.py")]
     for pkg in ("d20", "storyteller", "thingummy", "daily", os.path.join("daily", "features")):
         d = os.path.join(here, pkg)
         if os.path.isdir(d):
