@@ -51,6 +51,14 @@ Push straight to `main`; there is no review step.
   Scores posted with no internet to `/api/scores/<game>/<board>` are kept by `sw.js` (cache `kg-outbox`, best per board) and sent by the
   homepage next time online; progress goes up when that game is next opened online. State `kg-offline`; `window.KGOffline` is a test hook. Switching it all off:
   see the top of `sw.js`.
+- `shared/club.js?v=N` + `bagshot/` — LINK-ONLY CLUB COPIES (1 Jan 2027, Kev's own club, Bagshot Tennis Club): `/bagshot/` is a page with the two tennis
+  games and the club's tables, not linked from anywhere and `noindex`. `bagshot/champion` and `bagshot/club` are SYMLINKS to `tennischampion/` and
+  `mytennisclub/`, so every update reaches them by itself: keep those two pages free of `./relative` files. At those addresses `club.js` sets
+  `window.KG_CLUB` and the games (`CLUB` in both, `GID` in Tennis Club) use the club's name, their own saves (`bagshot-champion-v1`, `bagshot-club-v1`…), score games
+  `bagshot-champion` / `bagshot-club`, and online rooms of their own. `KG_CLUB.draw/show/mini` are the tables (player's name first, then the
+  name of their club in the game if they changed it). The server leaves `<club>-…` scores out of the latest scores, activity line and Morning Edition
+  (`CLUB_IDS` in `scores_api.py`), and `GET /api/scores/…` also gives `you` (rank) when the player is below the rows sent. No play counting or cloud
+  saves there. Don't link it from the homepage or mention it in an update note. Bump `club.js?v=` in all three pages after a change.
 - `brand/` — the Kevarcade logo look: `share.jpg` (1200×630 link-preview card used by the og/twitter tags in
   `index.html`), app icons, and their HTML sources in `brand/source/` (rendered with headless Chrome; fonts Bungee,
   Press Start 2P, Fredoka). `site.webmanifest` and `favicon.ico` are at the top level.

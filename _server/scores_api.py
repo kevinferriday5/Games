@@ -121,6 +121,11 @@ SID = re.compile(r"^[a-f0-9]{8,32}$")
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,39}$")
 UID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 NUM = re.compile(r"^[0-9]{1,12}$")
+# Link-only copies for real clubs (shared/club.js): their games are '<club>-champion' and '<club>-club'. Their scores stay
+# on the club's own pages, so the homepage lists, the activity line and the Morning Edition leave them out.
+CLUB_IDS = ("bagshot",)
+NOT_CLUB = "".join(" AND game NOT LIKE '%s-%%'" % c for c in CLUB_IDS)
+is_club = lambda game: game.startswith(tuple(c + "-" for c in CLUB_IDS))
 MAX_POSTS_PER_MIN = 30
 
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -655,7 +660,7 @@ except Exception:
 
 def daily_score(game, board, uid, name, score, prev, rank, top, now):
     """Tell the daily content about a posted score (for the Morning Edition and the challenges). Never fails a post."""
-    if not daily_core:
+    if not daily_core or is_club(game):
         return
     try:
         best = prev is None or score > prev
@@ -1000,7 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
             rows = con.execute(
                 "SELECT s.game, s.board, s.name, s.score, s.meta, s.ts,"
                 " (SELECT COUNT(*) FROM scores t WHERE t.game=s.game AND t.board=s.board AND t.score>s.score) + 1"
-                " FROM scores s WHERE s.board NOT LIKE 'daily-%' ORDER BY s.ts DESC LIMIT ?",
+                " FROM scores s WHERE s.board NOT LIKE 'daily-%'" + NOT_CLUB + " ORDER BY s.ts DESC LIMIT ?",
                 (limit,),
             ).fetchall()
         self.reply(200, {"rows": [
@@ -1020,10 +1025,17 @@ class Handler(BaseHTTPRequestHandler):
                 " ORDER BY score DESC, ts ASC LIMIT ?",
                 (game, board, limit),
             ).fetchall()
-        self.reply(200, {"rows": [
+            you = None                         # the player's own line, when they are further down than the rows sent
+            if me and not any(r[0] == me for r in rows):
+                you = con.execute("SELECT name, score, meta, ts, (SELECT COUNT(*) FROM scores t WHERE t.game=s.game AND t.board=s.board"
+                                  " AND t.score>s.score) + 1 FROM scores s WHERE game=? AND board=? AND uid=?", (game, board, me)).fetchone()
+        out = {"rows": [
             {"name": n, "score": s, "meta": json.loads(m or "{}"), "ts": t, "me": bool(me) and u == me}
             for u, n, s, m, t in rows
-        ]})
+        ]}
+        if you:
+            out["you"] = {"name": you[0], "score": you[1], "meta": json.loads(you[2] or "{}"), "ts": you[3], "rank": you[4]}
+        self.reply(200, out)
 
     def post_score(self, game, board):
         data = self.body()
@@ -1408,7 +1420,7 @@ class Handler(BaseHTTPRequestHandler):
                 for tbl in ("reviews", "scores"):
                     for u, n in con.execute(f"SELECT uid, name FROM {tbl} ORDER BY ts"):
                         names[u] = n
-                sc = con.execute("SELECT game, board, name, score, ts FROM scores WHERE board NOT LIKE 'daily-%' ORDER BY ts DESC LIMIT 8").fetchall()
+                sc = con.execute("SELECT game, board, name, score, ts FROM scores WHERE board NOT LIKE 'daily-%'" + NOT_CLUB + " ORDER BY ts DESC LIMIT 8").fetchall()
                 rv = con.execute("SELECT game, name, stars, ts FROM reviews ORDER BY ts DESC LIMIT 4").fetchall()
                 newp = con.execute("SELECT COUNT(*) FROM (SELECT uid FROM plays GROUP BY uid HAVING MIN(started)>=?)", (now - 86400000,)).fetchone()[0]
             playing = {u: g for u, g, _ in live}
