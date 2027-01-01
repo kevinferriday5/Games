@@ -59,6 +59,9 @@ Push straight to `main`; there is no review step.
   name of their club in the game if they changed it). The server leaves `<club>-…` scores out of the latest scores, activity line and Morning Edition
   (`CLUB_IDS` in `scores_api.py`), and `GET /api/scores/…` also gives `you` (rank) when the player is below the rows sent. No play counting or cloud
   saves there. Don't link it from the homepage or mention it in an update note. Bump `club.js?v=` in all three pages after a change.
+- `shared/fullscreen.js?v=N` — full screen (1 Jan 2027, both 3D tennis games for now): load it in the `<head>`, put `data-full` on a button, `KGFull.icon` is its picture and
+  `KGFull.toggle()` is for a key (F). `.kgf0`/`.kgf1` inside the button show while it is off/on. Changing page always ends full screen, so the next page that loads the script
+  goes back to it on the first tap (`kg-full` in sessionStorage). iPhones can't do it: the button explains Add to Home Screen. Hidden when running as an app.
 - `brand/` — the Kevarcade logo look: `share.jpg` (1200×630 link-preview card used by the og/twitter tags in
   `index.html`), app icons, and their HTML sources in `brand/source/` (rendered with headless Chrome; fonts Bungee,
   Press Start 2P, Fredoka). `site.webmanifest` and `favicon.ico` are at the top level.

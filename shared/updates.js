@@ -8,6 +8,12 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'tennischampion', when: '2027-01-01 03:29', kind: 'update', title: 'Full screen', notes: [
+    'New full screen button on the menu and when you pause. On a computer, press F',
+    'On an iPhone it shows you how to get the same thing from your Home Screen' ] },
+  { game: 'mytennisclub', when: '2027-01-01 03:29', kind: 'update', title: 'Full screen', notes: [
+    'New full screen button at the top, next to the sound. On a computer, press F',
+    'On an iPhone it shows you how to get the same thing from your Home Screen' ] },
   { game: 'mytennisclub', when: '2027-01-01 03:19', kind: 'update', title: 'Rain done properly, and busy practice yards', notes: [
     'Nobody walks onto a wet court any more. People wait in the clubhouse, the café, the shop or by the court until it is dry',
     'Courts dry much faster, and the label says how long is left. Groundskeepers dry the ones with a booking first',
