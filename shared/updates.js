@@ -8,6 +8,14 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'mytennisclub', when: '2027-01-01 14:42', kind: 'update', title: 'Little moments, a scrapbook and the Club News', notes: [
+    'Small things now happen all over the club, all day: a fox with a ball, lost keys, a wobbly tooth, a cake stall. Tap the bouncing sign to see and choose what to do',
+    'There are 48 to find. They go in your new scrapbook (Club, then Scrapbook), and every full page pays a reward',
+    'Club News: a front page on the first of every month, with what really happened at your club',
+    'Home matches now wait for a dry court, and matches follow on by themselves while you watch',
+    'The rest of the club carries on behind a home match instead of standing still',
+    'Puddles are easier to sweep at the start, and the first coach costs less',
+    'Player and staff pictures are back, and there are far more names' ] },
   { game: 'tennischampion', when: '2027-01-01 03:54', kind: 'update', title: 'Exit button', notes: [
     'A white Exit button now sits in the top right corner, in the same place as in Tennis Club.',
     'It pauses your match and saves, then you can play Tennis Club, go back to the arcade or carry on.' ] },
