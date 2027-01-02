@@ -15,7 +15,7 @@ Push straight to `main`; there is no review step.
   Quick & easy, Puzzles, Arcade, Sport & racing, Business & building, Strategy, RPG & survival. Every section has subsections (`subs: [...]`) and EVERY GAME NEEDS
   a `sub: '...'` naming one of them (right after `id`). File a game by how it plays, not by its theme. Old section links (`#s=rts`) go to the new ones through `OLD_SECS`. A section can have
   `soon: '...'` and no games: then a Coming soon tile with a die you can roll (`soonHtml`, `[data-d20]`) shows.
-  PAGE ORDER (Kev asked): carry on, newest game (full width), New, High scores, Players, newspaper and challenges, Picked for you, sections.
+  PAGE ORDER (Kev asked): carry on, My games row (once they have favourites), newest game (full width), New, High scores, Players, newspaper and challenges, Picked for you, sections.
   Card blurbs show 2 lines; hover (or Tab to) a card for all of it (`gameTip()`, `.gtip`).
   Games you can play with other people get a badge on their card picture from `MULTI` (next to `DEVICES`):
   `id: ['🤝 Co-op 1–4 · Online', 'longer description']`. Add one for any new co-op, versus or online game.
@@ -111,12 +111,17 @@ Push straight to `main`; there is no review step.
   How they did it words (add keys to `META_TXT`/`META_NUM`). `/api/scores/latest` and the tables inside games still go by device.
 - Header (`.hd`, 2 Jan 2027, Kev asked for it smaller: about 130 px on computers, 270 on phones): logo, search, buttons, then a thin strip with online now, the activity line and the
   device button (`#devBtn` opens `#devf`). Phones and tablets also get section buttons (`#chips`), which scroll to a section. Keep it this small.
+- My games (`shared/mine.js?v=N`, ❤️ `#hbMine`/`#mbMine`, kevarcade.uk/#mine, 2 Jan 2027, Kev asked): a player's own favourites list and a dashboard of their own play (time per day, sections,
+  days in a row, most played, bests, games to try). ONLY FOR THEM: never show one player's play time or favourites to another. Hearts are any `[data-fav="<id>"]` button, plus the ❤️ button under the
+  back tab in every game (`shared/tracker.js`, not in 18+ games). Favourites: `kg-favs` = `{ l: ids in order, p: changes not sent yet }`, kept in table `favs` (`POST /api/me` with `ops` or `favs`), follow a pass,
+  and show in a row near the top of the homepage (`#favRow`). SEND ONLY THE CHANGE, never a device's old copy of the list. Dashboard numbers come from `GET /api/me?uid=&plays=1` and are added up in the browser, in the
+  player's own time zone. `KGMine` is a test hook. Bump `mine.js?v=` after a change.
 - Section menu (`#side`, `sideMenu()`): down the left on screens 1100 px and wider, built from `SECTIONS` by itself. Everything =
   the normal homepage; picking a section shows only that section (`body.insec`, `section.sec.pick`) and lists its games in the menu.
   The pick is in the address (`#s=puzzles`). Phones and tablets don't get it: there the same link scrolls to the section.
 - Homepage condensed bar (`#mbar`): once the big header scrolls away, a slim fixed bar shows the logo (click = back to
   top), the search box (the real `.srch` element is moved into the bar, or into a 🔍 drop-down row on phones, and back)
-  and Joy / Request / My pass / sound buttons, which just click the header's own buttons.
+  and Joy / Request / My games / sound buttons, which mostly just click the header's own buttons.
 - Searching for a game that isn't there offers "💡 Ask Kev for “…”", which opens the Requests pop-up with the search
   already filled in (`KGFeedback.openRequests({ text })`).
 - Devices: `DEVICES` in `index.html` (next to `THEMES`) says per game [phone, tablet, computer]: 2 = best on, 1 = works,

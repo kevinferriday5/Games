@@ -101,19 +101,32 @@
           box-shadow:0 4px 12px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .15s;-webkit-tap-highlight-color:transparent}
         .rp.r{left:auto;right:0;border-left:2px solid #ffd23f;border-right:0;border-radius:0 0 0 12px}
         .t:hover+.rp,.t:focus-visible+.rp,.t.open+.rp,.rp:hover,.rp:focus-visible{opacity:1;pointer-events:auto;outline:none}
-        .t.drag+.rp{display:none}
+        .t:hover~.fv,.t:focus-visible~.fv,.t.open~.fv,.rp:hover~.fv,.rp:focus-visible~.fv,.fv:hover,.fv:focus-visible{opacity:1;pointer-events:auto;outline:none}
+        .fv{margin-top:51px;background:#3a1204;color:#ffe9c4;border-radius:0 0 12px 0}.fv.r{border-radius:0 0 0 12px}.fv.up{margin-top:-51px;border-radius:0 12px 0 0}.fv.up.r{border-radius:12px 0 0 0}
+        .t.drag+.rp,.t.drag~.fv{display:none}
         @media (prefers-reduced-motion:reduce){.t,.l{transition:none}}
-      </style><a class="t${side === 'r' ? ' r' : ''}" href="/" draggable="false" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a><button type="button" class="rp${side === 'r' ? ' r' : ''}" style="top:${y}%">🐞 Report a problem</button>`;
+      </style><a class="t${side === 'r' ? ' r' : ''}" href="/" draggable="false" aria-label="Back to the Kevarcade arcade" style="top:${y}%"><span class="j" aria-hidden="true">🕹️</span><span class="l">← Back to the arcade<small class="hint"></small></span></a><button type="button" class="rp${side === 'r' ? ' r' : ''}" style="top:${y}%">🐞 Report a problem</button><button type="button" class="rp fv"></button>`;
       document.body.appendChild(host);
       const t = root.querySelector('.t'), hint = root.querySelector('.hint'), rpb = root.querySelector('.rp');
-      const syncRp = () => { rpb.style.top = y + '%'; rpb.classList.toggle('r', side === 'r'); };
+      const syncRp = () => { for (const b of [rpb, fv]) { b.style.top = y + '%'; b.classList.toggle('r', side === 'r'); } fv.classList.toggle('up', y > 50); };
+      // ♥ My games: the player's own favourites (kg-favs here, and on the server so they follow a Kevarcade pass; see shared/mine.js)
+      const fv = root.querySelector('.fv'), favs = () => { try { const o = JSON.parse(localStorage.getItem('kg-favs') || 'null'); return o && Array.isArray(o.l) ? o.l : []; } catch (e) { return []; } };
+      const paintFv = () => { const on = favs().includes(game); fv.textContent = on ? '❤️ In My games' : '🤍 Add to My games'; fv.setAttribute('aria-pressed', on); };
+      if (document.querySelector('script[src*="agegate"]')) fv.remove(); else { paintFv(); syncRp(); }
+      fv.addEventListener('click', e => {
+        e.preventDefault(); e.stopPropagation(); let o = null; try { o = JSON.parse(localStorage.getItem('kg-favs') || 'null'); } catch (x) { }
+        if (!o || !Array.isArray(o.l)) o = { l: [], p: [] }; const on = !o.l.includes(game), op = [game, on ? 1 : 0], put = v => { try { localStorage.setItem('kg-favs', JSON.stringify(v)); } catch (x) { } paintFv(); };
+        o.l = on ? o.l.concat(game) : o.l.filter(x => x !== game); if (o.p !== 'all') o.p = (o.p || []).concat([op]); put(o);
+        const uid = localStorage.getItem('kg-uid'), was = JSON.stringify(o); if (uid && o.p !== 'all') fetch('/api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid, ops: o.p }) })
+          .then(r => r.ok ? r.json() : null).then(j => { if (j && localStorage.getItem('kg-favs') === was) put({ l: j.favs.list, p: [] }); }).catch(() => { });
+      });
       rpb.addEventListener('click', e => {
         e.preventDefault(); e.stopPropagation(); close();
         const go = () => window.KGReport && KGReport.open({ game });
         if (window.KGReport) return go();
         const sc = document.createElement('script'); sc.src = '/shared/report.js?v=5'; sc.onload = go; document.head.appendChild(sc);
       });
-      ['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(k => rpb.addEventListener(k, e => e.stopPropagation()));
+      ['keydown', 'keyup', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click'].forEach(k => [rpb, fv].forEach(b => b.addEventListener(k, e => e.stopPropagation())));
       const touchy = matchMedia('(hover: none)').matches;
       hint.textContent = touchy ? 'Tap again to leave · drag to move it' : 'Drag to move it anywhere';
       let openTimer = 0, start = null, moved = false;

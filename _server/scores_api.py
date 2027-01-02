@@ -29,7 +29,10 @@ Game requests (PRIVATE: only Kev, with the admin key, sees them all; a player on
 
 Play time (anonymous; each browser has a random ID, no names or personal details)
   POST   /api/play                                     {"uid", "game", "sid", "add"}  active seconds since last report
-  GET    /api/me?uid=<uid>                             that browser's time per game and best scores
+  GET    /api/me?uid=<uid>[&plays=1]                   that player's time per game, best scores and favourites; plays=1 adds
+                                                       every go [game, started, seconds] for their own My games page
+  POST   /api/me                                       {"uid", "ops": [[game, 1 add | 0 take out], ...]} or {"uid", "favs": [the
+                                                       whole list in order]} -> {"favs": {"list", "ts"}}
   POST   /api/here                                     {"uid"}  someone is on the homepage (memory only)
   GET    /api/online?uid=<uid>                         public: players online now (counts + chosen names only), recent activity
   GET    /api/stats?who=others|me|all                  admin only: per-game players, sessions, time, returning players,
@@ -159,6 +162,7 @@ CREATE TABLE IF NOT EXISTS votes(request INTEGER, uid TEXT, PRIMARY KEY(request,
 CREATE TABLE IF NOT EXISTS plays(sid TEXT PRIMARY KEY, uid TEXT, game TEXT, started INTEGER, last INTEGER, seconds INTEGER);
 CREATE INDEX IF NOT EXISTS plays_uid ON plays(uid);
 CREATE INDEX IF NOT EXISTS plays_game ON plays(game, started);
+CREATE TABLE IF NOT EXISTS favs(uid TEXT PRIMARY KEY, list TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS admin_me(uid TEXT PRIMARY KEY, ts INTEGER);
 CREATE TABLE IF NOT EXISTS issues(id INTEGER PRIMARY KEY AUTOINCREMENT, game TEXT, uid TEXT, name TEXT, text TEXT,
   device TEXT, info TEXT, ts INTEGER, status TEXT DEFAULT 'open', shots INTEGER DEFAULT 0);
@@ -952,6 +956,14 @@ class Handler(BaseHTTPRequestHandler):
                 for k in [k for k, t in here.items() if now - t > 90000]:
                     del here[k]
             return self.reply(200, {"ok": True})
+        if p == ["api", "me"]:
+            ip = self.headers.get("X-Real-IP") or self.client_address[0]
+            if play_too_many(ip):
+                return self.reply(429, {"error": "slow down"})
+            try:
+                return self.post_favs(self.body())
+            except (Bad, ValueError, TypeError, json.JSONDecodeError):
+                return self.reply(400, {"error": "bad request"})
         if p == ["api", "play"]:   # play-time pings have their own allowance, so they never block scores
             ip = self.headers.get("X-Real-IP") or self.client_address[0]
             if play_too_many(ip):
@@ -1319,6 +1331,10 @@ class Handler(BaseHTTPRequestHandler):
                         con.execute("INSERT OR REPLACE INTO scores VALUES (?,?,?,?,?,?,?)", (game, board, new, name, score, meta, ts))
                 con.execute("DELETE FROM scores WHERE uid=?", (old,))
                 con.execute("UPDATE plays SET uid=? WHERE uid=?", (new, old))
+                fv = {u: json.loads(l) for u, l in con.execute("SELECT uid, list FROM favs WHERE uid IN (?,?)", (new, old))}
+                if old in fv:                     # the pass owner's favourites first, then this browser's
+                    con.execute("INSERT OR REPLACE INTO favs VALUES (?,?,?)", (new, json.dumps(list(dict.fromkeys(fv.get(new, []) + fv[old]))[:200]), int(time.time() * 1000)))
+                    con.execute("DELETE FROM favs WHERE uid=?", (old,))
                 con.execute("UPDATE OR IGNORE reviews SET uid=? WHERE uid=?", (new, old))
                 con.execute("UPDATE OR IGNORE reviews_wait SET uid=? WHERE uid=?", (new, old))
                 con.execute("UPDATE OR IGNORE votes SET uid=? WHERE uid=?", (new, old))
@@ -1554,10 +1570,35 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             games = con.execute("SELECT game, COUNT(*), SUM(seconds), MAX(last) FROM plays WHERE uid=? GROUP BY game", (uid,)).fetchall()
             sc = con.execute("SELECT game, board, score, ts FROM scores WHERE uid=? AND board NOT LIKE 'daily-%'", (uid,)).fetchall()
+            fv = con.execute("SELECT list, ts FROM favs WHERE uid=?", (uid,)).fetchone()
+            plays = con.execute("SELECT game, started, seconds FROM plays WHERE uid=? AND seconds>0" + NOT_CLUB +
+                                " ORDER BY started DESC LIMIT 5000", (uid,)).fetchall() if q.get("plays") else None
+        out = {"plays": plays} if plays is not None else {}
         self.reply(200, {
+            **out,
+            "favs": {"list": json.loads(fv[0]), "ts": fv[1]} if fv else None,
             "games": {g: {"sessions": n, "seconds": s or 0, "last": l} for g, n, s, l in games},
             "scores": [{"game": g, "board": b, "score": v, "ts": t} for g, b, v, t in sc],
         })
+
+    def post_favs(self, data):
+        """A player's own favourites list, kept so it follows their Kevarcade pass. Nobody else is ever sent it."""
+        uid, full, ops = self.uid_of(data), data.get("favs"), data.get("ops")
+        ok = lambda g: isinstance(g, str) and bool(ID.match(g))
+        if full is not None and not (isinstance(full, list) and len(full) <= 200 and all(map(ok, full))):
+            raise Bad("favs")
+        if full is None and not (isinstance(ops, list) and len(ops) <= 200 and all(isinstance(o, list) and len(o) == 2 and ok(o[0]) for o in ops)):
+            raise Bad("ops")
+        now = int(time.time() * 1000)
+        with lock:
+            cur = con.execute("SELECT list FROM favs WHERE uid=?", (uid,)).fetchone()
+            l = full if full is not None else json.loads(cur[0]) if cur else []
+            for g, on in ops or []:               # one change at a time, so a device with an old copy can't wipe the list
+                l = [x for x in l if x != g] if not on else l if g in l else l + [g]
+            l = list(dict.fromkeys(l))[:200]
+            con.execute("INSERT OR REPLACE INTO favs VALUES (?,?,?)", (uid, json.dumps(l), now))
+            con.commit()
+        self.reply(200, {"favs": {"list": l, "ts": now}})
 
     def get_stats(self, q):
         """Admin only: how games are played, for deciding what to make next.
