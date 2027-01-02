@@ -69,6 +69,7 @@
   .me-tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--gold); color:#2a1d00; margin-left: 6px; font-weight: 800; }
   .rev { padding: 8px 0; border-bottom: 1px solid #22274a; font-size: 14px; } .rev .st { color: var(--gold); } .rev p { margin: 3px 0 0; color: #d6dbf5; white-space: pre-wrap; }
   .issues { border: 2px solid #ff8a5c; }
+  .clubt { background: #dff24a; color: #12392d; border-radius: 6px; padding: 1px 8px; font-weight: 800; }
   .icount { font-size: 13px; background: #ff8a5c; color: #2a0d00; border-radius: 999px; padding: 2px 9px; margin-left: 6px; vertical-align: 2px; }
   .icount:empty { display: none; }
   .iss { border-top: 1px solid #22274a; padding: 12px 0; } .iss:first-child { border-top: 0; }
@@ -297,6 +298,8 @@ async function loadInsights() {
 }
 
 // ---- Reviews to approve, and game requests
+// sent from a club's own page (shared/club.js)
+const CLUBN = { bagshot: 'Bagshot' }, clubTag = c => c ? `<span class="clubt">🎾 ${esc(CLUBN[c] || c)}</span>` : '';
 async function admin(path, method, body) {
   return fetch('/api/' + path, { method: method || 'GET', cache: 'no-store', headers: Object.assign({ 'X-Admin-Key': getKey() }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
 }
@@ -329,7 +332,7 @@ async function loadWaiting() {
   $('live').querySelectorAll('[data-bin]').forEach(b => b.onclick = () => { if (confirm('Delete this review for good?')) act(b, `reviews/${b.dataset.bin}/${id(b)}`, 'DELETE'); });
 
   const fresh = q.rows.filter(r => r.status !== 'yes'), yes = q.rows.filter(r => r.status === 'yes');
-  const rq = (r, acts) => `<div class="iss" data-id="${r.id}"><div class="hd"><b>${esc(r.name)}</b><span class="w">${when(r.ts)}${r.votes > 1 ? ` · asked for by ${r.votes} players` : ''}</span></div><div class="tx">${esc(r.text)}</div><div class="acts">${acts}<button type="button" class="del" data-bin>Delete</button></div></div>`;
+  const rq = (r, acts) => `<div class="iss" data-id="${r.id}"><div class="hd"><b>${esc(r.name)}</b>${clubTag(r.club)}<span class="w">${when(r.ts)}${r.votes > 1 ? ` · asked for by ${r.votes} players` : ''}</span></div><div class="tx">${esc(r.text)}</div><div class="acts">${acts}<button type="button" class="del" data-bin>Delete</button></div></div>`;
   $('qcount').textContent = fresh.length ? fresh.length + ' new' : '';
   $('reqs').innerHTML = (fresh.length ? fresh.map(r => rq(r, '<button type="button" data-st="yes">✅ Approve</button>')).join('') : '<p>No new requests.</p>')
     + (yes.length ? `<h3>📋 Your to-make list (${yes.length})</h3>` + yes.map(r => rq(r, '<button type="button" class="g" data-st="new">↩ Back to new</button>')).join('') : '');
@@ -352,7 +355,7 @@ async function loadIssues() {
   $('issues').innerHTML = d.rows.map(x => { const g = CAT[x.game], i = x.info || {};
     const errs = (i.errors || []).map(e => e.m + (e.at ? '  (' + e.at + ')' : '')).join('\n');
     return `<div class="iss" data-id="${x.id}"><div class="hd"><span class="st ${x.status}">${x.status.toUpperCase()}</span><span class="kd">${i.kind === 'feedback' ? '💬 Feedback' : '🐞 Problem'}</span>
-      <b>${g ? g.emoji + ' ' + esc(g.title) : x.game === 'site' ? '🕹️ The site itself' : esc(x.game)}</b>
+      ${clubTag(i.club)}<b>${g ? g.emoji + ' ' + esc(g.title) : x.game === 'site' ? (i.club ? '🎾 All the club games' : '🕹️ The site itself') : esc(x.game)}</b>
       <span>${esc(DEVNAME[x.device] || x.device || '')}${i.model ? ' · ' + esc(i.model) : ''}</span>
       <span class="w">${esc(x.who)} · ${when(x.ts)} · #${x.id}</span></div>
       <div class="tx">${esc(x.text)}</div>

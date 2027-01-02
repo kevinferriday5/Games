@@ -1,14 +1,17 @@
-/* Kevarcade: link-only copies of the three tennis games for a real tennis club (first one: /bagshot/).
+/* Kevarcade: link-only copies of the tennis games for a real tennis club (first one: /bagshot/).
  *
- *   /<club>/            the club's own page (bagshot/index.html): the three games and the club's high scores
+ *   /<club>/            the club's own page (bagshot/index.html): the games and the club's high scores
  *   /<club>/champion/   Tennis Champion   (a symlink to ../tennischampion, so every update reaches it by itself)
  *   /<club>/club/       Tennis Club       (a symlink to ../mytennisclub)
  *   /<club>/skylob/     Sky Lob           (a symlink to ../skylob)
+ *   /<club>/seven/      First to Seven    (a symlink to ../firsttoseven)
  *
  * At one of those addresses this sets window.KG_CLUB, and the games then use the club's name, their own saves,
- * their own high-score tables (games '<club>-champion', '<club>-club' and '<club>-skylob') and their own online rooms. Anywhere else it does nothing.
+ * their own high-score tables (games '<club>-champion', '<club>-club', '<club>-skylob' and '<club>-seven') and their own online rooms. Anywhere else it does nothing.
  * Nothing here is linked from the homepage, and the server keeps '<club>-…' scores out of the homepage lists (CLUB_IDS in scores_api.py).
- * ANOTHER CLUB: a line in CLUBS, its id in CLUB_IDS, and a folder like bagshot/ with the page and the three symlinks.
+ * ANOTHER CLUB: a line in CLUBS, its id in CLUB_IDS, and a folder like bagshot/ with the page and a symlink for each game.
+ * FEEDBACK: KG_CLUB.tell(kind, here) is the members' form: ask for a game (POST /api/requests with the club's id), say what you think, or report a problem
+ * (POST /api/issues, info.club). All of it goes to Kev's own admin page only, marked with the club. It is on the club's page and in the Exit pop-up.
  * ANOTHER GAME: a line in GAMES, its tables in C.boards, a symlink in each club's folder and a card on its page.
  */
 (function () {
@@ -18,7 +21,7 @@
     club: ['mytennisclub', 'Tennis Club', 'It carries on from right here next time, on this device.', 'Your club is saved'],
     skylob: ['skylob', 'Sky Lob', 'Your cash, kit and finds are kept on this device. Only a lob you’re in the middle of is lost.', 'You’re saved'],
   };
-  const m = location.pathname.match(/^\/([a-z0-9-]+)\/(?:(champion|club|skylob)\/)?(?:index\.html)?$/);
+  const m = location.pathname.match(/^\/([a-z0-9-]+)\/(?:(champion|club|skylob|seven)\/)?(?:index\.html)?$/);
   const css = `.kcb{--k:#12392d;--y:#dff24a;--m:#56685f;--l:#dbe5de;color:#15231d;font:600 16px/1.35 'Barlow Semi Condensed','Barlow',system-ui,sans-serif;text-align:left}
   .kcb *{box-sizing:border-box}.kcb p,.kcb h2{margin:0}
   .kcb .gs,.kcb .ts{display:flex;gap:6px;flex-wrap:wrap}.kcb .gs{margin-bottom:10px}
@@ -36,13 +39,14 @@
   .kcb-b .kcb{background:#fff;border-radius:16px;width:min(540px,100%);max-height:calc(100dvh - 24px);overflow:auto;padding:16px;overscroll-behavior:contain;touch-action:pan-y}
   .kcb .h{display:flex;align-items:center;gap:10px;margin-bottom:12px}.kcb .h h2{flex:1;font:400 25px/1.1 Shrikhand,'Barlow Condensed',serif}.kcb .x{width:44px;padding:0;flex:none}
   .kcb .go{display:grid;gap:8px;margin-top:14px}.kcb .go a,.kcb .go button{display:block;width:100%;min-height:50px;padding:12px 14px;border-radius:12px;text-align:center;font-weight:800;font-size:18px;text-decoration:none;background:var(--k);color:#fff}.kcb .go a.l{background:var(--y);color:#15231d}.kcb .go button{background:#e9f0eb;color:#15231d}.kcb .go .q{background:none;min-height:44px;padding:6px;font-size:16px;font-weight:600;color:var(--m)}
+  .kcb h2{color:inherit}.kcb form{display:grid;gap:12px;margin-top:14px}.kcb label{display:grid;gap:4px;font-weight:800}.kcb :is(input,select,textarea){font:500 17px/1.35 inherit;font-family:inherit;color:inherit;width:100%;min-height:44px;padding:9px 11px;border:2px solid #b9c9bf;border-radius:10px;background:#fff;resize:vertical;user-select:text;-webkit-user-select:text}.kcb :is(input,select,textarea):focus{outline:3px solid #2f6fd8;outline-offset:1px}.kcb .er{color:#a8261c;font-weight:800}.kcb .er:empty{display:none}.kcb form .s{margin:0}.kcb form .go{margin:0}.kcb .go .sd{background:var(--k);color:#fff}.kcb .ty{font-size:21px;font-weight:800;padding:10px 0 4px}
   .kcb-t{position:fixed;right:calc(8px + env(safe-area-inset-right));top:calc(8px + env(safe-area-inset-top));z-index:21;width:44px;height:44px;box-sizing:border-box;border:0;border-radius:10px;padding:3px 0 0;background:#fff;color:#15231d;font:800 13px/1 'Barlow Semi Condensed','Barlow Condensed','Barlow',system-ui,sans-serif;text-align:center;cursor:pointer;touch-action:manipulation;box-shadow:0 2px 0 rgba(0,0,0,.35),0 2px 10px rgba(0,0,0,.25)}.kcb-t i{display:block;font-style:normal;font-size:20px;line-height:1.1}.kcb-t:hover{background:#dff24a}.kcb-t:focus-visible{outline:3px solid #2f6fd8;outline-offset:2px}`;
   function addCss() { if (document.getElementById('kcb-css')) return; const s = document.createElement('style'); s.id = 'kcb-css'; s.textContent = css; document.head.appendChild(s); }
   const sheet = el => ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchmove', 'wheel'].forEach(t => el.addEventListener(t, e => e.stopPropagation(), { passive: true }));
 
-  /* THE WAY OUT: one 🚪 Exit button, in the top right corner of all three tennis games, on Kevarcade and on the club copies. It is 44 x 44 px, 8 px from the
+  /* THE WAY OUT: one 🚪 Exit button, in the top right corner of every tennis game here, on Kevarcade and on the club copies. It is 44 x 44 px, 8 px from the
      top and the right, and the games keep that corner clear. A game can set KG_EXIT.save (keep everything now), .hold (pause) and .on (is there anything to save) */
-  const at = location.pathname, own0 = at.match(/^\/(tennischampion|mytennisclub|skylob)\/(?:index\.html)?$/), cl = m && CLUBS[m[1]] && m[2] ? m : null;
+  const at = location.pathname, own0 = at.match(/^\/(tennischampion|mytennisclub|skylob|firsttoseven)\/(?:index\.html)?$/), cl = m && CLUBS[m[1]] && m[2] ? m : null;
   const X = own0 ? { home: '/', here: Object.keys(GAMES).find(k => GAMES[k][0] === own0[1]), url: k => '/' + GAMES[k][0] + '/', back: '🕹️ Back to the arcade', bug: 1 }
     : cl ? { home: '/' + cl[1] + '/', here: cl[2], url: k => '/' + cl[1] + '/' + k + '/', back: '🏠 Back to the club page' } : null;
   if (X) {
@@ -52,10 +56,10 @@
       const g = GAMES[X.here], others = Object.keys(GAMES).filter(k => k !== X.here), none = X.on && !X.on(), back = document.createElement('div'); back.className = 'kcb-b';
       back.innerHTML = `<div class="kcb" role="dialog" aria-label="Leave the game"><div class="h"><h2>${none ? 'Leaving already?' : g[3]}</h2><button class="x" data-x="1" aria-label="Close">✕</button></div>
       <p>${!none ? g[2] : X.here === 'club' ? 'Any club you’ve already started is kept on this device.' : 'You can come back any time. There’s nothing to lose yet.'}</p>
-      <div class="go">${others.map(k => `<a href="${X.url(k)}">🎾 Play ${GAMES[k][1]}</a>`).join('')}<a class="l" href="${X.home}">${X.back}</a><button data-x="1">Keep playing</button>${X.bug ? '<button class="q" data-bug="1">🐞 Report a problem</button>' : ''}</div></div>`;
+      <div class="go">${others.map(k => `<a href="${X.url(k)}">🎾 Play ${GAMES[k][1]}</a>`).join('')}<a class="l" href="${X.home}">${X.back}</a><button data-x="1">Keep playing</button>${X.bug ? '<button class="q" data-bug="1">🐞 Report a problem</button>' : '<button class="q" data-tell="1">💬 Feedback, or ask for a game</button>'}</div></div>`;
       document.body.append(back); const close = () => { back.remove(); removeEventListener('keydown', key, true); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }; addEventListener('keydown', key, true); sheet(back);
       back.addEventListener('click', e => {
-        e.stopPropagation(); if (e.target.closest('[data-bug]')) { close(); const go = () => window.KGReport && KGReport.open({ game: own0[1] }); if (window.KGReport) return go(); const r = document.createElement('script'); r.src = '/shared/report.js?v=5'; r.onload = go; document.head.appendChild(r); return; }
+        e.stopPropagation(); if (e.target.closest('[data-tell]')) { close(); return window.KG_CLUB && KG_CLUB.tell('say', X.here); } if (e.target.closest('[data-bug]')) { close(); const go = () => window.KGReport && KGReport.open({ game: own0[1] }); if (window.KGReport) return go(); const r = document.createElement('script'); r.src = '/shared/report.js?v=5'; r.onload = go; document.head.appendChild(r); return; }
         if (e.target === back || e.target.closest('[data-x]')) close();
       });
     };
@@ -93,6 +97,13 @@
       { id: 'book', n: 'Lost property', s: 'Kinds of things found, out of 50', f: n => num(n) + ' of 50' },
       { id: 'day', b: () => 'daily-' + today(), n: 'Today’s lob', s: 'The same sky and kit for everybody, new every day' }],
   };
+  C.boards.seven = [
+    { id: 'week', b: () => 'week-' + week(), n: 'This week', s: 'Ladder points won this week. It starts again every Monday' },
+    { id: 'trophies', n: 'Trophies', s: 'The most trophies held at once' },
+    { id: 'wins', n: 'Online wins', s: 'Matches won against other members' },
+    { id: 'streak', n: 'Best run', s: 'Most wins in a row', f: n => num(n) + ' wins' }];
+  // the ISO week in the UK, as 2027-w01
+  const week = () => { const d = new Date(today() + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7)); const y = d.getUTCFullYear(); return y + '-w' + String(Math.ceil(((d - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7)).padStart(2, '0'); };
   const uid = () => window.KGScores ? KGScores.uid() : '', myName = () => window.KGScores ? KGScores.getName() : '';
   const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   C.load = async (g, b, limit) => {
@@ -135,6 +146,27 @@
     ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchmove', 'wheel', 'keydown'].forEach(t => back.addEventListener(t, e => e.stopPropagation(), { passive: true }));
     back.addEventListener('click', e => { e.stopPropagation(); if (e.target === back) close(); }); h.querySelector('.x').onclick = close;
     const T = C.draw(in_, { g, b, named: () => { if (named) named(); setTimeout(T.again, 1500); } }); setTimeout(() => back.isConnected && T.again(), 1500); return close;   // once more, for a score the game sent as this opened
+  };
+  /* The members' form. kind: ask = a new game, say = feedback, bug = something's wrong. here: which game they are in, if any */
+  C.tell = (kind, here) => {
+    addCss(); if (document.querySelector('.kcb-b')) return; const back = document.createElement('div'); back.className = 'kcb-b'; let k = kind || 'say', busy = 0;
+    const K = { ask: ['💡 Ask for a game', 'What would you like to play?', 'A doubles game? A quiz about the rules? Anything you fancy.', 300], say: ['💬 Feedback', 'What do you think?', 'What’s good, what isn’t, what you’d change.', 1500], bug: ['🐞 Something’s wrong', 'What happened?', 'What were you doing, and what went wrong?', 1500] };
+    back.innerHTML = `<div class="kcb" role="dialog" aria-label="Tell Kev"><div class="h"><h2>Tell Kev</h2><button class="x" data-x="1" aria-label="Close">✕</button></div><div class="ts">${Object.keys(K).map(q => `<button data-k="${q}">${K[q][0]}</button>`).join('')}</div>
+      <form><label class="fg">Which game?<select name="g"><option value="">All of them</option>${Object.keys(GAMES).map(q => `<option value="${q}"${q === here ? ' selected' : ''}>${GAMES[q][1]}</option>`).join('')}</select></label>
+      <label><span class="q1"></span><textarea name="t" rows="4" required minlength="3"></textarea></label><label>Your name, if you like<input name="n" maxlength="20" autocomplete="off" value="${esc(myName())}"></label>
+      <p class="s">Only Kev sees this. Please leave out phone numbers and addresses.</p><p class="er" role="alert"></p><div class="go"><button class="sd" type="submit">Send it to Kev</button></div></form></div>`;
+    document.body.append(back); const $ = q => back.querySelector(q), F = $('form'), T = F.t, pick = () => { back.querySelectorAll('[data-k]').forEach(b => { b.className = b.dataset.k === k ? 'on' : ''; b.setAttribute('aria-pressed', b.dataset.k === k); }); $('.q1').textContent = K[k][1]; T.placeholder = K[k][2]; T.maxLength = K[k][3]; $('.fg').style.display = k === 'ask' ? 'none' : ''; };
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } else e.stopPropagation(); }, close = () => { back.remove(); removeEventListener('keydown', key, true); }; addEventListener('keydown', key, true); sheet(back); pick();
+    back.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('[data-k]'); if (b) { k = b.dataset.k; pick(); T.focus(); } else if (e.target === back || e.target.closest('[data-x]')) { if (e.target !== back || !T.value.trim() || !F.isConnected) close(); } });
+    F.addEventListener('submit', async e => {
+      e.preventDefault(); const t = T.value.trim(), n = F.n.value.trim(); if (busy) return; if (t.length < 3) { $('.er').textContent = 'Write a few words first.'; return T.focus(); } busy = 1; $('.sd').textContent = 'Sending…'; $('.er').textContent = '';
+      const touch = matchMedia('(pointer: coarse)').matches, dev = touch ? Math.min(screen.width, screen.height) < 600 ? 'phone' : 'tablet' : 'computer', g = F.g.value;
+      const body = k === 'ask' ? { uid: uid(), name: n || 'A club member', text: t, club: id } : { uid: uid(), name: n, game: g ? GAMES[g][0] : 'site', text: t, device: dev, info: { kind: k === 'say' ? 'feedback' : 'bug', club: id, ua: navigator.userAgent.slice(0, 300), screen: screen.width + '×' + screen.height, view: innerWidth + '×' + innerHeight, page: location.pathname } };
+      try { const r = await fetch(k === 'ask' ? '/api/requests' : '/api/issues', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw 0; }
+      catch (err) { busy = 0; $('.sd').textContent = 'Send it to Kev'; $('.er').textContent = 'That didn’t send. Check your internet and try again. Your words are still here.'; return; }
+      F.outerHTML = `<p class="ty">Thanks${n ? ', ' + esc(n) : ''}! Kev’s got it.</p><div class="go"><button data-x="1">Close</button></div>`; $('.ts').remove(); $('.go button').focus();
+    });
+    if (!matchMedia('(pointer: coarse)').matches) T.focus();
   };
   /* A small top three (plus you) for a game's own menu */
   C.mini = async (el, g, n) => {

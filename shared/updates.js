@@ -8,6 +8,11 @@
  * once, inside the game (shared/tracker.js). Not needed for a brand new game (it gets NEW instead).
  */
 window.KG_UPDATES = [
+  { game: 'tennischampion', when: '2027-01-02 15:00', kind: 'update', title: 'Serving is one swipe now', notes: [
+    'Swipe up once and your player throws the ball up and serves it. Lean the swipe left or right to aim',
+    'Want a faster, more accurate one? Tap as the ring turns gold',
+    'A picture shows you the swipe for your first few serves, and the lesson teaches it in two steps',
+    'If you liked throwing the ball up yourself, turn off Easy serve in Options' ] },
   { game: 'tennischampion', when: '2027-01-01 17:53', kind: 'update', title: 'Swipe guide at the side', notes: [
     'On computers and tablets, a guide down the side shows every swipe and what it does. It changes when you serve, and lights up the shot you just played. Press G to hide it, or turn it off in Options',
     'The lesson now teaches the drop shot: swipe down, slowly and gently. If it comes out as a slice, it tells you why',

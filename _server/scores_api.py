@@ -22,7 +22,7 @@ only ever holds approved ones. A review sent with the admin key goes straight up
 
 Game requests (PRIVATE: only Kev, with the admin key, sees them all; a player only ever gets their own back)
   GET    /api/requests?uid=<uid>                       {"rows": [...]} admin: all, most votes first; anyone else: only their own
-  POST   /api/requests                                 {"uid", "name", "text"}
+  POST   /api/requests                                 {"uid", "name", "text", "club"?: a CLUB_IDS id, shown to the admin}
   POST   /api/requests/<id>/vote                       {"uid"}  toggles your vote
   POST   /api/admin/requests/<id>                      admin: {"status": "new" | "yes"}  yes = on Kev's to-make list (still private)
   DELETE /api/requests/<id>                            admin only
@@ -179,6 +179,10 @@ except sqlite3.OperationalError:
     pass
 try:
     con.execute("ALTER TABLE requests ADD COLUMN status TEXT DEFAULT 'new'")   # new = Kev hasn't looked yet, yes = to make
+except sqlite3.OperationalError:
+    pass
+try:
+    con.execute("ALTER TABLE requests ADD COLUMN club TEXT")   # which club's page it was sent from (CLUB_IDS), if any
 except sqlite3.OperationalError:
     pass
 # Kev asked for every request up to 31 Dec 2026 17:22 to be cleared. They are kept as status 'old', which nothing shows
@@ -1486,7 +1490,7 @@ class Handler(BaseHTTPRequestHandler):
         with lock:
             rows = con.execute(
                 "SELECT r.id, r.uid, r.name, r.text, r.ts, COUNT(v.uid),"
-                " SUM(CASE WHEN v.uid=? THEN 1 ELSE 0 END), COALESCE(r.status,'new')"
+                " SUM(CASE WHEN v.uid=? THEN 1 ELSE 0 END), COALESCE(r.status,'new'), COALESCE(r.club,'')"
                 " FROM requests r LEFT JOIN votes v ON v.request=r.id"
                 + " WHERE COALESCE(r.status,'new')<>'old'" + ("" if admin else " AND r.uid=?") +
                 " GROUP BY r.id ORDER BY COUNT(v.uid) DESC, r.ts DESC LIMIT 500",
@@ -1494,8 +1498,8 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchall()
         self.reply(200, {"admin": admin, "rows": [
             dict({"id": i, "name": n, "text": t, "ts": ts, "votes": v if admin else 1, "voted": bool(mv), "me": bool(me) and u == me},
-                 **({"status": st} if admin else {}))
-            for i, u, n, t, ts, v, mv, st in rows
+                 **({"status": st, "club": cb} if admin else {}))
+            for i, u, n, t, ts, v, mv, st, cb in rows
         ]})
 
     # ------------------------------------------------------------ play time (anonymous, per browser ID)
@@ -1679,11 +1683,15 @@ class Handler(BaseHTTPRequestHandler):
         if len(text) < 3:
             raise Bad("text")
         name = clean_name(data.get("name", ""))
+        club = str(data.get("club", "") or "")
+        club = club if club in CLUB_IDS else ""     # asked for on a club's own page (shared/club.js)
         now = int(time.time() * 1000)
         with lock:
             # players can't see each other's requests, so the same words sent again count as a vote for the first one
             same = con.execute("SELECT id FROM requests WHERE text=? COLLATE NOCASE AND COALESCE(status,'new')<>'old' ORDER BY id LIMIT 1", (text,)).fetchone()
-            rid = same[0] if same else con.execute("INSERT INTO requests(uid, name, text, ts) VALUES (?,?,?,?)", (uid, name, text, now)).lastrowid
+            rid = same[0] if same else con.execute("INSERT INTO requests(uid, name, text, ts, club) VALUES (?,?,?,?,?)", (uid, name, text, now, club)).lastrowid
+            if same and club:
+                con.execute("UPDATE requests SET club=? WHERE id=?", (club, rid))
             con.execute("INSERT OR IGNORE INTO votes VALUES (?,?)", (rid, uid))
             con.commit()
         self.reply(200, {"ok": True})
