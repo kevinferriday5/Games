@@ -101,6 +101,9 @@ Push straight to `main`; there is no review step.
   each game is in the style of WITHOUT showing that name. The classics' names live only in
   `_server/search_aliases.json` (not served); `python3 _server/build_search.py` turns them into scrambled codes in
   `shared/search-index.js`. When you add a game, add its line to the JSON and re-run the script.
+- New section (`newHtml()`, `#new`, 2 Jan 2027, Kev asked): the first section, every game `isNew()` (added in the last 7 days), newest first, in one row
+  you swipe; See all opens it out. It fills and empties by itself from `added`. Its cards have no `champ-`/`rate-` ids. Share sends the newest five names and
+  the link https://kevarcade.uk/#new, which opens it out and goes there. It is also first in the section menu (`#s=new`). Hidden games never show as they aren't in `SECTIONS`.
 - Section menu (`#side`, `sideMenu()`): down the left on screens 1100 px and wider, built from `SECTIONS` by itself. Everything =
   the normal homepage; picking a section shows only that section (`body.insec`, `section.sec.pick`) and lists its games in the menu.
   The pick is in the address (`#s=rpg`). Phones and tablets don't get it.

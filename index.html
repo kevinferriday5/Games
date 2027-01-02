@@ -290,6 +290,18 @@
   .sec .card:hover, .sec .card:focus-within { border-color: var(--s-accent, var(--accent)); box-shadow: 0 14px 34px rgba(0,0,0,.45), 0 0 0 1px var(--s-accent, var(--accent)), 0 0 26px -6px var(--s-accent, var(--accent)); }
   .sec .pic .play { background: var(--s-accent, var(--accent)); color: var(--s-on, #0c1024); }
 
+  .t-new { --s-accent:#ffd23f; --s-on:#2a1d00; --s-font:'Bungee', Impact, sans-serif; --s-size:1.7rem; --s-glow:0 3px 0 #7a1d4a; --s-line:rgba(255,210,63,.55); --s-sub:#e2cdf5; --s-card:#2b1242;
+    --s-bg: radial-gradient(70% 120% at 100% 0%, rgba(255,45,111,.28) 0%, transparent 60%), linear-gradient(135deg, #3a1450 0%, #1f0f33 55%, #140a22 100%); }
+  /* The New section: everything from the last 7 days in one row you swipe, or all of it with See all */
+  .t-new .nacts { margin-left: auto; display: flex; gap: 8px; }
+  .t-new .nacts button { font: 800 .9rem/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; border-radius: 999px; padding: 0 16px; min-height: 44px; cursor: pointer; border: 2px solid #ffd23f; background: none; color: #ffe9a8; white-space: nowrap; }
+  .t-new .nacts .nshare { background: #ffd23f; color: #2a1d00; } .t-new .nacts button:focus-visible { outline: 3px solid #46e0ff; outline-offset: 2px; }
+  .t-new .grid:not(.all) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(200px, calc((100% - 5 * 16px) / 6)); overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; scrollbar-width: thin; scrollbar-color: #ffd23f66 transparent; overscroll-behavior-x: contain; }
+  .t-new .card { scroll-snap-align: start; } .t-new .body p { display: none; } .t-new .insec-n { font-size: .8rem; color: var(--s-sub); }
+  .t-new .nbadge { text-transform: uppercase; }
+  @media (max-width: 1100px) { .t-new .grid:not(.all) { grid-auto-columns: minmax(165px, 23%); } }
+  @media (max-width: 600px) { .t-new .grid:not(.all) { grid-auto-columns: 41%; } .t-new .insec-n { font-size: .68rem; line-height: 1.2; } .t-new .sec-head .tagline { display: none; } .t-new .nacts button { padding: 0 13px; font-size: .84rem; } }
+  @media (min-width: 1100px) { body.insec .t-new.pick .nall { display: none; } }
   .t-strategy { --s-accent:#e8c36a; --s-on:#2a1d08; --s-font:'Cinzel', Georgia, serif; --s-ls:.04em; --s-line:rgba(232,195,106,.28); --s-sub:#c9b48a; --s-tag-style:italic;
     --s-bg: repeating-linear-gradient(0deg, rgba(232,195,106,.06) 0 1px, transparent 1px 44px), repeating-linear-gradient(90deg, rgba(232,195,106,.06) 0 1px, transparent 1px 44px), linear-gradient(160deg, #2a2216 0%, #17140f 70%); }
   .t-rts { --s-accent:#5cffc8; --s-on:#04241a; --s-font:'Oxanium', 'Trebuchet MS', sans-serif; --s-size:1.8rem; --s-tt:uppercase; --s-ls:.12em; --s-glow:0 0 14px rgba(92,255,200,.45); --s-line:rgba(92,255,200,.28); --s-sub:#9fd8ea;
@@ -1173,6 +1185,16 @@ const D20_SVG = `<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="none" st
   <text x="50" y="57" text-anchor="middle" class="d-num">20</text></svg>`;
 const soonHtml = sec => `<div class="soon"><button type="button" class="d20" data-d20 title="Roll it!" aria-label="Roll the die">${D20_SVG}</button>
   <div class="soon-txt"><b>Coming soon</b><span>${esc(sec.soon)}</span><span class="roll-msg" aria-live="polite">Tap the die to roll it.</span></div></div>`;
+// The New section, first in the list: every game added in the last 7 days, newest first. It fills and empties by itself. Its link
+// is kevarcade.uk/#new, which the Share button sends. Cards here have no ids (champ-…, rate-…), as each game's own card has them.
+const NEWGAMES = SECTIONS.flatMap(sec => sec.games.map(g => ({ g, sec: sec.name }))).filter(x => isNew(x.g)).sort((a, b) => a.g.added < b.g.added ? 1 : -1);
+const dayOf = d => { const a = new Date(d.replace(' ', 'T')), t = new Date(); a.setHours(0, 0, 0, 0); t.setHours(0, 0, 0, 0); const n = Math.round((t - a) / 864e5); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : a.toLocaleDateString('en-GB', { weekday: 'short' }); };
+const newHtml = () => !NEWGAMES.length ? '' : `
+  <section class="sec t-new" id="new"><div class="sec-head"><span class="ico" aria-hidden="true">🆕</span><h2>New</h2><span class="tagline">${NEWGAMES.length === 1 ? 'One game' : NEWGAMES.length + ' games'} this week</span>
+    <span class="nacts">${NEWGAMES.length > 2 ? `<button type="button" class="nall" id="newAll" aria-expanded="false" aria-controls="newGrid">See all ${NEWGAMES.length}</button>` : ''}<button type="button" class="nshare" id="newShare">Share</button></span></div>
+    <div class="grid" id="newGrid">${NEWGAMES.map(({ g, sec }) => `<div class="card" data-no="${devNo(g.id)}"><a class="cover" href="/${g.id}/">
+      <div class="pic"><img src="/thumbs/${g.id}.jpg" alt="" loading="lazy"><span class="nbadge">${dayOf(g.added)}</span>${mpBadge(g.id)}${adBadge(g.id)}<span class="play">Play ▶</span></div>
+      <div class="body"><h3>${g.emoji} ${esc(g.title)}</h3><span class="insec-n">${esc(sec)}</span></div></a></div>`).join('')}</div></section>`;
 function cardHtml(g) {
   return `
     <div class="card" data-no="${devNo(g.id)}"><a class="cover" href="/${g.id}/">
@@ -1205,22 +1227,36 @@ document.getElementById('list').innerHTML = `<div id="carryOn"></div><div class=
     <p class="lt-note">📢 <b>Fresh start:</b> the high-score tables were reset on 9 Dec after a server problem. They’re working again, so every No.&nbsp;1 spot is up for grabs!</p>` : ''}
     <table class="lt"><thead><tr><th>Player</th><th>Game</th><th class="n">Score</th><th class="n">When</th></tr></thead>
     <tbody id="latestBody"><tr><td colspan="4" class="lt-empty">Loading…</td></tr></tbody></table>
-  </section></div><div id="dailyRow"></div><div id="forYou"></div>` + SECTIONS.filter(sec => sec.games.length || sec.soon).map(sec => `
+  </section></div><div id="dailyRow"></div>${newHtml()}<div id="forYou"></div>` + SECTIONS.filter(sec => sec.games.length || sec.soon).map(sec => `
   <section class="sec ${(THEMES[sec.name] || {}).cls || ''}"><div class="sec-head">${THEMES[sec.name] ? `<span class="ico" aria-hidden="true">${THEMES[sec.name].ico}</span>` : ''}<h2>${esc(sec.name)}</h2>${THEMES[sec.name] ? `<span class="tagline">${esc(THEMES[sec.name].tagline)}</span>` : ''}</div>${
     sec.subs ? sec.subs.map(sb => { const gs = sec.games.filter(g => (g.sub || sec.subs[0]) === sb); return gs.length ? `<div class="subgrp"><h3 class="subh">${esc(sb)}</h3><div class="grid">${gs.map(cardHtml).join('')}</div></div>` : ''; }).join('')
       : sec.games.length ? `<div class="grid">${sec.games.map(cardHtml).join('')}</div>` : soonHtml(sec)}</section>`).join('');
 
+// New section: See all / Show less, Share, and the link kevarcade.uk/#new (opens all of it and goes there)
+function newOpen(on) { const g = document.getElementById('newGrid'), b = document.getElementById('newAll'); if (!g) return; g.classList.toggle('all', on); if (b) { b.setAttribute('aria-expanded', on); b.textContent = on ? 'Show less' : 'See all ' + NEWGAMES.length; } }
+(function newSection() {
+  const sec = document.getElementById('new'); if (!sec) return; const all = document.getElementById('newAll'), sh = document.getElementById('newShare');
+  if (all) all.onclick = () => { const on = all.getAttribute('aria-expanded') !== 'true'; newOpen(on); if (!on) sec.scrollIntoView({ block: 'nearest' }); };
+  sh.onclick = async () => { const url = location.origin + '/#new', top = NEWGAMES.slice(0, 5).map(x => x.g.emoji + ' ' + x.g.title), more = NEWGAMES.length - top.length;
+    const text = 'New on Kevarcade, free to play:\n' + top.join('\n') + (more > 0 ? '\nand ' + more + ' more' : ''), said = m => { sh.textContent = m; setTimeout(() => { sh.textContent = 'Share'; }, 2200); };
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: 'New on Kevarcade', text, url }); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(text + '\n' + url); said('Copied!'); } catch (e) { prompt('Copy this link:', url); } };
+  // things above it load late and push it down, so go there again until they scroll
+  const goNew = () => { if (location.hash !== '#new') return; newOpen(true); let moved = false; const stop = () => { moved = true; }; for (const n of ['wheel', 'touchstart', 'keydown', 'pointerdown']) addEventListener(n, stop, { once: true, passive: true }); for (const t of [0, 400, 1200, 2500]) setTimeout(() => { if (!moved) scrollTo(0, sec.getBoundingClientRect().top + scrollY - 62); }, t); };
+  addEventListener('hashchange', goNew); goNew();
+})();
+
 // Left-hand section menu (computers, 1100 px and wider): Everything is the normal homepage; a section shows only its own
 // games, and lists them in the menu too. The pick is in the address (#s=rpg), so Back, refresh and links work.
 (function sideMenu() {
-  const nav = document.getElementById('side'), secs = SECTIONS.filter(x => x.games.length || x.soon), els = [...document.querySelectorAll('#list > section.sec')];
+  const nav = document.getElementById('side'), real = SECTIONS.filter(x => x.games.length || x.soon), secs = (NEWGAMES.length ? [{ name: 'New', games: NEWGAMES.map(x => x.g) }] : []).concat(real), els = [...document.querySelectorAll('#list > section.sec')];
   const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '-'), wide = matchMedia('(min-width: 1100px)');
   const item = (id, ico, name, n) => `<button type="button" data-s="${id}"><span class="i" aria-hidden="true">${ico}</span><span>${esc(name)}</span><span class="n">${n}</span></button>`;
-  nav.innerHTML = '<div class="side-t">SECTIONS</div>' + item('', '🏠', 'Everything', secs.reduce((a, x) => a + x.games.length, 0)) +
-    secs.map(x => item(slug(x.name), (THEMES[x.name] || {}).ico || '🎮', x.name, x.games.length || '') + `<div class="side-g" data-g="${slug(x.name)}" hidden>${x.games.map(g => `<a href="/${g.id}/">${g.emoji} ${esc(g.title)}</a>`).join('')}</div>`).join('');
+  nav.innerHTML = '<div class="side-t">SECTIONS</div>' + item('', '🏠', 'Everything', real.reduce((a, x) => a + x.games.length, 0)) +
+    secs.map(x => item(slug(x.name), x.name === 'New' ? '🆕' : (THEMES[x.name] || {}).ico || '🎮', x.name, x.games.length || '') + `<div class="side-g" data-g="${slug(x.name)}" hidden>${x.games.map(g => `<a href="/${g.id}/">${g.emoji} ${esc(g.title)}</a>`).join('')}</div>`).join('');
   function show() {
     const m = /^#s=([a-z0-9-]+)$/.exec(location.hash), k = m && secs.some(x => slug(x.name) === m[1]) ? m[1] : '';
-    document.body.classList.toggle('insec', !!k); els.forEach((e, i) => e.classList.toggle('pick', slug(secs[i].name) === k));
+    document.body.classList.toggle('insec', !!k); if (k === 'new' && matchMedia('(min-width: 1100px)').matches) newOpen(true); els.forEach((e, i) => e.classList.toggle('pick', slug(secs[i].name) === k));
     nav.querySelectorAll('button').forEach(b => { const on = b.dataset.s === k; b.classList.toggle('on', on); on ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'); });
     nav.querySelectorAll('.side-g').forEach(g => { g.hidden = g.dataset.g !== k; });
     dispatchEvent(new Event('scroll'));
