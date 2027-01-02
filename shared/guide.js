@@ -58,6 +58,7 @@
     deepdrop:        { mood: ['action', 'build'], len: 'quick', depth: 1 },
     deepdrop5: { mood: ['action', 'build'], len: 'quick', depth: 1 },
     bangersmash: { mood: ['build'], len: 'quick', depth: 1 },
+    knockitoff: { mood: ['action'], len: 'quick', depth: 1 },
     deepdrop4:       { mood: ['action', 'build'], len: 'quick', depth: 2, friends: 'online' },
     deepdrop3:       { mood: ['action', 'build'], len: 'quick', depth: 1, friends: 'online' },
     deepdrop2:       { mood: ['action', 'build'], len: 'quick', depth: 1, friends: 'online' },
