@@ -49,6 +49,7 @@
     glowpane:        { mood: ['puzzle', 'action'], len: 'quick', depth: 1 },
     wellyit:         { mood: ['action'], len: 'quick', depth: 1 },
     skylob:          { mood: ['action', 'sport', 'build'], len: 'quick', depth: 2 },
+    firsttoseven:    { mood: ['sport', 'action', 'build'], len: 'quick', depth: 1, friends: 'online' },
     tennischampion:  { mood: ['sport', 'action'], len: 'quick', depth: 2, friends: 'online' },
     elevenses:       { mood: ['sport', 'action'], len: 'quick', depth: 1, friends: 'online' },
     marbellous:      { mood: ['action'], len: 'quick', depth: 1, friends: 'online' },

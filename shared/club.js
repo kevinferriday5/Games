@@ -20,6 +20,7 @@
     champion: ['tennischampion', 'Tennis Champion', 'Everything you’ve earned is kept on this device. Only a match you’re in the middle of is lost.', 'You’re saved'],
     club: ['mytennisclub', 'Tennis Club', 'It carries on from right here next time, on this device.', 'Your club is saved'],
     skylob: ['skylob', 'Sky Lob', 'Your cash, kit and finds are kept on this device. Only a lob you’re in the middle of is lost.', 'You’re saved'],
+    seven: ['firsttoseven', 'First to Seven', 'Your trophies, players and kit are kept on this device. Only a match you’re in the middle of is lost.', 'You’re saved'],
   };
   const m = location.pathname.match(/^\/([a-z0-9-]+)\/(?:(champion|club|skylob|seven)\/)?(?:index\.html)?$/);
   const css = `.kcb{--k:#12392d;--y:#dff24a;--m:#56685f;--l:#dbe5de;color:#15231d;font:600 16px/1.35 'Barlow Semi Condensed','Barlow',system-ui,sans-serif;text-align:left}

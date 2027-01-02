@@ -484,7 +484,7 @@ def live_poll(q):
 # ---------------------------------------------------------------- arena rooms (memory only)
 ARENA_MAX_PER_MIN = 30000        # 4 players at up to ~75 requests a second each (polls + sends), possibly from one household
 ARENA_MAX_MEMBERS = 4
-ARENA_BIG = {"burstbuddies-8": 8}  # games whose rooms hold more
+ARENA_BIG = {"burstbuddies-8": 8, "firsttoseven": 2, "bagshot-seven": 2}  # games whose rooms hold more, or only two
 ARENA_QUIET = 15                 # seconds without a sync before a member is dropped (closing the tab sends leave at once)
 ARENA_LOG = 900                  # messages kept per room
 ARENA_KEEP = 12                  # seconds an unkeyed message is kept
