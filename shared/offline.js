@@ -122,7 +122,7 @@
   .of li b { color: #fff; } .of .go { width: 100%; font: 800 1.05rem system-ui, sans-serif; border: 0; border-radius: 14px; padding: 15px; background: #ffd23f; color: #2a1d00; box-shadow: 0 4px 0 #a07a00; cursor: pointer; margin: 2px 0 14px; }
   .of .lk { font: 600 .88rem system-ui, sans-serif; background: none; border: 0; padding: 8px 0; color: #7ff0ff; text-decoration: underline; cursor: pointer; }
   .of .nb { font-size: .9rem; color: #e9c9a6; border-top: 1px solid rgba(255,214,120,.25); padding-top: 12px; margin: 4px 0 0; }
-  body.kg-nonet .online-row, body.kg-nonet #hbReq, body.kg-nonet #mbReq, body.kg-nonet #dailyRow, body.kg-nonet .champ, body.kg-nonet .foot { display: none !important; }
+  body.kg-nonet .online-row, body.kg-nonet .tables, body.kg-nonet .nrate, body.kg-nonet #hbReq, body.kg-nonet #mbReq, body.kg-nonet #dailyRow, body.kg-nonet .champ, body.kg-nonet .foot { display: none !important; }
   .card.of-no, .feat.of-no { opacity: .45; filter: grayscale(.8); }`;
   document.head.appendChild(css);
   const B = document.createElement('div'); B.className = 'of-bar'; B.hidden = true; B.setAttribute('role', 'status'); document.body.appendChild(B); let bt = 0;
@@ -140,7 +140,7 @@
   function mark() {
     document.body.classList.toggle('kg-nonet', !net); const ok = new Set(ST.games || []);
     document.querySelectorAll('.card, .feat').forEach(c => { const a = c.matches('a') ? c : c.querySelector('a.cover'), m = a && /^\/([a-z0-9-]+)\/$/.exec(a.getAttribute('href') || ''); c.classList.toggle('of-no', !net && !!m && !ok.has(m[1])); });
-    btn.innerHTML = app || ST.on ? '📥 Offline games' : '📲 Get the app';
+    btn.innerHTML = app || ST.on ? '<span aria-hidden="true">📥</span><span>Offline</span>' : '<span aria-hidden="true">📲</span><span>Get app</span>';
   }
   document.addEventListener('click', e => {
     if (net) return; const a = e.target.closest('a[href]'), m = a && /^\/([a-z0-9-]+)\/$/.exec(a.getAttribute('href')); if (!m || (ST.games || []).includes(m[1])) return;

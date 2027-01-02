@@ -11,12 +11,12 @@ Push straight to `main`; there is no review step.
   (id, `added: 'YYYY-MM-DD HH:MM'` (UK time it went live), title, emoji, blurb, and `scores` if it has a
   high-score table; `scores.also` lists extra boards for the Latest high scores table, and `fmt(score, board)` gets the board). The game with the latest `added` is shown at the top as the New arrival (and keeps its
   place in its section). Games added in the last 7 days also get a NEW badge on their card (`isNew()`; only games
-  added after `NEW_SINCE` = 2026-12-09 00:05, so the older games don't). Cards are compact on tablets (about 4 across) and phones (2–3 across, no blurb). Sections: Strategy, RTS, God games,
-  Trading, Sports management, RPG, D20, Survival, Puzzle & time management, Arcade. Empty sections are hidden, unless they
-  have `soon: '...'`: then a Coming soon tile with a die you can roll (`soonHtml`, `[data-d20]`) shows instead of cards.
-  D20 (dice-rolling tabletop RPG games, theme `t-d20`) holds d20 Tales (game `d20`).
-  A section can have subsections: `subs: [...]` on the section and `sub: '...'` on a game (no `sub` = the first one).
-  Arcade has 'Arcade action' (default) and 'Arcade classics' (Gecko Gobble, Snake).
+  added after `NEW_SINCE` = 2026-12-09 00:05, so the older games don't). Cards are compact on tablets (about 4 across) and phones (2–3 across, no blurb). SECTIONS WERE RE-FILED on 2 Jan 2027 (Kev asked), easy games first:
+  Quick & easy, Puzzles, Arcade, Sport & racing, Business & building, Strategy, RPG & survival. Every section has subsections (`subs: [...]`) and EVERY GAME NEEDS
+  a `sub: '...'` naming one of them (right after `id`). File a game by how it plays, not by its theme. Old section links (`#s=rts`) go to the new ones through `OLD_SECS`. A section can have
+  `soon: '...'` and no games: then a Coming soon tile with a die you can roll (`soonHtml`, `[data-d20]`) shows.
+  PAGE ORDER (Kev asked): carry on, newest game (full width), New, High scores, Players, newspaper and challenges, Picked for you, sections.
+  Card blurbs show 2 lines; hover (or Tab to) a card for all of it (`gameTip()`, `.gtip`).
   Games you can play with other people get a badge on their card picture from `MULTI` (next to `DEVICES`):
   `id: ['🤝 Co-op 1–4 · Online', 'longer description']`. Add one for any new co-op, versus or online game.
   Each section has its own look (colours, heading font, background), set in `THEMES` just below
@@ -101,12 +101,19 @@ Push straight to `main`; there is no review step.
   each game is in the style of WITHOUT showing that name. The classics' names live only in
   `_server/search_aliases.json` (not served); `python3 _server/build_search.py` turns them into scrambled codes in
   `shared/search-index.js`. When you add a game, add its line to the JSON and re-run the script.
-- New section (`newHtml()`, `#new`, 2 Jan 2027, Kev asked): the first section, every game `isNew()` (added in the last 7 days), newest first, in one row
-  you swipe; See all opens it out. It fills and empties by itself from `added`. Its cards have no `champ-`/`rate-` ids. Share sends the newest five names and
-  the link https://kevarcade.uk/#new, which opens it out and goes there. It is also first in the section menu (`#s=new`). Hidden games never show as they aren't in `SECTIONS`.
+- New section (`newHtml()`, `newDraw()`, `#new`, 2 Jan 2027, Kev asked): every game added in the last 7 or 14 days (`NEWGAMES`/`NEW14`), newest first, as a list or a grid
+  with ratings; the choice is kept in `kg-new`. One set of cards (`.nc`), the look comes from `.nl`/`.ng` on `#newGrid`. Touch screens get an i button for the description. It fills and empties
+  by itself from `added`. Its cards have no `champ-`/`rate-` ids; any `[data-rate="<id>"]` button gets a short rating from `feedback.js`. Share sends the newest five names and
+  https://kevarcade.uk/#new, which opens it all out. Hidden games never show as they aren't in `SECTIONS`.
+- High scores and Players (`#scores`, `#players`, 2 Jan 2027, Kev asked): both come from `GET /api/scores/players` (`get_players`/`join_players` in `scores_api.py`, test `python3 -m unittest test_players`).
+  THE SAME NAME ON DIFFERENT DEVICES IS ONE PLAYER (capitals and spaces ignored): their best on each board, and places worked out between players. Medals count only on tables
+  with 2+ players. Names and scores only: never link play time to a name (the footer promises that). `openPlayer(name)` = one player's record, `openBoard('game|board')` = a table, `howTxt(meta)` = the
+  How they did it words (add keys to `META_TXT`/`META_NUM`). `/api/scores/latest` and the tables inside games still go by device.
+- Header (`.hd`, 2 Jan 2027, Kev asked for it smaller: about 130 px on computers, 270 on phones): logo, search, buttons, then a thin strip with online now, the activity line and the
+  device button (`#devBtn` opens `#devf`). Phones and tablets also get section buttons (`#chips`), which scroll to a section. Keep it this small.
 - Section menu (`#side`, `sideMenu()`): down the left on screens 1100 px and wider, built from `SECTIONS` by itself. Everything =
   the normal homepage; picking a section shows only that section (`body.insec`, `section.sec.pick`) and lists its games in the menu.
-  The pick is in the address (`#s=rpg`). Phones and tablets don't get it.
+  The pick is in the address (`#s=puzzles`). Phones and tablets don't get it: there the same link scrolls to the section.
 - Homepage condensed bar (`#mbar`): once the big header scrolls away, a slim fixed bar shows the logo (click = back to
   top), the search box (the real `.srch` element is moved into the bar, or into a 🔍 drop-down row on phones, and back)
   and Joy / Request / My pass / sound buttons, which just click the header's own buttons.
@@ -114,15 +121,14 @@ Push straight to `main`; there is no review step.
   already filled in (`KGFeedback.openRequests({ text })`).
 - Devices: `DEVICES` in `index.html` (next to `THEMES`) says per game [phone, tablet, computer]: 2 = best on, 1 = works,
   0 = not really; `PADS` lists games that take a gamepad. Cards (and the New arrival and Picked for you) show 📱 📲 💻
-  (gold = best, faded/struck = no) and "Best on …". The "Playing on" filter under the search guesses the device
+  (gold = best, faded/struck = no) and "Best on …". The device filter (header button) guesses the device
   (phone/tablet/computer; iPads count as tablets) and hides games marked 0 for it; players can change it or show all
   (kept in `kg-device`). When you add a game, add its line to `DEVICES` (and `PADS` if it reads gamepads).
 - Carry on: the top of the homepage (`#carryOn`) shows the game this browser played last, with Continue and up to 4
   other recent games, and the condensed bar gets a green ▶ button for it (`#mbCont`). From `kg-recent` (last 8
   games, written by `shared/tracker.js` on every game page, even with play counting off) merged with `/api/me`
   `last` times (so it also follows a Kevarcade pass). Hidden until they've played something.
-- Homepage header buttons open Joy and the Requests board (a pop-up). Next to the New arrival is the
-  Latest high scores table, from `GET /api/scores/latest` (newest personal bests, daily boards left out).
+- Homepage header buttons open Joy and the Requests board (a pop-up).
 - `shared/tracker.js` — anonymous play-time counter on every game page (random browser ID, no names). It is loaded
   automatically by `shared/scoreboard.js`; a game page without the scoreboard needs
   `<script src="/shared/tracker.js" defer></script>` in its `<head>` (a new game must have one or the other).

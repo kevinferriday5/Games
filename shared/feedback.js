@@ -1,7 +1,7 @@
 /* Kevarcade: player reviews (stars + comments) and private game requests, used on the homepage.
  *
  *   KGFeedback.init(games, requestsEl)
- *     games: [{ id, title, emoji }]  each card needs a button with id "rate-<id>"
+ *     games: [{ id, title, emoji }]  each card needs a button with id "rate-<id>"; any other button with data-rate="<id>" gets a short rating
  *     requestsEl: element to draw the requests form into (everyone sees only their own; Kev reads them all on /admin/)
  *
  * Needs /shared/scoreboard.js first (for the player's name and ID).
@@ -64,6 +64,7 @@
   async function refreshSummary() {
     let sum = {};
     try { sum = await api('reviews'); } catch (e) { }
+    document.querySelectorAll('[data-rate]').forEach(b => { const s = sum[b.dataset.rate]; b.innerHTML = s && s.count ? `<span class="kgf-stars">★</span> <b>${s.avg.toFixed(1)}</b> <span class="kgf-x">(${s.count})</span>` : '<span class="kgf-stars">☆</span> <span class="kgf-x">Rate it</span>'; });   // short ones (the New section)
     GAMES.forEach(g => {
       const b = document.getElementById('rate-' + g.id); if (!b) return;
       const s = sum[g.id];
@@ -199,6 +200,7 @@
     waitingNote(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') waitingNote(); });
     GAMES = games;
     games.forEach(g => { const b = document.getElementById('rate-' + g.id); if (b) b.onclick = () => openReviews(g); });
+    document.addEventListener('click', e => { const b = e.target.closest('[data-rate]'), g = b && GAMES.find(x => x.id === b.dataset.rate); if (g) openReviews(g); });
     refreshSummary();
     if (requestsEl) drawRequests(requestsEl);
   }

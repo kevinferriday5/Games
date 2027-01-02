@@ -5,6 +5,8 @@ High scores
   GET  /api/scores/<game>/<board>?limit=15&uid=<uid>   top scores, best first
   POST /api/scores/<game>/<board>                      {"uid", "name", "score", "meta"}
   GET  /api/scores/latest?limit=20                     newest personal bests on any game, with rank
+  GET  /api/scores/players?v=<v>                       every named player's bests, the same name on different devices joined
+                                                       up (see get_players); {"v", "same": true} when nothing has changed
        Each player (uid) keeps one entry per board: their best score.
 
 Reviews (one per player per game; posting again replaces it). A new or changed review WAITS for Kev (table
@@ -99,6 +101,7 @@ The service restarts itself when this file changes, so updates pushed to
 GitHub go live within about a minute (systemd starts it again).
 """
 import hmac
+import zlib
 import base64
 import json
 import os
@@ -221,9 +224,44 @@ def too_many(ip):
     return len(recent) > MAX_POSTS_PER_MIN
 
 
+def join_players(rows, most=3000):
+    """(game, board, uid, name, score, meta, ts) rows -> one entry per name; see get_players."""
+    people, boards = {}, {}
+    for game, board, uid, name, score, meta, ts in rows:
+        name = " ".join(str(name or "").split())
+        key = name.casefold()
+        if not key:
+            continue
+        p = people.setdefault(key, {"names": {}, "uids": set()})
+        p["names"][name] = p["names"].get(name, 0) + 1
+        p["uids"].add(uid)
+        b = boards.setdefault((game, board), {})
+        if key not in b or score > b[key][0] or (score == b[key][0] and ts < b[key][2]):
+            b[key] = (score, meta, ts)
+    bests = []
+    for (game, board), b in boards.items():
+        order = sorted((x[0] for x in b.values()), reverse=True)
+        place = {}
+        for i, sc in enumerate(order):
+            place.setdefault(sc, i + 1)
+        for key, (score, meta, ts) in b.items():
+            try:
+                m = json.loads(meta or "{}")
+            except ValueError:
+                m = {}
+            bests.append((key, [game, board, score, place[score], len(b), ts, m]))
+    bests.sort(key=lambda x: -x[1][5])
+    for key, x in bests[:most]:
+        people[key].setdefault("bests", []).append(x)
+    # the spelling shown: one with a capital if there is one, then the one used most
+    shown = lambda names: max(names, key=lambda n: (n[:1] != n[:1].lower(), names[n], n))
+    return [{"name": shown(p["names"]), "devices": len(p["uids"]), "bests": p["bests"]} for p in people.values() if "bests" in p]
+
+
 play_hits = {}
 here = {}          # homepage visitors: uid -> last seen (ms), memory only
 online_cache = {"t": 0, "data": None}
+people_cache = {"seen": None, "t": 0, "v": "", "data": []}
 PLAY_MAX_PER_MIN = 240   # a household on one address, several players, a ping every 30 s each
 
 
@@ -851,6 +889,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.get_scores(p[2], p[3], q)
             if p == ["api", "scores", "latest"]:
                 return self.get_latest(q)
+            if p == ["api", "scores", "players"]:
+                return self.get_players(q)
             if p == ["api", "reviews"]:
                 return self.review_summary()
             if len(p) == 3 and p[:2] == ["api", "reviews"] and ID.match(p[2]):
@@ -1049,6 +1089,25 @@ class Handler(BaseHTTPRequestHandler):
             {"game": g, "board": b, "name": n, "score": sc, "meta": json.loads(m or "{}"), "ts": ts, "rank": r}
             for g, b, n, sc, m, ts, r in rows
         ]})
+
+    def get_players(self, q):
+        """Homepage high scores and player table. The same name (capitals and spaces ignored) on different devices counts as one
+        player with their best score on each board, and places are worked out between players, not devices. Only names and
+        scores, which are public anyway: never play time, which is counted without names. Daily boards, club copies and
+        hidden games are left out. bests = [game, board, score, place, players on that board, ts, meta], newest first."""
+        with lock:
+            n, top = con.execute("SELECT COUNT(*), MAX(rowid) FROM scores").fetchone()
+            v = "%s-%s-%s" % (n, top or 0, con.execute("SELECT MAX(ts) FROM scores").fetchone()[0] or 0)
+            now = time.time()
+            if people_cache["seen"] != v or now - people_cache["t"] > 60:      # changing a name alone doesn't change v
+                rows = con.execute("SELECT game, board, uid, name, score, meta, ts FROM scores"
+                                   " WHERE board NOT LIKE 'daily-%'" + NOT_CLUB).fetchall()
+                data = join_players(rows)
+                people_cache.update(seen=v, t=now, data=data, v="%08x" % zlib.crc32(json.dumps(data).encode()))
+            data, v = people_cache["data"], people_cache["v"]
+        if q.get("v", [""])[0] == v:
+            return self.reply(200, {"v": v, "same": True})
+        self.reply(200, {"v": v, "players": data})
 
     def get_scores(self, game, board, q):
         try:
