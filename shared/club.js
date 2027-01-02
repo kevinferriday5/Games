@@ -1,17 +1,24 @@
-/* Kevarcade: link-only copies of the two tennis games for a real tennis club (first one: /bagshot/).
+/* Kevarcade: link-only copies of the three tennis games for a real tennis club (first one: /bagshot/).
  *
- *   /<club>/            the club's own page (bagshot/index.html): the two games and the club's high scores
+ *   /<club>/            the club's own page (bagshot/index.html): the three games and the club's high scores
  *   /<club>/champion/   Tennis Champion   (a symlink to ../tennischampion, so every update reaches it by itself)
  *   /<club>/club/       Tennis Club       (a symlink to ../mytennisclub)
+ *   /<club>/skylob/     Sky Lob           (a symlink to ../skylob)
  *
  * At one of those addresses this sets window.KG_CLUB, and the games then use the club's name, their own saves,
- * their own high-score tables (games '<club>-champion' and '<club>-club') and their own online rooms. Anywhere else it does nothing.
+ * their own high-score tables (games '<club>-champion', '<club>-club' and '<club>-skylob') and their own online rooms. Anywhere else it does nothing.
  * Nothing here is linked from the homepage, and the server keeps '<club>-…' scores out of the homepage lists (CLUB_IDS in scores_api.py).
- * ANOTHER CLUB: a line in CLUBS, its id in CLUB_IDS, and a folder like bagshot/ with the page and the two symlinks.
+ * ANOTHER CLUB: a line in CLUBS, its id in CLUB_IDS, and a folder like bagshot/ with the page and the three symlinks.
+ * ANOTHER GAME: a line in GAMES, its tables in C.boards, a symlink in each club's folder and a card on its page.
  */
 (function () {
   const CLUBS = { bagshot: { name: 'Bagshot Tennis Club' } };
-  const m = location.pathname.match(/^\/([a-z0-9-]+)\/(?:(champion|club)\/)?(?:index\.html)?$/);
+  const GAMES = { // here: [folder on Kevarcade, name, the line in the Exit pop-up, its heading]
+    champion: ['tennischampion', 'Tennis Champion', 'Everything you’ve earned is kept on this device. Only a match you’re in the middle of is lost.', 'You’re saved'],
+    club: ['mytennisclub', 'Tennis Club', 'It carries on from right here next time, on this device.', 'Your club is saved'],
+    skylob: ['skylob', 'Sky Lob', 'Your cash, kit and finds are kept on this device. Only a lob you’re in the middle of is lost.', 'You’re saved'],
+  };
+  const m = location.pathname.match(/^\/([a-z0-9-]+)\/(?:(champion|club|skylob)\/)?(?:index\.html)?$/);
   const css = `.kcb{--k:#12392d;--y:#dff24a;--m:#56685f;--l:#dbe5de;color:#15231d;font:600 16px/1.35 'Barlow Semi Condensed','Barlow',system-ui,sans-serif;text-align:left}
   .kcb *{box-sizing:border-box}.kcb p,.kcb h2{margin:0}
   .kcb .gs,.kcb .ts{display:flex;gap:6px;flex-wrap:wrap}.kcb .gs{margin-bottom:10px}
@@ -33,19 +40,19 @@
   function addCss() { if (document.getElementById('kcb-css')) return; const s = document.createElement('style'); s.id = 'kcb-css'; s.textContent = css; document.head.appendChild(s); }
   const sheet = el => ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchmove', 'wheel'].forEach(t => el.addEventListener(t, e => e.stopPropagation(), { passive: true }));
 
-  /* THE WAY OUT: one 🚪 Exit button, in the top right corner of both tennis games, on Kevarcade and on the club copies. It is 44 x 44 px, 8 px from the
-     top and the right, and both games keep that corner clear. A game can set KG_EXIT.save (keep everything now), .hold (pause) and .on (is there anything to save) */
-  const at = location.pathname, own0 = at.match(/^\/(tennischampion|mytennisclub)\/(?:index\.html)?$/), cl = m && CLUBS[m[1]] && m[2] ? m : null;
-  const X = own0 ? { home: '/', here: own0[1] === 'mytennisclub' ? 'club' : 'champion', urls: { champion: '/tennischampion/', club: '/mytennisclub/' }, back: '🕹️ Back to the arcade', bug: 1 }
-    : cl ? { home: '/' + cl[1] + '/', here: cl[2], urls: { champion: '/' + cl[1] + '/champion/', club: '/' + cl[1] + '/club/' }, back: '🏠 Back to the club page' } : null;
+  /* THE WAY OUT: one 🚪 Exit button, in the top right corner of all three tennis games, on Kevarcade and on the club copies. It is 44 x 44 px, 8 px from the
+     top and the right, and the games keep that corner clear. A game can set KG_EXIT.save (keep everything now), .hold (pause) and .on (is there anything to save) */
+  const at = location.pathname, own0 = at.match(/^\/(tennischampion|mytennisclub|skylob)\/(?:index\.html)?$/), cl = m && CLUBS[m[1]] && m[2] ? m : null;
+  const X = own0 ? { home: '/', here: Object.keys(GAMES).find(k => GAMES[k][0] === own0[1]), url: k => '/' + GAMES[k][0] + '/', back: '🕹️ Back to the arcade', bug: 1 }
+    : cl ? { home: '/' + cl[1] + '/', here: cl[2], url: k => '/' + cl[1] + '/' + k + '/', back: '🏠 Back to the club page' } : null;
   if (X) {
     window.KG_EXIT = X;
     X.exit = () => {
       addCss(); if (document.querySelector('.kcb-b')) return; try { if (X.hold) X.hold(); if (X.save) X.save(); } catch (e) { /* ignore */ }
-      const club = X.here === 'club', o = club ? 'champion' : 'club', none = X.on && !X.on(), back = document.createElement('div'); back.className = 'kcb-b';
-      back.innerHTML = `<div class="kcb" role="dialog" aria-label="Leave the game"><div class="h"><h2>${none ? 'Leaving already?' : club ? 'Your club is saved' : 'You’re saved'}</h2><button class="x" data-x="1" aria-label="Close">✕</button></div>
-      <p>${none ? 'Any club you’ve already started is kept on this device.' : club ? 'It carries on from right here next time, on this device.' : 'Everything you’ve earned is kept on this device. Only a match you’re in the middle of is lost.'}</p>
-      <div class="go"><a href="${X.urls[o]}">🎾 Play ${o === 'club' ? 'Tennis Club' : 'Tennis Champion'}</a><a class="l" href="${X.home}">${X.back}</a><button data-x="1">Keep playing</button>${X.bug ? '<button class="q" data-bug="1">🐞 Report a problem</button>' : ''}</div></div>`;
+      const g = GAMES[X.here], others = Object.keys(GAMES).filter(k => k !== X.here), none = X.on && !X.on(), back = document.createElement('div'); back.className = 'kcb-b';
+      back.innerHTML = `<div class="kcb" role="dialog" aria-label="Leave the game"><div class="h"><h2>${none ? 'Leaving already?' : g[3]}</h2><button class="x" data-x="1" aria-label="Close">✕</button></div>
+      <p>${!none ? g[2] : X.here === 'club' ? 'Any club you’ve already started is kept on this device.' : 'You can come back any time. There’s nothing to lose yet.'}</p>
+      <div class="go">${others.map(k => `<a href="${X.url(k)}">🎾 Play ${GAMES[k][1]}</a>`).join('')}<a class="l" href="${X.home}">${X.back}</a><button data-x="1">Keep playing</button>${X.bug ? '<button class="q" data-bug="1">🐞 Report a problem</button>' : ''}</div></div>`;
       document.body.append(back); const close = () => { back.remove(); removeEventListener('keydown', key, true); }, key = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } }; addEventListener('keydown', key, true); sheet(back);
       back.addEventListener('click', e => {
         e.stopPropagation(); if (e.target.closest('[data-bug]')) { close(); const go = () => window.KGReport && KGReport.open({ game: own0[1] }); if (window.KGReport) return go(); const r = document.createElement('script'); r.src = '/shared/report.js?v=5'; r.onload = go; document.head.appendChild(r); return; }
@@ -53,7 +60,7 @@
       });
     };
     addEventListener('DOMContentLoaded', () => {
-      addCss(); const t = document.createElement('button'); t.className = 'kcb-t'; t.innerHTML = '<i>🚪</i>Exit'; t.title = 'Leave the game, or switch to the other one'; t.setAttribute('aria-label', 'Exit: ' + t.title.toLowerCase());
+      addCss(); const t = document.createElement('button'); t.className = 'kcb-t'; t.innerHTML = '<i>🚪</i>Exit'; t.title = 'Leave the game, or switch to another one'; t.setAttribute('aria-label', 'Exit: ' + t.title.toLowerCase());
       sheet(t); t.addEventListener('click', e => { e.stopPropagation(); t.blur(); X.exit(); }); document.body.append(t);
     });
   }
@@ -61,15 +68,15 @@
   if (!m || !CLUBS[m[1]]) return;
   const id = m[1], C = window.KG_CLUB = { id, name: CLUBS[id].name, home: '/' + id + '/', here: m[2] || '' };
   if (!document.querySelector('meta[name=robots]')) { const r = document.createElement('meta'); r.name = 'robots'; r.content = 'noindex'; document.head.appendChild(r); }
-  if (C.here) document.title = (C.here === 'club' ? 'Tennis Club' : 'Tennis Champion') + ' – ' + C.name;
+  if (C.here) document.title = GAMES[C.here][1] + ' – ' + C.name;
 
   window.KGTrack = window.KGTrack || { game: '', off: true };   // no play counting, arcade tab or cloud saves on club pages
 
   const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
   const num = n => Math.round(n).toLocaleString('en-GB');
-  const money = n => n >= 1e6 ? '£' + (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'm' : n >= 1e4 ? '£' + Math.round(n / 1e3) + 'k' : '£' + num(n);
+  const money = n => n >= 1e12 ? '£' + (n / 1e12).toFixed(2) + 'tn' : n >= 1e9 ? '£' + (n / 1e9).toFixed(2) + 'bn' : n >= 1e6 ? '£' + (n / 1e6).toFixed(n >= 1e7 ? 1 : 2) + 'm' : n >= 1e4 ? '£' + Math.round(n / 1e3) + 'k' : '£' + num(n);
   const own = r => r.meta && r.meta.club && r.meta.club !== C.name ? r.meta.club : '';
-  C.games = { champion: 'Tennis Champion', club: 'Tennis Club' };
+  C.games = {}; for (const k in GAMES) C.games[k] = GAMES[k][1];
   C.boards = {
     champion: [
       { id: 'rating', n: 'Rating', s: 'Best rating reached in Tennis Champion' },
@@ -80,6 +87,11 @@
     club: [
       { id: 'value', n: 'Richest club', s: 'The most your club has ever been worth', f: money, x: own },
       { id: 'champs', n: 'Champions made', s: 'Grand Slams won by players you brought up', x: own }],
+    skylob: [
+      { id: 'haul', n: 'Biggest haul', s: 'The most money from one lob', f: money },
+      { id: 'high', n: 'Highest lob', s: 'How far up the ball has been', f: n => num(n) + ' m' },
+      { id: 'book', n: 'Lost property', s: 'Kinds of things found, out of 50', f: n => num(n) + ' of 50' },
+      { id: 'day', b: () => 'daily-' + today(), n: 'Today’s lob', s: 'The same sky and kit for everybody, new every day' }],
   };
   const uid = () => window.KGScores ? KGScores.uid() : '', myName = () => window.KGScores ? KGScores.getName() : '';
   const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
